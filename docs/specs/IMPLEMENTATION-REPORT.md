@@ -4,7 +4,7 @@
 
 ## Teslim
 
-1. Son kodu, spec'i, ticket kabul kriterlerini ve doğrulama sonuçlarını karşılaştır. Durumu gerçek sonuçlardan belirle.
+1. Spec çalışmasının integration branch başlangıç referansını kaydet. Teslimde son kodu, spec’i, ticket kabul kriterlerini, bu aralıktaki diff’i ve doğrulama sonuçlarını karşılaştır. Durumu gerçek sonuçlardan belirle.
 2. Repo dışında benzersiz bir geçici dizinde (`mktemp -d`) `implementation.md` oluştur. Git'e ekleme.
 3. Son yanıtta önemli sonucu ve raporun mutlak dosya bağlantısını paylaş.
 
@@ -37,6 +37,39 @@ Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen 
 
 [Gerçekten gerekli ise ürün sahibinden beklenen eylem.]
 ```
+
+## İçeriği diff'ten çıkar
+
+Spec ve ticket'lar beklenen davranışı tanımlar; Git diff teslim edilen değişiklikleri bulmak içindir. Rapor yazmadan önce:
+
+1. Integration başlangıcından son koda kadar `git diff --name-status <base>...HEAD` ve `git diff --stat <base>...HEAD` ile değişiklik alanlarını bul; ilgili commit veya ticket kapsamını kullan. Önceki spec'leri, süreç/rapor dokümanı değişikliklerini veya konu dışı commit'leri bu teslimin parçası sayma. Başlangıç referansı yoksa ticket ile ilişkili commit aralığını belirle; otomatik olarak main'den beri her şeyi alma.
+2. Sadece anlamlı dosyaların diff'ini ve son halini incele. Eklenen, değişen ve silinen dosyaları ayrı değerlendir; kaldırılan eski kullanıcı davranışlarını da yakala. Üretilmiş route ağacı, migration metadata ve benzeri türetilmiş çıktıları ayrı teslim maddesi yapma. Dosya adı ipucudur, kullanıcı davranışının kanıtı değildir. Örneğin route eklemek tek başına işlevin çalıştığını göstermez.
+3. Aşağıdaki sinyallerden gerçek değişikliklere karşılık gelen içeriği çıkar. Gerekirse aynı bilgiyi tek teknik maddede birleştir. Bir ayrıntıyı ancak kabul kriteri/iş kuralı, kullanıcı eylemi, önemli sınırlama veya isimlendirmeye değer teknik karar ile ilgiliyse al.
+
+| Diff sinyali | Raporda çıkarılacak anlamlı bilgi |
+| --- | --- |
+| Manifest, bağımlılıklar | Yeni veya güncellenen önemli teknoloji, gerekçesi ve kullanım alanı. Lockfile'daki transitif paketleri listeleme. |
+| DB şeması, migration | Yeni veri modeli/ilişki, kalıcılık veya önemli değişmez; uygulanmış migration ile yalnız eklenen migration'ı ayırt et. |
+| UI, route, feature view | Kullanıcı hangi ekrandan hangi eylemi yapabiliyor; önemli boş, hata veya erişim durumları. |
+| API, RPC, server | Yeni işlemin ne yaptığı, izinleri, önemli sınırları veya sözleşme değişikliği. |
+| Env example, config, README, scripts | Yeni entegrasyon, yapılandırma veya çalışma gereksinimi; kullanıcıdan aksiyon gerekiyor mu? |
+| Testler | Hangi davranışlar gerçekten doğrulandı, hangi önemli kontrol açık? Ticket işaretini tek başına doğrulama sayma; diff de yalnız uygulamanın varlığına işaret eder. Rutin test envanteri çıkarma. |
+
+## Gerekirse ekle
+
+Ana formatı koru. Aşağıdaki küçük bölümleri yalnız diff/spec'teki somut değişiklik okuyucunun işlevi anlamasını veya kullanmasını kolaylaştırıyorsa ekle; hepsini her raporda kullanma.
+
+| Durum | Opsiyonel içerik |
+| --- | --- |
+| Yeni veya değişen ekran | Ekran adı ve erişim yolu; önemli eylemler ve durumlar. Önceki davranış kaldırıldıysa önce/sonra farkını açıkla. |
+| Birden fazla eylem veya durum geçişi | Kısa kullanıcı akışı, örnek senaryo veya küçük Mermaid diyagramı. |
+| Yeni veri ilişkisi veya domain kuralı | Küçük ilişki tablosu/diyagramı ya da örnek; veri modeli envanteri değil. |
+| Erişim, paylaşım, izin veya güvenlik sınırı | Kullanıcının hangi işlevlere hangi koşulla erişebildiği, reddedilen durumlar, henüz bulunmayan yüzeyler. |
+| Arama, filtre, editör veya komut davranışı | Gerçekte uygulanan kısa kullanım örneği; desteklenmeyen davranışları söyle. |
+| Harici entegrasyon veya yeni ayar | Servis ve amacı; gerekli ayarların sadece adı, kurulum bağlantısı ve gereken kullanıcı işlemi. |
+| Geriye uyumsuz değişiklik veya zorunlu kullanıcı işlemi | Teslim durumunun hemen altında kısa uyarı ve etkisi. |
+
+Ek bloklar olmadan da rapor tamdır. Normal ürün tablosu ve teknik maddeler yeterliyse ayrı bölüm açma; önemli bilgiyi tek yerde anlat. Gerçek ekran görüntüsü sadece mevcut ve doğrulanmış bir görsel varsa eklenir; olmayan ekran veya çıktı uydurma.
 
 ## Raporlama kuralları
 
