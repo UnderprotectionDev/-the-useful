@@ -1,14 +1,20 @@
 import { ORPCError, os } from "@orpc/server";
 
-import { getOwner } from "@/server/access/owner.server";
+import { getOwnerAccess } from "@/server/access/owner.server";
 import type { RpcContext } from "@/server/request-context.server";
 
 export const ownerProcedure = os
   .$context<RpcContext>()
   .use(async ({ context, next }) => {
-    const owner = await getOwner(context.request.headers);
-    if (!owner) {
-      throw new ORPCError("UNAUTHORIZED");
+    const access = await getOwnerAccess(context.request.headers);
+    if (access.status === "denied") {
+      throw new ORPCError("FORBIDDEN");
     }
-    return await next({ context: { owner } });
+    if (access.status !== "owner") {
+      throw new ORPCError("UNAUTHORIZED", {
+        message:
+          access.status === "expired" ? "Session expired" : "Sign in required",
+      });
+    }
+    return await next({ context: { owner: access.owner } });
   });

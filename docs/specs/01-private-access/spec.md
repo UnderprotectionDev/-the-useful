@@ -1,6 +1,6 @@
 # Özel Kütüphaneye Erişim
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 ## Problem Statement
 

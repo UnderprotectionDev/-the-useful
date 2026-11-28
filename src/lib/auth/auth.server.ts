@@ -11,6 +11,7 @@ import {
   user as userTable,
   verification as verificationTable,
 } from "@/db/schema/auth";
+import { serverEnv } from "@/env.server";
 
 const schema = {
   account: accountTable,
@@ -53,7 +54,7 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
     baseURL: config.BETTER_AUTH_URL,
     secret: config.BETTER_AUTH_SECRET,
     logger: { disabled: true },
-    onAPIError: { errorURL: "/login?denied=true" },
+    onAPIError: { errorURL: "/login?reason=denied" },
     socialProviders: {
       google: {
         clientId: config.GOOGLE_CLIENT_ID,
@@ -100,7 +101,7 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
 let configuredAuth: ReturnType<typeof createAuth> | undefined;
 
 export const getAuth = () => {
-  const config = configSchema.safeParse(Bun.env);
+  const config = configSchema.safeParse(serverEnv);
   if (!config.success) {
     return null;
   }

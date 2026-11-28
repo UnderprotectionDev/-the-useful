@@ -36,7 +36,7 @@ Nitro emits a standalone Bun server under `.output/`. Set `HOST` and `PORT` as n
 
 ## Integration notes
 
-- All versioned stack packages needed for this foundation use their documented versions. Unspecified versions are pinned in `package.json` and all resolutions are locked in `bun.lock`. Feature-specific tools (including auth, database and editor libraries) remain deferred.
+- All versioned stack packages needed for this foundation use their documented versions. Unspecified versions are pinned in `package.json` and all resolutions are locked in `bun.lock`. Feature-specific editor libraries remain deferred; authentication and database dependencies are installed for private access.
 - The shadcn Base UI button is registry-generated with the project's shared `cn` helper. Use the installed shadcn CLI and `components.json` when adding more components.
 - TanStack Start creates the router and QueryClient per request; SSR calls oRPC directly with the active request context. Browser calls use the same typed router through Fetch.
 - The status page and RPC procedure are intentionally unauthenticated and contain no user data. The private-access ticket governs the access boundary for product functionality.
@@ -52,3 +52,13 @@ bun --bun x drizzle-kit migrate
 ```
 
 Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.
+
+Set `PRIVATE_STORAGE_DIR` to a private filesystem directory outside the public web root. Asset metadata is stored in PostgreSQL; original bytes are served by the authenticated application, never as public static files.
+
+For the real PostgreSQL integration test, create a disposable empty database and an empty private storage directory. Set the private auth environment variables to test-only values (the Google client is not contacted by this test) and `PRIVATE_ACCESS_TEST_DATABASE=1`, then run:
+
+```sh
+bun test tests/integration/private-access.database.test.ts
+```
+
+This uses Better Auth's test-only fixture to create two independent sessions, checks Library identity, private file byte integrity and logout. It does not verify the actual Google callback.
