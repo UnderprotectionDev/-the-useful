@@ -45,6 +45,7 @@ Kütüphane sahibi farklı bilgisayarlarda kişisel web oturumuyla aynı kütüp
 
 ## Further Notes
 
+- [Implementation report](implementation.md).
 - Kaynak faz: [01-private-access](../../workflow/01-private-access/phase-context.md).
 - PRD izlenebilirliği: FR-01, FR-27 · V-23. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [02 — Özel Library oturumunu açma](tickets/02-private-access.md).

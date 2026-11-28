@@ -22,3 +22,4 @@
 
 - Set up the verification environment as needed using [README](README.md#verification).
 - Before handoff, check every applicable ticket acceptance criterion and run `bun run verify`. Report any failed or unverified checks.
+- Spec implementation (`$implement-spec`): follow the [implementation report contract](docs/specs/IMPLEMENTATION-REPORT.md) after each ticket merge and before spec handoff; keep the spec-local `implementation.md` in sync with acceptance criteria, evidence and open work.
