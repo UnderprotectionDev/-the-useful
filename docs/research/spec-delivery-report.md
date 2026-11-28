@@ -1,6 +1,7 @@
 # Araştırma: Spec teslim raporu nasıl tasarlanmalı?
 
-**Tarih:** 28 Kasım 2026  
+**Tarih:** 28 Kasım 2026
+
 **İncelenen bağlam:** The Useful Parts, `$implement-spec`, [mevcut rapor sözleşmesi](../specs/IMPLEMENTATION-REPORT.md)
 
 ## Yönetici özeti
