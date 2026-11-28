@@ -15,7 +15,7 @@ Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen 
 ```markdown
 # NN · [Spec adı]
 
-> **[✅ Tamamlandı / 🟡 Kısmi / ❌ Engelli]** — [Ne teslim edildi ve varsa temel eksiklik.]
+> **[✅ Tamamlandı / 🟡 Uygulandı, doğrulama bekliyor / 🟡 Kısmi / ❌ Engelli]** — [Ne teslim edildi ve varsa temel eksiklik.]
 >
 > [Spec](/absolute/path/spec.md) · [Ticket NN](/absolute/path/ticket.md)
 
@@ -74,10 +74,10 @@ Ek bloklar olmadan da rapor tamdır. Normal ürün tablosu ve teknik maddeler ye
 ## Raporlama kuralları
 
 - **İşlev odaklı:** Tabloda somut, anlaşılır ürün davranışları kullan; bir kabul kriteri birden fazla işlev içeriyorsa ayrı satırlara böl. Ticket/kriter numaralarını her satıra zorunlu ekleme. Karmaşık veya çok ticket'lı spec'lerde anlamlı başlıklarla grupla ve gerekli yerlerde ticket bağlantısı ver. Yazmadan önce her kabul kriterinin raporda karşılık bulduğunu kontrol et.
-- **Durum:** ✅ tamamlandı ve doğrulandı; 🟡 kısmi veya doğrulama bekliyor; ⏳ bağımlılık nedeniyle açık; ❌ eksik/başarısız. Satırdaki açıklama sarı/kum saati durumunun nedenini belirtir. Genel durum ticket'larla tutarlı olmalı.
+- **Durum:** ✅ tamamlandı ve doğrulandı; 🟡 kısmi veya doğrulama bekliyor; ⏳ bağımlılık nedeniyle açık; ❌ eksik/başarısız. Satırdaki açıklama sarı/kum saati durumunun nedenini belirtir. Genel durum ticket'larla tutarlı olmalı; implementasyon tamamlanmış ancak kabul kontrolleri açıksa bunu açıkça adlandır.
 - **Teknik değişiklikler:** Eklenen veya değiştirilen önemli kütüphane, teknoloji, bileşen, route/API, şema/migration, entegrasyon ve yapılandırmayı açıkça isimlendir. Ne yapıldığını ve hangi amaçla kullanıldığını anlat; önemli kararın gerekçesini gerektiğinde ekle. Teknoloji ismini gizleme, tüm dosya/dependency listesini de dökme. Birkaç anlamlı kod bağlantısı kullan.
 - **Kapsam:** Kullanıcıya açık işlev ile teknik altyapıyı ayır; mevcut olmayan özelliği tamamlandı olarak gösterme. Yerel çalışma ortamındaki başarıyı production teslimi olarak niteleme.
-- **Açık iş:** Eksik implementasyon ile eksik doğrulamayı ayır; kapatma koşulunu açıkla. Senden veya kullanıcıdan gerekli aksiyonu ancak gerçekten varsa belirt. Açık iş yoksa bölümü atla.
+- **Açık iş:** Yalnız bu spec'in kapsamındaki eksik implementasyonu ve henüz yapılmamış doğrulamayı listele; kapatma koşulunu açıkla. Başka spec'e ait ürün davranışını burada eksik iş olarak gösterme. Kabul kriteri başka spec'in uygulanmasına bağlı bir kontrol içeriyorsa bunu ayrı kısa kapsam/kabul kriteri notunda belirt; kriterin/ticket'ın gerçek durumunu koru. Kullanıcıdan gerekli aksiyonu ancak gerçekten varsa belirt. Bu spec'e ait açık iş yoksa bölümü atla.
 - **Okunabilirlik:** Kısa özet, taranabilir tablo ve somut teknik maddeler. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Rutin test sayıları, ayrı test/gerçek ortam tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
 - Geçici rapordaki bağlantılar mutlak yerel dosya yolu olmalı; gizli değerler ve kişisel içerik dışarıda kalmalı.
 
