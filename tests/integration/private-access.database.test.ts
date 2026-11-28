@@ -26,7 +26,6 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       BETTER_AUTH_SECRET: secret,
       BETTER_AUTH_URL: baseURL,
       OWNER_ID: ownerId,
-      OWNER_GOOGLE_SUBJECT: subject,
       PRIVATE_STORAGE_DIR: directory,
     } = serverEnv;
     if (
@@ -35,7 +34,6 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       secret === undefined ||
       baseURL === undefined ||
       ownerId === undefined ||
-      subject === undefined ||
       directory === undefined
     ) {
       throw new Error("Configure isolated private-access test services");
@@ -62,7 +60,7 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     await db.insert(account).values({
       id: crypto.randomUUID(),
       userId: owner.id,
-      accountId: subject,
+      accountId: "test-owner-subject",
       providerId: "google",
       createdAt: new Date(),
       updatedAt: new Date(),

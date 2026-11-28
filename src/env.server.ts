@@ -10,6 +10,7 @@ export const serverEnv = createEnv({
     BETTER_AUTH_URL: z.url().optional(),
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    OWNER_GOOGLE_EMAIL: z.email().optional(),
     OWNER_GOOGLE_SUBJECT: z.string().min(1).optional(),
     OWNER_ID: z.string().min(1).optional(),
     NODE_ENV: z

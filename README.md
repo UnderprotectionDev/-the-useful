@@ -43,7 +43,7 @@ Nitro emits a standalone Bun server under `.output/`. Set `HOST` and `PORT` as n
 
 ## Private sign-in
 
-Configure the server variables in `.env.example` in your local `.env`. Create a Google OAuth web client with the authorized redirect URI `<BETTER_AUTH_URL>/api/auth/callback/google`. Set the stable Google account subject and a stable local owner ID before signing in. The application permits only that account; public signup and password sign-in are not provided. Use an HTTPS origin for production and a strong, randomly generated auth secret.
+Configure the server variables in `.env.example` in your local `.env`. Create a Google OAuth web client with the authorized redirect URI `<BETTER_AUTH_URL>/api/auth/callback/google`. Set the verified owner Google email (or pre-pin its Google subject) and a stable local owner ID before signing in. The first verified sign-in persists the Google subject, and subsequent sign-ins use the stored subject. The application permits only that account; public signup and password sign-in are not provided. Use an HTTPS origin for production and a strong, randomly generated auth secret.
 
 Apply the database migration before the first sign-in:
 

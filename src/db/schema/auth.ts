@@ -46,7 +46,10 @@ export const account = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  (table) => [unique().on(table.providerId, table.accountId)]
+  (table) => [
+    unique().on(table.providerId, table.accountId),
+    unique().on(table.userId, table.providerId),
+  ]
 );
 
 export const verification = pgTable("verification", {

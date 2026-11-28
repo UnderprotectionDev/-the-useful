@@ -20,34 +20,48 @@ const schema = {
   verification: verificationTable,
 };
 
-const configSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  BETTER_AUTH_SECRET: z.string().min(32),
-  BETTER_AUTH_URL: z.url(),
-  GOOGLE_CLIENT_ID: z.string().min(1),
-  GOOGLE_CLIENT_SECRET: z.string().min(1),
-  OWNER_GOOGLE_SUBJECT: z.string().min(1),
-  OWNER_ID: z.string().min(1),
-});
+const configSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1),
+    BETTER_AUTH_SECRET: z.string().min(32),
+    BETTER_AUTH_URL: z.url(),
+    GOOGLE_CLIENT_ID: z.string().min(1),
+    GOOGLE_CLIENT_SECRET: z.string().min(1),
+    OWNER_GOOGLE_SUBJECT: z.string().min(1).optional(),
+    OWNER_GOOGLE_EMAIL: z.email().optional(),
+    OWNER_ID: z.string().min(1),
+  })
+  .refine(
+    (config) =>
+      config.OWNER_GOOGLE_SUBJECT !== undefined ||
+      config.OWNER_GOOGLE_EMAIL !== undefined
+  );
 
 const createAuth = (config: z.infer<typeof configSchema>) => {
   const db = createDatabase(config.DATABASE_URL);
+  const getBoundSubject = async () => {
+    const [account] = await db
+      .select({ subject: schema.account.accountId })
+      .from(schema.account)
+      .where(
+        and(
+          eq(schema.account.userId, config.OWNER_ID),
+          eq(schema.account.providerId, "google")
+        )
+      )
+      .limit(1);
+    return account?.subject;
+  };
   const isOwner = async (userId: string) => {
     if (userId !== config.OWNER_ID) {
       return false;
     }
-    const [account] = await db
-      .select({ id: schema.account.id })
-      .from(schema.account)
-      .where(
-        and(
-          eq(schema.account.userId, userId),
-          eq(schema.account.providerId, "google"),
-          eq(schema.account.accountId, config.OWNER_GOOGLE_SUBJECT)
-        )
-      )
-      .limit(1);
-    return Boolean(account);
+    const subject = await getBoundSubject();
+    return (
+      subject !== undefined &&
+      (config.OWNER_GOOGLE_SUBJECT === undefined ||
+        subject === config.OWNER_GOOGLE_SUBJECT)
+    );
   };
   const auth = betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema }),
@@ -59,11 +73,16 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
       google: {
         clientId: config.GOOGLE_CLIENT_ID,
         clientSecret: config.GOOGLE_CLIENT_SECRET,
-        mapProfileToUser: (profile) => {
-          if (
-            profile.sub !== config.OWNER_GOOGLE_SUBJECT ||
-            !profile.email_verified
-          ) {
+        prompt: "select_account",
+        mapProfileToUser: async (profile) => {
+          const boundSubject = await getBoundSubject();
+          const expectedSubject = boundSubject ?? config.OWNER_GOOGLE_SUBJECT;
+          const isAllowed =
+            expectedSubject === undefined
+              ? profile.email.toLowerCase() ===
+                config.OWNER_GOOGLE_EMAIL?.toLowerCase()
+              : profile.sub === expectedSubject;
+          if (!profile.email_verified || !isAllowed) {
             throw new APIError("FORBIDDEN", { message: "Access denied" });
           }
           return {};
@@ -82,12 +101,16 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
       },
       account: {
         create: {
-          // Better Auth requires asynchronous database hooks.
-          // oxlint-disable-next-line eslint/require-await
-          before: async (account) =>
-            account.providerId === "google" &&
-            account.accountId === config.OWNER_GOOGLE_SUBJECT &&
-            account.userId === config.OWNER_ID,
+          before: async (account) => {
+            const boundSubject = await getBoundSubject();
+            const expectedSubject = boundSubject ?? config.OWNER_GOOGLE_SUBJECT;
+            return (
+              account.providerId === "google" &&
+              account.userId === config.OWNER_ID &&
+              (expectedSubject === undefined ||
+                account.accountId === expectedSubject)
+            );
+          },
         },
       },
       session: {

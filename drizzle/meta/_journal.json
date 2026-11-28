@@ -15,6 +15,13 @@
       "when": 1795875494902,
       "tag": "0001_youthful_lionheart",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795877513007,
+      "tag": "0002_demonic_jasper_sitwell",
+      "breakpoints": true
     }
   ]
 }

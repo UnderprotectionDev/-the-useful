@@ -19,7 +19,7 @@ Kütüphane sahibi farklı bilgisayarlarda kişisel web oturumuyla aynı kütüp
 
 ## Implementation Decisions
 
-- Tek owner kimliği, kontrollü ilk kayıt ve Google OAuth/OIDC ile Better Auth kullanılır.
+- Tek owner kimliği, doğrulanmış Google e-postasıyla kontrollü ilk kayıt (veya önceden belirlenmiş Google subject) ve Google OAuth/OIDC ile Better Auth kullanılır. İlk başarılı kayıt Google subject değerini kalıcı bağlar; sonraki girişler bu kimliği kullanır.
 - Web RPC, arama, medya ve dosya yolları ortak owner yetkilendirmesine tabi olur.
 - Geçerli oturuma ait aynı kalıcı Library kullanılır.
 
