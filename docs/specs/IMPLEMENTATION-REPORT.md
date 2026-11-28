@@ -1,57 +1,53 @@
-# Spec delivery brief
+# Spec implementation report
 
-`$implement-spec` tesliminde ürün sahibine **neyin teslim edildiğini, nasıl çalıştığını ve kabul için neyin açık kaldığını** anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağı; rapor ise o çalışmanın teslim özetidir.
+`$implement-spec` tesliminde ürün sahibine neyin eklendiğini, nasıl çalıştığını, hangi teknik değişikliklerin yapıldığını ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir.
 
 ## Teslim
 
-1. Son kodu, spec'i, ticket kabul kriterlerini ve doğrulama sonuçlarını karşılaştır. Ticket durumlarıyla tutarlı bir teslim kararı belirle.
+1. Son kodu, spec'i, ticket kabul kriterlerini ve doğrulama sonuçlarını karşılaştır. Durumu gerçek sonuçlardan belirle.
 2. Repo dışında benzersiz bir geçici dizinde (`mktemp -d`) `implementation.md` oluştur. Git'e ekleme.
-3. Son yanıtta teslim kararını, önemli açık işi ve raporun mutlak dosya bağlantısını paylaş.
+3. Son yanıtta önemli sonucu ve raporun mutlak dosya bağlantısını paylaş.
 
-Doğrulamayı AGENTS.md'ye göre yap. Rapor karar vermeyi sağlayan sonucu anlatır; rutin test dökümü ayrı tutulur.
+Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen doğrulama sonuçlarını içerir.
 
 ## Format
 
 ```markdown
 # NN · [Spec adı]
 
-> **[✅ Tamamlandı / 🟡 Kısmi teslim / ❌ Engelli]**
->
-> [Ürün açısından sonuç, varsa teslimi sınırlayan temel durum.]
+> **[✅ Tamamlandı / 🟡 Kısmi / ❌ Engelli]** — [Ne teslim edildi ve varsa temel eksiklik.]
 >
 > [Spec](/absolute/path/spec.md) · [Ticket NN](/absolute/path/ticket.md)
 
-## Teslim edilen davranışlar
+## Neler yapıldı?
 
-| Kabul kriteri | Durum | Teslim edilen davranış |
-| --- | --- | --- |
-| NN / 1 · [kısa kriter adı] | ✅ Tamamlandı | [Kullanıcı ne yapabilir, önemli koşul veya istisna.] |
-| NN / 2 · [kısa kriter adı] | 🟡 Kısmi | [Gerçekten uygulanan kısmı anlat.] |
+| İşlev | Durum | Nasıl çalışır? |
+| --- | :---: | --- |
+| [Anlaşılır ürün işlevi] | ✅ | [Kullanıcının gördüğü davranış, önemli iş kuralı.] |
+| [Başka bir işlev] | 🟡 | [Uygulanan davranış ve kısa sınırlaması.] |
 
-## Önemli uygulama kararları
+## Teknik olarak neler eklendi?
 
-- **[Karar]:** [Neden bu yaklaşım seçildi ve hangi davranışı sağlıyor?]
-  [İlgili kod veya dokümantasyon](/absolute/path/file).
+- **[Teknoloji / modül / yapısal değişiklik]:** [Somut olarak ne eklendi veya değiştirildi, ne için kullanılıyor.] [Kod veya belge](/absolute/path/file)
+- **[Veri, API, entegrasyon, UI veya başka önemli değişiklik]:** [Ne yapıldı, neden.]
 
 ## Açık kalanlar
 
-| Açık kontrol | Durum | Kapatma koşulu |
-| --- | --- | --- |
-| [Kriter referansı + eksik davranış] | [🟡 Doğrulama bekliyor / ⏳ Bağımlı / ❌ Eksik] | [Ne yapılınca kapanır, gerekiyorsa kim yapar?] |
+- **[Eksik veya doğrulanmamış davranış]:** [Neden açık, ne zaman kapanır.]
 
-[Ürün sahibinden gerçekten bir işlem gerekiyorsa onu açıkça belirt.]
+[Gerçekten gerekli ise ürün sahibinden beklenen eylem.]
 ```
 
 ## Raporlama kuralları
 
-- **İzlenebilirlik:** Kriterleri ticket numarası ve listedeki sırası ile referansla; örneğin `02 / 1`. Birleşik kriterin bölümlerini gerekirse ayrı satırlarda göster ama aynı referansı koru. Çok ticket'lı spec'lerde tabloyu ticket bazında gruplayabilirsin. Her kriter raporda karşılık bulmalı.
-- **Durum:** ✅ Tamamlandı = uygulanmış ve doğrulanmış; 🟡 Kısmi = kriterin bir bölümü tamamlanmış; 🟡 Doğrulama bekliyor = uygulama mevcut ama kontrol yapılmamış; ⏳ Bağımlı = gerekli başka davranış henüz yok; ❌ Eksik/Başarısız = gerekli davranış yok veya kontrol başarısız. Emoji yanında metin kullan. Genel teslim durumu ticket'larla uyumlu olsun.
-- **Ürün sonucu:** Başlık ve ilk cümle en önemli bilgiyi verir. Kullanıcının gözleyeceği davranışı, gerekiyorsa sınırını anlat. Çalışan altyapıyı mevcut olmayan bir kullanıcı özelliği gibi sunma; geliştirme ortamındaki başarıyı production teslimi olarak niteleme.
-- **Teknik gerekçe:** Gerçekten önemli kararları seç; yaklaşım ve gerekçesini kısa anlat, birkaç anlamlı bağlantı kullan. Tekrar eden veya yalnız dosya envanteri olan bilgiyi çıkar. Karmaşık iş akışlarında kısa adımlar veya diyagram eklenebilir.
-- **Açık kontrol:** Uygulanmış ancak doğrulanmamış davranışı uygulanmamış davranıştan ayır. Kapatma koşulunu yaz. Kullanıcının yapabileceği işlemi agent'ın sorumluluğuyla karıştırma. Açık iş yoksa bölümü atla.
-- **Doğrulama:** Başarısız/atlanmış kontroller teslim kararını etkiliyorsa ilgili kriter veya açık işte belirt. Rutin test sayıları, ayrı test/gerçek ortam tabloları, ham loglar, commit geçmişi ve sonraki faz planı ekleme.
-- Geçici rapordaki yerel dosya bağlantıları mutlak olmalı; secret ve kişisel içerik dışarıda kalmalı.
+- **İşlev odaklı:** Tabloda somut, anlaşılır ürün davranışları kullan; bir kabul kriteri birden fazla işlev içeriyorsa ayrı satırlara böl. Ticket/kriter numaralarını her satıra zorunlu ekleme. Karmaşık veya çok ticket'lı spec'lerde anlamlı başlıklarla grupla ve gerekli yerlerde ticket bağlantısı ver. Yazmadan önce her kabul kriterinin raporda karşılık bulduğunu kontrol et.
+- **Durum:** ✅ tamamlandı ve doğrulandı; 🟡 kısmi veya doğrulama bekliyor; ⏳ bağımlılık nedeniyle açık; ❌ eksik/başarısız. Satırdaki açıklama sarı/kum saati durumunun nedenini belirtir. Genel durum ticket'larla tutarlı olmalı.
+- **Teknik değişiklikler:** Eklenen veya değiştirilen önemli kütüphane, teknoloji, bileşen, route/API, şema/migration, entegrasyon ve yapılandırmayı açıkça isimlendir. Ne yapıldığını ve hangi amaçla kullanıldığını anlat; önemli kararın gerekçesini gerektiğinde ekle. Teknoloji ismini gizleme, tüm dosya/dependency listesini de dökme. Birkaç anlamlı kod bağlantısı kullan.
+- **Kapsam:** Kullanıcıya açık işlev ile teknik altyapıyı ayır; mevcut olmayan özelliği tamamlandı olarak gösterme. Yerel çalışma ortamındaki başarıyı production teslimi olarak niteleme.
+- **Açık iş:** Eksik implementasyon ile eksik doğrulamayı ayır; kapatma koşulunu açıkla. Senden veya kullanıcıdan gerekli aksiyonu ancak gerçekten varsa belirt. Açık iş yoksa bölümü atla.
+- **Okunabilirlik:** Kısa özet, taranabilir tablo ve somut teknik maddeler. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Rutin test sayıları, ayrı test/gerçek ortam tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
+- Geçici rapordaki bağlantılar mutlak yerel dosya yolu olmalı; gizli değerler ve kişisel içerik dışarıda kalmalı.
 
 ## Tasarım dayanağı
 
-[Spec teslim raporu araştırması](../research/spec-delivery-report.md): GitHub/GitLab/Stripe ürün anlatımı, Microsoft kabul izlenebilirliği, Google teknik karar gerekçeleri, Atlassian paydaş iletişimi ve Scrum Definition of Done.
+[Derin araştırma](../research/spec-delivery-report.md): ürün anlatımı, kabul izlenebilirliği, teknik değişikliklerin açıklanması ve tamamlanma durumunun doğru gösterilmesi. Kriter doğrulaması rapor hazırlanırken yapılır; okuyucuya teknik kriter matrisi zorla gösterilmez.
