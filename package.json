@@ -17,7 +17,8 @@
     "verify": "bun run check && bun run typecheck && bun run knip && bun run test && bun run build && bun run test:e2e && bun run test:e2e:dev",
     "hooks": "git config core.hooksPath .githooks",
     "intent": "intent",
-    "test:e2e:dev": "E2E_MODE=development playwright test"
+    "test:e2e:dev": "E2E_MODE=development playwright test",
+    "db:migrate": "bun scripts/migrate.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

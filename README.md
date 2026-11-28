@@ -48,7 +48,7 @@ Configure the server variables in `.env.example` in your local `.env`. Create a 
 Apply the database migration before the first sign-in:
 
 ```sh
-bun --bun x drizzle-kit migrate
+bun run db:migrate
 ```
 
 Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.
