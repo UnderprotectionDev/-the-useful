@@ -1,49 +1,57 @@
-# Spec implementation report
+# Spec delivery brief
 
-`$implement-spec` tesliminde ürün sahibine neyin değiştiğini, nasıl çalıştığını ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir, test dökümü değildir.
+`$implement-spec` tesliminde ürün sahibine **neyin teslim edildiğini, nasıl çalıştığını ve kabul için neyin açık kaldığını** anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağı; rapor ise o çalışmanın teslim özetidir.
 
 ## Teslim
 
-- Spec tamamlandığında veya engel nedeniyle devredildiğinde mevcut kodu, ticket kabul kriterlerini ve doğrulama sonuçlarını karşılaştır.
-- Repo dışında benzersiz geçici dizinde (`mktemp -d`) `implementation.md` oluştur. Raporu Git'e ekleme; son yanıtta durumunu ve mutlak dosya bağlantısını paylaş.
-- Doğrulama çalışmasını AGENTS.md'deki kurallara göre tamamla. Sonuçları durumları belirlemek için kullan; raporda yalnız teslim kararını etkileyen başarısız, atlanmış veya henüz doğrulanmamış kontrolleri belirt.
+1. Son kodu, spec'i, ticket kabul kriterlerini ve doğrulama sonuçlarını karşılaştır. Ticket durumlarıyla tutarlı bir teslim kararı belirle.
+2. Repo dışında benzersiz bir geçici dizinde (`mktemp -d`) `implementation.md` oluştur. Git'e ekleme.
+3. Son yanıtta teslim kararını, önemli açık işi ve raporun mutlak dosya bağlantısını paylaş.
+
+Doğrulamayı AGENTS.md'ye göre yap. Rapor karar vermeyi sağlayan sonucu anlatır; rutin test dökümü ayrı tutulur.
 
 ## Format
 
 ```markdown
 # NN · [Spec adı]
 
-> **[✅ Tamamlandı / 🟡 Kısmi / ❌ Engelli]** — [Sonucu ve varsa önemli eksikliği tek cümlede anlat.]
+> **[✅ Tamamlandı / 🟡 Kısmi teslim / ❌ Engelli]**
 >
-> **Spec:** [bağlantı] · **Ticket:** [bağlantılar]
+> [Ürün açısından sonuç, varsa teslimi sınırlayan temel durum.]
+>
+> [Spec](/absolute/path/spec.md) · [Ticket NN](/absolute/path/ticket.md)
 
-## Neler yapıldı?
+## Teslim edilen davranışlar
 
-| İşlev | Durum | Nasıl çalışır? |
+| Kabul kriteri | Durum | Teslim edilen davranış |
 | --- | --- | --- |
-| [Somut ürün davranışı] | ✅ / 🟡 / ⏳ / ❌ | [Kullanıcı açısından davranış ve önemli kural] |
+| NN / 1 · [kısa kriter adı] | ✅ Tamamlandı | [Kullanıcı ne yapabilir, önemli koşul veya istisna.] |
+| NN / 2 · [kısa kriter adı] | 🟡 Kısmi | [Gerçekten uygulanan kısmı anlat.] |
 
-## Uygulama yaklaşımı
+## Önemli uygulama kararları
 
-[Kullanıcı akışı veya iş kuralları tablodan anlaşılmıyorsa kısa adımlarla açıkla.
-Gerekli teknik kararları, nedenleri ve ilgili kod referanslarını birkaç maddeyle ver.]
+- **[Karar]:** [Neden bu yaklaşım seçildi ve hangi davranışı sağlıyor?]
+  [İlgili kod veya dokümantasyon](/absolute/path/file).
 
 ## Açık kalanlar
 
-[Varsa eksik davranışı, nedenini ve kapatma koşulunu yaz.
-Kullanıcının yapması gerekeni açıkça ayır. Eksik yoksa bu bölümü atla.]
+| Açık kontrol | Durum | Kapatma koşulu |
+| --- | --- | --- |
+| [Kriter referansı + eksik davranış] | [🟡 Doğrulama bekliyor / ⏳ Bağımlı / ❌ Eksik] | [Ne yapılınca kapanır, gerekiyorsa kim yapar?] |
+
+[Ürün sahibinden gerçekten bir işlem gerekiyorsa onu açıkça belirt.]
 ```
 
-## Yazım kuralları
+## Raporlama kuralları
 
-- Her kabul kriterini kapsa; birlikte anlamlı olan davranışları grupla. ✅ doğrulandı, 🟡 uygulandı ancak doğrulaması eksik, ⏳ bağımlılık nedeniyle açık, ❌ uygulanmadı veya başarısız. Durumu kanıta göre ver.
-- Önemli sonucu başa koy; ürün dilini kullan. Teknik seçimin kullanıcı davranışını nasıl sağladığını açıkla; teknik dosya envanteri yerine birkaç anlamlı referans ver.
-- Her bilgiyi bir kez anlat. Sayısal rozet toplamı, ayrı test ve gerçek ortam kanıtı tablosu, rutin komut çıktısı, commit geçmişi ve sonraki faz planı ekleme. Teknik ayrıntı yalnız anlamayı kolaylaştırıyorsa yer alsın.
-- Başarısız ve doğrulanmamış kabul kriterlerini gizleme. Test sayısı veya testin nerede çalıştığı ancak açık bir durumun nedenini açıklamak için gerekliyse kullan.
-- Geçici rapordaki yerel dosya bağlantıları mutlak olmalı. Gizli değerleri, kişisel içerikleri ve ham logları dışarıda bırak.
+- **İzlenebilirlik:** Kriterleri ticket numarası ve listedeki sırası ile referansla; örneğin `02 / 1`. Birleşik kriterin bölümlerini gerekirse ayrı satırlarda göster ama aynı referansı koru. Çok ticket'lı spec'lerde tabloyu ticket bazında gruplayabilirsin. Her kriter raporda karşılık bulmalı.
+- **Durum:** ✅ Tamamlandı = uygulanmış ve doğrulanmış; 🟡 Kısmi = kriterin bir bölümü tamamlanmış; 🟡 Doğrulama bekliyor = uygulama mevcut ama kontrol yapılmamış; ⏳ Bağımlı = gerekli başka davranış henüz yok; ❌ Eksik/Başarısız = gerekli davranış yok veya kontrol başarısız. Emoji yanında metin kullan. Genel teslim durumu ticket'larla uyumlu olsun.
+- **Ürün sonucu:** Başlık ve ilk cümle en önemli bilgiyi verir. Kullanıcının gözleyeceği davranışı, gerekiyorsa sınırını anlat. Çalışan altyapıyı mevcut olmayan bir kullanıcı özelliği gibi sunma; geliştirme ortamındaki başarıyı production teslimi olarak niteleme.
+- **Teknik gerekçe:** Gerçekten önemli kararları seç; yaklaşım ve gerekçesini kısa anlat, birkaç anlamlı bağlantı kullan. Tekrar eden veya yalnız dosya envanteri olan bilgiyi çıkar. Karmaşık iş akışlarında kısa adımlar veya diyagram eklenebilir.
+- **Açık kontrol:** Uygulanmış ancak doğrulanmamış davranışı uygulanmamış davranıştan ayır. Kapatma koşulunu yaz. Kullanıcının yapabileceği işlemi agent'ın sorumluluğuyla karıştırma. Açık iş yoksa bölümü atla.
+- **Doğrulama:** Başarısız/atlanmış kontroller teslim kararını etkiliyorsa ilgili kriter veya açık işte belirt. Rutin test sayıları, ayrı test/gerçek ortam tabloları, ham loglar, commit geçmişi ve sonraki faz planı ekleme.
+- Geçici rapordaki yerel dosya bağlantıları mutlak olmalı; secret ve kişisel içerik dışarıda kalmalı.
 
 ## Tasarım dayanağı
 
-- [GOV.UK – Writing user stories](https://www.gov.uk/service-manual/agile-delivery/writing-user-stories): kullanıcı sonucu ve kabul kriterleri.
-- [GOV.UK – Create a clear structure](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-structure/): en önemli bilgiyi başa koy, tekrarları azalt.
-- [Keep a Changelog](https://keepachangelog.com/en/2.0.0/): tüm değişiklikler yerine okuyucu için önemli değişiklikler.
+[Spec teslim raporu araştırması](../research/spec-delivery-report.md): GitHub/GitLab/Stripe ürün anlatımı, Microsoft kabul izlenebilirliği, Google teknik karar gerekçeleri, Atlassian paydaş iletişimi ve Scrum Definition of Done.
