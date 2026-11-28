@@ -1,59 +1,64 @@
 # Spec implementation report
 
-Her spec için, spec klasöründe tek bir `implementation.md` tut. Raporun okuyucusu ürün sahibi ve sonraki implementer agent'tır; spec ve ticket'lar gereksinimlerin kaynağı, rapor ise teslim edilen davranışın ve doğrulamanın kaydıdır.
+`$implement-spec` tesliminde ürün sahibine doğrudan okunabilir bir Markdown raporu sun. Spec ve ticket'lar gereksinimlerin kalıcı kaynağıdır; bu rapor yalnız teslim çıktısıdır.
 
-## Ne zaman yazılır?
+## Teslim
 
-- `$implement-spec` çalışmasında her ticket integration branch'e alındıktan sonra ilgili satırları güncelle.
-- Spec tamamlandığında veya çalışma bir engel nedeniyle devredildiğinde raporu son kod, ticket durumu ve doğrulama sonuçlarıyla eşleştir.
-- Sonraki bir ticket önceki spec'in açık kontrolünü doğrularsa önceki raporu da güncelle.
+- Her ticket merge'ünden sonra doğrulama kanıtlarını topla; spec tamamlandığında veya engel nedeniyle devredildiğinde güncel kod, ticket ve kanıtları birleştir.
+- Repo dışında benzersiz bir geçici dizin oluştur (`mktemp -d`) ve raporu orada `implementation.md` olarak yaz. Raporu Git'e veya spec klasörüne ekleme.
+- Son yanıtta sonuç durumunu, açık kontrolleri ve raporun mutlak dosya bağlantısını ver. Raporun kendisini sohbet içinde tekrarlama.
 
-## Şablon
+## Format
 
 ```markdown
-# NN — [Spec adı]: Implementation report
+# NN · [Spec adı]
 
-**Durum:** Tamamlandı / Kısmi / Engelli
-**Spec / ticket'lar:** [Göreli bağlantılar]
-**Integration branch:** [branch]
-**Kod referansı:** [Son kod commit SHA]
+> **[Durum]** — [Tek cümlelik sonuç / açık kontrol sayısı]
+>
+> **Ticket:** [Bağlantılar] · **Branch:** [branch] · **Kod:** [commit SHA]
 
-## Özet
+## Sonuç
 
-[Problemi, çalışmanın amacını ve teslim edilen sonucu ürün diliyle anlat.]
+[Ürün sahibinin artık ne yapabildiğini ve temel iş kuralını 2–3 cümleyle anlat.]
 
-## Gereksinim ve doğrulama matrisi
+| ✅ Doğrulandı | 🟡 Doğrulama bekliyor | ⏳ Bağımlı | ❌ Başarısız |
+| :---: | :---: | :---: | :---: |
+| **[sayı]** | **[sayı]** | **[sayı]** | **[sayı]** |
 
-| Ticket / gereksinim | Durum | Nasıl uygulandı? | Doğrulama ve kanıt |
-| --- | --- | --- | --- |
-| [Kriter veya davranış] | ✅ Doğrulandı | [Mekanizma ve kod bağlantısı] | [Test adı, gerçek ortam kontrolü veya diğer kanıt] |
+## Neler teslim edildi?
 
-## Nasıl çalışır?
+| Gereksinim | Durum | Nasıl çalışıyor / gözlem |
+| --- | --- | --- |
+| [Ticket kriterinden somut davranış] | [Durum rozeti] | [Kısa davranış ve kanıt; teknik jargon olmadan] |
 
-[Kullanıcı akışı, iş kuralları, veri akışı ve hata davranışı.
-Anlamayı kolaylaştırıyorsa küçük bir Mermaid diyagramı kullan.]
+## Kullanırken ne olacak?
 
-## Teknik değişiklikler
+[Kullanıcı akışını ve iş kurallarını kısa, numaralı adımlarla anlat.
+Faydalıysa küçük Mermaid diyagramı ekle; akış metinle de anlaşılabilmeli.]
 
-[Önemli modüller, API/route sözleşmeleri, veri modeli/migration,
-entegrasyonlar ve kararların gerekçesi; göreli kod bağlantıları.]
+## Nasıl geliştirildi?
 
-## Doğrulama
+[Önemli teknik kararlar, gerekçeleri ve ilgili kod/test bağlantıları.
+En fazla birkaç satırlık tablo veya kısa liste.]
 
-[Çalıştırılan komut, ortam, başarılı/başarısız/atlanmış sonuçlar.
-Otomatik test ile gerçek ortam doğrulamasını ayır.]
+## Test ve gerçek ortam kanıtı
 
-## Açık kalanlar ve sonraki faz
+| Koşu | Sonuç |
+| --- | --- |
+| [Son doğrulama komutu, tarih ve ortam] | [Geçen, başarısız, atlanan kontroller] |
+| [Önceki doğrulama veya gerçek ortam kontrolü] | [Ayrı kanıt] |
 
-[Her eksik kontrol için gerekçe, bağlı ticket, kapatma koşulu;
-ürün sahibinden gereken işlem varsa belirt. Yoksa "Yok".]
+## Açık kontroller
+
+[Kontrol, neden açık ve kapatma koşulu; kullanıcıdan gereken işlem varsa açıkça belirt.
+Açık kontrol yoksa "Yok".]
 ```
 
-## Tamamlama kuralları
+## Kurallar
 
-- Matriste her ticket kabul kriterini kapsa. Bir kriter birden fazla davranış içeriyorsa ayrı satırlara böl.
-- Durumu kanıta göre yaz: **✅ Doğrulandı** (test veya gözlem), **🟡 Uygulandı, doğrulanmadı**, **⏳ Sonraki ticket/bağımlılık**, **❌ Eksik veya başarısız**. Genel durum ancak bütün kapsam ve kabul kriterleri doğrulandığında Tamamlandı olur.
-- Kullanıcı davranışını ve nedenini önce, teknik ayrıntıyı sonra anlat. Her önemli iddiayı ilgili kod, test veya gerçek ortam gözlemine bağla; dosya listesi veya commit özetiyle yetinme.
-- Ticket checkbox ve status değerleriyle rapor tutarlı olmalı. Başarısız ve atlanan kontrolleri açıkça belirt. Önceden yapılan testleri son çalıştırmış gibi sunma.
-- Ortam değişkenlerinin yalnız adını yaz; bağlantı dizesi, token, secret, kişisel içerik veya ham log ekleme.
-- Raporu integration branch'e dahil et ve son yanıtta bağlantısını paylaş.
+- Her ticket kabul kriterini matriste kapsa. Birleşik kriterleri ayrı doğrulanabilir davranışlara böl; özet sayıları matristen hesapla.
+- ✅ gözlem/test ile doğrulandı; 🟡 uygulandı ancak doğrulanmadı; ⏳ bağımlılık nedeniyle açık; ❌ eksik/başarısız. Genel durumu ticket durumundan ve kanıttan türet.
+- Son test koşusunu önceki koşulardan ayır; her atlamayı adı ve nedeniyle yaz. Gerçek ortam gözlemi ile otomatik test kanıtını ayırt et.
+- Kullanıcıya dönük davranışı önce, teknik gerekçeyi sonra ver. Uzun dosya listeleri yerine anlamlı kod referansları kullan. Geçici dizindeki bağlantılar mutlak yerel dosya yolu olmalı.
+- Açık kontrollerde yalnız bu spec'in eksik doğrulamasını anlat; sonraki faz planı veya başka spec'in kapsam özetini ekleme.
+- Ortam değişkenlerinin yalnız adını yaz; secret, bağlantı dizesi, token, özel içerik ve ham logları dışarıda bırak.
