@@ -1,14 +1,14 @@
 # Spec implementation report
 
-`$implement-spec` tesliminde ürün sahibine neyin eklendiğini, nasıl çalıştığını, hangi teknik değişikliklerin yapıldığını ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir.
+Yalnızca kullanıcının `$implement` veya `$implement-spec` çağrısıyla başlattığı implementasyon çalışmasının tesliminde ürün sahibine neyin eklendiğini, nasıl çalıştığını, hangi teknik değişikliklerin yapıldığını ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir.
 
 ## Teslim
 
-1. Spec çalışmasının integration branch başlangıç referansını kaydet. Teslimde son kodu, spec’i, ticket kabul kriterlerini, bu aralıktaki diff’i ve doğrulama sonuçlarını karşılaştır. Durumu gerçek sonuçlardan belirle.
+1. Implementasyon başlangıç referansını (mevcut branch veya integration branch) kaydet. Teslimde son kodu, spec’i, ticket kabul kriterlerini, bu aralıktaki diff’i ve doğrulama sonuçlarını karşılaştır. Durumu gerçek sonuçlardan belirle.
 2. Repo dışında benzersiz bir geçici dizinde (`mktemp -d`) `implementation.md` oluştur. Git'e ekleme.
 3. Son yanıtta önemli sonucu ve raporun mutlak dosya bağlantısını paylaş.
 
-Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen doğrulama sonuçlarını içerir.
+Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen doğrulama sonuçlarını içerir. Implementasyon içindeki `$code-review` kendi Standards ve Spec bulgularını kendi formatında üretir; raporu review ve gerekli düzeltmelerden sonra hazırla. Bağımsız `$code-review` veya başka görevler bu sözleşmeyi tetiklemez.
 
 ## Format
 
