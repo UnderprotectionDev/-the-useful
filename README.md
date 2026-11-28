@@ -12,7 +12,7 @@ bun run hooks
 bun run dev
 ```
 
-Open the URL printed by Vite. The home page and `/status?view=details` exercise SSR, validated URL state, native Start server functions, and oRPC/Query. The status page is a temporary integration check, not library functionality. `/api/health` is a minimal process health endpoint.
+Open the URL printed by Vite. The home page opens the private Library after sign-in. The `/status?view=details` page exercises SSR, validated URL state, native Start server functions, and oRPC/Query. The status page is a temporary integration check, not library functionality. `/api/health` is a minimal process health endpoint.
 
 Optional configuration is documented in `.env.example`. Only `VITE_` variables are public build inputs; server configuration is read and validated separately at runtime.
 
@@ -40,3 +40,15 @@ Nitro emits a standalone Bun server under `.output/`. Set `HOST` and `PORT` as n
 - The shadcn Base UI button is registry-generated with the project's shared `cn` helper. Use the installed shadcn CLI and `components.json` when adding more components.
 - TanStack Start creates the router and QueryClient per request; SSR calls oRPC directly with the active request context. Browser calls use the same typed router through Fetch.
 - The status page and RPC procedure are intentionally unauthenticated and contain no user data. The private-access ticket governs the access boundary for product functionality.
+
+## Private sign-in
+
+Configure the server variables in `.env.example` in your local `.env`. Create a Google OAuth web client with the authorized redirect URI `<BETTER_AUTH_URL>/api/auth/callback/google`. Set the stable Google account subject and a stable local owner ID before signing in. The application permits only that account; public signup and password sign-in are not provided. Use an HTTPS origin for production and a strong, randomly generated auth secret.
+
+Apply the database migration before the first sign-in:
+
+```sh
+bun --bun x drizzle-kit migrate
+```
+
+Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.

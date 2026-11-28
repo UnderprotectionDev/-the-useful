@@ -1,8 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { HomeView } from "@/features/foundation/ui/views/home-view";
+import { LibraryView } from "@/features/library/ui/views/library-view";
+import { rpc } from "@/lib/orpc/client";
 
 export const Route = createFileRoute("/")({
   ssr: true,
-  component: HomeView,
+  headers: () => ({ "Cache-Control": "private, no-store" }),
+  beforeLoad: async () => {
+    try {
+      await rpc.library.open();
+    } catch {
+      redirect({ to: "/login", search: { denied: false }, throw: true });
+    }
+  },
+  component: LibraryView,
 });
