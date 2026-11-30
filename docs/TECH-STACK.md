@@ -30,9 +30,12 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 | Tarih / kimlik | UTC / `timestamptz`, `Intl`, PostgreSQL `uuid`; gerekirse Bun UUIDv7 |
 
 - TypeScript strict, `moduleResolution: Bundler`, `skipLibCheck: true`, `baseUrl` yok; Vite `resolve.tsconfigPaths: true`, `optimizeDeps.exclude: ['bun']`, `ssr.external: ['bun']`. Global CSS root route'ta side-effect import.
-- Router URL state, Query server state, React local UI state; ayrı global store yok. Her SSR isteğine ayrı QueryClient.
+- Kaydedilecek form alanlarının taslak değerlerini, alan hatalarını ve gönderim yaşam döngüsünü TanStack Form yönetir. Şema doğrulamasında Zod kullanılır.
+- UI bileşeninin yerleşik davranışı gereksinimi karşılıyorsa bileşenin kendi API’sini kullan. Davranışı başka bir kaynak yönetiyorsa bileşeni doğrudan o kaynağa bağla. Mevcut veriden hesaplanabilen görünüm değerlerini okurken türet.
+- URL ile paylaşılabilen arama ve filtreler Router'a, sunucudan okunan veri ve önbelleği Query'ye, yalnızca ekrana özgü, bağımsız ve zaman içinde değişen geçici durum React’e aittir. Her SSR isteğine ayrı QueryClient oluşturulur. Ayrı global store yoktur.
+- Web arayüzünden domain verisi okuma ve yazma işlemleri feature'ın oRPC procedure'ından geçer. İstemci doğrudan çağrılar için `rpc`, Query entegrasyonu için `rpcQuery` kullanır. Start server function, çalışma zamanı sürümünü okumak gibi framework'e özgü çağrılar içindir. Better Auth, MCP, health, dosya aktarımı ve export kendi protokol girişlerini kullanır.
 - oRPC Fetch handler Start server route içinde; `RPCLink` için `origin` + göreli `url`; SSR'da isomorphic/direct router client ve istek context'i.
-- Yeni kayıtta açık kaydetme; mevcut kayıtta sıralı ve çakışma kontrollü autosave. Pacer async queue `concurrency: 1`, effect kurulumunda `start()`, Query mutation/invalidation. Env'de server/client ayrımı.
+- Yeni kayıtta açık kaydetme; mevcut kayıtta sıralı ve çakışma kontrollü autosave. Otomatik kaydedilen form alanlarında da taslak değerler ve alan hataları Form’da kalır. Pacer yazmaları sıralar. Pacer async queue `concurrency: 1`, effect kurulumunda `start()`, Query mutation/invalidation. Env'de server/client ayrımı.
 
 ## UI ve editör
 
