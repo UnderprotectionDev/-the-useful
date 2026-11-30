@@ -1,6 +1,6 @@
 # Space ve Koleksiyon Ağacını Yönetme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -58,4 +58,5 @@ Kullanıcı dört başlangıç Space’iyle işe başlar, kendi Space ve koleksi
 - Kaynak faz: [02-organize](../../workflow/02-organize/phase-context.md).
 - PRD izlenebilirliği: FR-01, FR-02, FR-03 · V-11, V-12, V-19. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [03 — Başlangıç Space'leri ve yeni Space](tickets/03-spaces.md), [04 — İç içe Collection oluşturma](tickets/04-subcollections.md), [05 — Space ve Collection yeniden adlandırma](tickets/05-rename-collection.md), [06 — Collection alt ağacını taşıma](tickets/06-move-collection.md).
-- Açık teknik kararlar: ad karşılaştırma ve normalizasyon politikası, eşzamanlı taşımada döngü koruması. DB kardeş adı kısıtı ve recursive CTE yaklaşımı TECH-STACK'te belirlenmiştir. PRD §17 ve TECH-STACK açık kararları esas alınır.
+- Teknik kararlar: Collection adları trim ve Unicode NFC normalizasyonundan sonra büyük/küçük harfe duyarlı biçimde karşılaştırılır. DB kardeş adı kısıtı kökleri de kapsar. Recursive CTE ile alt ağaç kontrolü ve owner başına transaction kilidi eşzamanlı taşımalarda döngüyü önler. Başlangıç Space’leri owner başına bir kez oluşturulur.
+- Doğrulama: Bun 1.4.5 ve izole PostgreSQL 16 ile `bun run verify`, Drizzle schema kontrolü ve yeni migration SQL lint kontrolü geçti. Membership koruma koşulu, Membership davranışı kendi fazında uygulandığında doğrulanabilir.

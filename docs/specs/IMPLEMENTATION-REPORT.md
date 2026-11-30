@@ -1,6 +1,6 @@
 # Spec implementation report
 
-Yalnızca kullanıcının `$implement` veya `$implement-spec` çağrısıyla başlattığı implementasyon çalışmasının tesliminde ürün sahibine neyin eklendiğini, nasıl çalıştığını, hangi teknik değişikliklerin yapıldığını ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir.
+Yalnızca kullanıcının `$implement` veya `$implement-spec` çağrısıyla başlattığı implementasyon çalışmasının tesliminde ürün sahibine neyin eklendiğini, nasıl çalıştığını, hangi teknik değişikliklerin yapıldığını, nasıl test edileceğini ve neyin eksik kaldığını anlatan kısa bir Markdown raporu hazırla. Spec ve ticket'lar kalıcı gereksinim kaynağıdır; rapor bir teslim özetidir.
 
 ## Teslim
 
@@ -31,6 +31,17 @@ Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen 
 - **[Teknoloji / modül / yapısal değişiklik]:** [Somut olarak ne eklendi veya değiştirildi, ne için kullanılıyor.] [Kod veya belge](/absolute/path/file)
 - **[Veri, API, entegrasyon, UI veya başka önemli değişiklik]:** [Ne yapıldı, neden.]
 
+## Nasıl test edilir?
+
+[Başlangıç ekranı veya gerekli oturum; tek kısa cümle.]
+
+### 1. [Test edilecek işlev]
+
+- [Kısa tarayıcı eylemi.]
+- [Sonraki eylem ve gerekirse örnek girdi.]
+
+**Beklenen:** [Gözlemlenebilir başarılı/hatalı sonuç.]
+
 ## Açık kalanlar
 
 - **[Eksik veya doğrulanmamış davranış]:** [Neden açık, ne zaman kapanır.]
@@ -53,7 +64,13 @@ Spec ve ticket'lar beklenen davranışı tanımlar; Git diff teslim edilen deği
 | UI, route, feature view | Kullanıcı hangi ekrandan hangi eylemi yapabiliyor; önemli boş, hata veya erişim durumları. |
 | API, RPC, server | Yeni işlemin ne yaptığı, izinleri, önemli sınırları veya sözleşme değişikliği. |
 | Env example, config, README, scripts | Yeni entegrasyon, yapılandırma veya çalışma gereksinimi; kullanıcıdan aksiyon gerekiyor mu? |
-| Testler | Hangi davranışlar gerçekten doğrulandı, hangi önemli kontrol açık? Ticket işaretini tek başına doğrulama sayma; diff de yalnız uygulamanın varlığına işaret eder. Rutin test envanteri çıkarma. |
+| Testler | Hangi davranışlar gerçekten doğrulandı, hangi önemli kontrol açık? Kullanıcının aynı davranışı yeniden sınayabileceği adımları gerçek route, işlem ve testlerden çıkar. Ticket işaretini tek başına doğrulama sayma; diff de yalnız uygulamanın varlığına işaret eder. Rutin test envanteri çıkarma. |
+
+## Nasıl test edilir? — içerik kuralı
+
+Bu zorunlu bölüm ürün sahibinin uygulamayı tarayıcıda bizzat sınayabilmesi için kısa, sıralı bir kullanım senaryosudur. Gerekli başlangıç ekranını/oturumu bir cümlede belirt. Her işlevi numaralı kısa bir alt başlıkla ayır. Altında tıklanacak gerçek UI eylemlerini, gerekirse örnek girdileri kısa maddelerle yaz; sonunda ayrı bir **Beklenen:** satırında görünür sonucu belirt. Aynı örnek veriyi sonraki senaryolarda yeniden kullan. Bir maddeye çok sayıda eylem ve sonuç sıkıştırma.
+
+Teslim edilen her kullanıcıya açık davranışı (başarı, validation, hata, kalıcılık dahil) bu adımlarla kapsa. Teknik ayrıntıyı, başka kurulum tariflerini, otomatik test komutlarını ve sonuçlarını bu bölüme taşıma. UI'sız özelliklerde gerçek istemci/API/CLI kullanımını kısa adımlarla göster; tarayıcıda gözlemlenemeyen değişmezleri ilgili otomatik testte doğrula ve gerekiyorsa teknik notta belirt. Manuel kılavuzu çalıştırılmış test sonucu gibi sunma.
 
 ## Gerekirse ekle
 
@@ -78,7 +95,7 @@ Ek bloklar olmadan da rapor tamdır. Normal ürün tablosu ve teknik maddeler ye
 - **Teknik değişiklikler:** Eklenen veya değiştirilen önemli kütüphane, teknoloji, bileşen, route/API, şema/migration, entegrasyon ve yapılandırmayı açıkça isimlendir. Ne yapıldığını ve hangi amaçla kullanıldığını anlat; önemli kararın gerekçesini gerektiğinde ekle. Teknoloji ismini gizleme, tüm dosya/dependency listesini de dökme. Birkaç anlamlı kod bağlantısı kullan.
 - **Kapsam:** Kullanıcıya açık işlev ile teknik altyapıyı ayır; mevcut olmayan özelliği tamamlandı olarak gösterme. Yerel çalışma ortamındaki başarıyı production teslimi olarak niteleme.
 - **Açık iş:** Yalnız bu spec'in kapsamındaki eksik implementasyonu ve henüz yapılmamış doğrulamayı listele; kapatma koşulunu açıkla. Başka spec'e ait ürün davranışını burada eksik iş olarak gösterme. Kabul kriteri başka spec'in uygulanmasına bağlı bir kontrol içeriyorsa bunu ayrı kısa kapsam/kabul kriteri notunda belirt; kriterin/ticket'ın gerçek durumunu koru. Kullanıcıdan gerekli aksiyonu ancak gerçekten varsa belirt. Bu spec'e ait açık iş yoksa bölümü atla.
-- **Okunabilirlik:** Kısa özet, taranabilir tablo ve somut teknik maddeler. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Rutin test sayıları, ayrı test/gerçek ortam tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
+- **Okunabilirlik:** Kısa özet, taranabilir tablo ve somut teknik maddeler. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Test adımları kısa ve doğrudan uygulanabilir olmalı. Rutin test sayıları, ayrı test/gerçek ortam döküm tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
 - Geçici rapordaki bağlantılar mutlak yerel dosya yolu olmalı; gizli değerler ve kişisel içerik dışarıda kalmalı.
 
 ## Tasarım dayanağı

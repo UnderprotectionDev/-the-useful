@@ -3,7 +3,8 @@
   "entry": [
     "src/routes/**/*.{ts,tsx}",
     "src/**/*.test.{ts,tsx}",
-    "tests/integration/**/*.test.ts"
+    "tests/integration/**/*.test.ts",
+    "tests/e2e/fixtures/owner-session.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}",

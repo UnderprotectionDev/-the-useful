@@ -61,7 +61,11 @@ For the real PostgreSQL integration test, create a disposable empty database and
 bun test tests/integration/private-access.database.test.ts
 ```
 
-This uses Better Auth's test-only fixture to create two independent sessions, checks Library identity, private file byte integrity and logout. It does not verify the actual Google callback.
+This uses Better Auth's test-only fixture to create two independent sessions, checks Library identity, private file byte integrity and logout. It also verifies Collection hierarchy changes, including concurrent moves. It does not verify the actual Google callback.
+
+To include the authenticated Collection browser flow in verification, use the same disposable database and test-only environment with `PRIVATE_ACCESS_TEST_DATABASE=1`, and run `bun run verify` instead of the standalone integration test. The integration suite prepares an owner fixture; Playwright obtains independent test sessions without connecting to Google. Start with a fresh disposable database for each full verification run.
+
+Collection names are trimmed and Unicode-normalized (NFC), then compared case-sensitively within the same parent, including the Library root. Spaces are root Collections, not a separate record type.
 
 ### CI quality checks
 

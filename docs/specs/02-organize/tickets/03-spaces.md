@@ -6,10 +6,14 @@
 
 **Blocked by:** [02 — Özel Library oturumunu açma](../../01-private-access/tickets/02-private-access.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] İlk girişte Design, Engineering, Product ve AI & Workflows birer kez bulunur.
-- [ ] Kullanıcı yeni kök Collection açar ve yeniden girişte aynı kimlikle görür.
-- [ ] Aynı adlı kök oluşturma reddedilir.
+- [x] İlk girişte Design, Engineering, Product ve AI & Workflows birer kez bulunur.
+- [x] Kullanıcı yeni kök Collection açar ve yeniden girişte aynı kimlikle görür.
+- [x] Aynı adlı kök oluşturma reddedilir.
+
+## Implementation and verification
+
+İzole PostgreSQL/oRPC ile eşzamanlı ilk açılış, iki ayrı owner oturumunda aynı kimlikler ve kök ad çakışması doğrulandı. Playwright ile kök oluşturma ve ad çakışması kontrol edildi.
