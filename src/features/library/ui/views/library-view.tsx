@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CollectionsView } from "@/features/collections/public";
 import { authClient } from "@/lib/auth/client";
 
 export const LibraryView = () => {
@@ -20,7 +21,7 @@ export const LibraryView = () => {
   return (
     <section className="space-y-6">
       <h1 className="text-3xl font-semibold">Library</h1>
-      <p>Your private Library is ready.</p>
+      <CollectionsView />
       <Button
         onClick={() => {
           void signOut();

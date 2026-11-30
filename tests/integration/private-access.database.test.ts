@@ -91,6 +91,113 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(await libraryClient(second.headers).library.open()).toEqual({
       id: ownerId,
     });
+    const { collections } = libraryClient(first.headers);
+    const [initial, simultaneous] = await Promise.all([
+      collections.list(),
+      libraryClient(second.headers).collections.list(),
+    ]);
+    expect(simultaneous).toEqual(initial);
+    expect(initial.map(({ name }) => name)).toEqual([
+      "AI & Workflows",
+      "Design",
+      "Engineering",
+      "Product",
+    ]);
+    expect(await libraryClient(second.headers).collections.list()).toEqual(
+      initial
+    );
+    const space = await collections.create({
+      name: "Personal",
+      parentId: null,
+    });
+    expect(
+      await libraryClient(second.headers).collections.list()
+    ).toContainEqual(space);
+    expect(
+      collections.create({ name: "Personal", parentId: null })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    const design = initial.find(({ name }) => name === "Design");
+    if (!design) {
+      throw new Error("Missing Design Space");
+    }
+    const child = await collections.create({
+      name: "Navigation",
+      parentId: space.id,
+    });
+    const grandchild = await collections.create({
+      name: "Breadcrumbs",
+      parentId: child.id,
+    });
+    expect(
+      collections.create({ name: "Navigation", parentId: space.id })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    const otherChild = await collections.create({
+      name: "Navigation",
+      parentId: design.id,
+    });
+    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
+    expect(await collections.get({ id: otherChild.id })).toEqual(otherChild);
+    const renamed = await collections.rename({
+      id: space.id,
+      name: "Personal Library",
+    });
+    expect(renamed).toEqual({ ...space, name: "Personal Library" });
+    expect(await collections.get({ id: child.id })).toEqual(child);
+    expect(
+      collections.rename({ id: space.id, name: "Design" })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(
+      await libraryClient(second.headers).collections.get({ id: space.id })
+    ).toEqual(renamed);
+    expect(
+      collections.move({ id: child.id, parentId: design.id })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(
+      collections.move({ id: space.id, parentId: grandchild.id })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(
+      collections.move({ id: space.id, parentId: space.id })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await collections.get({ id: child.id })).toEqual(child);
+    const moved = await collections.move({ id: space.id, parentId: design.id });
+    expect(moved).toEqual({ ...renamed, parentId: design.id });
+    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
+    expect(
+      await libraryClient(second.headers).collections.list()
+    ).toContainEqual(moved);
+    const concurrentA = await collections.create({ name: "A", parentId: null });
+    const concurrentB = await collections.create({ name: "B", parentId: null });
+    const oppositeMoves = await Promise.allSettled([
+      collections.move({ id: concurrentA.id, parentId: concurrentB.id }),
+      collections.move({ id: concurrentB.id, parentId: concurrentA.id }),
+    ]);
+    expect(
+      oppositeMoves.filter(({ status }) => status === "fulfilled")
+    ).toHaveLength(1);
+    expect(
+      oppositeMoves.filter(({ status }) => status === "rejected")
+    ).toHaveLength(1);
+    expect(await collections.get({ id: child.id })).toEqual(child);
+    const renamedDesign = await collections.rename({
+      id: design.id,
+      name: "Design renamed",
+    });
+    expect(await collections.list()).toContainEqual(renamedDesign);
+    const renamedTree = await collections.list();
+    expect(renamedTree.filter(({ name }) => name === "Design")).toHaveLength(0);
+    expect(await collections.rename({ id: design.id, name: "Design" })).toEqual(
+      design
+    );
+    expect(await collections.move({ id: space.id, parentId: null })).toEqual(
+      renamed
+    );
+    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
+    expect(
+      libraryClient(otherSession.headers).collections.list()
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(
+      libraryClient(new Headers()).collections.list()
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     const response = await downloadAsset(fileRequest(first.headers), assetId);
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);

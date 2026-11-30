@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
 import { Route as ApiAssetsAssetIdRouteImport } from './routes/api/assets.$assetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc.$'
@@ -42,6 +43,12 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OwnerCollectionsCollectionIdRoute =
+  OwnerCollectionsCollectionIdRouteImport.update({
+    id: '/collections/$collectionId',
+    path: '/collections/$collectionId',
+    getParentRoute: () => OwnerRouteRoute,
+  } as any)
 const ApiAssetsAssetIdRoute = ApiAssetsAssetIdRouteImport.update({
   id: '/api/assets/$assetId',
   path: '/api/assets/$assetId',
@@ -63,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
   '/api/health': typeof ApiHealthRoute
+  '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -72,6 +80,7 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/api/health': typeof ApiHealthRoute
   '/': typeof OwnerIndexRoute
+  '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -83,6 +92,7 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/api/health': typeof ApiHealthRoute
   '/_owner/': typeof OwnerIndexRoute
+  '/_owner/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -94,6 +104,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/status'
     | '/api/health'
+    | '/collections/$collectionId'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -103,6 +114,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/api/health'
     | '/'
+    | '/collections/$collectionId'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -113,6 +125,7 @@ export interface FileRouteTypes {
     | '/status'
     | '/api/health'
     | '/_owner/'
+    | '/_owner/collections/$collectionId'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_owner/collections/$collectionId': {
+      id: '/_owner/collections/$collectionId'
+      path: '/collections/$collectionId'
+      fullPath: '/collections/$collectionId'
+      preLoaderRoute: typeof OwnerCollectionsCollectionIdRouteImport
+      parentRoute: typeof OwnerRouteRoute
+    }
     '/api/assets/$assetId': {
       id: '/api/assets/$assetId'
       path: '/api/assets/$assetId'
@@ -191,10 +211,12 @@ declare module '@tanstack/react-router' {
 
 interface OwnerRouteRouteChildren {
   OwnerIndexRoute: typeof OwnerIndexRoute
+  OwnerCollectionsCollectionIdRoute: typeof OwnerCollectionsCollectionIdRoute
 }
 
 const OwnerRouteRouteChildren: OwnerRouteRouteChildren = {
   OwnerIndexRoute: OwnerIndexRoute,
+  OwnerCollectionsCollectionIdRoute: OwnerCollectionsCollectionIdRoute,
 }
 
 const OwnerRouteRouteWithChildren = OwnerRouteRoute._addFileChildren(
