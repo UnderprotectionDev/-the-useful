@@ -15,7 +15,8 @@ const sizes = await Promise.all(
   )
 );
 const total = sizes.reduce((sum, size) => sum + size, 0);
-const limit = 210 * 1024;
+// Includes Collection guidance and its required Pacer autosave runtime.
+const limit = 220 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
