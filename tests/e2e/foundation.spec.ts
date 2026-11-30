@@ -80,7 +80,7 @@ test("hydration reuses SSR query data, navigation and refresh use typed RPC", as
   await expect(
     page.getByRole("heading", { name: "The Useful Parts" })
   ).toBeVisible();
-  await page.getByRole("link", { name: "Check application status" }).click();
+  await page.getByRole("link", { name: "Status" }).click();
   await expect(
     page.getByRole("heading", { name: "Application status" })
   ).toBeVisible();

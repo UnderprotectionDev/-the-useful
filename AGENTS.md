@@ -22,3 +22,5 @@
 
 - Set up the verification environment as needed using [README](README.md#verification).
 - Before handoff, check every applicable ticket acceptance criterion and run `bun run verify`. Report any failed or unverified checks.
+- Implementation (`$implement`, `$implement-spec` only): follow the [implementation report contract](docs/specs/IMPLEMENTATION-REPORT.md) at implementation handoff, after review; deliver a temporary, repo-external `implementation.md`.
+- Code review (`$code-review`): use the skill’s own Standards and Spec findings format, including when invoked during implementation. Standalone review produces no implementation report.

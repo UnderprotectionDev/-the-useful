@@ -14,7 +14,11 @@ export const Route = createFileRoute("/api/rpc/$")({
           prefix: "/api/rpc",
           context: createRpcContext(request),
         });
-        return response ?? new Response("Not found", { status: 404 });
+        if (!response) {
+          return new Response("Not found", { status: 404 });
+        }
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
       },
     },
   },

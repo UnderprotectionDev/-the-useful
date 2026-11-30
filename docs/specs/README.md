@@ -6,6 +6,7 @@
 - Her ticket bağımsız bir doğrulanabilir iş dilimidir. `Blocked by` alanı yalnız doğrudan önkoşulları gösterir. Önkoşulları tamamlanan işler başlatılabilir.
 - PRD §14.0 teknik prototipi, faz 17 ile ilişkili erken doğrulama ticket'ı olarak ilk sıradadır. Özel web erişimi bağımsız başlayabilir.
 - PRD §15.2 kabul senaryoları birden fazla dilimi kapsayabilir. Tüm MVP davranışları tamamlandığında iki hedef istemci ve web üzerinden ilgili senaryolar tekrar doğrulanır.
+- `$implement` veya `$implement-spec` tesliminde repo dışında geçici `implementation.md` hazırlanır. [Rapor sözleşmesi](IMPLEMENTATION-REPORT.md).
 
 [PRD](../PRD.md) · [GLOSSARY](../../GLOSSARY.md) · [TECH-STACK](../TECH-STACK.md)
 

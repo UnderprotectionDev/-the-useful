@@ -37,3 +37,11 @@ test("direct execution and Fetch transport share the typed contract", async () =
     result
   );
 });
+
+test("Library access requires an owner session", () => {
+  const context = createRpcContext(new Request("http://localhost/api/rpc"));
+  const direct = createRouterClient(rpcRouter, { context });
+  expect(direct.library.open()).rejects.toMatchObject({
+    code: "UNAUTHORIZED",
+  });
+});

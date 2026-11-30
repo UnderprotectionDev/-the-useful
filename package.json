@@ -17,10 +17,12 @@
     "verify": "bun run check && bun run typecheck && bun run knip && bun run test && bun run build && bun run test:e2e && bun run test:e2e:dev",
     "hooks": "git config core.hooksPath .githooks",
     "intent": "intent",
-    "test:e2e:dev": "E2E_MODE=development playwright test"
+    "test:e2e:dev": "E2E_MODE=development playwright test",
+    "db:migrate": "bun scripts/migrate.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
+    "@better-auth/drizzle-adapter": "1.7.28",
     "@orpc/client": "2.0.0-beta.53",
     "@orpc/server": "2.0.0-beta.53",
     "@orpc/tanstack-query": "2.0.0-beta.53",
@@ -29,8 +31,10 @@
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-router-ssr-query": "1.167.3",
     "@tanstack/react-start": "1.169.7",
+    "better-auth": "1.7.28",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
     "lucide-react": "1.82.0",
     "pino": "10.4.0",
     "react": "19.3.1",
@@ -59,6 +63,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "babel-plugin-react-compiler": "1.0.0",
+    "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "knip": "6.48.0",
