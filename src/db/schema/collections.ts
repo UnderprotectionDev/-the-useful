@@ -1,4 +1,4 @@
-import { pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
@@ -12,6 +12,12 @@ export const collection = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").references((): AnyPgColumn => collection.id),
     name: text().notNull(),
+    purpose: text().notNull().default(""),
+    description: text().notNull().default(""),
+    notes: text().notNull().default(""),
+    guidanceRevision: bigint("guidance_revision", { mode: "number" })
+      .notNull()
+      .default(0),
   },
   (table) => [
     unique("collection_sibling_name")

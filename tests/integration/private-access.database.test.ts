@@ -155,6 +155,92 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(await findCollection(collections, otherChild.id)).toEqual(
       otherChild
     );
+    const readGuidance = { id: grandchild.id };
+    const empty = await collections.getGuidance(readGuidance);
+    expect(empty).toEqual({
+      purpose: "",
+      description: "",
+      notes: "",
+      revision: 0,
+    });
+    const guidance = {
+      purpose: "Find useful breadcrumb patterns",
+      description: "Navigation examples",
+      notes: "Prefer keyboard-accessible examples.\nInclude narrow layouts.",
+    };
+    const saved = await collections.updateGuidance({
+      ...readGuidance,
+      ...guidance,
+      revision: empty.revision,
+    });
+    expect(saved).toEqual({ ...guidance, revision: 1 });
+    expect(
+      await libraryClient(second.headers).collections.getGuidance(readGuidance)
+    ).toEqual(saved);
+    expect(await collections.getGuidance({ id: child.id })).toEqual(empty);
+    const secondCollections = libraryClient(second.headers).collections;
+    const [firstWrite, secondWrite] = await Promise.allSettled([
+      collections.updateGuidance({
+        ...readGuidance,
+        ...saved,
+        purpose: "First editor",
+      }),
+      secondCollections.updateGuidance({
+        ...readGuidance,
+        ...saved,
+        purpose: "Second editor",
+      }),
+    ]);
+    expect(
+      [firstWrite, secondWrite].filter(
+        (result) => result.status === "fulfilled"
+      )
+    ).toHaveLength(1);
+    expect(
+      [firstWrite, secondWrite].filter((result) => result.status === "rejected")
+    ).toMatchObject([{ status: "rejected", reason: { code: "CONFLICT" } }]);
+    const currentGuidance = await collections.getGuidance(readGuidance);
+    expect(currentGuidance.revision).toBe(2);
+    expect(["First editor", "Second editor"]).toContain(
+      currentGuidance.purpose
+    );
+    expect(await secondCollections.getGuidance(readGuidance)).toEqual(
+      currentGuidance
+    );
+    const updatedGuidance = await secondCollections.updateGuidance({
+      ...readGuidance,
+      ...currentGuidance,
+      purpose: "Find accessible patterns",
+      notes: "",
+    });
+    expect(updatedGuidance).toEqual({
+      purpose: "Find accessible patterns",
+      description: guidance.description,
+      notes: "",
+      revision: 3,
+    });
+    expect(
+      collections.updateGuidance({ ...readGuidance, ...saved })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await collections.getGuidance(readGuidance)).toEqual(
+      updatedGuidance
+    );
+    const missingId = crypto.randomUUID();
+    expect(collections.getGuidance({ id: missingId })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(
+      collections.updateGuidance({ id: missingId, ...saved })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(
+      libraryClient(otherSession.headers).collections.getGuidance(readGuidance)
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(
+      libraryClient(new Headers()).collections.updateGuidance({
+        ...readGuidance,
+        ...updatedGuidance,
+      })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     const invalidEdits = await Promise.allSettled([
       collections.rename({ id: space.id, name: "   " }),
       collections.move({ id: space.id, parentId: "not-a-uuid" }),
@@ -194,6 +280,9 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(
       await libraryClient(second.headers).collections.list()
     ).toContainEqual(moved);
+    expect(await collections.getGuidance(readGuidance)).toEqual(
+      updatedGuidance
+    );
     const concurrentA = await collections.create({ name: "A", parentId: null });
     const concurrentB = await collections.create({ name: "B", parentId: null });
     const oppositeMoves = await Promise.allSettled([

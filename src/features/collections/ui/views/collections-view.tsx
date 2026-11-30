@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { collectionPath } from "@/features/collections/hierarchy";
+import { CollectionGuidance } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
 import {
   CreateCollectionForm,
@@ -99,6 +100,7 @@ export const CollectionsView = ({
           onClose={closeForm}
         />
       )}
+      {current && <CollectionGuidance id={current.id} />}
       {current && <h2 className="text-xl font-semibold">Collections</h2>}
       <CollectionTree
         collections={collections}

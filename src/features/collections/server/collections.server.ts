@@ -6,10 +6,13 @@ import { getDatabase } from "@/db/client.server";
 import { user } from "@/db/schema/auth";
 import { collection, collectionInitialization } from "@/db/schema/collections";
 import {
+  collectionGuidance,
   collectionSummary,
   createCollectionInput,
+  getGuidanceInput,
   moveCollectionInput,
   renameCollectionInput,
+  updateGuidanceInput,
 } from "@/features/collections/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -144,7 +147,61 @@ const updateCollection = async (
     .where(and(eq(collection.id, id), eq(collection.ownerId, ownerId)));
 };
 
+const guidanceFields = {
+  purpose: collection.purpose,
+  description: collection.description,
+  notes: collection.notes,
+  revision: collection.guidanceRevision,
+};
+
+const readGuidance = async (ownerId: string, id: string) => {
+  const [result] = await database()
+    .select(guidanceFields)
+    .from(collection)
+    .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
+  if (!result) {
+    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+  }
+  return result;
+};
+
 export const collections = {
+  getGuidance: ownerProcedure
+    .input(getGuidanceInput)
+    .output(collectionGuidance)
+    .handler(
+      async ({ context, input }) =>
+        await readGuidance(context.owner.id, input.id)
+    ),
+  updateGuidance: ownerProcedure
+    .input(updateGuidanceInput)
+    .output(collectionGuidance)
+    .handler(async ({ context, input }) => {
+      const { id, revision, purpose, description, notes } = input;
+      const [updated] = await database()
+        .update(collection)
+        .set({
+          purpose,
+          description,
+          notes,
+          guidanceRevision: sql`${collection.guidanceRevision} + 1`,
+        })
+        .where(
+          and(
+            eq(collection.ownerId, context.owner.id),
+            eq(collection.id, id),
+            eq(collection.guidanceRevision, revision)
+          )
+        )
+        .returning(guidanceFields);
+      if (!updated) {
+        await readGuidance(context.owner.id, id);
+        throw new ORPCError("CONFLICT", {
+          message: "Guidance changed in another session.",
+        });
+      }
+      return updated;
+    }),
   move: ownerProcedure
     .output(collectionSummary)
     .input(moveCollectionInput)

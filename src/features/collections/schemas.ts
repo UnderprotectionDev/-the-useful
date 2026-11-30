@@ -22,3 +22,15 @@ export const collectionSummary = z.object({
   parentId: collectionId.nullable(),
 });
 export type CollectionSummary = z.infer<typeof collectionSummary>;
+
+export const collectionGuidance = z.object({
+  purpose: z.string(),
+  description: z.string(),
+  notes: z.string(),
+  revision: z.int().nonnegative(),
+});
+export const getGuidanceInput = z.object({ id: collectionId });
+export const updateGuidanceInput = collectionGuidance.extend({
+  id: collectionId,
+});
+export type CollectionGuidance = z.infer<typeof collectionGuidance>;
