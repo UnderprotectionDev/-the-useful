@@ -19,7 +19,7 @@ Optional configuration is documented in `.env.example`. Only `VITE_` variables a
 ## Verification
 
 ```sh
-bunx --no-install playwright install chromium
+bunx --no-install playwright install --only-shell chromium
 bun run verify
 ```
 
@@ -62,3 +62,20 @@ bun test tests/integration/private-access.database.test.ts
 ```
 
 This uses Better Auth's test-only fixture to create two independent sessions, checks Library identity, private file byte integrity and logout. It does not verify the actual Google callback.
+
+### CI quality checks
+
+Pull requests and pushes to `main` run these workflows. `bun run verify` remains the local entry point. The [CI research notes](docs/research/ci-workflows.md) cover tool behavior, upstream documentation and workflow boundaries.
+
+| Workflow | Checks |
+| --- | --- |
+| CI | One job runs Oxlint, formatting, TypeScript and Knip. A second builds the application once, checks the generated route tree and 210 KiB gzip JS/CSS budget, runs production and development Playwright tests (including the sign-in ARIA snapshot), and checks the working tree. |
+| React Doctor | Reports new findings on pull requests and scans the full project on pushes. Locally, Oxlint supplies React Doctor warnings. CI also runs the shadcn, Landmines and project-specific rules in the main lint job. |
+| Bun Coverage | Runs the Bun suite including fast-check properties, writes text and LCOV coverage, and publishes the LCOV artifact. |
+| Bun Audit | Checks production dependencies for high and critical advisories. |
+| Fallow | Reports duplicate source blocks in the job summary. |
+| Migrations | Checks Drizzle history, regenerates migrations to detect schema drift, and runs Squawk on SQL migrations changed by the pull request. |
+| PostgreSQL Integration | Tests private sessions and file access against a disposable PostgreSQL 18.7 service. |
+| Workflow Lint | Runs actionlint and offline zizmor when a PR changes workflows, local actions or their lint configuration. Every push to main runs both checks. |
+
+CodeQL runs weekly and on manual dispatch. Each PR workflow has its own concurrency group. Jobs that install project dependencies share a setup action that pins Node and Bun and caches downloaded packages by lockfile and runner platform. Its checkout-relative reference is intentional for compatibility with actionlint 1.7.12. The zizmor exception covers only that reference style.

@@ -1,0 +1,24 @@
+import { gzipSync } from "node:zlib";
+
+const directory = ".output/public";
+const assets = [...new Bun.Glob("**/*.{js,css}").scanSync(directory)];
+if (
+  !assets.some((name) => name.endsWith(".js")) ||
+  !assets.some((name) => name.endsWith(".css"))
+) {
+  throw new Error("Build the client before measuring its JS and CSS.");
+}
+const sizes = await Promise.all(
+  assets.map(
+    async (name) =>
+      gzipSync(await Bun.file(`${directory}/${name}`).bytes()).byteLength
+  )
+);
+const total = sizes.reduce((sum, size) => sum + size, 0);
+const limit = 210 * 1024;
+process.stdout.write(
+  `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
+);
+if (total > limit) {
+  throw new Error("Client bundle exceeds the gzip budget.");
+}

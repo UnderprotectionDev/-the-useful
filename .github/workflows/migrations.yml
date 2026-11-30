@@ -1,0 +1,44 @@
+name: Migrations
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  migrations:
+    name: Drizzle and Squawk
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - name: Check migration history and schema drift
+        shell: bash
+        run: |
+          bun run db:check 2>&1 | tee "$RUNNER_TEMP/drizzle-check.log"
+          # Drizzle Kit 0.31.11 can exit successfully after a non-interactive rename error.
+          if ! grep -Fq 'No schema changes, nothing to migrate' "$RUNNER_TEMP/drizzle-check.log"; then
+            echo "::error::Drizzle could not confirm an unchanged schema. Generate and commit the migration locally."
+            exit 1
+          fi
+          git status --porcelain -- drizzle
+          test -z "$(git status --porcelain -- drizzle)"
+      - name: Lint changed migrations
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only -z --diff-filter=ACMR "$BASE"...HEAD -- 'drizzle/*.sql' |
+            xargs -0 -r bun run db:lint
