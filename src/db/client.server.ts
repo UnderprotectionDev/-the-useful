@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/bun-sql";
 
 import { serverEnv } from "@/env.server";
 
-export const createDatabase = (url: string) => drizzle(new SQL(url));
+const createDatabase = (url: string) => drizzle(new SQL(url));
 
 let database: ReturnType<typeof createDatabase> | undefined;
 
