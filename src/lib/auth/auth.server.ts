@@ -2,16 +2,15 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 
-import { createDatabase } from "@/db/client.server";
+import { getDatabase } from "@/db/client.server";
 import {
   account as accountTable,
   session as sessionTable,
   user as userTable,
   verification as verificationTable,
 } from "@/db/schema/auth";
-import { serverEnv } from "@/env.server";
+import { getAuthConfig } from "@/env.server";
 
 const schema = {
   account: accountTable,
@@ -20,25 +19,10 @@ const schema = {
   verification: verificationTable,
 };
 
-const configSchema = z
-  .object({
-    DATABASE_URL: z.string().min(1),
-    BETTER_AUTH_SECRET: z.string().min(32),
-    BETTER_AUTH_URL: z.url(),
-    GOOGLE_CLIENT_ID: z.string().min(1),
-    GOOGLE_CLIENT_SECRET: z.string().min(1),
-    OWNER_GOOGLE_SUBJECT: z.string().min(1).optional(),
-    OWNER_GOOGLE_EMAIL: z.email().optional(),
-    OWNER_ID: z.string().min(1),
-  })
-  .refine(
-    (config) =>
-      config.OWNER_GOOGLE_SUBJECT !== undefined ||
-      config.OWNER_GOOGLE_EMAIL !== undefined
-  );
-
-const createAuth = (config: z.infer<typeof configSchema>) => {
-  const db = createDatabase(config.DATABASE_URL);
+const createAuth = (
+  config: NonNullable<ReturnType<typeof getAuthConfig>>,
+  db: NonNullable<ReturnType<typeof getDatabase>>
+) => {
   const getBoundSubject = async () => {
     const [account] = await db
       .select({ subject: schema.account.accountId })
@@ -52,6 +36,8 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
       .limit(1);
     return account?.subject;
   };
+  const getExpectedSubject = async () =>
+    (await getBoundSubject()) ?? config.OWNER_GOOGLE_SUBJECT;
   const isOwner = async (userId: string) => {
     if (userId !== config.OWNER_ID) {
       return false;
@@ -75,8 +61,7 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
         clientSecret: config.GOOGLE_CLIENT_SECRET,
         prompt: "select_account",
         mapProfileToUser: async (profile) => {
-          const boundSubject = await getBoundSubject();
-          const expectedSubject = boundSubject ?? config.OWNER_GOOGLE_SUBJECT;
+          const expectedSubject = await getExpectedSubject();
           const isAllowed =
             expectedSubject === undefined
               ? profile.email.toLowerCase() ===
@@ -102,8 +87,7 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
       account: {
         create: {
           before: async (account) => {
-            const boundSubject = await getBoundSubject();
-            const expectedSubject = boundSubject ?? config.OWNER_GOOGLE_SUBJECT;
+            const expectedSubject = await getExpectedSubject();
             return (
               account.providerId === "google" &&
               account.userId === config.OWNER_ID &&
@@ -124,10 +108,11 @@ const createAuth = (config: z.infer<typeof configSchema>) => {
 let configuredAuth: ReturnType<typeof createAuth> | undefined;
 
 export const getAuth = () => {
-  const config = configSchema.safeParse(serverEnv);
-  if (!config.success) {
+  const config = getAuthConfig();
+  const db = getDatabase();
+  if (!config || !db) {
     return null;
   }
-  configuredAuth ??= createAuth(config.data);
+  configuredAuth ??= createAuth(config, db);
   return configuredAuth;
 };
