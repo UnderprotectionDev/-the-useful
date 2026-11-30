@@ -1,0 +1,44 @@
+name: PostgreSQL Integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-integration-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: ci
+          POSTGRES_PASSWORD: disposable
+        ports: ["5432/tcp"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - name: Exercise owner sessions and private files
+        env:
+          PRIVATE_ACCESS_TEST_DATABASE: "1"
+          DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/ci
+          BETTER_AUTH_URL: http://localhost:3000
+          GOOGLE_CLIENT_ID: fixture
+          GOOGLE_CLIENT_SECRET: fixture
+          OWNER_ID: ci-owner
+          OWNER_GOOGLE_SUBJECT: test-owner-subject
+        run: |
+          export PRIVATE_STORAGE_DIR="$RUNNER_TEMP/private-storage"
+          mkdir -p "$PRIVATE_STORAGE_DIR"
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)" bun test tests/integration/private-access.database.test.ts

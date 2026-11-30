@@ -5,9 +5,11 @@ test("visitors are directed to the private Library sign-in screen", async ({
 }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/u);
-  await expect(
-    page.getByRole("button", { name: "Sign in with Google" })
-  ).toBeVisible();
+  await expect(page.locator("body")).toMatchAriaSnapshot(`
+    - heading "The Useful Parts" [level=1]
+    - paragraph: Your private Library.
+    - button "Sign in with Google"
+  `);
   await expect(
     page.getByRole("heading", { name: "Library", exact: true })
   ).toHaveCount(0);

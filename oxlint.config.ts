@@ -5,6 +5,7 @@ import type { OxlintOverride } from "oxlint";
 import core from "ultracite/oxlint/core";
 import react from "ultracite/oxlint/react";
 import tanstack from "ultracite/oxlint/tanstack";
+import doctor from "ultracite/oxlint/tanstack/js-plugins";
 
 const features = readdirSync(new URL("src/features", import.meta.url), {
   withFileTypes: true,
@@ -15,15 +16,46 @@ const features = readdirSync(new URL("src/features", import.meta.url), {
 export default defineConfig({
   env: core.env,
   extends: [core, react, tanstack],
+  jsPlugins: [
+    ...doctor.jsPlugins,
+    { name: "shadcn", specifier: "@shadcn/lint" },
+    { name: "landmines", specifier: "@interfere/landmines" },
+    { name: "useful-parts", specifier: "./scripts/oxlint/boundaries.ts" },
+  ],
   ignorePatterns: [
     ...core.ignorePatterns,
     "**/test-results",
     "**/playwright-report",
   ],
   rules: {
+    ...Object.fromEntries(
+      Object.keys(doctor.rules).map(
+        (rule) =>
+          [
+            rule,
+            process.env.REACT_DOCTOR_SEPARATE_JOB === "true" ? "off" : "warn",
+          ] as const
+      )
+    ),
+    "shadcn/no-raw-colors": "warn",
+    "shadcn/no-inline-styles": "warn",
     "import/no-cycle": "error",
+    "useful-parts/no-server-import-in-client": "error",
   },
   overrides: [
+    {
+      files: ["**/*.test.{ts,tsx}", "**/*.spec.ts"],
+      rules: {
+        "landmines/no-fixed-sleep": "warn",
+        "landmines/no-flake-masking": "warn",
+      },
+    },
+    {
+      files: ["src/routes/**/*.{ts,tsx}"],
+      rules: {
+        "eslint/no-restricted-imports": ["error", { patterns: ["@/db/**"] }],
+      },
+    },
     {
       files: ["src/features/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
       rules: { "import/no-relative-parent-imports": "error" },
