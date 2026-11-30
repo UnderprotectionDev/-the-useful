@@ -2,6 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/routes/**/*.{ts,tsx}",
+    "src/components/ui/*.tsx",
+    "src/hooks/*.ts",
+    "src/lib/highlighter.tsx",
     "src/**/*.test.{ts,tsx}",
     "tests/integration/**/*.test.ts",
     "tests/e2e/fixtures/owner-session.ts"
