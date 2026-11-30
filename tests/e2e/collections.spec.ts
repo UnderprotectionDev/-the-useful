@@ -35,6 +35,11 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
   await page.getByRole("button", { name: "New Space" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Design");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "A Collection with this name already exists here."
+  );
   await page.getByLabel("Name", { exact: true }).fill(space);
   await page.getByLabel("Name", { exact: true }).press("Enter");
   await page.getByRole("link", { name: space, exact: true }).click();
@@ -44,6 +49,22 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("link", { name: "Navigation", exact: true }).click();
   const childURL = page.url();
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  // The integration fixture has a Navigation Collection under Design.
+  await page
+    .getByLabel("Destination Collection")
+    .selectOption({ label: "Design" });
+  await page
+    .getByRole("form", { name: "Move" })
+    .getByRole("button", { name: "Move" })
+    .click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "A Collection with this name already exists here."
+  );
+  await expect(
+    page.getByText(`${space} / Navigation`, { exact: true }).first()
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "New Collection" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Breadcrumbs");
   await page.getByRole("button", { name: "Create", exact: true }).click();

@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ export const CollectionsView = ({
 }: {
   collectionId?: string;
 }) => {
+  const hydrated = useHydrated();
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
@@ -42,6 +43,7 @@ export const CollectionsView = ({
       )}
       <div className="flex flex-wrap gap-2">
         <Button
+          disabled={!hydrated}
           onClick={() => {
             setAction("create");
           }}
@@ -52,6 +54,7 @@ export const CollectionsView = ({
           <>
             <Button
               variant="outline"
+              disabled={!hydrated}
               onClick={() => {
                 setAction("rename");
               }}
@@ -60,6 +63,7 @@ export const CollectionsView = ({
             </Button>
             <Button
               variant="outline"
+              disabled={!hydrated}
               onClick={() => {
                 setAction("move");
               }}

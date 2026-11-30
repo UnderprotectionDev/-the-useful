@@ -6,10 +6,14 @@
 
 **Blocked by:** [04 — İç içe Collection oluşturma](../../02-organize/tickets/04-subcollections.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Geçerli hedefe taşınan alt ağaç aynı kimlikleri ve varsa üyelikleri korur.
-- [ ] Space başka Collection altına taşındığında kök konumunu kaybeder.
-- [ ] Kendine/alt ağacına taşıma ve kardeş ad çakışması mevcut yapıyı değiştirmeden reddedilir.
+- [x] Geçerli hedefe taşınan alt ağaç aynı kimlikleri ve varsa üyelikleri korur.
+- [x] Space başka Collection altına taşındığında kök konumunu kaybeder.
+- [x] Kendine/alt ağacına taşıma ve kardeş ad çakışması mevcut yapıyı değiştirmeden reddedilir.
+
+## Implementation and verification
+
+PostgreSQL/oRPC ve Playwright ile geçerli taşıma, kök konumunun değişmesi, alt ağaç kimlikleri, döngü ve çakışma reddi doğrulandı. Eşzamanlı karşılıklı taşımalardan yalnız biri başarılı oldu. Membership henüz mevcut olmadığından üyelik koruma koşulu bu fazda uygulanabilir değil; işlem yalnız parent kimliğini günceller.
