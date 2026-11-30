@@ -136,6 +136,44 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await expect(
     guidance.getByText("Find accessible navigation patterns")
   ).toBeVisible();
+  // Hold the first real autosave while the owner makes another edit.
+  const releaseAutosave = Promise.withResolvers<undefined>();
+  const autosaveStarted = Promise.withResolvers<undefined>();
+  await page.route(
+    "**/api/rpc/collections/updateGuidance",
+    async (route) => {
+      autosaveStarted.resolve(undefined);
+      await releaseAutosave.promise;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await guidance
+    .getByRole("button", { name: "Edit", exact: true })
+    .press("Enter");
+  await page.getByLabel("Description", { exact: true }).fill("First edit");
+  try {
+    await autosaveStarted.promise;
+    await page
+      .getByLabel("Description", { exact: true })
+      .fill("Latest navigation reference");
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await expect(guidance.getByRole("alert")).toContainText(
+      "Guidance has unsaved changes."
+    );
+    await expect(
+      guidance.getByRole("button", { name: "Leave page" })
+    ).toBeDisabled();
+    await expect(page).toHaveURL(breadcrumbURL);
+    await guidance.getByRole("button", { name: "Stay here" }).click();
+  } finally {
+    releaseAutosave.resolve(undefined);
+  }
+  await expect(guidance.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.goto(breadcrumbURL);
+  await expect(guidance.getByText("Latest navigation reference")).toBeVisible();
   const stalePage = await context.newPage();
   await stalePage.goto(breadcrumbURL);
   const staleGuidance = stalePage.getByRole("region", {

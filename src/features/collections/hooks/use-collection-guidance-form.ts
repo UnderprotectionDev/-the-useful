@@ -39,7 +39,10 @@ export const useCollectionGuidanceForm = ({
     (schedule: () => void) => {
       schedule();
     },
-    { wait: 500, key: "collection-guidance-debounce" },
+    {
+      wait: 500,
+      key: import.meta.env.DEV ? "collection-guidance-debounce" : undefined,
+    },
     (state) => ({ isPending: state.isPending })
   );
   const queue = useAsyncQueuer(
@@ -47,7 +50,7 @@ export const useCollectionGuidanceForm = ({
       await submit();
     },
     {
-      key: "collection-guidance-autosave",
+      key: import.meta.env.DEV ? "collection-guidance-autosave" : undefined,
       concurrency: 1,
       maxSize: 1,
       started: false,
