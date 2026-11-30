@@ -1,21 +1,17 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
+import { collectionParams } from "@/features/collections/params";
 import { CollectionsView } from "@/features/collections/public";
-import { collectionId } from "@/features/collections/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/collections/$collectionId");
-const CollectionPage = () => (
-  <CollectionsView
-    key={route.useParams().collectionId}
-    collectionId={route.useParams().collectionId}
-  />
-);
+const CollectionPage = () => {
+  const { collectionId } = route.useParams();
+  return <CollectionsView key={collectionId} collectionId={collectionId} />;
+};
 export const Route = createFileRoute("/_owner/collections/$collectionId")({
   params: {
-    parse: (params) => ({
-      collectionId: collectionId.parse(params.collectionId),
-    }),
+    parse: (params) => collectionParams.parse(params),
     stringify: (params) => params,
   },
   loader: async ({ context }) => {

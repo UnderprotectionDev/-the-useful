@@ -10,10 +10,10 @@
 
 ## Acceptance criteria
 
-- [x] Geçerli hedefe taşınan alt ağaç aynı kimlikleri ve varsa üyelikleri korur.
+- [ ] Geçerli hedefe taşınan alt ağaç aynı kimlikleri ve varsa üyelikleri korur.
 - [x] Space başka Collection altına taşındığında kök konumunu kaybeder.
 - [x] Kendine/alt ağacına taşıma ve kardeş ad çakışması mevcut yapıyı değiştirmeden reddedilir.
 
 ## Implementation and verification
 
-PostgreSQL/oRPC ve Playwright ile geçerli taşıma, kök konumunun değişmesi, alt ağaç kimlikleri, döngü ve çakışma reddi doğrulandı. Eşzamanlı karşılıklı taşımalardan yalnız biri başarılı oldu. Membership henüz mevcut olmadığından üyelik koruma koşulu bu fazda uygulanabilir değil; işlem yalnız parent kimliğini günceller.
+PostgreSQL/oRPC ve Playwright ile geçerli taşıma, kök konumunun değişmesi, alt ağaç kimlikleri, döngü ve çakışma reddi doğrulandı. Eşzamanlı karşılıklı taşımalardan yalnız biri başarılı oldu. Membership henüz mevcut olmadığından üyelik koruma koşulu bu fazda doğrulanamaz ve ilgili kriter Membership fazına kadar işaretsiz kalır; işlem yalnız parent kimliğini günceller.

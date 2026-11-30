@@ -10,9 +10,9 @@
 
 ## Acceptance criteria
 
-- [x] Yeni ad yeniden açıldığında görünür ve kimlik, alt ağaç, varsa üyelikler korunur.
+- [ ] Yeni ad yeniden açıldığında görünür ve kimlik, alt ağaç, varsa üyelikler korunur.
 - [x] Kardeşle çakışan ad eski adı değiştirmeden reddedilir.
 
 ## Implementation and verification
 
-PostgreSQL/oRPC ve Playwright ile ad değişikliği, kalıcı kimlik, alt ağaç ve çakışmada eski adın korunması doğrulandı. Membership henüz mevcut olmadığından üyelik koruma koşulu bu fazda uygulanabilir değil; işlem yalnız Collection adını günceller.
+PostgreSQL/oRPC ve Playwright ile ad değişikliği, kalıcı kimlik, alt ağaç ve çakışmada eski adın korunması doğrulandı. Membership henüz mevcut olmadığından üyelik koruma koşulu bu fazda doğrulanamaz ve ilgili kriter Membership fazına kadar işaretsiz kalır; işlem yalnız Collection adını günceller.

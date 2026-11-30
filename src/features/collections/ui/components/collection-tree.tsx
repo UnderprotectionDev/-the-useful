@@ -31,15 +31,3 @@ export const CollectionTree = ({
     </ul>
   );
 };
-
-export const collectionPath = (
-  collections: CollectionSummary[],
-  entry: CollectionSummary
-): string => {
-  const parent = collections.find(
-    (candidate) => candidate.id === entry.parentId
-  );
-  return parent
-    ? `${collectionPath(collections, parent)} / ${entry.name}`
-    : entry.name;
-};

@@ -842,7 +842,7 @@ Mevcut teknoloji seçimleri ve PRD gereksinimleriyle eşleştirmeleri [TECH-STAC
 - Kayıt biçimi, revizyon denetimi, dosya ilişkilendirme ve geçmiş doğrulama bilgisinin nasıl saklanacağı.
 - Bölge koordinatları, şablon ayrıştırma ve dosya ağacı etkileşimi.
 - Dosya yükleme ve arşiv sınırları, izinli dosya yolu ve atlanacak dosya kalıpları.
-- URL normalizasyonu, birden fazla eşleşmenin sunumu ve koleksiyon adlarının nasıl karşılaştırılacağı.
+- URL normalizasyonu ve birden fazla eşleşmenin sunumu.
 - MCP araç sözleşmesi, iki hedef istemcide gerçek medya ve dosya aktarımı (§14.0).
 - Arama indeksinin kapsadığı metinler, sayfalama ve ölçüme dayalı performans hedefleri.
 - Arşiv manifesti, ad çakışmaları ve dışa aktarım sırasında tutarlılık.

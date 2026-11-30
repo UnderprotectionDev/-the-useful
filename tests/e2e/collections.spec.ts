@@ -35,16 +35,28 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
   await page.getByRole("button", { name: "New Space" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("   ");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a name.");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true"
+  );
   await page.getByLabel("Name", { exact: true }).fill("Design");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "A Collection with this name already exists here."
   );
-  await page.getByLabel("Name", { exact: true }).fill(space);
+  await page.getByLabel("Name", { exact: true }).fill(`  ${space}  `);
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByLabel("Name", { exact: true }).press("Enter");
   await page.getByRole("link", { name: space, exact: true }).click();
   const spaceURL = page.url();
   await page.getByRole("button", { name: "New Collection" }).click();
+  await expect(
+    page.getByLabel("Parent", { exact: true }).locator("option:checked")
+  ).toHaveText(space);
   await page.getByLabel("Name", { exact: true }).fill("Navigation");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("link", { name: "Navigation", exact: true }).click();
@@ -74,7 +86,15 @@ test("owner organizes a collection tree with stable links and validated edits", 
   ).toBeVisible();
   await page.goto(spaceURL);
   await page.getByRole("button", { name: "Rename" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(space);
+  await page.getByLabel("Name", { exact: true }).fill("   ");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a name.");
+  await expect(
+    page.getByRole("heading", { name: space, exact: true })
+  ).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Design");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "A Collection with this name already exists here."
@@ -85,16 +105,12 @@ test("owner organizes a collection tree with stable links and validated edits", 
     page.getByRole("heading", { name: `${space} renamed` })
   ).toBeVisible();
   await page.getByRole("button", { name: "Move", exact: true }).click();
-  await page
-    .getByLabel("Destination Collection")
-    .selectOption({ label: `${space} renamed / Navigation / Breadcrumbs` });
-  await page
-    .getByRole("form", { name: "Move" })
-    .getByRole("button", { name: "Move" })
-    .click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "A Collection cannot move into itself or its descendants."
-  );
+  // The Collection itself and its descendants are not offered as destinations.
+  await expect(
+    page
+      .getByLabel("Destination Collection")
+      .getByRole("option", { name: `${space} renamed` })
+  ).toHaveCount(0);
   await page
     .getByLabel("Destination Collection")
     .selectOption({ label: "Engineering" });

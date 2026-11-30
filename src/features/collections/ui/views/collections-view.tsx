@@ -3,12 +3,16 @@ import { Link, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CollectionForm } from "@/features/collections/ui/components/collection-form";
+import { collectionPath } from "@/features/collections/hierarchy";
+import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
 import {
-  collectionPath,
-  CollectionTree,
-} from "@/features/collections/ui/components/collection-tree";
+  CreateCollectionForm,
+  MoveCollectionForm,
+  RenameCollectionForm,
+} from "@/features/collections/ui/forms/collection-form";
 import { rpcQuery } from "@/lib/orpc/query";
+
+type CollectionAction = "create" | "rename" | "move";
 
 export const CollectionsView = ({
   collectionId,
@@ -19,13 +23,14 @@ export const CollectionsView = ({
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
-  const [action, setAction] = useState<"create" | "rename" | "move" | null>(
-    null
-  );
+  const [action, setAction] = useState<CollectionAction | null>(null);
   const current = collections.find((entry) => entry.id === collectionId);
   if (collectionId !== undefined && !current) {
     return <p role="alert">Collection not found.</p>;
   }
+  const closeForm = () => {
+    setAction(null);
+  };
   return (
     <section className="space-y-5">
       {current ? (
@@ -73,15 +78,25 @@ export const CollectionsView = ({
           </>
         )}
       </div>
-      {action && (
-        <CollectionForm
-          key={`${collectionId ?? "root"}-${action}`}
-          action={action}
+      {action === "create" && (
+        <CreateCollectionForm
           collections={collections}
           current={current}
-          onClose={() => {
-            setAction(null);
-          }}
+          onClose={closeForm}
+        />
+      )}
+      {current && action === "rename" && (
+        <RenameCollectionForm
+          collections={collections}
+          current={current}
+          onClose={closeForm}
+        />
+      )}
+      {current && action === "move" && (
+        <MoveCollectionForm
+          collections={collections}
+          current={current}
+          onClose={closeForm}
         />
       )}
       {current && <h2 className="text-xl font-semibold">Collections</h2>}

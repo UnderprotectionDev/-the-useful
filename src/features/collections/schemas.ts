@@ -1,9 +1,18 @@
 import { z } from "zod";
 
 export const collectionId = z.uuid();
-export const collectionName = z.string().trim().normalize().min(1);
+const collectionName = z.string().trim().normalize().min(1, "Enter a name.");
 export const createCollectionInput = z.object({
   name: collectionName,
+  parentId: collectionId.nullable(),
+});
+
+export const renameCollectionInput = z.object({
+  id: collectionId,
+  name: collectionName,
+});
+export const moveCollectionInput = z.object({
+  id: collectionId,
   parentId: collectionId.nullable(),
 });
 

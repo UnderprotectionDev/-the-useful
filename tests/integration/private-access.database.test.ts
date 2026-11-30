@@ -92,6 +92,10 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       id: ownerId,
     });
     const { collections } = libraryClient(first.headers);
+    const findCollection = async (client: typeof collections, id: string) => {
+      const entries = await client.list();
+      return entries.find((entry) => entry.id === id);
+    };
     const [initial, simultaneous] = await Promise.all([
       collections.list(),
       libraryClient(second.headers).collections.list(),
@@ -106,10 +110,20 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(await libraryClient(second.headers).collections.list()).toEqual(
       initial
     );
+    const invalidCreate = await Promise.allSettled([
+      collections.create({ name: "   ", parentId: null }),
+      collections.create({ name: "Personal", parentId: "not-a-uuid" }),
+    ]);
+    expect(invalidCreate).toMatchObject([
+      { status: "rejected", reason: { code: "BAD_REQUEST" } },
+      { status: "rejected", reason: { code: "BAD_REQUEST" } },
+    ]);
+    expect(await collections.list()).toEqual(initial);
     const space = await collections.create({
-      name: "Personal",
+      name: "  Personal  ",
       parentId: null,
     });
+    expect(space.name).toBe("Personal");
     expect(
       await libraryClient(second.headers).collections.list()
     ).toContainEqual(space);
@@ -135,19 +149,32 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       name: "Navigation",
       parentId: design.id,
     });
-    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
-    expect(await collections.get({ id: otherChild.id })).toEqual(otherChild);
+    expect(await findCollection(collections, grandchild.id)).toEqual(
+      grandchild
+    );
+    expect(await findCollection(collections, otherChild.id)).toEqual(
+      otherChild
+    );
+    const invalidEdits = await Promise.allSettled([
+      collections.rename({ id: space.id, name: "   " }),
+      collections.move({ id: space.id, parentId: "not-a-uuid" }),
+    ]);
+    expect(invalidEdits).toMatchObject([
+      { status: "rejected", reason: { code: "BAD_REQUEST" } },
+      { status: "rejected", reason: { code: "BAD_REQUEST" } },
+    ]);
+    expect(await findCollection(collections, space.id)).toEqual(space);
     const renamed = await collections.rename({
       id: space.id,
       name: "Personal Library",
     });
     expect(renamed).toEqual({ ...space, name: "Personal Library" });
-    expect(await collections.get({ id: child.id })).toEqual(child);
+    expect(await findCollection(collections, child.id)).toEqual(child);
     expect(
       collections.rename({ id: space.id, name: "Design" })
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect(
-      await libraryClient(second.headers).collections.get({ id: space.id })
+      await findCollection(libraryClient(second.headers).collections, space.id)
     ).toEqual(renamed);
     expect(
       collections.move({ id: child.id, parentId: design.id })
@@ -158,10 +185,12 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(
       collections.move({ id: space.id, parentId: space.id })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(await collections.get({ id: child.id })).toEqual(child);
+    expect(await findCollection(collections, child.id)).toEqual(child);
     const moved = await collections.move({ id: space.id, parentId: design.id });
     expect(moved).toEqual({ ...renamed, parentId: design.id });
-    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
+    expect(await findCollection(collections, grandchild.id)).toEqual(
+      grandchild
+    );
     expect(
       await libraryClient(second.headers).collections.list()
     ).toContainEqual(moved);
@@ -177,7 +206,7 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(
       oppositeMoves.filter(({ status }) => status === "rejected")
     ).toHaveLength(1);
-    expect(await collections.get({ id: child.id })).toEqual(child);
+    expect(await findCollection(collections, child.id)).toEqual(child);
     const renamedDesign = await collections.rename({
       id: design.id,
       name: "Design renamed",
@@ -191,7 +220,9 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(await collections.move({ id: space.id, parentId: null })).toEqual(
       renamed
     );
-    expect(await collections.get({ id: grandchild.id })).toEqual(grandchild);
+    expect(await findCollection(collections, grandchild.id)).toEqual(
+      grandchild
+    );
     expect(
       libraryClient(otherSession.headers).collections.list()
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
