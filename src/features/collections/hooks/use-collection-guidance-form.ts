@@ -6,14 +6,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
-import { updateGuidanceInput } from "@/features/collections/schemas";
+import {
+  guidanceFields,
+  updateGuidanceInput,
+} from "@/features/collections/schemas";
 import type { CollectionGuidance } from "@/features/collections/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const sameText = (a: CollectionGuidance, b: CollectionGuidance) =>
-  a.purpose === b.purpose &&
-  a.description === b.description &&
-  a.notes === b.notes;
+  guidanceFields.every(({ name }) => a[name] === b[name]);
 
 export const useCollectionGuidanceForm = ({
   id,
@@ -30,14 +31,14 @@ export const useCollectionGuidanceForm = ({
   const queryKey = rpcQuery.collections.getGuidance.queryKey({ input: { id } });
   const mutation = useMutation({
     ...rpcQuery.collections.updateGuidance.mutationOptions(),
-    onSuccess: async (saved) => {
+    onSuccess: (saved) => {
       client.setQueryData(queryKey, saved);
-      await client.invalidateQueries({ queryKey });
     },
   });
+  // The form is created after these hooks, so each queued item carries its own submit call.
   const debounce = useDebouncer(
-    (schedule: () => void) => {
-      schedule();
+    (enqueueAutosave: () => void) => {
+      enqueueAutosave();
     },
     {
       wait: 500,
@@ -46,8 +47,8 @@ export const useCollectionGuidanceForm = ({
     (state) => ({ isPending: state.isPending })
   );
   const queue = useAsyncQueuer(
-    async (submit: () => Promise<void>) => {
-      await submit();
+    async (submitForm: () => Promise<void>) => {
+      await submitForm();
     },
     {
       key: import.meta.env.DEV ? "collection-guidance-autosave" : undefined,

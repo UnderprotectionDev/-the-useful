@@ -41,7 +41,7 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 
 | Katman | Teknoloji |
 | --- | --- |
-| Tasarım sistemi | Tailwind CSS 4.3.5 + `@tailwindcss/vite`, shadcn/ui 4.23.1, `@base-ui/react` 1.9.0, `cn`, `class-variance-authority` ve gereken registry bağımlılıkları |
+| Tasarım sistemi | Tailwind CSS 4.3.5 + `@tailwindcss/vite`, shadcn/ui 4.23.1 (`base-nova`), `@base-ui/react` 1.9.0, `cn`, `class-variance-authority`; registry bileşenlerinin bağımlılıkları: `@shadcn/react` 0.3.1, `react-day-picker` 10.0.2 + `date-fns` 4.4.0 (Calendar), `embla-carousel-react` 8.6.0 (Carousel), `input-otp` 1.5.0, `recharts` 3.8.0 (Chart) |
 | Tema / ikon / bildirim | CSS değişkenleri ve erişilebilir design token'ları; `lucide-react`; shadcn Base UI Toast (action/undo, promise) |
 | Arayüz dili | İngilizce; native `Intl` ve tutarlı SSR/client locale/timezone. Çok dilli içerik ve arama; i18n runtime yok |
 | İçerik editörü | Tiptap 3.35.0: `@tiptap/react`, `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-table` (TableKit), `@tiptap/extension-list` (TaskList/TaskItem), `@tiptap/extension-code-block`, özel asset node'ları |
@@ -62,6 +62,7 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 - Tiptap JSON versiyonlu; strict Zod attribute doğrulaması ardından ProseMirror `nodeFromJSON().check()`. Özgün Markdown ve dosyalar ayrı korunur; Markdown kayıpsız kaynak formatı varsayılmaz. Asset, dosya metadata'sı ve backtick fence için özel serializer.
 - Shiki ortak renklendirme motoru; dil, dosya adı/yolu ve plaintext fallback korunur. Editor için `useEditorState`, Form/Query için seçici abonelikler.
 - Tiptap editörü, CodeMirror ve lightbox ihtiyaç halinde lazy-loaded; CodeMirror client-only, terminal/LSP/debugger/kod çalıştırma yok.
+- shadcn registry'deki bileşenlerin tamamı `src/components/ui/` altında kuruludur; arayüz primitive'i için önce bunlar kullanılır. Registry kodu proje lint kurallarına uyarlanır ve `cn` için `@/lib/utils` kullanır.
 - FileHandler `consumePasteEvent: true`; erişilebilir klavye/focus alternatifleri. Command Palette sunucu sonuçlarını yeniden filtrelemez. Base UI tek uygulama primitive katmanı (`cmdk` transitif Radix içerir).
 
 ## Veritabanı ve arama

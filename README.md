@@ -73,7 +73,7 @@ Pull requests and pushes to `main` run these workflows. `bun run verify` remains
 
 | Workflow | Checks |
 | --- | --- |
-| CI | One job runs Oxlint, formatting, TypeScript and Knip. A second builds the application once, checks the generated route tree and 220 KiB gzip JS/CSS budget, runs production and development Playwright tests (including the sign-in ARIA snapshot), and checks the working tree. |
+| CI | One job runs Oxlint, formatting, TypeScript and Knip. A second builds the application once, checks the generated route tree and gzip JS/CSS budget, runs production and development Playwright tests (including the sign-in ARIA snapshot), and checks the working tree. |
 | React Doctor | Reports new findings on pull requests and scans the full project on pushes. Locally, Oxlint supplies React Doctor warnings. CI also runs the shadcn, Landmines and project-specific rules in the main lint job. |
 | Bun Coverage | Runs the Bun suite including fast-check properties, writes text and LCOV coverage, and publishes the LCOV artifact. |
 | Bun Audit | Checks production dependencies for high and critical advisories. |
@@ -84,4 +84,4 @@ Pull requests and pushes to `main` run these workflows. `bun run verify` remains
 
 CodeQL runs weekly and on manual dispatch. Each PR workflow has its own concurrency group. Jobs that install project dependencies share a setup action that pins Node and Bun and caches downloaded packages by lockfile and runner platform. Its checkout-relative reference is intentional for compatibility with actionlint 1.7.12. The zizmor exception covers only that reference style.
 
-The total compressed client asset budget includes all emitted JS and CSS, not only the initial route. It grew from 210 KiB to 220 KiB with Collection guidance and the documented Pacer autosave runtime; the build measured approximately 218.4 KiB. The gate remains active for future bundle regressions.
+The total compressed client asset budget includes all emitted JS and CSS, not only the initial route. It grew from 210 KiB to 220 KiB with Collection guidance and the documented Pacer autosave runtime, then to 250 KiB when every shadcn registry component was installed: Tailwind generates CSS for all of them, used or not. The build measured approximately 242.6 KiB. The gate remains active for future bundle regressions.

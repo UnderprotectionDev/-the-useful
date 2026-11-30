@@ -4,13 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useCollectionGuidanceForm } from "@/features/collections/hooks/use-collection-guidance-form";
+import { guidanceFields } from "@/features/collections/schemas";
 import type { CollectionGuidance } from "@/features/collections/schemas";
-
-const fields = [
-  { name: "purpose", label: "Purpose" },
-  { name: "description", label: "Description" },
-  { name: "notes", label: "Notes" },
-] as const;
 
 export const CollectionGuidanceForm = ({
   id,
@@ -43,7 +38,7 @@ export const CollectionGuidanceForm = ({
       <p className="text-sm text-muted-foreground">
         Changes save automatically.
       </p>
-      {fields.map(({ name, label }) => (
+      {guidanceFields.map(({ name, label }) => (
         <form.Field key={name} name={name}>
           {(field) => {
             const fieldId = `${prefix}-${name}`;

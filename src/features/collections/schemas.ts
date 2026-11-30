@@ -34,3 +34,8 @@ export const updateGuidanceInput = collectionGuidance.extend({
   id: collectionId,
 });
 export type CollectionGuidance = z.infer<typeof collectionGuidance>;
+export const guidanceFields = [
+  { name: "purpose", label: "Purpose" },
+  { name: "description", label: "Description" },
+  { name: "notes", label: "Notes" },
+] as const;

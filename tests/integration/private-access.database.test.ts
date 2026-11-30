@@ -225,6 +225,9 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(await collections.getGuidance(readGuidance)).toEqual(
       updatedGuidance
     );
+    expect(await findCollection(collections, grandchild.id)).toEqual(
+      grandchild
+    );
     const missingId = crypto.randomUUID();
     expect(collections.getGuidance({ id: missingId })).rejects.toMatchObject({
       code: "NOT_FOUND",
