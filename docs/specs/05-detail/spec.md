@@ -1,6 +1,6 @@
 # Bir Kaydı Ayrıntılarıyla İnceleme ve İçeriğini Alma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

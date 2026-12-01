@@ -8,6 +8,11 @@ import { membershipPaths } from "@/features/collections/public.server";
 import { itemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import {
+  serializeStoredSource,
+  storedSourceFields,
+} from "./stored-source.server";
+
 export const detail = ownerProcedure
   .input(z.object({ id: z.uuid() }))
   .output(itemDetail)
@@ -31,25 +36,14 @@ export const detail = ownerProcedure
         .where(eq(itemContent.itemId, id))
         .orderBy(asc(itemContent.position));
       const sources = await tx
-        .select({
-          url: itemSource.url,
-          project: itemSource.project,
-          commit: itemSource.commit,
-          document: itemSource.document,
-          metadata: itemSource.metadata,
-        })
+        .select(storedSourceFields)
         .from(itemSource)
         .where(eq(itemSource.itemId, id));
       const paths = await membershipPaths(tx, ownerId, [id]);
       return {
         ...entry,
         content: contents.map(({ content }) => content),
-        sources: sources.map(({ project, commit, document, ...source }) => ({
-          ...source,
-          project: project ?? undefined,
-          commit: commit ?? undefined,
-          document: document ?? undefined,
-        })),
+        sources: sources.map(serializeStoredSource),
         membershipPaths: paths.get(id) ?? [],
         createdAt: entry.createdAt.toISOString(),
         // Items captured before this field existed have not been edited yet.

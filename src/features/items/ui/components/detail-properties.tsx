@@ -30,97 +30,139 @@ const Property = ({
   </div>
 );
 
-export const DetailProperties = ({ detail }: { detail: ItemDetail }) => (
-  <Collapsible className="rounded-lg border">
-    <CollapsibleTrigger
-      render={
-        <Button variant="ghost" className="w-full justify-between px-4 py-5" />
-      }
-    >
-      Other properties
-      <ChevronDownIcon aria-hidden="true" />
-    </CollapsibleTrigger>
-    <CollapsibleContent>
-      <section aria-label="Other properties" className="space-y-5 border-t p-4">
-        <h2 className="text-lg font-semibold">Source</h2>
-        {detail.sources.length === 0 && (
-          <p className="text-sm text-muted-foreground">No Source recorded.</p>
+const Sources = ({ sources }: { sources: ItemDetail["sources"] }) => (
+  <div className="space-y-3">
+    <h2 className="text-lg font-semibold">Source</h2>
+    {sources.length === 0 && (
+      <p className="text-sm text-muted-foreground">No Source recorded.</p>
+    )}
+    {sources.map((source, index) => (
+      <dl key={index} className="space-y-3 rounded-lg border p-3">
+        {source.url !== null && (
+          <Property label="URL">
+            <ExternalContentLink url={source.url} />
+          </Property>
         )}
-        {detail.sources.map((source, index) => (
-          <dl key={index} className="space-y-3 rounded-lg border p-3">
-            {source.url !== null && (
-              <Property label="URL">
-                <ExternalContentLink url={source.url} />
-              </Property>
-            )}
-            {source.project !== undefined && (
-              <Property label="Project">{source.project}</Property>
-            )}
-            {source.commit !== undefined && (
-              <Property label="Commit">{source.commit}</Property>
-            )}
-            {source.document !== undefined && (
-              <Property label="Document">{source.document}</Property>
-            )}
-            {source.metadata.title !== undefined && (
-              <Property label="Source title">{source.metadata.title}</Property>
-            )}
-            {source.metadata.description !== undefined && (
-              <Property label="Source description">
-                {source.metadata.description}
-              </Property>
-            )}
-            {source.metadata.site !== undefined && (
-              <Property label="Site">{source.metadata.site}</Property>
-            )}
-          </dl>
-        ))}
-        <dl className="space-y-4">
-          <Property label="Membership">
-            {detail.membershipPaths.length > 0 ? (
-              <ul className="space-y-1">
-                {detail.membershipPaths.map((path, index) => (
-                  <li key={index}>{path}</li>
-                ))}
-              </ul>
-            ) : (
-              "No Collection Membership"
-            )}
+        {source.project !== undefined && (
+          <Property label="Project">{source.project}</Property>
+        )}
+        {source.commit !== undefined && (
+          <Property label="Commit">{source.commit}</Property>
+        )}
+        {source.document !== undefined && (
+          <Property label="Document">{source.document}</Property>
+        )}
+        {source.metadata.title !== undefined && (
+          <Property label="Source title">{source.metadata.title}</Property>
+        )}
+        {source.metadata.description !== undefined && (
+          <Property label="Source description">
+            {source.metadata.description}
           </Property>
-          <Property label="Personal notes">
-            {detail.notes || "No personal notes recorded."}
-          </Property>
-          {detail.agentDescription !== null && (
-            <Property label="Agent / AI explanation">
-              {detail.agentDescriptionOrigin !== null && (
-                <p className="text-sm text-muted-foreground">
-                  Origin: {detail.agentDescriptionOrigin}
-                </p>
-              )}
-              <p>{detail.agentDescription}</p>
-            </Property>
-          )}
-          {detail.usage !== null && (
-            <Property label="Usage">{detail.usage}</Property>
-          )}
-          {detail.scope !== null && (
-            <Property label="Scope">{detail.scope}</Property>
-          )}
-          <Property label="Origin">
-            {detail.origin === "user" ? "User" : detail.origin}
-          </Property>
-          <Property label="Created">
-            <time dateTime={detail.createdAt}>
-              {dateFormat.format(new Date(detail.createdAt))} UTC
-            </time>
-          </Property>
-          <Property label="Updated">
-            <time dateTime={detail.updatedAt}>
-              {dateFormat.format(new Date(detail.updatedAt))} UTC
-            </time>
-          </Property>
-        </dl>
-      </section>
-    </CollapsibleContent>
-  </Collapsible>
+        )}
+        {source.metadata.site !== undefined && (
+          <Property label="Site">{source.metadata.site}</Property>
+        )}
+      </dl>
+    ))}
+  </div>
 );
+
+const UsageAndScope = ({
+  usage,
+  scope,
+}: Pick<ItemDetail, "usage" | "scope">) => (
+  <>
+    {usage !== null && <Property label="Usage">{usage}</Property>}
+    {scope !== null && <Property label="Scope">{scope}</Property>}
+  </>
+);
+
+export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
+  const showSources =
+    detail.sources.length > 0 &&
+    detail.content.some(({ kind }) => kind === "image" || kind === "link");
+  const showUsage =
+    (detail.usage !== null || detail.scope !== null) &&
+    detail.content.some(({ kind }) => kind === "code" || kind === "file");
+  return (
+    <>
+      {(showSources || showUsage) && (
+        <section
+          aria-label="Relevant properties"
+          className="space-y-4 rounded-lg border p-4"
+        >
+          {showSources && <Sources sources={detail.sources} />}
+          {showUsage && (
+            <dl className="space-y-3">
+              <UsageAndScope usage={detail.usage} scope={detail.scope} />
+            </dl>
+          )}
+        </section>
+      )}
+      <Collapsible className="rounded-lg border">
+        <CollapsibleTrigger
+          render={
+            <Button
+              variant="ghost"
+              className="w-full justify-between px-4 py-5"
+            />
+          }
+        >
+          Other properties
+          <ChevronDownIcon aria-hidden="true" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <section
+            aria-label="Other properties"
+            className="space-y-5 border-t p-4"
+          >
+            {!showSources && <Sources sources={detail.sources} />}
+            <dl className="space-y-4">
+              <Property label="Membership">
+                {detail.membershipPaths.length > 0 ? (
+                  <ul className="space-y-1">
+                    {detail.membershipPaths.map((path, index) => (
+                      <li key={index}>{path}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  "No Collection Membership"
+                )}
+              </Property>
+              <Property label="Personal notes">
+                {detail.notes || "No personal notes recorded."}
+              </Property>
+              {detail.agentDescription !== null && (
+                <Property label="Agent / AI explanation">
+                  {detail.agentDescriptionOrigin !== null && (
+                    <p className="text-sm text-muted-foreground">
+                      Origin: {detail.agentDescriptionOrigin}
+                    </p>
+                  )}
+                  <p>{detail.agentDescription}</p>
+                </Property>
+              )}
+              {!showUsage && (
+                <UsageAndScope usage={detail.usage} scope={detail.scope} />
+              )}
+              <Property label="Origin">
+                {detail.origin === "user" ? "User" : detail.origin}
+              </Property>
+              <Property label="Created">
+                <time dateTime={detail.createdAt}>
+                  {dateFormat.format(new Date(detail.createdAt))} UTC
+                </time>
+              </Property>
+              <Property label="Updated">
+                <time dateTime={detail.updatedAt}>
+                  {dateFormat.format(new Date(detail.updatedAt))} UTC
+                </time>
+              </Property>
+            </dl>
+          </section>
+        </CollapsibleContent>
+      </Collapsible>
+    </>
+  );
+};

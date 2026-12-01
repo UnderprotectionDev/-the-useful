@@ -483,6 +483,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(
     page.getByRole("heading", { name: "Original mixed text", exact: true })
   ).toBeVisible();
+  await expect(
+    page.getByText("A stored description", { exact: true })
+  ).toBeVisible();
   const content = page.getByRole("region", { name: "Content", exact: true });
   await expect(
     content.getByText("Original mixed text", { exact: true })
@@ -550,6 +553,28 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
         await page.evaluate(async () => await navigator.clipboard.readText())
     )
     .toBe("Original mixed text");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () =>
+        await Promise.reject(
+          new DOMException("Clipboard denied", "NotAllowedError")
+        ),
+    });
+  });
+  await content
+    .getByRole("button", { name: "Copy text 1", exact: true })
+    .press("Enter");
+  await expect(page.getByText("Copy failed", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Select the original text to copy it manually.")
+  ).toBeVisible();
+  await expect(
+    content.getByText("Original mixed text", { exact: true })
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe("Original mixed text");
   const downloadPromise = page.waitForEvent("download");
   await content
     .getByRole("button", { name: "Download original.bin" })
@@ -559,6 +584,19 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   expect([...(await readFile(await download.path()))]).toEqual(
     samples[1]?.bytes
   );
+  const relevant = page.getByRole("region", { name: "Relevant properties" });
+  await expect(relevant.getByText("abc123", { exact: true })).toBeVisible();
+  await expect(
+    relevant.getByRole("link", { name: explicitSource, exact: true })
+  ).toBeVisible();
+  await expect(
+    relevant.getByText("Example for a keyboard-operated navigation", {
+      exact: true,
+    })
+  ).toBeVisible();
+  await expect(
+    relevant.getByText("Desktop web", { exact: true })
+  ).toBeVisible();
   await page.getByRole("button", { name: "Other properties" }).press("Enter");
   const properties = page.getByRole("region", { name: "Other properties" });
   await expect(
@@ -568,9 +606,24 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(
     properties.getByText("Engineering", { exact: true })
   ).toBeVisible();
-  await expect(properties.getByText("abc123", { exact: true })).toBeVisible();
-  await expect(properties.getByText("Created", { exact: true })).toBeVisible();
-  await expect(properties.getByText("Updated", { exact: true })).toBeVisible();
+  await expect(
+    properties.getByText("Agent / AI explanation", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("A separate Agent explanation", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("Origin: agent:Codex", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("agent:Codex", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)
+  ).toHaveAttribute("datetime", "2026-11-26T12:00:00.000Z");
+  await expect(
+    properties.getByText(/Nov 27, 2026.*1:01 PM UTC/u)
+  ).toHaveAttribute("datetime", "2026-11-27T13:01:00.000Z");
   // The same route and image URL never disclose private Content without a session.
   const visitor = await request.get(`/items/${saved.id}`);
   expect(visitor.url()).toContain("/login");
