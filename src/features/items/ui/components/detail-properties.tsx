@@ -7,7 +7,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import type { ItemDetail } from "@/features/items/schemas";
+import type { ItemDetail, Origin } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
 
@@ -16,6 +16,14 @@ const dateFormat = new Intl.DateTimeFormat("en", {
   timeStyle: "short",
   timeZone: "UTC",
 });
+
+const formatOrigin = (origin: Origin) => {
+  if (origin === "user") {
+    return "User";
+  }
+  const name = origin.slice(origin.indexOf(":") + 1);
+  return `${name} (${origin.startsWith("agent:") ? "Agent" : "AI service"})`;
+};
 
 const Property = ({
   label,
@@ -137,7 +145,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 <Property label="Agent / AI explanation">
                   {detail.agentDescriptionOrigin !== null && (
                     <p className="text-sm text-muted-foreground">
-                      Origin: {detail.agentDescriptionOrigin}
+                      Origin: {formatOrigin(detail.agentDescriptionOrigin)}
                     </p>
                   )}
                   <p>{detail.agentDescription}</p>
@@ -146,9 +154,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               {!showUsage && (
                 <UsageAndScope usage={detail.usage} scope={detail.scope} />
               )}
-              <Property label="Origin">
-                {detail.origin === "user" ? "User" : detail.origin}
-              </Property>
+              <Property label="Origin">{formatOrigin(detail.origin)}</Property>
               <Property label="Created">
                 <time dateTime={detail.createdAt}>
                   {dateFormat.format(new Date(detail.createdAt))} UTC

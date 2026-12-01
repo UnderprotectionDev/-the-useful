@@ -1,4 +1,4 @@
-import { items as capture } from "./server/capture.server";
+import { items as captureProcedures } from "./server/capture.server";
 import { detail } from "./server/detail.server";
 
-export const items = { ...capture, detail };
+export const items = { ...captureProcedures, detail };

@@ -646,10 +646,10 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     properties.getByText("A separate Agent explanation", { exact: true })
   ).toBeVisible();
   await expect(
-    properties.getByText("Origin: agent:Codex", { exact: true })
+    properties.getByText("Origin: Codex (Agent)", { exact: true })
   ).toBeVisible();
   await expect(
-    properties.getByText("agent:Codex", { exact: true })
+    properties.getByText("Codex (Agent)", { exact: true })
   ).toBeVisible();
   await expect(
     properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)

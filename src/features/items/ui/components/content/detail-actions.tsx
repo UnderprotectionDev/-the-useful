@@ -36,6 +36,8 @@ export const CopyContent = ({
   </Button>
 );
 
+// Fetching first lets a failed download raise the required error toast;
+// a plain attachment link would fail silently.
 const downloadOriginal = async (assetId: string, filename: string) => {
   const response = await fetch(`/api/assets/${assetId}`);
   if (!response.ok) {

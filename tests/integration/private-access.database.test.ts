@@ -884,6 +884,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
       expect(detail.createdAt).toBe(detail.updatedAt);
       expect(Number.isNaN(Date.parse(detail.createdAt))).toBe(false);
+      // New captures record Updated; only pre-detail Items fall back to Created.
+      const [stored] = await db
+        .select({ createdAt: item.createdAt, updatedAt: item.updatedAt })
+        .from(item)
+        .where(eq(item.id, original.id));
+      expect(stored?.updatedAt).toEqual(stored?.createdAt);
       await db
         .update(item)
         .set({ lifecycle: "archived" })

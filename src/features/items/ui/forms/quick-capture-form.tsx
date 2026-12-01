@@ -27,7 +27,11 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { captureInput, itemTypes, stances } from "@/features/items/schemas";
-import type { CaptureContent, CaptureInput } from "@/features/items/schemas";
+import type {
+  CaptureContent,
+  CaptureInput,
+  CapturedItem,
+} from "@/features/items/schemas";
 import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
@@ -48,10 +52,21 @@ import type {
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
+type SavedItem = Pick<CapturedItem, "id" | "title">;
+const blockActions: {
+  label: string;
+  icon: typeof TextIcon;
+  content: CaptureContent;
+}[] = [
+  { label: "Add text", icon: TextIcon, content: { kind: "text", text: "" } },
+  { label: "Add code", icon: CodeXmlIcon, content: { kind: "code", text: "" } },
+  { label: "Add link", icon: LinkIcon, content: { kind: "link", url: "" } },
+];
+
 const useCaptureForm = (
   defaults: CaptureDraft,
-  capture: (input: CaptureInput) => Promise<{ id: string; title: string }>,
-  onSaved: (item: { id: string; title: string }) => void
+  capture: (input: CaptureInput) => Promise<SavedItem>,
+  onSaved: (item: SavedItem) => void
 ) =>
   useForm({
     defaultValues: defaults,
@@ -206,7 +221,7 @@ export const QuickCaptureForm = ({
 }: {
   defaults: CaptureDraft;
   onClose: () => void;
-  onSaved: (item: { id: string; title: string }) => void;
+  onSaved: (item: SavedItem) => void;
 }) => {
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
@@ -368,39 +383,22 @@ export const QuickCaptureForm = ({
                             : "Add another block or drop files here"}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <Button
-                            variant="outline"
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => {
-                              addContent({ kind: "text", text: "" });
-                            }}
-                          >
-                            <TextIcon aria-hidden="true" />
-                            Add text
-                          </Button>
-                          <Button
-                            variant="outline"
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => {
-                              addContent({ kind: "code", text: "" });
-                            }}
-                          >
-                            <CodeXmlIcon aria-hidden="true" />
-                            Add code
-                          </Button>
-                          <Button
-                            variant="outline"
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => {
-                              addContent({ kind: "link", url: "" });
-                            }}
-                          >
-                            <LinkIcon aria-hidden="true" />
-                            Add link
-                          </Button>
+                          {blockActions.map(
+                            ({ label, icon: Icon, content }) => (
+                              <Button
+                                key={label}
+                                variant="outline"
+                                type="button"
+                                disabled={isSubmitting}
+                                onClick={() => {
+                                  addContent(content);
+                                }}
+                              >
+                                <Icon aria-hidden="true" />
+                                {label}
+                              </Button>
+                            )
+                          )}
                           <Button
                             variant="outline"
                             type="button"

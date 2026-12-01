@@ -21,23 +21,26 @@ import type { DraftContent } from "@/features/items/ui/forms/capture-draft";
 
 import { CaptureImagePreview } from "./capture-image-preview";
 
-const labels = { link: "URL", code: "Code", text: "Text" };
-const placeholders = {
-  link: "https://…",
-  code: "Paste or write code…",
-  text: "Paste or write something useful…",
+// One descriptor per Content kind keeps its label, icon and placeholder together.
+const kinds = {
+  text: {
+    label: "Text",
+    icon: TextIcon,
+    placeholder: "Paste or write something useful…",
+  },
+  code: {
+    label: "Code",
+    icon: CodeXmlIcon,
+    placeholder: "Paste or write code…",
+  },
+  link: { label: "URL", icon: LinkIcon, placeholder: "https://…" },
+  image: { label: "Image", icon: ImageIcon },
+  file: { label: "File", icon: FileIcon },
 };
 const codePlaceholders = {
   language: "e.g. TypeScript",
   filename: "e.g. example.ts",
   usage: "Where or how to use this code",
-};
-const icons = {
-  link: LinkIcon,
-  code: CodeXmlIcon,
-  text: TextIcon,
-  image: ImageIcon,
-  file: FileIcon,
 };
 const fileSize = (bytes: number) => {
   if (bytes < 1024) {
@@ -71,7 +74,7 @@ export const CaptureContentFields = ({
   const id = content.draftId;
   const number = index + 1;
   const textKinds = ["text", "code", "link"] as const;
-  const Icon = icons[content.kind];
+  const Icon = kinds[content.kind].icon;
   const removeLabel = `${"file" in content ? "Remove file" : "Remove content"} ${number}`;
   return (
     <div className="space-y-3 rounded-xl border bg-card p-3">
@@ -85,8 +88,7 @@ export const CaptureContentFields = ({
               {content.file.name}
             </p>
             <p className="text-xs text-muted-foreground">
-              {content.kind === "image" ? "Image" : "File"} ·{" "}
-              {fileSize(content.file.size)}
+              {kinds[content.kind].label} · {fileSize(content.file.size)}
             </p>
           </div>
         ) : (
@@ -119,7 +121,7 @@ export const CaptureContentFields = ({
             >
               {textKinds.map((kind) => (
                 <NativeSelectOption key={kind} value={kind}>
-                  {labels[kind]}
+                  {kinds[kind].label}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -173,7 +175,7 @@ export const CaptureContentFields = ({
                 ? "max-h-48 min-h-24 overflow-y-auto font-mono"
                 : "max-h-48 overflow-y-auto"
             }
-            placeholder={placeholders[content.kind]}
+            placeholder={kinds[content.kind].placeholder}
             value={"url" in content ? content.url : content.text}
             onChange={(event) => {
               const { value } = event.target;
