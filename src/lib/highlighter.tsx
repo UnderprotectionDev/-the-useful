@@ -66,6 +66,26 @@ const getLanguage = (language: string) => {
 
 // Loads a language and returns a highlighter for it, or null for a language
 // that is not listed.
+export const loadCodeParser = async (language: string) => {
+  const lang = getLanguage(language);
+  if (!lang || lang === "ansi") {
+    return null;
+  }
+  const shiki = await getHighlighter();
+  if (!shiki.getLoadedLanguages().includes(lang)) {
+    await shiki.loadLanguage(languages[lang]);
+  }
+  return (content: string) =>
+    shiki.codeToTokens(content, {
+      lang,
+      themes: {
+        light: "github-light-high-contrast",
+        dark: "github-dark-high-contrast",
+      },
+      defaultColor: false,
+    }).tokens;
+};
+
 export const loadHighlighter = async (language: string) => {
   const lang = getLanguage(language);
 

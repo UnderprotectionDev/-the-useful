@@ -65,9 +65,11 @@ const ImageInspector = lazy(async () => await import("./image-inspector"));
 const StoredImage = ({
   assetId,
   filename,
+  alt,
 }: {
   assetId: string;
   filename: string;
+  alt?: string | null;
 }) => {
   const [failed, setFailed] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -79,7 +81,7 @@ const StoredImage = ({
     <div className="space-y-3">
       <img
         src={`/api/assets/${assetId}?view=inline`}
-        alt={filename}
+        alt={alt ?? filename}
         className="mx-auto max-h-[75vh] max-w-full rounded-lg object-contain"
         onError={() => {
           setFailed(true);
@@ -140,6 +142,7 @@ const FileContent = ({
         key={node.attrs.assetId}
         assetId={node.attrs.assetId}
         filename={node.attrs.filename}
+        alt={node.attrs.alt}
       />
     )}
   </div>

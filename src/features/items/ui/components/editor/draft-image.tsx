@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from "react";
 
 // The draft File is the source of truth. Its temporary browser URL is never
 // persisted or sent to the server.
-export const CaptureImagePreview = ({ file }: { file: File }) => {
+export const CaptureImagePreview = ({
+  file,
+  alt,
+}: {
+  file: File;
+  alt: string;
+}) => {
   const imageRef = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -27,7 +33,7 @@ export const CaptureImagePreview = ({ file }: { file: File }) => {
     <div className="flex min-h-24 items-center justify-center overflow-hidden rounded-lg border bg-muted/40 p-2">
       <img
         ref={imageRef}
-        alt={`Preview: ${file.name}`}
+        alt={alt || `Preview: ${file.name}`}
         className="max-h-64 max-w-full rounded-md object-contain"
         onError={() => {
           setFailed(true);

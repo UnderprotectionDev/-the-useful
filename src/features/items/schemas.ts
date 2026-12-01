@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
+import { assetReferences, originalText } from "./content/serialization";
 
 export const itemTypes = [
   "Reference",
@@ -47,7 +48,6 @@ const captureContent = z.discriminatedUnion("kind", [
   linkContent,
   fileContent,
 ]);
-export type CaptureContent = z.input<typeof captureContent>;
 
 const sourceFields = z.object({
   url: webUrl.optional(),
@@ -59,7 +59,7 @@ const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
   "Enter Source information."
 );
-export const captureContentArray = z
+const captureContentArray = z
   .array(captureContent)
   .min(1, "Add at least one Content entry.")
   .max(captureContentLimit, "Add at most 20 Content entries.")
@@ -71,10 +71,47 @@ export const captureContentArray = z
       ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
+export const documentCapture = z
+  .strictObject({
+    document: contentDocumentShape,
+    files: z
+      .array(
+        z.strictObject({
+          assetId: z.uuid(),
+          file: z
+            .file()
+            .max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
+        })
+      )
+      .max(captureContentLimit),
+  })
+  .refine(
+    ({ files }) =>
+      files.reduce((total, entry) => total + entry.file.size, 0) <=
+      captureTotalFileSizeLimit,
+    "The combined file size must be at most 100 MiB."
+  )
+  .refine(({ document, files }) => {
+    const ids = new Set(files.map(({ assetId }) => assetId));
+    const referenced = new Set(
+      assetReferences(document).map(({ assetId }) => assetId)
+    );
+    return (
+      ids.size === files.length &&
+      ids.size === referenced.size &&
+      [...referenced].every((id) => ids.has(id))
+    );
+  }, "Every draft file must correspond to a Content attachment.")
+  .refine(
+    ({ document }) =>
+      document.doc.content.some((node) => originalText(node).trim().length > 0),
+    "Enter content."
+  );
+export type DocumentCapture = z.infer<typeof documentCapture>;
 export const captureInput = z.object({
   allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1, "Enter a title.").max(300),
-  content: z.union([captureContent, captureContentArray]),
+  content: z.union([documentCapture, captureContent, captureContentArray]),
   sources: z.array(sourceInput).max(20, "Add at most 20 Sources.").optional(),
   notes: z.string().max(1_000_000).optional(),
   collectionIds: z
@@ -123,7 +160,7 @@ export type Origin = z.infer<typeof origin>;
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
-  content: z.array(storedContent),
+  content: contentDocumentShape,
   sources: z.array(
     sourceFields.extend({ url: webUrl.nullable(), metadata: linkMetadata })
   ),

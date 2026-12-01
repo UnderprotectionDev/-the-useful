@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { fileContent } from "./capture-draft";
+import { draftFile } from "@/features/items/content/draft";
 
 // Browsers expose an empty `webkitRelativePath` outside folder pickers.
 const browserFile = (name: string) =>
@@ -12,8 +12,10 @@ const dropped = (name: string, relativePath: string) =>
     value: relativePath,
   });
 const pathOf = (file: File) => {
-  const content = fileContent(file);
-  return "relativePath" in content ? content.relativePath : null;
+  const { node } = draftFile(file);
+  return node.type === "image" || node.type === "file"
+    ? node.attrs.relativePath
+    : null;
 };
 
 test("dropped files keep the folder path react-dropzone provides", () => {

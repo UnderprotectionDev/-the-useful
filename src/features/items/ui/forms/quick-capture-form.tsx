@@ -1,15 +1,9 @@
 import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import {
-  CodeXmlIcon,
-  FilePlusIcon,
-  LinkIcon,
-  TextIcon,
-  UploadIcon,
-} from "lucide-react";
-import { useId, useRef } from "react";
-import { useDropzone } from "react-dropzone";
+import { createClientOnlyFn } from "@tanstack/react-start";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,47 +20,38 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { captureInput, itemTypes, stances } from "@/features/items/schemas";
-import type {
-  CaptureContent,
-  CaptureInput,
-  CapturedItem,
+import {
+  captureInput,
+  documentCapture,
+  itemTypes,
+  stances,
 } from "@/features/items/schemas";
-import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
+import type { CaptureInput, CapturedItem } from "@/features/items/schemas";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
 import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
-import {
-  captureDefaults,
-  captureDraftInput,
-  captureDropzoneOptions,
-  deriveTitle,
-  draftContent,
-  fileContent,
-  isEmptyContent,
-} from "@/features/items/ui/forms/capture-draft";
+import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
+import { captureDraftInput } from "@/features/items/ui/forms/capture-draft";
 import type {
   CaptureDraft,
-  DraftContent,
+  CaptureDefaults,
 } from "@/features/items/ui/forms/capture-draft";
 import { rpcQuery } from "@/lib/orpc/query";
-import { cn } from "@/lib/utils";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
-const blockActions: {
-  label: string;
-  icon: typeof TextIcon;
-  content: CaptureContent;
-}[] = [
-  { label: "Add text", icon: TextIcon, content: { kind: "text", text: "" } },
-  { label: "Add code", icon: CodeXmlIcon, content: { kind: "code", text: "" } },
-  { label: "Add link", icon: LinkIcon, content: { kind: "link", url: "" } },
-];
+const SharedEditor = lazy(
+  createClientOnlyFn(
+    async () =>
+      await import("@/features/items/ui/components/editor/shared-editor.client")
+  )
+);
 
 const useCaptureForm = (
   defaults: CaptureDraft,
   capture: (input: CaptureInput) => Promise<SavedItem>,
-  onSaved: (item: SavedItem) => void
+  onSaved: (item: SavedItem) => void,
+  snapshot: () => unknown,
+  onInvalid: (message: string) => void
 ) =>
   useForm({
     defaultValues: defaults,
@@ -74,12 +59,23 @@ const useCaptureForm = (
     validators: { onDynamic: captureDraftInput },
     onSubmitMeta: { allowDuplicate: false },
     onSubmit: async ({ value, meta }) => {
-      const saved = await capture(
-        captureInput.parse({
+      let input: CaptureInput;
+      try {
+        input = captureInput.parse({
           ...value,
+          content: documentCapture.parse(snapshot()),
           allowDuplicate: meta.allowDuplicate,
-        })
-      );
+        });
+      } catch (error) {
+        onInvalid(
+          error instanceof z.ZodError
+            ? error.issues.map(({ message }) => message).join(" ")
+            : "Content is not ready."
+        );
+        return;
+      }
+      onInvalid("");
+      const saved = await capture(input);
       onSaved(saved);
     },
   });
@@ -219,7 +215,7 @@ export const QuickCaptureForm = ({
   onClose,
   onSaved,
 }: {
-  defaults: CaptureDraft;
+  defaults: CaptureDefaults;
   onClose: () => void;
   onSaved: (item: SavedItem) => void;
 }) => {
@@ -227,46 +223,29 @@ export const QuickCaptureForm = ({
     rpcQuery.collections.list.queryOptions()
   );
   const saveRef = useRef<HTMLButtonElement>(null);
-  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<SharedEditorHandle>(null);
+  const [contentError, setContentError] = useState("");
+  const [editorReady, setEditorReady] = useState(false);
+  useEffect(() => {
+    if (editorReady && defaults.metadata.title) {
+      saveRef.current?.focus();
+    }
+  }, [editorReady, defaults.metadata.title]);
   const id = useId();
   const mutation = useMutation(rpcQuery.items.capture.mutationOptions());
   const duplicate =
     isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
       ? mutation.error.data
       : null;
-  const form = useCaptureForm(defaults, mutation.mutateAsync, onSaved);
+  const form = useCaptureForm(
+    defaults.metadata,
+    mutation.mutateAsync,
+    onSaved,
+    () => editorRef.current?.snapshot(),
+    setContentError
+  );
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
-  const setDerivedTitle = (entry: DraftContent) => {
-    if (form.getFieldMeta("title")?.isDirty !== true) {
-      form.setFieldValue("title", deriveTitle(entry), { dontUpdateMeta: true });
-    }
-  };
-  const appendContent = (entries: DraftContent[]) => {
-    const current = form.getFieldValue("content");
-    const [first] = current;
-    if (first && current.length === 1 && isEmptyContent(first)) {
-      form.setFieldValue("content", entries);
-      const [entry] = entries;
-      if (entry) {
-        setDerivedTitle(entry);
-      }
-    } else {
-      form.setFieldValue("content", [...current, ...entries]);
-    }
-  };
-  const addContent = (entry: CaptureContent) => {
-    appendContent([draftContent(entry)]);
-  };
-  const dropzone = useDropzone({
-    ...captureDropzoneOptions,
-    disabled: isSubmitting || duplicate !== null,
-    onDrop: (files, rejections) => {
-      if (files.length > 0 && rejections.length === 0) {
-        appendContent(files.map(fileContent));
-      }
-    },
-  });
   return (
     <Dialog
       open
@@ -278,7 +257,7 @@ export const QuickCaptureForm = ({
     >
       <DialogContent
         className="flex max-h-[min(90dvh,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl lg:max-w-4xl"
-        initialFocus={defaults.title ? saveRef : contentRef}
+        initialFocus={defaults.metadata.title ? saveRef : undefined}
         showCloseButton={!isSubmitting}
       >
         <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12">
@@ -288,9 +267,16 @@ export const QuickCaptureForm = ({
           </DialogDescription>
         </DialogHeader>
         <form
-          {...dropzone.getRootProps({
-            className: "flex min-h-0 flex-1 flex-col",
-          })}
+          className="flex min-h-0 flex-1 flex-col"
+          onPaste={(event) => {
+            if (
+              !event.defaultPrevented &&
+              event.clipboardData.files.length > 0
+            ) {
+              event.preventDefault();
+              editorRef.current?.pasteFiles([...event.clipboardData.files]);
+            }
+          }}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -310,7 +296,7 @@ export const QuickCaptureForm = ({
                       <Label htmlFor={`${id}-title`}>Title</Label>
                       <Input
                         id={`${id}-title`}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || !editorReady}
                         value={field.state.value}
                         onChange={(event) => {
                           field.handleChange(event.target.value);
@@ -322,108 +308,24 @@ export const QuickCaptureForm = ({
                     </div>
                   )}
                 </form.Field>
-                <form.Field name="content" mode="array">
-                  {(field) => (
-                    <div className="space-y-3">
-                      <input
-                        {...dropzone.getInputProps({
-                          "aria-label": "Choose a file",
-                        })}
-                      />
-                      {field.state.value.map((entry, index) => (
-                        <form.Field
-                          key={entry.draftId}
-                          name={`content[${index}]`}
-                        >
-                          {(entryField) => (
-                            <CaptureContentFields
-                              content={entryField.state.value}
-                              index={index}
-                              disabled={isSubmitting}
-                              firstRef={index === 0 ? contentRef : undefined}
-                              onChange={(next) => {
-                                entryField.handleChange(next);
-                                if (index === 0) {
-                                  setDerivedTitle(next);
-                                }
-                              }}
-                              onRemove={() => {
-                                if (field.state.value.length === 1) {
-                                  const blank = captureDefaults("");
-                                  field.handleChange(blank.content);
-                                  if (
-                                    form.getFieldMeta("title")?.isDirty !== true
-                                  ) {
-                                    form.setFieldValue("title", blank.title, {
-                                      dontUpdateMeta: true,
-                                    });
-                                  }
-                                } else {
-                                  const [, replacement] = field.state.value;
-                                  field.removeValue(index);
-                                  if (index === 0 && replacement) {
-                                    setDerivedTitle(replacement);
-                                  }
-                                }
-                              }}
-                            />
-                          )}
-                        </form.Field>
-                      ))}
-                      <div
-                        className={cn(
-                          "space-y-2 rounded-xl border border-dashed p-3",
-                          dropzone.isDragActive && "border-primary bg-accent"
-                        )}
-                      >
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <UploadIcon aria-hidden="true" className="size-4" />
-                          {dropzone.isDragActive
-                            ? "Drop files to add them"
-                            : "Add another block or drop files here"}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {blockActions.map(
-                            ({ label, icon: Icon, content }) => (
-                              <Button
-                                key={label}
-                                variant="outline"
-                                type="button"
-                                disabled={isSubmitting}
-                                onClick={() => {
-                                  addContent(content);
-                                }}
-                              >
-                                <Icon aria-hidden="true" />
-                                {label}
-                              </Button>
-                            )
-                          )}
-                          <Button
-                            variant="outline"
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => {
-                              dropzone.open();
-                            }}
-                          >
-                            <FilePlusIcon aria-hidden="true" />
-                            Choose file
-                          </Button>
-                        </div>
-                      </div>
-                      {dropzone.fileRejections.length > 0 && (
-                        <p role="alert" className="text-destructive">
-                          {dropzone.fileRejections
-                            .flatMap(({ errors }) =>
-                              errors.map(({ message }) => message)
-                            )
-                            .join(" ")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </form.Field>
+                <Suspense fallback={<p>Loading editor…</p>}>
+                  <SharedEditor
+                    ref={editorRef}
+                    initial={defaults.content}
+                    disabled={isSubmitting || duplicate !== null}
+                    autoFocus={!defaults.metadata.title}
+                    onReady={() => {
+                      setEditorReady(true);
+                    }}
+                    onDerivedTitle={(title) => {
+                      if (form.getFieldMeta("title")?.isDirty !== true) {
+                        form.setFieldValue("title", title, {
+                          dontUpdateMeta: true,
+                        });
+                      }
+                    }}
+                  />
+                </Suspense>
               </div>
               <aside className="min-w-0 space-y-4 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
                 <form.Field name="collectionIds">
@@ -454,6 +356,11 @@ export const QuickCaptureForm = ({
               </aside>
             </div>
           </div>
+          {contentError && (
+            <p role="alert" className="mx-4 my-2 text-destructive">
+              {contentError}
+            </p>
+          )}
           {submissionErrors.length > 0 && (
             <div
               role="alert"
@@ -495,7 +402,11 @@ export const QuickCaptureForm = ({
             >
               Cancel
             </Button>
-            <Button ref={saveRef} type="submit" disabled={isSubmitting}>
+            <Button
+              ref={saveRef}
+              type="submit"
+              disabled={isSubmitting || !editorReady}
+            >
               {isSubmitting ? "Saving…" : "Save"}
             </Button>
           </div>

@@ -4,7 +4,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { StarterKit } from "@tiptap/starter-kit";
 
-const ContentCodeBlock = CodeBlock.extend({
+export const ContentCodeBlock = CodeBlock.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -14,7 +14,7 @@ const ContentCodeBlock = CodeBlock.extend({
   },
 });
 
-const assetNode = (name: "image" | "file") =>
+export const assetNode = (name: "image" | "file") =>
   Node.create({
     name,
     group: "block",
@@ -26,6 +26,7 @@ const assetNode = (name: "image" | "file") =>
         mediaType: { isRequired: true },
         size: { isRequired: true },
         relativePath: { default: null },
+        alt: { default: null },
       };
     },
     renderHTML() {
@@ -33,7 +34,7 @@ const assetNode = (name: "image" | "file") =>
     },
   });
 
-const LinkBlock = Node.create({
+export const LinkBlock = Node.create({
   name: "linkBlock",
   group: "block",
   atom: true,
@@ -50,6 +51,8 @@ export const contentExtensions = [
     codeBlock: false,
     horizontalRule: false,
     underline: false,
+    trailingNode: false,
+    link: { openOnClick: false, autolink: false, linkOnPaste: false },
   }),
   ContentCodeBlock,
   TaskList,

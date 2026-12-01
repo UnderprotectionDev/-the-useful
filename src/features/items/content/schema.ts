@@ -31,6 +31,7 @@ const assetAttrs = z.strictObject({
   mediaType: z.string(),
   size: z.number().int().nonnegative(),
   relativePath: relativePath.nullish(),
+  alt: z.string().max(1024).nullish(),
 });
 const headingAttrs = z.strictObject({ level: z.literal([1, 2, 3, 4, 5, 6]) });
 const orderedListAttrs = z.strictObject({

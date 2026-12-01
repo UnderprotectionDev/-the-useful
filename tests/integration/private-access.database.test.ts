@@ -16,6 +16,7 @@ import { account, session, user, verification } from "@/db/schema/auth";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
+import { assetReferences } from "@/features/items/content/serialization";
 import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
@@ -727,7 +728,18 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(representation).toMatchObject({ kind: "object" });
       expect(captured).toMatchObject({
         title: "Original note",
-        content: [{ kind: "text", text: "  Exact copied text\n" }],
+        content: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "  Exact copied text\n" }],
+              },
+            ],
+          },
+        },
         collectionIds: [design.id],
         lifecycle: "active",
         maturity: "raw",
@@ -743,7 +755,13 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: { kind: "code", text: code },
         collectionIds: [design.id, child.id],
       });
-      expect(codeItem.content).toEqual([{ kind: "code", text: code }]);
+      expect(codeItem.content.doc.content).toEqual([
+        {
+          type: "codeBlock",
+          attrs: {},
+          content: [{ type: "text", text: code }],
+        },
+      ]);
       expect(codeItem.collectionIds).toEqual([design.id, child.id]);
       const link = "http://localhost/reference";
       const linkItem = await libraryClient(first.headers).items.capture({
@@ -753,7 +771,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(linkItem.title).toBe("My own title");
       expect(linkItem.sources).toEqual([{ url: link, metadata: {} }]);
-      expect(linkItem.content).toEqual([{ kind: "link", url: link }]);
+      expect(linkItem.content.doc.content).toEqual([
+        { type: "linkBlock", attrs: { url: link } },
+      ]);
       const fileCapture = {
         title: "Exact attachment",
         content: {
@@ -766,7 +786,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         fileCapture
       );
       expect(attachment.collectionIds).toEqual([]);
-      const [stored] = attachment.content;
+      const [stored] = assetReferences(attachment.content);
       if (!stored || !("assetId" in stored)) {
         throw new Error("Expected stored attachment");
       }
@@ -788,7 +808,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: { kind: "file", file: new File([textBytes], "example.txt") },
         collectionIds: [],
       });
-      const [textFile] = textItem.content;
+      const [textFile] = assetReferences(textItem.content);
       if (!textFile || !("assetId" in textFile)) {
         throw new Error("Expected stored text file");
       }
@@ -895,21 +915,42 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           { ...mixed.sources[1], url: null, metadata: {} },
           { url: "http://localhost/reference/mixed", metadata: {} },
         ],
-        content: [
-          mixed.content[0],
-          mixed.content[1],
-          mixed.content[2],
-          {
-            kind: "image",
-            filename: "pixel.png",
-            relativePath: "images/pixel.png",
+        content: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: " Original notes\r\n" }],
+              },
+              {
+                type: "codeBlock",
+                attrs: {
+                  language: "typescript",
+                  filename: "example.ts",
+                  usage: "In the navigation module",
+                },
+                content: [{ type: "text", text: code }],
+              },
+              {
+                type: "linkBlock",
+                attrs: { url: "http://localhost/reference/mixed" },
+              },
+              {
+                type: "image",
+                attrs: {
+                  filename: "pixel.png",
+                  relativePath: "images/pixel.png",
+                },
+              },
+              {
+                type: "file",
+                attrs: { filename: "exact.bin", relativePath: "src/exact.bin" },
+              },
+            ],
           },
-          {
-            kind: "file",
-            filename: "exact.bin",
-            relativePath: "src/exact.bin",
-          },
-        ],
+        },
       });
       await Promise.all(
         (
@@ -918,7 +959,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
             [4, original],
           ] as const
         ).map(async ([index, bytes]) => {
-          const entry = mixedItem.content[index];
+          const entry = assetReferences(mixedItem.content)[index - 3];
           if (!entry || !("assetId" in entry)) {
             throw new Error("Missing original attachment");
           }
@@ -1133,7 +1174,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ],
         collectionIds: [],
       });
-      const [image, attachment] = captured.content;
+      const [image, attachment] = assetReferences(captured.content);
       if (
         !image ||
         !attachment ||

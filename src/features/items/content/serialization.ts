@@ -176,3 +176,25 @@ export const containsNodeType = (
 ): boolean =>
   types.includes(node.type) ||
   childrenOf(node).some((child) => containsNodeType(child, ...types));
+
+export const explicitLinks = (node: ContentNode): string[] =>
+  node.type === "linkBlock"
+    ? [node.attrs.url]
+    : childrenOf(node).flatMap(explicitLinks);
+
+export const mapContentAssets = (
+  node: ContentNode,
+  replace: (
+    node: Extract<ContentNode, { type: "image" | "file" }>
+  ) => ContentNode
+): ContentNode => {
+  if (node.type === "image" || node.type === "file") {
+    return replace(node);
+  }
+  return "content" in node && node.content
+    ? {
+        ...node,
+        content: node.content.map((child) => mapContentAssets(child, replace)),
+      }
+    : node;
+};
