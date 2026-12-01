@@ -835,6 +835,202 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await writer.items.detail({ id: original.id })).toEqual(before);
     });
 
+    test("Collection deletion previews distinct Items and removes only the confirmed subtree", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Delete subtree"
+      );
+      const grandchild = await writer.collections.create({
+        name: "Nested",
+        parentId: child.id,
+      });
+      const leaf = await writer.collections.create({
+        name: "Deep",
+        parentId: grandchild.id,
+      });
+      const shared = await writer.items.capture({
+        title: "Shared across deleted Collections",
+        content: [
+          { kind: "text", text: "Preserved Content" },
+          { kind: "file", file: new File([fixture.original], "retained.bin") },
+        ],
+        collectionIds: [design.id, child.id, grandchild.id],
+      });
+      const active = await writer.items.capture({
+        title: "Active after subtree deletion",
+        content: { kind: "text", text: "Keep active" },
+        collectionIds: [leaf.id],
+      });
+      const archived = await writer.items.capture({
+        title: "Archived after subtree deletion",
+        content: { kind: "text", text: "Keep archived" },
+        collectionIds: [child.id],
+      });
+      // Lifecycle writes belong to a later ticket.
+      await fixture.db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, archived.id));
+      const before = await reader.items.detail({ id: shared.id });
+      const tree = await reader.collections.list();
+      const impact = await writer.collections.deleteImpact({ id: child.id });
+      expect(impact).toEqual({ descendantCount: 2, itemCount: 3 });
+      expect(await reader.collections.list()).toEqual(tree);
+      expect(await reader.items.detail({ id: shared.id })).toEqual(before);
+
+      await writer.collections.delete({ id: child.id, ...impact });
+      expect(await reader.collections.list()).toEqual(
+        tree.filter(
+          ({ id }) => ![child.id, grandchild.id, leaf.id].includes(id)
+        )
+      );
+      const deleted = await Promise.all(
+        [child, grandchild, leaf].map(
+          async (target) =>
+            await safe(reader.collections.listItems({ id: target.id }))
+        )
+      );
+      for (const result of deleted) {
+        expect(result).toMatchObject({ error: { code: "NOT_FOUND" } });
+      }
+      const after = await reader.items.detail({ id: shared.id });
+      expect(after).toEqual({
+        ...before,
+        membershipPaths: ["Design"],
+        memberships: [{ collectionId: design.id, path: "Design" }],
+      });
+      const [attachment] = assetReferences(after.content);
+      if (!attachment || !("assetId" in attachment)) {
+        throw new Error("Expected retained attachment");
+      }
+      const response = await downloadAsset(
+        fixture.fileRequest(second.headers),
+        attachment.assetId
+      );
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        fixture.original
+      );
+      const inbox = await reader.items.inbox();
+      const inboxIds = inbox.map(({ id }) => id);
+      expect(inboxIds).toContain(active.id);
+      expect(inboxIds).not.toContain(shared.id);
+      expect(inboxIds).not.toContain(archived.id);
+      expect(await reader.items.detail({ id: active.id })).toMatchObject({
+        content: active.content,
+        memberships: [],
+      });
+      expect(await reader.items.detail({ id: archived.id })).toMatchObject({
+        content: archived.content,
+        memberships: [],
+      });
+    });
+
+    test("Collection deletion rejects stale impact and requires owner access", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const root = await writer.collections.create({
+        name: "Space to delete",
+        parentId: null,
+      });
+      const input = { id: root.id };
+      const initial = await writer.collections.deleteImpact(input);
+      expect(initial).toEqual({ descendantCount: 0, itemCount: 0 });
+      const unauthorized = fixture.libraryClient(new Headers());
+      const forbidden = fixture.libraryClient(fixture.otherSession.headers);
+      const failures = await Promise.all([
+        safe(unauthorized.collections.deleteImpact(input)),
+        safe(unauthorized.collections.delete({ ...input, ...initial })),
+        safe(forbidden.collections.deleteImpact(input)),
+        safe(forbidden.collections.delete({ ...input, ...initial })),
+      ]);
+      expect(failures).toMatchObject([
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "FORBIDDEN" } },
+      ]);
+      const nested = await reader.collections.create({
+        name: "Created since preview",
+        parentId: root.id,
+      });
+      expect(
+        await safe(writer.collections.delete({ ...input, ...initial }))
+      ).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      const changed = await writer.collections.deleteImpact(input);
+      expect(changed).toEqual({ descendantCount: 1, itemCount: 0 });
+      const captured = await reader.items.capture({
+        title: "Added since preview",
+        content: { kind: "text", text: "Keep me" },
+        collectionIds: [nested.id],
+      });
+      expect(
+        await safe(writer.collections.delete({ ...input, ...changed }))
+      ).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      expect(
+        await reader.collections.listItems({ id: nested.id })
+      ).toMatchObject([{ id: captured.id }]);
+      const latest = await writer.collections.deleteImpact(input);
+      expect(latest).toEqual({ descendantCount: 1, itemCount: 1 });
+      await writer.collections.delete({ ...input, ...latest });
+      const inbox = await reader.items.inbox();
+      expect(inbox.map(({ id }) => id)).toContain(captured.id);
+      expect(await safe(reader.collections.deleteImpact(input))).toMatchObject({
+        error: { code: "NOT_FOUND" },
+      });
+      expect(
+        await safe(writer.collections.delete({ ...input, ...latest }))
+      ).toMatchObject({
+        error: { code: "NOT_FOUND" },
+      });
+    });
+
+    test("concurrent capture and Collection deletion cannot silently remove an unconfirmed Membership", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Concurrent Collection deletion"
+      );
+      const impact = await writer.collections.deleteImpact({ id: child.id });
+      const [captured, deleted] = await Promise.all([
+        safe(
+          reader.items.capture({
+            title: "Concurrent capture",
+            content: {
+              kind: "text",
+              text: "Preserve concurrently filed Content",
+            },
+            collectionIds: [child.id],
+          })
+        ),
+        safe(writer.collections.delete({ id: child.id, ...impact })),
+      ]);
+      if (captured.data) {
+        expect(deleted.error).toMatchObject({ code: "CONFLICT" });
+        expect(
+          await writer.collections.listItems({ id: child.id })
+        ).toMatchObject([{ id: captured.data.id }]);
+      } else {
+        expect(captured.error).toMatchObject({ code: "NOT_FOUND" });
+        expect(deleted.data).toEqual({ id: child.id });
+        expect(
+          await safe(writer.collections.deleteImpact({ id: child.id }))
+        ).toMatchObject({
+          error: { code: "NOT_FOUND" },
+        });
+      }
+    });
+
     test("concurrent repeated Membership additions are idempotent and require owner access", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);

@@ -12,6 +12,8 @@ import {
   collectionId,
   collectionSummary,
   createCollectionInput,
+  deleteCollectionImpact,
+  deleteCollectionInput,
   getGuidanceInput,
   moveCollectionInput,
   membershipInput,
@@ -128,19 +130,44 @@ const requirePlacement = async (
   }
 };
 
+const descendants = (ownerId: string, id: string) =>
+  sql`WITH RECURSIVE descendants(id) AS (
+    SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
+    UNION
+    SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
+  )`;
+
 const isSelfOrDescendant = async (
   { tx, ownerId }: Hierarchy,
   id: string,
   candidateId: string
 ) => {
-  const result = await tx.execute<{
-    cycle: boolean;
-  }>(sql`WITH RECURSIVE descendants(id) AS (
-        SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
-        UNION
-        SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
-      ) SELECT EXISTS (SELECT 1 FROM descendants WHERE id = ${candidateId}) AS cycle`);
+  const result = await tx.execute<{ cycle: boolean }>(
+    sql`${descendants(ownerId, id)} SELECT EXISTS (SELECT 1 FROM descendants WHERE id = ${candidateId}) AS cycle`
+  );
   return z.object({ cycle: z.boolean() }).parse(result[0]).cycle;
+};
+
+const readDeleteImpact = async (
+  db: Pick<Transaction, "execute">,
+  ownerId: string,
+  id: string
+) => {
+  const result = await db.execute(sql`${descendants(ownerId, id)}
+    SELECT
+      (SELECT count(*)::int FROM descendants) AS "collectionCount",
+      (SELECT count(DISTINCT m.item_id)::int FROM membership m
+        JOIN descendants d ON m.collection_id = d.id) AS "itemCount"`);
+  const { collectionCount, itemCount } = z
+    .object({
+      collectionCount: z.int().nonnegative(),
+      itemCount: z.int().nonnegative(),
+    })
+    .parse(result[0]);
+  if (collectionCount === 0) {
+    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+  }
+  return { descendantCount: collectionCount - 1, itemCount };
 };
 
 const updateCollection = async (
@@ -173,6 +200,35 @@ const readGuidance = async (ownerId: string, id: string) => {
 };
 
 export const collections = {
+  deleteImpact: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(deleteCollectionImpact)
+    .handler(
+      async ({ context, input }) =>
+        await readDeleteImpact(database(), context.owner.id, input.id)
+    ),
+  delete: ownerProcedure
+    .input(deleteCollectionInput)
+    .output(z.object({ id: collectionId }))
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
+          const impact = await readDeleteImpact(tx, ownerId, input.id);
+          if (
+            impact.descendantCount !== input.descendantCount ||
+            impact.itemCount !== input.itemCount
+          ) {
+            throw new ORPCError("CONFLICT", {
+              message:
+                "Deletion impact changed. Review the updated counts and confirm again.",
+            });
+          }
+          // The parent FK is checked at statement end; Membership FKs cascade.
+          await tx.execute(sql`${descendants(ownerId, input.id)}
+            DELETE FROM collection WHERE id IN (SELECT id FROM descendants)`);
+          return { id: input.id };
+        })
+    ),
   addMembership: ownerProcedure
     .input(membershipInput)
     .output(membershipInput)

@@ -194,6 +194,152 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   );
 });
 
+test("owner reviews Collection deletion impact, cancels, then deletes without losing Items", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const root = `Delete subtree ${suffix}`;
+  const child = `Nested ${suffix}`;
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  const parentURL = page.url();
+  const createChild = async (name: string) => {
+    await page.getByRole("button", { name: "New Collection" }).click();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true })
+    ).toBeVisible();
+    return page.url();
+  };
+  const rootURL = await createChild(root);
+  const activeTitle = `Unfiled after deletion ${suffix}`;
+  const capture = async (title: string) => {
+    await paste(page, title);
+    const dialog = page.getByRole("dialog", { name: "New Item" });
+    await expect(
+      dialog.getByRole("button", { name: "Save", exact: true })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("link", { name: title, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toBeVisible();
+    return page.url();
+  };
+  const activeURL = await capture(activeTitle);
+  await page.goBack();
+  await expect(page).toHaveURL(rootURL);
+  const childURL = await createChild(child);
+  const sharedTitle = `Shared after deletion ${suffix}`;
+  const sharedURL = await capture(sharedTitle);
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  await page
+    .getByLabel("Collection", { exact: true })
+    .selectOption({ label: "Engineering" });
+  await page.getByRole("button", { name: "Add to Collection" }).press("Enter");
+  await expect(
+    page.getByRole("link", { name: "Engineering", exact: true })
+  ).toBeVisible();
+  await page.getByRole("link", { name: `Design / ${root} / ${child}` }).click();
+  await expect(page).toHaveURL(childURL);
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await page.getByRole("link", { name: root, exact: true }).click();
+  await expect(page).toHaveURL(rootURL);
+  await expect(
+    page.getByRole("heading", { name: root, exact: true })
+  ).toBeVisible();
+
+  const trigger = page.getByRole("button", {
+    name: "Delete Collection",
+    exact: true,
+  });
+  await expect(trigger).toBeEnabled();
+  await trigger.press("Enter");
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Delete Collection",
+  });
+  await expect(confirmation).toContainText(`Design / ${root}`);
+  await expect(confirmation).toContainText("1 descendant Collection");
+  await expect(confirmation).toContainText("2 affected Items");
+  await expect(confirmation).toContainText("Items are kept");
+  await expect(
+    confirmation.getByRole("button", { name: "Cancel" })
+  ).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: child, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: activeTitle, exact: true })
+  ).toBeVisible();
+  await trigger.click();
+  await expect(confirmation).toContainText("2 affected Items");
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  // A failed draft belongs to the Collection being deleted. Once deletion
+  // succeeds its navigation must not be blocked by that draft.
+  await page.route(
+    "**/api/rpc/collections/updateGuidance",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  const guidance = page.getByRole("region", { name: "Collection guidance" });
+  await guidance.getByRole("button", { name: "Edit" }).click();
+  await guidance.getByLabel("Purpose", { exact: true }).fill("Unsaved draft");
+  await expect(guidance.getByRole("alert")).toHaveText(
+    "Unable to save. Your edits are still here."
+  );
+  await trigger.click();
+  await expect(confirmation).toContainText("2 affected Items");
+  await confirmation
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true })
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(page).toHaveURL(parentURL);
+  await expect(page.getByRole("link", { name: root, exact: true })).toHaveCount(
+    0
+  );
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: activeTitle, exact: true }).click();
+  await expect(page).toHaveURL(activeURL);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    activeTitle
+  );
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Engineering", exact: true }).click();
+  await page.getByRole("link", { name: sharedTitle, exact: true }).click();
+  await expect(page).toHaveURL(sharedURL);
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  await expect(
+    page.getByRole("link", { name: "Engineering", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: `Design / ${root} / ${child}` })
+  ).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    sharedTitle
+  );
+  await page.goto(childURL);
+  await expect(page.getByRole("alert")).toHaveText("Collection not found.");
+});
+
 test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({
   page,
 }) => {

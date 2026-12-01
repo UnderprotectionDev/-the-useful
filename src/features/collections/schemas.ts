@@ -16,6 +16,14 @@ export const moveCollectionInput = z.object({
   parentId: collectionId.nullable(),
 });
 
+export const deleteCollectionImpact = z.object({
+  descendantCount: z.int().nonnegative(),
+  itemCount: z.int().nonnegative(),
+});
+export const deleteCollectionInput = deleteCollectionImpact.extend({
+  id: collectionId,
+});
+
 export const collectionSummary = z.object({
   id: collectionId,
   name: collectionName,

@@ -9,6 +9,7 @@ import { collectionPath } from "@/features/collections/hierarchy";
 import { CollectionGuidanceSection } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionItems } from "@/features/collections/ui/components/collection-items";
 import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
+import { DeleteCollectionDialog } from "@/features/collections/ui/components/delete-collection-dialog";
 import { SpaceGrid } from "@/features/collections/ui/components/space-grid";
 import {
   CreateCollectionForm,
@@ -97,6 +98,10 @@ export const CollectionsView = ({
             >
               Move
             </Button>
+            <DeleteCollectionDialog
+              id={current.id}
+              path={collectionPath(collections, current)}
+            />
           </div>
         </>
       ) : (
