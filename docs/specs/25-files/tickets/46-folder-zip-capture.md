@@ -13,3 +13,4 @@
 - [ ] Klasör ve aynı yapılı ZIP bırakıldığında alınacak içerik ve atlanan .git/, node_modules/, .DS_Store gibi dosyalar kaydetmeden önce gösterilir.
 - [ ] Kalan dosyalar özgün göreli yolları ve baytlarıyla tek Item'a kaydedilir.
 - [ ] Hata durumunda yarım kayıt başarı olarak görünmez.
+- [ ] Klasör/ZIP dosyaları sunucu diskine çıkarılmadan private R2'ye aktarılır; yerel fallback yapılmaz.

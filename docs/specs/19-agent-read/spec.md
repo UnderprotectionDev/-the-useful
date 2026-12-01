@@ -25,6 +25,7 @@ Ajan seçilen kaydı, gerçek görseli ve saklanan dosyaları yetkili erişimle 
 - Tam içerik, not, Source, Origin, Stance, bağımsız durumlar, doğrulama geçmişi, uyumluluk ve Relationship hedef kimliği döner.
 - Text/image SDK content blokları ve yetkili private asset erişimiyle asıl byte'lar sunulur; sadece gerekli dosyalar alınır.
 - İstemci medya desteği, harici link, erişilemeyen dosya ve geçici hata ayırt edilir.
+- Yetkili MCP ve web aynı private R2 nesnelerinden özgün baytları alır; yerel disk kopyasına veya public bucket erişimine dayanılmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

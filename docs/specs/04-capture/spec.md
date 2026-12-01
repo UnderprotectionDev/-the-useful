@@ -1,6 +1,6 @@
 # İçeriği Kütüphaneye Kaydetme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -30,6 +30,7 @@ Kullanıcı URL, metin, kod, görsel ve dosyayı tek kayıtta birleştirebilir, 
 - Link metadata best-effort alınır; kullanıcının alanları üzerine yazılmaz.
 - Normalize Source URL karşılaştırması Active ve Archived Item'ları kapsar; bilinçli tekrar kabul edilir.
 - Odaklanmış editör ve dialog kendi paste/drop işlemini alır; başarısız işlem başarı göstermez.
+- Web paste/drop ve dosya seçimiyle yüklenen bütün görsel/dosya baytları yalnız private Cloudflare R2'ye yazılır; yerel disk staging veya fallback kullanılmaz. R2 hazırlama/yazma hatasında kayıt yayımlanmaz ve taslak yeniden denemeye açık kalır. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 
@@ -60,6 +61,8 @@ Kullanıcı URL, metin, kod, görsel ve dosyayı tek kayıtta birleştirebilir, 
 ## Out of Scope
 
 - İki eylem bütçesi tek URL, metin, kod, görsel veya dosya için geçerlidir. Tekrar uyarısı ve klasör/ZIP içeriğini inceleme bu bütçenin dışındadır. Yakalama kütüphane ekranlarında gerçekleşir.
+
+- Kaydedilen Item'ı açma ve özgün görsel/dosyayı görüntüleme [05 — Detail](../05-detail/spec.md), Inbox listesi [06 — Inbox](../06-inbox/spec.md), Collection içindeki kayıtların liste/galerisi [13 — Browse](../13-browse/spec.md) kapsamındadır. Capture fazında başarılı kayıt ve kalıcı depolama doğrulanır; liste/galeri görünümü bu fazın kabul koşulu değildir.
 
 ## Further Notes
 

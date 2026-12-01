@@ -128,13 +128,12 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   └── login.tsx
 │   ├── server/
 │   │   ├── access/
+│   │   ├── http/
 │   │   ├── mcp/
 │   │   ├── orpc/
 │   │   │   └── router.server.ts
 │   │   ├── storage/
-│   │   │   ├── storage.server.ts
-│   │   │   ├── local-storage.server.ts
-│   │   │   └── s3-storage.server.ts
+│   │   │   └── storage.server.ts
 │   │   └── logger.server.ts
 │   ├── env.server.ts
 │   ├── router.tsx
@@ -168,7 +167,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 - `items/content/`: Tiptap node/schema, ortak serialization ve içerik/renklendirme mantığı. `items/ui/components/content/` salt okunur Tiptap/TanStack Markdown görünümü; `editor/` Tiptap ve CodeMirror düzenleme yüzeyleri.
 - `items` kayıt, kaynak, etiket, ilişki ve durum işlemlerini; `collections` hiyerarşi (Space'ler dahil, [ADR-0001](docs/adr/0001-space-kok-koleksiyondur.md)) ve üyelikleri; `assets` ortak upload, dosya doğrulama ve görsel işleme işlemlerini yönetir. Inbox, Trash, Library ve Settings ilgili feature arayüzlerini kullanır; ortak kayıt mantığı kopyalanmaz.
 - `lib/auth/`: Better Auth yapılandırması ve web client; `lib/orpc/`: isomorphic RPC client ve Query yardımcıları. `server/access/`: owner/ajan erişim politikası. `server/mcp/` ve `server/orpc/`: transport kompozisyonu; feature'lar bu kompozisyon katmanına bağımlı olmaz.
-- `server/storage/`: lokal ve S3 adaptörlerinin ortak arayüzü. `start.ts`: global request middleware; Pino/ALS context. `__root.tsx`: ortak uygulama shell ve CSS; `router.tsx`: SSR QueryClient entegrasyonu. Route'lar domain mantığı içermez.
+- `server/http/`: merkezi dış HTTP erişim politikası. `server/storage/`: private Cloudflare R2 (S3-compatible) object storage. `start.ts`: global request middleware; Pino/ALS context. `__root.tsx`: ortak uygulama shell ve CSS; `router.tsx`: SSR QueryClient entegrasyonu. Route'lar domain mantığı içermez.
 - `components/ui/` shadcn/Base UI primitive'leri, feature bağımlılığı yoktur. Shared layout feature internallerini import etmez. `@/` alias ve Oxlint sınır kuralları kullanılır.
 - Unit testler ilgili modülün yanında `*.test.ts(x)`; ortak PostgreSQL, MCP ve storage entegrasyonları `tests/integration/`, kullanıcı akışları `tests/e2e/`. `public/` sadece uygulama statik dosyaları içindir; kullanıcı medyası ve gerçek `.env` dosyaları Git dışında tutulur.
 

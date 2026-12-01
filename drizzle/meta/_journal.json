@@ -36,6 +36,13 @@
       "when": 1796046092508,
       "tag": "0004_collection_guidance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796111815654,
+      "tag": "0005_capture",
+      "breakpoints": true
     }
   ]
 }

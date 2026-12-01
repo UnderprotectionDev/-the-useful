@@ -25,6 +25,7 @@ Ajan aynı bağlantının oluşturduğu el değmemiş Aktif ve Ham kaydı tek i�
 - Owner Content, Membership, metadata, Maturity veya durum ilk değişikliğinde geri alınamaz yazma kilidi kaydedilir; gizli bir durum ekseni yerine erişim koşuludur.
 - Güncelleme izinli alanlarla sınırlı ve atomiktir; eşzamanlı Revision kontrolü yazma işlemi içinde yapılır.
 - Dosya hatası eski durumu korur; başka bağlantı, kalıcı kilit ve stale Revision ayrı sonuçlar verir.
+- Yeni/değişen dosyalar private R2'de hazırlanır; yerel disk staging/fallback yoktur. Başarısız Revision güncellemesinde önceki nesneler korunur ve yeni hazırlanan nesneler temizlenir. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

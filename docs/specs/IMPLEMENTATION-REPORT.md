@@ -68,9 +68,16 @@ Spec ve ticket'lar beklenen davranışı tanımlar; Git diff teslim edilen deği
 
 ## Nasıl test edilir? — içerik kuralı
 
-Bu zorunlu bölüm ürün sahibinin uygulamayı tarayıcıda bizzat sınayabilmesi için kısa, sıralı bir kullanım senaryosudur. Gerekli başlangıç ekranını/oturumu bir cümlede belirt. Her işlevi numaralı kısa bir alt başlıkla ayır. Altında tıklanacak gerçek UI eylemlerini, gerekirse örnek girdileri kısa maddelerle yaz; sonunda ayrı bir **Beklenen:** satırında görünür sonucu belirt. Aynı örnek veriyi sonraki senaryolarda yeniden kullan. Bir maddeye çok sayıda eylem ve sonuç sıkıştırma.
+Bu zorunlu bölüm, ürün sahibinin yorulmadan teslim edilen davranışları kendi tarayıcısında sınayabileceği kısa bir kullanım kılavuzudur. Gerçek route, UI etiketleri ve kabul testlerinden hareket et.
 
-Teslim edilen her kullanıcıya açık davranışı (başarı, validation, hata, kalıcılık dahil) bu adımlarla kapsa. Teknik ayrıntıyı, başka kurulum tariflerini, otomatik test komutlarını ve sonuçlarını bu bölüme taşıma. UI'sız özelliklerde gerçek istemci/API/CLI kullanımını kısa adımlarla göster; tarayıcıda gözlemlenemeyen değişmezleri ilgili otomatik testte doğrula ve gerekiyorsa teknik notta belirt. Manuel kılavuzu çalıştırılmış test sonucu gibi sunma.
+- Başlangıç ekranına nasıl ulaşılacağını ve gerekli oturumu bir cümlede belirt. Tekrarlanan kısayolları veya hazırlığı bir kez açıkla.
+- Her işlev için kısa, numaralı bir senaryo yaz; çoğu senaryo 2–4 maddede tamamlanabilmeli. Tıklanacak gerçek kontrolü, girilecek örnek değeri ve gerekli tuşu belirt. Birbiriyle ilişkili alanları aynı maddede gruplandır.
+- Hazır örnekler ver: kopyalanacak metin, URL, kod, JSON veya komutun tamamını ayrı fenced code block içinde sun; kullanıcı örnek üretmek zorunda kalmasın. Birkaç form alanı gerekiyorsa kısa bir Alan / Değer tablosu kullan. Görsel veya gerçek dosya gerektiğinde kullanıcının kendi uygun dosyasını seçmesini söyle.
+- Okunabilirlik: kısa başlıklar, boş satırlarla ayrılmış adımlar, gerçek UI etiketleri için kalın yazı ve örnek değerler için monospace kullan. Uzun paragraflar ve çok sayıda alanı tek cümleye sıkıştırmak yerine taranabilir liste/tablo tercih et.
+- Her senaryonun sonunda tek **Beklenen:** satırıyla ekranda görülecek başarı, hata, seçili değer veya bildirim sonucunu belirt. Sonraki spec'e bağlı görünümü henüz mevcutmuş gibi sunma; bu fazda başarıyı nasıl anlayacağını açıkla.
+- Başarı, validation, iptal, tekrar deneme ve kalıcılık dahil teslim edilen ilgili kullanıcı davranışlarını kapsa; aynı örnek veriyi sonraki senaryolarda kullan. Teknik kurulum, otomatik test komutları ve görünmeyen değişmezlerin doğrulaması teknik bölümde kalır. UI'sız özelliklerde gerçek istemci/API/CLI kullanımını göster. Manuel kılavuzu çalıştırılmış test sonucu gibi sunma.
+
+**Teslim kontrolü:** Her adım kullanıcıya nerede, neye basacağını ve ne gireceğini açıkça gösteriyor mu? Beklenen sonuç gerçekten bu fazda gözlemlenebiliyor mu? Tekrarlanan açıklamaları ve gereksiz ayrıntıyı çıkar; açıklık pahasına kısaltma.
 
 ## Gerekirse ekle
 

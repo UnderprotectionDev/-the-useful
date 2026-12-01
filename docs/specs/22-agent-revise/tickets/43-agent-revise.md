@@ -15,3 +15,4 @@
 - [ ] Owner'ın Content, Membership, metadata, inceleme veya durum değişikliği kalıcı kilitler; tekrar Raw/Active yapılsa ya da restore edilse de kilit açılmaz.
 - [ ] Başka bağlantı, kilitli kayıt, izinsiz alan/durum değişikliği ve revoke edilmiş bağlantı reddedilir.
 - [ ] Dosya hatasında önceki Revision ve tüm içerik korunur; eklenen içerik Origin'iyle görünür.
+- [ ] Yeni/değişen dosyalar private R2 üzerinden yayımlanır; R2 hatasında önceki nesneler korunur ve yerel fallback kullanılmaz.

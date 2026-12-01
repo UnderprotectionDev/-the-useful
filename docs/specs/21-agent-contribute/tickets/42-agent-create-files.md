@@ -14,3 +14,4 @@
 - [ ] Dosya aktarımı başarısızsa görünür Item, yeni üyelik, etiket katkısı veya ilişki kalmaz; başarısızlık bildirilir.
 - [ ] Web ve MCP gerçek medya/dosyaları aynı yollar ve baytlarıyla açar.
 - [ ] Item, Content, Tag katkıları ve Relationship oluşturucu Agent connection ile ayırt edilir; ilişki hedefi değişmez.
+- [ ] Yüklenen dosyalar private R2 nesneleri olarak saklanır; sunucu diskine yazılmaz. R2 başarısızlığı kısmi kayıt bırakmaz.

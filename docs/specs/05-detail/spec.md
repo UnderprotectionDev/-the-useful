@@ -25,6 +25,7 @@ Kullanıcı asıl görselleri, kodu, dosyaları, kişisel notu, kaynakları, kol
 - Asıl saklanan medya/dosya ile harici link ayrılır; özel dosya endpoint'i owner denetimi uygular.
 - Source, kullanıcı notu, Origin'e bağlı ajan/AI açıklaması, kullanım amacı, kapsam ve zamanlar ayrı sunulur.
 - İlişki ve durum özellikleri sonraki fazlarda ortak detail sözleşmesine eklenir.
+- Saklanan görsel ve dosyaların asıl baytları private Cloudflare R2'den yetkili asset endpoint'iyle sunulur; yerel kopya veya herkese açık bucket kullanılmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

@@ -24,6 +24,7 @@ Kullanıcı bir Space veya koleksiyonun alt ağacını, bir proje dizininden oku
 - Çok üyelikli Item her ilgili klasörde görünür, dizin dosyası ortak kimlik ile eşler.
 - Archived varsayılan hariç, açık seçime dahil; Trashed her zaman hariçtir.
 - Paket MCP ve uygulama bağımsız okunabilir; özel Collection'lar arası Knowledge Pack oluşturulmaz.
+- Paket özgün dosyaları private R2'den yetkili erişimle okur ve ZIP akışı olarak sunar; sunucuda yerel asset kopyası oluşturulmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 
