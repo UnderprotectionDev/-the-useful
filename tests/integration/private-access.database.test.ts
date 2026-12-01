@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
@@ -321,6 +322,84 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(
       libraryClient(new Headers()).collections.list()
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const captured = await libraryClient(second.headers).items.capture({
+      title: "Original note",
+      content: { kind: "text", text: "  Exact copied text\n" },
+      collectionIds: [design.id],
+    });
+    expect(captured).toMatchObject({
+      title: "Original note",
+      content: [{ kind: "text", text: "  Exact copied text\n" }],
+      collectionIds: [design.id],
+      lifecycle: "active",
+      maturity: "raw",
+      validity: "unspecified",
+      origin: "user",
+      itemType: null,
+      stance: "unspecified",
+      tags: [],
+    });
+    const code = "const example = 42;\n";
+    const codeItem = await libraryClient(first.headers).items.capture({
+      title: "Code sample",
+      content: { kind: "code", text: code },
+      collectionIds: [design.id, child.id],
+    });
+    expect(codeItem.content).toEqual([{ kind: "code", text: code }]);
+    expect(codeItem.collectionIds).toEqual([design.id, child.id]);
+    const link = "http://localhost/reference";
+    const linkItem = await libraryClient(first.headers).items.capture({
+      title: "My own title",
+      content: { kind: "link", url: link },
+      collectionIds: [],
+    });
+    expect(linkItem.title).toBe("My own title");
+    expect(linkItem.sources).toEqual([{ url: link, metadata: {} }]);
+    expect(linkItem.content).toEqual([{ kind: "link", url: link }]);
+    const fileCapture = {
+      title: "Exact attachment",
+      content: {
+        kind: "file" as const,
+        file: new File([original], "exact.bin"),
+      },
+      collectionIds: [],
+    };
+    const attachment = await libraryClient(first.headers).items.capture(
+      fileCapture
+    );
+    expect(attachment.collectionIds).toEqual([]);
+    const [stored] = attachment.content;
+    if (!stored || !("assetId" in stored)) {
+      throw new Error("Expected stored attachment");
+    }
+    expect(stored.filename).toBe("exact.bin");
+    const storedFile = await downloadAsset(
+      fileRequest(second.headers),
+      stored.assetId
+    );
+    expect(storedFile.status).toBe(200);
+    expect(new Uint8Array(await storedFile.arrayBuffer())).toEqual(original);
+    const anonymousCapture = await downloadAsset(
+      fileRequest(new Headers()),
+      stored.assetId
+    );
+    expect(anonymousCapture.status).toBe(401);
+    const filesBeforeRejectedCapture = await readdir(directory);
+    const failedCaptures = await Promise.allSettled([
+      libraryClient(first.headers).items.capture({
+        ...fileCapture,
+        collectionIds: [crypto.randomUUID()],
+      }),
+      libraryClient(otherSession.headers).items.capture(fileCapture),
+    ]);
+    expect(failedCaptures).toMatchObject([
+      { status: "rejected", reason: { code: "NOT_FOUND" } },
+      { status: "rejected", reason: { code: "FORBIDDEN" } },
+    ]);
+    const filesAfterRejectedCapture = await readdir(directory);
+    expect(new Set(filesAfterRejectedCapture)).toEqual(
+      new Set(filesBeforeRejectedCapture)
+    );
     const response = await downloadAsset(fileRequest(first.headers), assetId);
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);

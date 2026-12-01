@@ -105,7 +105,8 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 | Export / ZIP yükleme | `@zip.js/zip.js` 2.25.0; streaming/ZIP64, `useWebWorkers: false`; export ve koleksiyon paketi için JSON manifest + Markdown + orijinal dosyalar; ZIP yüklemede göreli yolları koruyarak açma ve sistem/bağımlılık dosyalarını atlama |
 
 - Özgün byte'lar, encoding, BOM, CRLF ve whitespace korunur; thumbnail/highlight türetilen çıktıdır. CodeMirror `EditorState.lineSeparator` + `sliceDoc()`; karma satır sonları ayrıca doğrulanır. MCP/export güncel kaynak dosyalarını kullanır.
-- Merkezi HTTP erişim politikası, süre/boyut/yönlendirme kontrolleri. Metadata best-effort; hata kaydı engellemez, kullanıcı alanlarının üzerine yazılmaz. Crawler veya harici preview servisi yok.
+- Merkezi HTTP erişim politikası, süre/boyut/yönlendirme kontrolleri. Metadata best-effort; hata kaydı engellemez, kullanıcı alanlarının üzerine yazılmaz. Crawler veya harici preview servisi yok. Quick capture metadata isteği yalnız HTTP(S), varsayılan port ve doğrulanmış public IPv4 adresine yapılır; DNS sonucu bağlantıya sabitlenir, TLS kaynak host adıyla doğrulanır, proxy ve yönlendirmeler kullanılmaz. DNS sorgusu 1 s, HTTP 2,5 s ve HTML gövdesi 256 KiB ile sınırlıdır.
+- Quick capture tek dosyayı 25 MiB, tek metin/kod parçasını 1.000.000 karakterle sınırlar; oRPC Blob alanını multipart FormData olarak taşır ve asset yazımı görünür Item/Membership işlemiyle birlikte sonuçlandırılır. Daha büyük/çoklu aktarım limitleri sonraki kullanım ihtiyaçlarıyla ayrıca değerlendirilir.
 - Yetkili private asset endpoint'leri. İmzasız metin encoding ile değerlendirilir; desteklenmeyen ikili formatlar, video/PDF attachment veya link olarak saklanır.
 
 ## Test ve geliştirme araçları

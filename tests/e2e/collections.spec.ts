@@ -60,6 +60,9 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await page.getByLabel("Name", { exact: true }).fill("Navigation");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("link", { name: "Navigation", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Navigation", exact: true })
+  ).toBeVisible();
   const childURL = page.url();
   await page.getByRole("button", { name: "Move", exact: true }).click();
   // The integration fixture has a Navigation Collection under Design.
@@ -251,6 +254,9 @@ test("owner organizes a collection tree with stable links and validated edits", 
   ).toBeVisible();
   await page.getByRole("link", { name: "Navigation" }).click();
   await expect(page).toHaveURL(childURL);
+  await expect(
+    page.getByRole("heading", { name: "Navigation", exact: true })
+  ).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 });

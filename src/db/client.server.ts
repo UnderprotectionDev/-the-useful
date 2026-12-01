@@ -5,6 +5,10 @@ import { serverEnv } from "@/env.server";
 
 const createDatabase = (url: string) => drizzle(new SQL(url));
 
+export type DatabaseTransaction = Parameters<
+  Parameters<ReturnType<typeof createDatabase>["transaction"]>[0]
+>[0];
+
 let database: ReturnType<typeof createDatabase> | undefined;
 
 export const getDatabase = () => {

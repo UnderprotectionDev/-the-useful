@@ -1,7 +1,22 @@
 import { ORPCError } from "@orpc/client";
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useParams,
+} from "@tanstack/react-router";
 
+import { CaptureBoundary } from "@/features/items/public";
 import { rpc } from "@/lib/orpc/client";
+
+const OwnerLayout = () => {
+  const { collectionId } = useParams({ strict: false });
+  return (
+    <CaptureBoundary collectionId={collectionId}>
+      <Outlet />
+    </CaptureBoundary>
+  );
+};
 
 export const Route = createFileRoute("/_owner")({
   headers: () => ({ "Cache-Control": "private, no-store" }),
@@ -25,5 +40,5 @@ export const Route = createFileRoute("/_owner")({
       throw error;
     }
   },
-  component: Outlet,
+  component: OwnerLayout,
 });

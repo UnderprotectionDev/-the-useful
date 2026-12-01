@@ -15,8 +15,8 @@ const sizes = await Promise.all(
   )
 );
 const total = sizes.reduce((sum, size) => sum + size, 0);
-// Includes Collection guidance, its Pacer autosave runtime and Tailwind CSS for every installed shadcn component.
-const limit = 250 * 1024;
+// Includes Collection guidance, registry CSS and Quick capture (Dropzone, Dialog, Checkbox and Toast).
+const limit = 300 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
