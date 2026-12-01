@@ -13,6 +13,7 @@ import { Route as OwnerRouteRouteImport } from './routes/_owner/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
+import { Route as OwnerInboxRouteImport } from './routes/_owner/inbox'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
 import { Route as OwnerItemsItemIdRouteImport } from './routes/_owner/items.$itemId'
@@ -37,6 +38,11 @@ const StatusRoute = StatusRouteImport.update({
 const OwnerIndexRoute = OwnerIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => OwnerRouteRoute,
+} as any)
+const OwnerInboxRoute = OwnerInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => OwnerRouteRoute,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/': typeof OwnerIndexRoute
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
+  '/inbox': typeof OwnerInboxRoute
   '/api/health': typeof ApiHealthRoute
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/items/$itemId': typeof OwnerItemsItemIdRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
+  '/inbox': typeof OwnerInboxRoute
   '/api/health': typeof ApiHealthRoute
   '/': typeof OwnerIndexRoute
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/_owner': typeof OwnerRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/status': typeof StatusRoute
+  '/_owner/inbox': typeof OwnerInboxRoute
   '/api/health': typeof ApiHealthRoute
   '/_owner/': typeof OwnerIndexRoute
   '/_owner/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
@@ -112,6 +121,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/status'
+    | '/inbox'
     | '/api/health'
     | '/collections/$collectionId'
     | '/items/$itemId'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/status'
+    | '/inbox'
     | '/api/health'
     | '/'
     | '/collections/$collectionId'
@@ -134,6 +145,7 @@ export interface FileRouteTypes {
     | '/_owner'
     | '/login'
     | '/status'
+    | '/_owner/inbox'
     | '/api/health'
     | '/_owner/'
     | '/_owner/collections/$collectionId'
@@ -183,6 +195,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerIndexRouteImport
       parentRoute: typeof OwnerRouteRoute
     }
+    '/_owner/inbox': {
+      id: '/_owner/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof OwnerInboxRouteImport
+      parentRoute: typeof OwnerRouteRoute
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -229,12 +248,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteRouteChildren {
+  OwnerInboxRoute: typeof OwnerInboxRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerCollectionsCollectionIdRoute: typeof OwnerCollectionsCollectionIdRoute
   OwnerItemsItemIdRoute: typeof OwnerItemsItemIdRoute
 }
 
 const OwnerRouteRouteChildren: OwnerRouteRouteChildren = {
+  OwnerInboxRoute: OwnerInboxRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerCollectionsCollectionIdRoute: OwnerCollectionsCollectionIdRoute,
   OwnerItemsItemIdRoute: OwnerItemsItemIdRoute,

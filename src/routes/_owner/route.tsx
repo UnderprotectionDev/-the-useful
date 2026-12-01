@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import {
   createFileRoute,
+  Link,
   Outlet,
   redirect,
   useParams,
@@ -13,6 +14,15 @@ const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
   return (
     <CaptureBoundary collectionId={collectionId}>
+      <nav aria-label="Library navigation" className="text-sm">
+        <Link
+          to="/inbox"
+          activeProps={{ className: "font-semibold text-primary" }}
+          className="underline-offset-4 hover:underline"
+        >
+          Inbox
+        </Link>
+      </nav>
       <Outlet />
     </CaptureBoundary>
   );

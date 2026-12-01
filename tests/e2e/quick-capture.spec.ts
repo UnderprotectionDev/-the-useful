@@ -61,6 +61,63 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
+test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Inbox", exact: true }).press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toBeVisible();
+  const title = `Inbox note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await expect(
+    dialog.getByRole("checkbox", { name: "Inbox", exact: true })
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const itemLink = page.getByRole("link", { name: title, exact: true });
+  await expect(itemLink).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await itemLink.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    title
+  );
+
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
+  const filedTitle = `Space note ${crypto.randomUUID()}`;
+  await paste(page, filedTitle);
+  await expect(
+    dialog.getByRole("checkbox", { name: "Design", exact: true })
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(itemLink).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: filedTitle, exact: true })
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(itemLink).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: filedTitle, exact: true })
+  ).toHaveCount(0);
+});
+
 test("pasted URLs and code use the open Collection and preserve a changed draft on retry", async ({
   page,
 }) => {

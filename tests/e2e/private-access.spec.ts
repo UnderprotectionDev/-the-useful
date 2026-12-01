@@ -15,6 +15,14 @@ test("visitors are directed to the private Library sign-in screen", async ({
   ).toHaveCount(0);
 });
 
+test("Inbox requires an owner session", async ({ page }) => {
+  await page.goto("/inbox");
+  await expect(page).toHaveURL(/\/login/u);
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toHaveCount(0);
+});
+
 test("access denied and session expired are distinct sign-in states", async ({
   page,
 }) => {
