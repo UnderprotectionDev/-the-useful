@@ -61,6 +61,123 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
+test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Inbox", exact: true }).press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toBeVisible();
+  const title = `Inbox note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await expect(
+    dialog.getByRole("checkbox", { name: "Inbox", exact: true })
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const itemLink = page.getByRole("link", { name: title, exact: true });
+  const itemRow = page.getByRole("listitem").filter({ has: itemLink });
+  await expect(itemLink).toBeVisible();
+  await expect(itemRow.locator("time")).toHaveAttribute(
+    "datetime",
+    /\d{4}-\d{2}-\d{2}T/u
+  );
+  await expect(page.getByText("Newest first", { exact: true })).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await itemLink.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    title
+  );
+
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
+  const filedTitle = `Space note ${crypto.randomUUID()}`;
+  await paste(page, filedTitle);
+  await expect(
+    dialog.getByRole("checkbox", { name: "Design", exact: true })
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(itemLink).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: filedTitle, exact: true })
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(itemLink).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: filedTitle, exact: true })
+  ).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to Library" })
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  await itemRow.click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+});
+
+test("Inbox distinguishes an empty result from a failed refresh after saving", async ({
+  page,
+}) => {
+  const inboxRpc = "**/api/rpc/items/inbox";
+  // Control the empty response independently of Items created by parallel tests.
+  await page.route(
+    inboxRpc,
+    async (route) => {
+      await route.fulfill({ json: { json: [] } });
+    },
+    { times: 1 }
+  );
+  await page.getByRole("link", { name: "Inbox", exact: true }).press("Enter");
+  await expect(page.getByText("Inbox is empty", { exact: true })).toBeVisible();
+  await page.route(inboxRpc, async (route) => {
+    await route.abort("failed");
+  });
+
+  const title = `Inbox refresh note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Unable to load Inbox" })
+  ).toBeVisible();
+  await expect(page.getByText("Inbox is empty", { exact: true })).toHaveCount(
+    0
+  );
+
+  await page.unroute(inboxRpc);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toBeVisible();
+});
+
 test("pasted URLs and code use the open Collection and preserve a changed draft on retry", async ({
   page,
 }) => {

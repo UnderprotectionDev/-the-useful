@@ -34,6 +34,29 @@ test("owner organizes a collection tree with stable links and validated edits", 
   const space = `Browser ${crypto.randomUUID()}`;
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Spaces" })).toBeVisible();
+  const libraryNavigation = page.getByRole("navigation", {
+    name: "Library navigation",
+  });
+  await expect(
+    libraryNavigation.getByRole("link", { name: "Library", exact: true })
+  ).toHaveAttribute("aria-current", "page");
+  const spaces = page.getByRole("list", { name: "Spaces" });
+  await expect(
+    spaces.getByRole("link", { name: "Design", exact: true })
+  ).toBeVisible();
+  await expect(
+    spaces.getByRole("link", { name: "AI & Workflows", exact: true })
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "New Space" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  const libraryAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(libraryAccessibility.violations).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "New Space" }).click();
   await page.getByLabel("Name", { exact: true }).fill("   ");
   await page.getByRole("button", { name: "Create", exact: true }).click();

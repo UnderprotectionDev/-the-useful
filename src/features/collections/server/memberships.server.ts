@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import type { SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { collection } from "@/db/schema/collections";
@@ -72,3 +73,15 @@ export const membershipPaths = async (
   }
   return paths;
 };
+
+// Correlated predicate over actual Membership rows, for Item discovery queries.
+export const withoutMembership = (
+  db: Pick<DatabaseTransaction, "select">,
+  itemId: SQLWrapper
+) =>
+  notExists(
+    db
+      .select({ itemId: membership.itemId })
+      .from(membership)
+      .where(eq(membership.itemId, itemId))
+  );

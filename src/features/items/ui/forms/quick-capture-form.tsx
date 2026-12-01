@@ -1,6 +1,10 @@
 import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
@@ -226,7 +230,16 @@ export const QuickCaptureForm = ({
     }
   }, [editorReady, defaults.metadata.title]);
   const id = useId();
-  const mutation = useMutation(rpcQuery.items.capture.mutationOptions());
+  const client = useQueryClient();
+  const mutation = useMutation(
+    rpcQuery.items.capture.mutationOptions({
+      onSuccess: async () => {
+        await client.invalidateQueries({
+          queryKey: rpcQuery.items.inbox.key(),
+        });
+      },
+    })
+  );
   const duplicate =
     isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
       ? mutation.error.data

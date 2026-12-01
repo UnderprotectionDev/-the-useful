@@ -186,6 +186,7 @@ const setupFixture = async () => {
     assetId,
     original,
     otherSession,
+    otherId: other.id,
     libraryClient,
     fileRequest,
     sessions,
@@ -555,6 +556,73 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         libraryClient(new Headers()).collections.list()
       ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    });
+
+    test("Inbox contains only the owner's Active Items without Memberships", async () => {
+      const { db, libraryClient, otherSession, otherId } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Inbox examples"
+      );
+      const client = libraryClient(first.headers);
+      const capture = async (title: string, collectionIds: string[]) =>
+        await client.items.capture({
+          title,
+          collectionIds,
+          content: { kind: "text", text: "Inbox fixture" },
+        });
+      const unfiled = await capture("Unfiled note", []);
+      const space = await capture("Space note", [design.id]);
+      const nested = await capture("Collection note", [child.id]);
+      const multiple = await capture("Multiple Memberships", [
+        design.id,
+        child.id,
+      ]);
+      const archived = await capture("Archived without Memberships", []);
+      const trashed = await capture("Trashed without Memberships", []);
+      // Lifecycle writes are owned by later tickets.
+      await db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, archived.id));
+      await db
+        .update(item)
+        .set({ lifecycle: "trashed" })
+        .where(eq(item.id, trashed.id));
+
+      const foreignId = crypto.randomUUID();
+      await db.insert(item).values({
+        id: foreignId,
+        ownerId: otherId,
+        title: "Another user's Item",
+        content: unfiled.content,
+      });
+      const reader = libraryClient(second.headers);
+      const inbox = await reader.items.inbox();
+      const detail = await reader.items.detail({ id: unfiled.id });
+      expect(inbox.map(({ id }) => id)).not.toContain(foreignId);
+      expect(inbox).toContainEqual({
+        id: unfiled.id,
+        title: "Unfiled note",
+        itemType: null,
+        description: null,
+        createdAt: detail.createdAt,
+      });
+      for (const excluded of [space, nested, multiple, archived, trashed]) {
+        expect(inbox.map(({ id }) => id)).not.toContain(excluded.id);
+      }
+      expect(detail).toMatchObject({
+        id: unfiled.id,
+        title: unfiled.title,
+        membershipPaths: [],
+      });
+      expect(
+        libraryClient(otherSession.headers).items.inbox()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(libraryClient(new Headers()).items.inbox()).rejects.toMatchObject({
+        code: "UNAUTHORIZED",
+      });
     });
 
     test("normalized Source matches respect Lifecycle, paths, and concurrency", async () => {

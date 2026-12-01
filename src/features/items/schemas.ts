@@ -216,3 +216,13 @@ export const itemDetail = capturedItem
     updatedAt: z.iso.datetime(),
   });
 export type ItemDetail = z.infer<typeof itemDetail>;
+
+// Lightweight Item identity and display metadata for discovery.
+export const itemSummary = itemDetail.pick({
+  id: true,
+  title: true,
+  itemType: true,
+  description: true,
+  createdAt: true,
+});
+export type ItemSummary = z.infer<typeof itemSummary>;

@@ -1,6 +1,6 @@
 # Inbox’taki Kayıtları Görme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
