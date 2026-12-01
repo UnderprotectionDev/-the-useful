@@ -231,12 +231,15 @@ export const QuickCaptureForm = ({
   }, [editorReady, defaults.metadata.title]);
   const id = useId();
   const client = useQueryClient();
-  const mutation = useMutation({
-    ...rpcQuery.items.capture.mutationOptions(),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: rpcQuery.items.inbox.key() });
-    },
-  });
+  const mutation = useMutation(
+    rpcQuery.items.capture.mutationOptions({
+      onSuccess: async () => {
+        await client.invalidateQueries({
+          queryKey: rpcQuery.items.inbox.key(),
+        });
+      },
+    })
+  );
   const duplicate =
     isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
       ? mutation.error.data

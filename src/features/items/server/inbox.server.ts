@@ -15,12 +15,13 @@ export const inbox = ownerProcedure
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
-    return await db
+    const items = await db
       .select({
         id: item.id,
         title: item.title,
         itemType: item.itemType,
         description: item.description,
+        createdAt: item.createdAt,
       })
       .from(item)
       .where(
@@ -31,4 +32,8 @@ export const inbox = ownerProcedure
         )
       )
       .orderBy(desc(item.createdAt), desc(item.id));
+    return items.map(({ createdAt, ...entry }) => ({
+      ...entry,
+      createdAt: createdAt.toISOString(),
+    }));
   });

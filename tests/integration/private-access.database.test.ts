@@ -600,17 +600,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const reader = libraryClient(second.headers);
       const inbox = await reader.items.inbox();
+      const detail = await reader.items.detail({ id: unfiled.id });
       expect(inbox.map(({ id }) => id)).not.toContain(foreignId);
       expect(inbox).toContainEqual({
         id: unfiled.id,
         title: "Unfiled note",
         itemType: null,
         description: null,
+        createdAt: detail.createdAt,
       });
       for (const excluded of [space, nested, multiple, archived, trashed]) {
         expect(inbox.map(({ id }) => id)).not.toContain(excluded.id);
       }
-      expect(await reader.items.detail({ id: unfiled.id })).toMatchObject({
+      expect(detail).toMatchObject({
         id: unfiled.id,
         title: unfiled.title,
         membershipPaths: [],

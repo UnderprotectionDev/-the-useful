@@ -80,7 +80,13 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   const itemLink = page.getByRole("link", { name: title, exact: true });
+  const itemRow = page.getByRole("listitem").filter({ has: itemLink });
   await expect(itemLink).toBeVisible();
+  await expect(itemRow.locator("time")).toHaveAttribute(
+    "datetime",
+    /\d{4}-\d{2}-\d{2}T/u
+  );
+  await expect(page.getByText("Newest first", { exact: true })).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await itemLink.press("Enter");
@@ -116,6 +122,22 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   await expect(
     page.getByRole("link", { name: filedTitle, exact: true })
   ).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Back to Library" })
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  await itemRow.click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
 });
 
 test("Inbox distinguishes an empty result from a failed refresh after saving", async ({

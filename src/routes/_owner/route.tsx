@@ -1,28 +1,29 @@
 import { ORPCError } from "@orpc/client";
 import {
   createFileRoute,
-  Link,
   Outlet,
   redirect,
   useParams,
 } from "@tanstack/react-router";
 
+import {
+  InboxLink,
+  LibraryTabs,
+  useLibraryTabs,
+} from "@/components/layout/library-navigation";
 import { CaptureBoundary } from "@/features/items/public";
 import { rpc } from "@/lib/orpc/client";
+import { rpcQuery } from "@/lib/orpc/query";
 
 const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
+  const showTabs = useLibraryTabs();
   return (
-    <CaptureBoundary collectionId={collectionId}>
-      <nav aria-label="Library navigation" className="text-sm">
-        <Link
-          to="/inbox"
-          activeProps={{ className: "font-semibold text-primary" }}
-          className="underline-offset-4 hover:underline"
-        >
-          Inbox
-        </Link>
-      </nav>
+    <CaptureBoundary
+      collectionId={collectionId}
+      toolbar={showTabs ? <LibraryTabs /> : undefined}
+    >
+      {!showTabs && <InboxLink />}
       <Outlet />
     </CaptureBoundary>
   );
@@ -49,6 +50,9 @@ export const Route = createFileRoute("/_owner")({
       }
       throw error;
     }
+  },
+  loader: async ({ context }) => {
+    await context.queryClient.query(rpcQuery.collections.list.queryOptions());
   },
   component: OwnerLayout,
 });

@@ -1,11 +1,14 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { collectionPath } from "@/features/collections/hierarchy";
 import { CollectionGuidanceSection } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
+import { SpaceGrid } from "@/features/collections/ui/components/space-grid";
 import {
   CreateCollectionForm,
   MoveCollectionForm,
@@ -14,6 +17,34 @@ import {
 import { rpcQuery } from "@/lib/orpc/query";
 
 type CollectionAction = "create" | "rename" | "move";
+
+const SpacesHeader = ({
+  count,
+  disabled,
+  onCreate,
+}: {
+  count: number;
+  disabled: boolean;
+  onCreate: () => void;
+}) => (
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-1">
+      <div className="flex items-center gap-2.5">
+        <h2 className="text-xl font-semibold tracking-tight">Spaces</h2>
+        <Badge variant="outline" className="tabular-nums">
+          {count}
+        </Badge>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Your top-level Collections.
+      </p>
+    </div>
+    <Button variant="outline" size="lg" disabled={disabled} onClick={onCreate}>
+      <Plus aria-hidden="true" />
+      New Space
+    </Button>
+  </div>
+);
 
 export const CollectionsView = ({
   collectionId,
@@ -26,11 +57,15 @@ export const CollectionsView = ({
   );
   const [action, setAction] = useState<CollectionAction | null>(null);
   const current = collections.find((entry) => entry.id === collectionId);
+  const spaces = collections.filter((entry) => entry.parentId === null);
   if (collectionId !== undefined && !current) {
     return <p role="alert">Collection not found.</p>;
   }
   const closeForm = () => {
     setAction(null);
+  };
+  const openAction = (next: CollectionAction) => () => {
+    setAction(next);
   };
   return (
     <section className="space-y-5">
@@ -43,42 +78,33 @@ export const CollectionsView = ({
           <p className="text-sm text-muted-foreground">
             {collectionPath(collections, current)}
           </p>
-        </>
-      ) : (
-        <h2 className="text-xl font-semibold">Spaces</h2>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={!hydrated}
-          onClick={() => {
-            setAction("create");
-          }}
-        >
-          {current ? "New Collection" : "New Space"}
-        </Button>
-        {current && (
-          <>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!hydrated} onClick={openAction("create")}>
+              New Collection
+            </Button>
             <Button
               variant="outline"
               disabled={!hydrated}
-              onClick={() => {
-                setAction("rename");
-              }}
+              onClick={openAction("rename")}
             >
               Rename
             </Button>
             <Button
               variant="outline"
               disabled={!hydrated}
-              onClick={() => {
-                setAction("move");
-              }}
+              onClick={openAction("move")}
             >
               Move
             </Button>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      ) : (
+        <SpacesHeader
+          count={spaces.length}
+          disabled={!hydrated}
+          onCreate={openAction("create")}
+        />
+      )}
       {action === "create" && (
         <CreateCollectionForm
           collections={collections}
@@ -102,10 +128,11 @@ export const CollectionsView = ({
       )}
       {current && <CollectionGuidanceSection id={current.id} />}
       {current && <h2 className="text-xl font-semibold">Collections</h2>}
-      <CollectionTree
-        collections={collections}
-        parentId={current?.id ?? null}
-      />
+      {current ? (
+        <CollectionTree collections={collections} parentId={current.id} />
+      ) : (
+        <SpaceGrid spaces={spaces} collections={collections} />
+      )}
       {current &&
         !collections.some((entry) => entry.parentId === current.id) && (
           <p className="text-muted-foreground">No Collections yet.</p>

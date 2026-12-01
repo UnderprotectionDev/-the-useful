@@ -223,4 +223,6 @@ export const itemSummary = itemDetail.pick({
   title: true,
   itemType: true,
   description: true,
+  createdAt: true,
 });
+export type ItemSummary = z.infer<typeof itemSummary>;

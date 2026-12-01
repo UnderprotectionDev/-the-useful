@@ -1,5 +1,7 @@
+import { Layers, LogOut } from "lucide-react";
 import { useState } from "react";
 
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { CollectionsView } from "@/features/collections/public";
 import { authClient } from "@/lib/auth/client";
@@ -20,16 +22,32 @@ export const LibraryView = () => {
   };
   return (
     <section className="space-y-6">
-      <h1 className="text-3xl font-semibold">Library</h1>
+      <PageHeader
+        icon={Layers}
+        title="Library"
+        description="Explore your Spaces and organize your Collections."
+        actions={
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => {
+              void signOut();
+            }}
+          >
+            <LogOut aria-hidden="true" />
+            Sign out
+          </Button>
+        }
+      />
+      {failed && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/25 bg-card p-3 text-sm text-destructive"
+        >
+          Unable to sign out. Try again.
+        </p>
+      )}
       <CollectionsView />
-      <Button
-        onClick={() => {
-          void signOut();
-        }}
-      >
-        Sign out
-      </Button>
-      {failed && <p role="alert">Unable to sign out. Try again.</p>}
     </section>
   );
 };
