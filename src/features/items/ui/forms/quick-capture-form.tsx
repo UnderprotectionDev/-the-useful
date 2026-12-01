@@ -41,8 +41,8 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 const useCaptureForm = (
   defaults: CaptureDraft,
-  capture: (input: CaptureInput) => Promise<unknown>,
-  onSaved: () => void
+  capture: (input: CaptureInput) => Promise<{ id: string; title: string }>,
+  onSaved: (item: { id: string; title: string }) => void
 ) =>
   useForm({
     defaultValues: defaults,
@@ -50,13 +50,13 @@ const useCaptureForm = (
     validators: { onDynamic: captureDraftInput },
     onSubmitMeta: { allowDuplicate: false },
     onSubmit: async ({ value, meta }) => {
-      await capture(
+      const saved = await capture(
         captureInput.parse({
           ...value,
           allowDuplicate: meta.allowDuplicate,
         })
       );
-      onSaved();
+      onSaved(saved);
     },
   });
 
@@ -197,7 +197,7 @@ export const QuickCaptureForm = ({
 }: {
   defaults: CaptureDraft;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (item: { id: string; title: string }) => void;
 }) => {
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
@@ -438,6 +438,7 @@ export const QuickCaptureForm = ({
         {duplicate && (
           <DuplicateSourceWarning
             matches={duplicate.matches}
+            onOpenExisting={onClose}
             onCancel={() => {
               mutation.reset();
             }}

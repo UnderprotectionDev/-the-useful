@@ -1,0 +1,91 @@
+import { CopyIcon, DownloadIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+
+const copyOriginal = async (value: string) => {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.add({ title: "Copied", type: "success" });
+  } catch {
+    toast.add({
+      title: "Copy failed",
+      description: "Select the original text to copy it manually.",
+      type: "error",
+    });
+  }
+};
+
+export const CopyContent = ({
+  value,
+  label,
+}: {
+  value: string;
+  label: string;
+}) => (
+  <Button
+    variant="outline"
+    aria-label={label}
+    onClick={() => {
+      void copyOriginal(value);
+    }}
+  >
+    <CopyIcon aria-hidden="true" />
+    Copy
+  </Button>
+);
+
+const downloadOriginal = async (assetId: string, filename: string) => {
+  const response = await fetch(`/api/assets/${assetId}`);
+  if (!response.ok) {
+    throw new Error("Download failed");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    // The browser consumes the object URL after the click has been dispatched.
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 0);
+  }
+};
+
+export const DownloadContent = ({
+  assetId,
+  filename,
+}: {
+  assetId: string;
+  filename: string;
+}) => {
+  const [downloading, setDownloading] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      aria-label={`Download ${filename}`}
+      disabled={downloading}
+      onClick={() => {
+        setDownloading(true);
+        void toast
+          .promise(downloadOriginal(assetId, filename), {
+            loading: { title: "Downloading…" },
+            success: { title: "Download started" },
+            error: { title: "Download failed. Try again." },
+          })
+          .catch(() => {
+            // The shared toast reports the failed file request.
+          })
+          .finally(() => {
+            setDownloading(false);
+          });
+      }}
+    >
+      <DownloadIcon aria-hidden="true" />
+      {downloading ? "Downloading…" : "Download"}
+    </Button>
+  );
+};

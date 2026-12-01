@@ -1,4 +1,4 @@
-import { useHydrated } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
@@ -22,6 +22,7 @@ export const CaptureBoundary = ({
   children: ReactNode;
 }) => {
   const hydrated = useHydrated();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<CaptureDraft | null>(null);
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
@@ -118,9 +119,20 @@ export const CaptureBoundary = ({
           onClose={() => {
             setDraft(null);
           }}
-          onSaved={() => {
+          onSaved={({ id: itemId, title }) => {
             setDraft(null);
-            toast.add({ title: "Item saved", type: "success" });
+            toast.add({
+              title: "Item saved",
+              description: title,
+              type: "success",
+              actionProps: {
+                children: "Open Item",
+                "aria-label": `Open Item: ${title}`,
+                onClick: () => {
+                  void navigate({ to: "/items/$itemId", params: { itemId } });
+                },
+              },
+            });
           }}
         />
       )}

@@ -151,3 +151,26 @@ export const capturedItem = z.object({
   ]),
   origin: z.literal("user"),
 });
+
+// The owner detail read keeps the original ordered Content representation.
+export const itemDetail = capturedItem
+  .pick({
+    id: true,
+    title: true,
+    itemType: true,
+    content: true,
+    sources: true,
+    notes: true,
+  })
+  .extend({
+    origin: z.string(),
+    description: z.string().nullable(),
+    usage: z.string().nullable(),
+    scope: z.string().nullable(),
+    agentDescription: z.string().nullable(),
+    agentDescriptionOrigin: z.string().nullable(),
+    membershipPaths: z.array(z.string()),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  });
+export type ItemDetail = z.infer<typeof itemDetail>;
