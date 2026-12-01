@@ -7,6 +7,16 @@ import { getOwner } from "@/server/access/owner.server";
 import { openStoredFile } from "@/server/storage/storage.server";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
+// Inline rendering is restricted to browser-displayable, validated raster images.
+// Untrusted documents and active formats remain attachments.
+const inlineImageTypes = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+]);
 
 export const downloadAsset = async (request: Request, assetId: string) => {
   const owner = await getOwner(request.headers);
@@ -22,20 +32,46 @@ export const downloadAsset = async (request: Request, assetId: string) => {
     return new Response("Not found", { status: 404, headers: privateHeaders });
   }
   const [metadata] = await db
-    .select({ filename: asset.filename })
+    .select({
+      filename: asset.filename,
+      mediaType: asset.mediaType,
+      width: asset.width,
+      height: asset.height,
+    })
     .from(asset)
     .where(and(eq(asset.id, id.data), eq(asset.ownerId, owner.id)))
     .limit(1);
-  const file = metadata && (await openStoredFile(id.data));
+  if (!metadata) {
+    return new Response("Not found", { status: 404, headers: privateHeaders });
+  }
+  const inline = new URL(request.url).searchParams.get("view") === "inline";
+  const { mediaType } = metadata;
+  if (
+    inline &&
+    !(
+      mediaType !== null &&
+      inlineImageTypes.has(mediaType) &&
+      metadata.width !== null &&
+      metadata.height !== null
+    )
+  ) {
+    return new Response("Preview unavailable", {
+      status: 415,
+      headers: privateHeaders,
+    });
+  }
+  const file = await openStoredFile(id.data);
   if (!file) {
     return new Response("Not found", { status: 404, headers: privateHeaders });
   }
   return new Response(file, {
     headers: {
       ...privateHeaders,
-      "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(metadata.filename)}`,
+      "Content-Type":
+        inline && mediaType !== null ? mediaType : "application/octet-stream",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(metadata.filename)}`,
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
     },
   });
 };

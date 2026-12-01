@@ -4,7 +4,7 @@
 
 **What to build:** Kullanıcı klasör veya ZIP içeriğini, atlanan öğeleri kaydetmeden önce görerek tek Item'a özgün göreli yolları ve baytlarıyla saklayabilsin.
 
-**Blocked by:** [09 — Karma Item ve kaynak bilgisi kaydetme](../../04-capture/tickets/09-mixed-capture.md)
+**Blocked by:** [11B — Ortak Tiptap editörü ve New Item](../../05a-shared-editor/tickets/11b-shared-editor.md)
 
 **Status:** ready-for-agent
 

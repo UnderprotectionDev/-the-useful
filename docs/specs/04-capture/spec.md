@@ -66,6 +66,8 @@ Kullanıcı URL, metin, kod, görsel ve dosyayı tek kayıtta birleştirebilir, 
 
 ## Further Notes
 
+- Tamamlanan temel davranışlar korunur; ortak Tiptap Content modeli, editör ve salt okunur sunum [05A ek fazında](../05a-shared-editor/spec.md), Spec 06 öncesinde eklenir.
+
 - Kaynak faz: [04-capture](../../workflow/04-capture/phase-context.md).
 - PRD izlenebilirliği: FR-05, FR-06, FR-07, FR-08 · V-01, V-19. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [08 — Tek içerikle hızlı kayıt](tickets/08-quick-capture.md), [09 — Karma Item ve kaynak bilgisi kaydetme](tickets/09-mixed-capture.md), [10 — Yinelenen kaynak URL uyarısı](tickets/10-duplicate-source.md).

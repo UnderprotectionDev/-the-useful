@@ -26,11 +26,6 @@ Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen 
 | [Anlaşılır ürün işlevi] | ✅ | [Kullanıcının gördüğü davranış, önemli iş kuralı.] |
 | [Başka bir işlev] | 🟡 | [Uygulanan davranış ve kısa sınırlaması.] |
 
-## Teknik olarak neler eklendi?
-
-- **[Teknoloji / modül / yapısal değişiklik]:** [Somut olarak ne eklendi veya değiştirildi, ne için kullanılıyor.] [Kod veya belge](/absolute/path/file)
-- **[Veri, API, entegrasyon, UI veya başka önemli değişiklik]:** [Ne yapıldı, neden.]
-
 ## Nasıl test edilir?
 
 [Başlangıç ekranı veya gerekli oturum; tek kısa cümle.]
@@ -41,6 +36,11 @@ Doğrulamayı AGENTS.md'ye göre tamamla. Rapor yalnız karar vermeyi etkileyen 
 - [Sonraki eylem ve gerekirse örnek girdi.]
 
 **Beklenen:** [Gözlemlenebilir başarılı/hatalı sonuç.]
+
+## Teknik olarak neler eklendi?
+
+- **[Teknoloji / modül / yapısal değişiklik]:** [Somut olarak ne eklendi veya değiştirildi, ne için kullanılıyor.] [Kod veya belge](/absolute/path/file)
+- **[Veri, API, entegrasyon, UI veya başka önemli değişiklik]:** [Ne yapıldı, neden.]
 
 ## Açık kalanlar
 
@@ -71,13 +71,38 @@ Spec ve ticket'lar beklenen davranışı tanımlar; Git diff teslim edilen deği
 Bu zorunlu bölüm, ürün sahibinin yorulmadan teslim edilen davranışları kendi tarayıcısında sınayabileceği kısa bir kullanım kılavuzudur. Gerçek route, UI etiketleri ve kabul testlerinden hareket et.
 
 - Başlangıç ekranına nasıl ulaşılacağını ve gerekli oturumu bir cümlede belirt. Tekrarlanan kısayolları veya hazırlığı bir kez açıkla.
-- Her işlev için kısa, numaralı bir senaryo yaz; çoğu senaryo 2–4 maddede tamamlanabilmeli. Tıklanacak gerçek kontrolü, girilecek örnek değeri ve gerekli tuşu belirt. Birbiriyle ilişkili alanları aynı maddede gruplandır.
-- Hazır örnekler ver: kopyalanacak metin, URL, kod, JSON veya komutun tamamını ayrı fenced code block içinde sun; kullanıcı örnek üretmek zorunda kalmasın. Birkaç form alanı gerekiyorsa kısa bir Alan / Değer tablosu kullan. Görsel veya gerçek dosya gerektiğinde kullanıcının kendi uygun dosyasını seçmesini söyle.
-- Okunabilirlik: kısa başlıklar, boş satırlarla ayrılmış adımlar, gerçek UI etiketleri için kalın yazı ve örnek değerler için monospace kullan. Uzun paragraflar ve çok sayıda alanı tek cümleye sıkıştırmak yerine taranabilir liste/tablo tercih et.
+- Her işlev için kısa, numaralı bir senaryo yaz; çoğu senaryo 2–4 işlem grubunda tamamlanabilmeli. Tıklanacak gerçek kontrolü, gerekli tuşu ve girilecek örnek değerin etiketini belirt. Birbiriyle ilişkili alanları aynı işlem grubunda ver, sonraki işlemleri ayrı tut.
+- **Kopyalanabilir test girdileri zorunludur:** Kullanıcının bir alana yazacağı/yapıştıracağı her değer — tek kelime olsa bile başlık, isim, URL, dosya adı, dil, açıklama, not, metin, kod, JSON, komut — ayrı, girintisiz fenced code block içinde verilir. Kod bloğunun hemen üstünde gerçek alan etiketi ve gerekirse tıklanacak kontrol yer alır. Düz değerlerde `text`, kod/komutta uygun dil kullanılır. Bir alana yapıştırılacak bloğa yalnız değer konur; etiket, tırnak, prompt, açıklama veya başka alanın değeri eklenmez. Inline code, tablo hücresi, Markdown linki veya virgülle birleştirilmiş değerler bu kuralın yerine geçmez. Aynı değeri başka bir adımda tekrar yapıştırmak gerekiyorsa orada da kopyalanabilir blok olarak sun.
+- Görsel veya gerçek dosya gerektiğinde kullanıcının kendi uygun dosyasını seçmesini söyle. Dropdown/checkbox seçeneği gibi yapıştırılmayan kontrollerin gerçek UI etiketleri kalın yazılır; bunlar için ayrı kopyalama bloğu gerekmez.
+- Okunabilirlik: kısa başlıklar, boş satırlarla ayrılmış işlem grupları, gerçek UI etiketleri için kalın yazı; kopyalama bloğu için ayrı satırlar. Uzun paragraflara, tek maddede çok sayıda kontrol/değer sıkıştırmaya ve yan yana kopyalanamayan örnek değer tablolarına başvurma. Test girdisi dışındaki kısa değer referansları (örneğin Beklenen satırında) inline code olabilir.
 - Her senaryonun sonunda tek **Beklenen:** satırıyla ekranda görülecek başarı, hata, seçili değer veya bildirim sonucunu belirt. Sonraki spec'e bağlı görünümü henüz mevcutmuş gibi sunma; bu fazda başarıyı nasıl anlayacağını açıkla.
 - Başarı, validation, iptal, tekrar deneme ve kalıcılık dahil teslim edilen ilgili kullanıcı davranışlarını kapsa; aynı örnek veriyi sonraki senaryolarda kullan. Teknik kurulum, otomatik test komutları ve görünmeyen değişmezlerin doğrulaması teknik bölümde kalır. UI'sız özelliklerde gerçek istemci/API/CLI kullanımını göster. Manuel kılavuzu çalıştırılmış test sonucu gibi sunma.
 
-**Teslim kontrolü:** Her adım kullanıcıya nerede, neye basacağını ve ne gireceğini açıkça gösteriyor mu? Beklenen sonuç gerçekten bu fazda gözlemlenebiliyor mu? Tekrarlanan açıklamaları ve gereksiz ayrıntıyı çıkar; açıklık pahasına kısaltma.
+**Örnek test adımı biçimi:**
+
+````markdown
+### 1. Yeni Item oluştur
+
+**New Item** düğmesine bas.
+
+**Title** alanı:
+
+```text
+Detail demo
+```
+
+**Add link** düğmesine bas ve açılan URL alanına yapıştır:
+
+```text
+https://example.com/detail-demo
+```
+
+**Save** düğmesine bas.
+
+**Beklenen:** Item kaydedilir ve başarı bildirimi görünür.
+````
+
+**Teslim kontrolü:** Her adım kullanıcıya nerede, neye basacağını ve ne gireceğini açıkça gösteriyor mu? Her yazılacak/yapıştırılacak değer tek başına bir code fence'ten kopyalanabiliyor mu (tek kelimeler ve URL dahil)? Beklenen sonuç gerçekten bu fazda gözlemlenebiliyor mu? Tekrarlanan açıklamaları ve gereksiz ayrıntıyı çıkar; açıklık pahasına kısaltma.
 
 ## Gerekirse ekle
 
@@ -102,7 +127,7 @@ Ek bloklar olmadan da rapor tamdır. Normal ürün tablosu ve teknik maddeler ye
 - **Teknik değişiklikler:** Eklenen veya değiştirilen önemli kütüphane, teknoloji, bileşen, route/API, şema/migration, entegrasyon ve yapılandırmayı açıkça isimlendir. Ne yapıldığını ve hangi amaçla kullanıldığını anlat; önemli kararın gerekçesini gerektiğinde ekle. Teknoloji ismini gizleme, tüm dosya/dependency listesini de dökme. Birkaç anlamlı kod bağlantısı kullan.
 - **Kapsam:** Kullanıcıya açık işlev ile teknik altyapıyı ayır; mevcut olmayan özelliği tamamlandı olarak gösterme. Yerel çalışma ortamındaki başarıyı production teslimi olarak niteleme.
 - **Açık iş:** Yalnız bu spec'in kapsamındaki eksik implementasyonu ve henüz yapılmamış doğrulamayı listele; kapatma koşulunu açıkla. Başka spec'e ait ürün davranışını burada eksik iş olarak gösterme. Kabul kriteri başka spec'in uygulanmasına bağlı bir kontrol içeriyorsa bunu ayrı kısa kapsam/kabul kriteri notunda belirt; kriterin/ticket'ın gerçek durumunu koru. Kullanıcıdan gerekli aksiyonu ancak gerçekten varsa belirt. Bu spec'e ait açık iş yoksa bölümü atla.
-- **Okunabilirlik:** Kısa özet, taranabilir tablo ve somut teknik maddeler. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Test adımları kısa ve doğrudan uygulanabilir olmalı. Rutin test sayıları, ayrı test/gerçek ortam döküm tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
+- **Okunabilirlik:** Önce ürün özeti ve taranabilir işlev tablosu, hemen ardından manuel test kılavuzu; teknik maddeler kılavuzdan sonra gelir. Karmaşık iş akışında kısa adımlar veya diyagram eklenebilir. Test adımları kısa ve doğrudan uygulanabilir olmalı. Rutin test sayıları, ayrı test/gerçek ortam döküm tabloları, ham loglar, commit geçmişi, sonraki faz planı yok; ancak teslimi etkileyen başarısız/atlanmış kontrolleri gizleme.
 - Geçici rapordaki bağlantılar mutlak yerel dosya yolu olmalı; gizli değerler ve kişisel içerik dışarıda kalmalı.
 
 ## Tasarım dayanağı

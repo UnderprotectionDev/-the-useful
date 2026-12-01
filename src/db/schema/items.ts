@@ -11,7 +11,11 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { itemTypes, stances } from "@/features/items/schemas";
-import type { LinkMetadata, StoredContent } from "@/features/items/schemas";
+import type {
+  LinkMetadata,
+  Origin,
+  StoredContent,
+} from "@/features/items/schemas";
 
 import { asset } from "./assets";
 import { user } from "./auth";
@@ -37,16 +41,22 @@ export const item = pgTable("item", {
     .references(() => user.id, { onDelete: "cascade" }),
   title: text().notNull(),
   notes: text().notNull().default(""),
+  description: text(),
+  usage: text(),
+  scope: text(),
+  agentDescription: text("agent_description"),
+  agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
   itemType: itemType("item_type"),
   stance: stance().notNull().default("unspecified"),
   tags: text().array().notNull().default([]),
   lifecycle: lifecycle().notNull().default("active"),
   maturity: maturity().notNull().default("raw"),
   validity: validity().notNull().default("unspecified"),
-  origin: text().notNull().default("user"),
+  origin: text().$type<Origin>().notNull().default("user"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
 
 export const itemContent = pgTable(

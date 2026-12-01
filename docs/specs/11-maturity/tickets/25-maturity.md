@@ -4,7 +4,7 @@
 
 **What to build:** Kullanıcı Raw Item'ı Reviewed yapabilsin ve gerektiğinde diğer durum eksenlerini etkilemeden Raw'a döndürebilsin.
 
-**Blocked by:** [11 — Karma Item ayrıntısı ve içerik alma](../../05-detail/tickets/11-item-detail.md)
+**Blocked by:** [11B — Ortak Tiptap editörü ve New Item](../../05a-shared-editor/tickets/11b-shared-editor.md)
 
 **Status:** ready-for-agent
 

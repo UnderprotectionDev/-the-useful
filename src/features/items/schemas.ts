@@ -129,6 +129,14 @@ const storedContent = z.union([
 ]);
 export type StoredContent = z.infer<typeof storedContent>;
 
+// Origin (GLOSSARY): the user, one named Agent connection or one named AI service.
+const origin = z.union([
+  z.literal("user"),
+  z.templateLiteral(["agent:", z.string().min(1)]),
+  z.templateLiteral(["ai:", z.string().min(1)]),
+]);
+export type Origin = z.infer<typeof origin>;
+
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -151,3 +159,28 @@ export const capturedItem = z.object({
   ]),
   origin: z.literal("user"),
 });
+
+export type CapturedItem = z.infer<typeof capturedItem>;
+
+// The owner detail read keeps the original ordered Content representation.
+export const itemDetail = capturedItem
+  .pick({
+    id: true,
+    title: true,
+    itemType: true,
+    content: true,
+    sources: true,
+    notes: true,
+  })
+  .extend({
+    origin,
+    description: z.string().nullable(),
+    usage: z.string().nullable(),
+    scope: z.string().nullable(),
+    agentDescription: z.string().nullable(),
+    agentDescriptionOrigin: origin.nullable(),
+    membershipPaths: z.array(z.string()),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  });
+export type ItemDetail = z.infer<typeof itemDetail>;

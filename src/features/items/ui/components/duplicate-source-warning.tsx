@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 
 import {
@@ -10,16 +11,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { buttonVariants } from "@/components/ui/button";
 import type { DuplicateSourceMatch } from "@/features/items/duplicate-source";
 
 export const DuplicateSourceWarning = ({
   matches,
   onCancel,
   onCreateSeparate,
+  onOpenExisting,
 }: {
   matches: DuplicateSourceMatch[];
   onCancel: () => void;
   onCreateSeparate: () => void;
+  onOpenExisting: () => void;
 }) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
   return (
@@ -77,6 +81,15 @@ export const DuplicateSourceWarning = ({
                 <dt className="text-muted-foreground">Item ID</dt>
                 <dd className="break-all">{match.id}</dd>
               </dl>
+              <Link
+                to="/items/$itemId"
+                params={{ itemId: match.id }}
+                className={buttonVariants({ variant: "outline" })}
+                aria-label={`Open existing ${match.title}`}
+                onClick={onOpenExisting}
+              >
+                Open existing
+              </Link>
             </li>
           ))}
         </ul>

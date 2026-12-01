@@ -833,13 +833,189 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         code: "INTERNAL_SERVER_ERROR",
       });
       expect(await storedKeys()).toEqual(beforeMixedFailure);
-      // No item read procedure exists yet (ticket 11).
+      // Confirm that failed publication never creates an Item identity.
       expect(
         await db
           .select({ id: item.id })
           .from(item)
           .where(eq(item.title, failedFileTitle))
       ).toEqual([]);
+    });
+
+    test("Item detail reopens ordered mixed Content and current Memberships across owner sessions", async () => {
+      const { db, libraryClient, otherSession } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Detail examples"
+      );
+      const original = await libraryClient(first.headers).items.capture({
+        title: "Detail reference",
+        itemType: "Reusable Part",
+        notes: "Personal observation",
+        content: [
+          { kind: "text", text: "  Original text\r\n" },
+          {
+            kind: "code",
+            text: "const value = 1;\n",
+            language: "typescript",
+            usage: "Navigation",
+          },
+          { kind: "link", url: "http://localhost/detail-example" },
+        ],
+        sources: [
+          { project: "Design project", commit: "abc123", document: "Guide" },
+        ],
+        collectionIds: [design.id, child.id],
+      });
+      const reader = libraryClient(second.headers).items;
+      const detail = await reader.detail({ id: original.id });
+      expect(detail).toMatchObject({
+        id: original.id,
+        title: "Detail reference",
+        itemType: "Reusable Part",
+        notes: "Personal observation",
+        origin: "user",
+        content: original.content,
+        membershipPaths: ["Design", "Design / Detail examples"],
+      });
+      for (const source of original.sources) {
+        expect(detail.sources).toContainEqual(source);
+      }
+      expect(detail.createdAt).toBe(detail.updatedAt);
+      expect(Number.isNaN(Date.parse(detail.createdAt))).toBe(false);
+      // New captures record Updated; only pre-detail Items fall back to Created.
+      const [stored] = await db
+        .select({ createdAt: item.createdAt, updatedAt: item.updatedAt })
+        .from(item)
+        .where(eq(item.id, original.id));
+      expect(stored?.updatedAt).toEqual(stored?.createdAt);
+      await db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, original.id));
+      await libraryClient(first.headers).collections.rename({
+        id: child.id,
+        name: "Renamed examples",
+      });
+      expect(await reader.detail({ id: original.id })).toMatchObject({
+        membershipPaths: ["Design", "Design / Renamed examples"],
+      });
+      expect(
+        await safe(reader.detail({ id: crypto.randomUUID() }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          libraryClient(otherSession.headers).items.detail({ id: original.id })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          libraryClient(new Headers()).items.detail({ id: original.id })
+        )
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+    });
+
+    test("Item detail preserves separate descriptions, usage, scope and timestamps when recorded", async () => {
+      const { db, libraryClient } = fixture;
+      const { first } = await fixture.sessions();
+      const { items } = libraryClient(first.headers);
+      const original = await items.capture({
+        title: "Contributed example",
+        notes: "My own notes",
+        content: { kind: "text", text: "Reusable instructions" },
+        collectionIds: [],
+      });
+      // Agent contribution and Item editing arrive in later phases.
+      await db
+        .update(item)
+        .set({
+          origin: "agent:Codex",
+          description: "Navigation recipe",
+          agentDescription: "Agent explanation",
+          agentDescriptionOrigin: "agent:Codex",
+          usage: "Use on detail pages",
+          scope: "Desktop web",
+          updatedAt: new Date("2026-11-30T12:34:56.000Z"),
+        })
+        .where(eq(item.id, original.id));
+      expect(await items.detail({ id: original.id })).toMatchObject({
+        origin: "agent:Codex",
+        description: "Navigation recipe",
+        notes: "My own notes",
+        agentDescription: "Agent explanation",
+        agentDescriptionOrigin: "agent:Codex",
+        usage: "Use on detail pages",
+        scope: "Desktop web",
+        updatedAt: "2026-11-30T12:34:56.000Z",
+      });
+    });
+
+    test("private image preview serves original raster bytes but never renders arbitrary attachments inline", async () => {
+      const { libraryClient, otherSession, fileRequest, original } = fixture;
+      const { first } = await fixture.sessions();
+      const imageBytes = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQck3/DwAC6QG+MU8cLwAAAABJRU5ErkJggg==",
+        "base64"
+      );
+      const captured = await libraryClient(first.headers).items.capture({
+        title: "Private image",
+        content: [
+          { kind: "image", file: new File([imageBytes], "pixel.png") },
+          { kind: "file", file: new File([original], "attachment.bin") },
+        ],
+        collectionIds: [],
+      });
+      const [image, attachment] = captured.content;
+      if (
+        !image ||
+        !attachment ||
+        !("assetId" in image) ||
+        !("assetId" in attachment)
+      ) {
+        throw new Error("Expected stored files");
+      }
+      const previewRequest = (headers: Headers) => {
+        const url = new URL(fileRequest(headers).url);
+        url.searchParams.set("view", "inline");
+        return new Request(url, { headers });
+      };
+      const preview = await downloadAsset(
+        previewRequest(first.headers),
+        image.assetId
+      );
+      expect(preview.status).toBe(200);
+      expect(preview.headers.get("Content-Type")).toBe("image/png");
+      expect(preview.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(preview.headers.get("Content-Disposition")).toStartWith("inline;");
+      expect(new Uint8Array(await preview.arrayBuffer())).toEqual(
+        new Uint8Array(imageBytes)
+      );
+      const download = await downloadAsset(
+        fileRequest(first.headers),
+        image.assetId
+      );
+      expect(download.headers.get("Content-Disposition")).toStartWith(
+        "attachment;"
+      );
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(
+        new Uint8Array(imageBytes)
+      );
+      const unsupported = await downloadAsset(
+        previewRequest(first.headers),
+        attachment.assetId
+      );
+      expect(unsupported.status).toBe(415);
+      const anonymous = await downloadAsset(
+        previewRequest(new Headers()),
+        image.assetId
+      );
+      expect(anonymous.status).toBe(401);
+      const forbidden = await downloadAsset(
+        previewRequest(otherSession.headers),
+        image.assetId
+      );
+      expect(forbidden.status).toBe(401);
     });
 
     test("owner sessions open the same Library, retrieve original files, and sign out independently", async () => {

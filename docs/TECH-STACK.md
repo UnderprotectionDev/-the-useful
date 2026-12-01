@@ -52,7 +52,7 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 | Markdown import/export | `@tiptap/markdown` (beta) |
 | Ham Markdown önizlemesi | `@tanstack/markdown` 1.2.1, React renderer, `autolinksExtension()`, gerekirse `calloutsExtension()`; ortak Shiki, ham HTML kapalı, tam CommonMark uyumu varsayılmaz |
 | Galeri / liste | CSS Grid + React + Query sayfalama; gerekirse TanStack Virtual |
-| Görsel inceleme | Thumbnail, native `<img>`, fit-width; `yet-another-react-lightbox` + Zoom, gerekirse Inline/Fullscreen |
+| Görsel inceleme | Thumbnail, native `<img>`, fit-width; `yet-another-react-lightbox` 3.33.1 + Zoom, gerekirse Inline/Fullscreen |
 | Drag & drop | `@dnd-kit/react` + `@dnd-kit/helpers` 0.5.3 |
 | Koleksiyon navigasyonu | shadcn Sidebar + Collapsible + DnD Kit |
 | Dosya drop/paste | `react-dropzone` + `@tiptap/extension-file-handler`; ortak upload akışı |
@@ -60,7 +60,7 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 | Resizable layout | `react-resizable-panels` + shadcn Resizable |
 
 - Tiptap JSON versiyonlu; strict Zod attribute doğrulaması ardından ProseMirror `nodeFromJSON().check()`. Özgün Markdown ve dosyalar ayrı korunur; Markdown kayıpsız kaynak formatı varsayılmaz. Asset, dosya metadata'sı ve backtick fence için özel serializer.
-- Shiki ortak renklendirme motoru; dil, dosya adı/yolu ve plaintext fallback korunur. Editor için `useEditorState`, Form/Query için seçici abonelikler.
+- Shiki ortak renklendirme motoru; dil, dosya adı/yolu ve plaintext fallback korunur. Spec 05 teslimi mevcut capture Content bloklarını saklandığı sırayla React metin ve salt okunur CodeBlock ile sunar. [05A ortak editör](specs/05a-shared-editor/spec.md) bu geçici biçimi sürümlü Tiptap JSON ve Static Renderer'a taşır; New Item ortak Tiptap editörünü kullanır, Spec 09 aynı editörü autosave ile yeniden kullanır. Shiki core, diller ve yüksek kontrast temaları ihtiyaçta yüklenir. Editor için `useEditorState`, Form/Query için seçici abonelikler.
 - Tiptap editörü, CodeMirror ve lightbox ihtiyaç halinde lazy-loaded; CodeMirror client-only, terminal/LSP/debugger/kod çalıştırma yok.
 - shadcn registry'deki bileşenlerin tamamı `src/components/ui/` altında kuruludur; arayüz primitive'i için önce bunlar kullanılır. Registry kodu proje lint kurallarına uyarlanır ve `cn` için `@/lib/utils` kullanır.
 - FileHandler `consumePasteEvent: true`; erişilebilir klavye/focus alternatifleri. Command Palette sunucu sonuçlarını yeniden filtrelemez. Base UI tek uygulama primitive katmanı (`cmdk` transitif Radix içerir).
@@ -108,7 +108,7 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 - Özgün byte'lar, encoding, BOM, CRLF ve whitespace korunur; thumbnail/highlight türetilen çıktıdır. CodeMirror `EditorState.lineSeparator` + `sliceDoc()`; karma satır sonları ayrıca doğrulanır. MCP/export güncel kaynak dosyalarını kullanır.
 - Merkezi HTTP erişim politikası, süre/boyut/yönlendirme kontrolleri. Metadata best-effort; hata kaydı engellemez, kullanıcı alanlarının üzerine yazılmaz. Crawler veya harici preview servisi yok. Quick capture metadata isteği yalnız HTTP(S), varsayılan port ve doğrulanmış public IPv4 adresine yapılır; DNS sonucu bağlantıya sabitlenir, TLS kaynak host adıyla doğrulanır, proxy ve yönlendirmeler kullanılmaz. DNS sorgusu 1 s, HTTP 2,5 s ve HTML gövdesi 256 KiB ile sınırlıdır.
 - Quick ve mixed capture her dosyayı 25 MiB, tek metin/kod parçasını 1.000.000 karakterle sınırlar. Mixed capture en fazla 20 Content, 20 açıkça girilen Source ve toplam 100 MiB dosya kabul eder; oRPC Blob alanlarını multipart FormData olarak taşır. Tüm özgün dosyalar hazırlanır; asset, Item, Content, Source ve Membership kayıtları tek DB transaction ile yayımlanır. Hazırlama veya transaction başarısızsa hazırlanan dosyaların temizliği yapılır. Daha büyük aktarım limitleri sonraki kullanım ihtiyaçlarıyla değerlendirilir.
-- Yetkili private asset endpoint'leri. Capture, özgün baytların SHA-256 değerini ve algılanan medya tipini asset metadata olarak saklar. İmzasız metin strict UTF-8 veya BOM'lu UTF-16 ile değerlendirilir; Sharp tanınan görsel formatının metadata ve boyutlarını doğrular. Desteklenmeyen ikili formatlar, video/PDF ve tanınamayan görseller attachment veya link olarak saklanır. Thumbnail, onu kullanan ekranın kapsamındadır.
+- Yetkili private asset endpoint'leri. Item detail aynı endpoint üzerinde `?view=inline` ile yalnız doğrulanmış tarayıcı uyumlu raster görsellerin özgün baytlarını gösterir; diğer dosyalar attachment olarak kalır. Clipboard her metin/kod bloğunun özgün değerini açıkça kopyalar (karma Item için belirsiz toplu kopyalama yok); hata durumunda kaynak metin seçilebilir ve kullanıcı bilgilendirilir. Capture, özgün baytların SHA-256 değerini ve algılanan medya tipini asset metadata olarak saklar. İmzasız metin strict UTF-8 veya BOM'lu UTF-16 ile değerlendirilir; Sharp tanınan görsel formatının metadata ve boyutlarını doğrular. Desteklenmeyen ikili formatlar, video/PDF ve tanınamayan görseller attachment veya link olarak saklanır. Thumbnail, onu kullanan ekranın kapsamındadır.
 
 ## Test ve geliştirme araçları
 

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
@@ -229,6 +230,7 @@ test("invalid Source URL explains how to correct the draft", async ({
 test("image clipboard paste opens capture and additional file paste stays in dialog", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 680, height: 760 });
   const [sample] = samples;
   if (!sample) {
     throw new Error("Missing sample image");
@@ -243,12 +245,30 @@ test("image clipboard paste opens capture and additional file paste stays in dia
   await page.keyboard.press("ControlOrMeta+V");
   const dialog = page.getByRole("dialog", { name: "New Item" });
   await expect(dialog.getByLabel("Relative path 1")).toBeVisible();
+  const previews = dialog.getByRole("img", { name: /Preview:/u });
+  await expect(previews).toHaveCount(1);
+  await expect(previews.first()).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        await previews
+          .first()
+          .evaluate(
+            (image) => image instanceof HTMLImageElement && image.naturalWidth
+          )
+    )
+    .toBeGreaterThan(0);
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
   await page.keyboard.press("ControlOrMeta+V");
   await expect(dialog.getByLabel("Relative path 2")).toBeVisible();
+  await expect(previews).toHaveCount(2);
+  await expect(previews.last()).toBeVisible();
   await expect(dialog).toHaveCount(1);
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeInViewport();
   const response = page.waitForResponse((result) =>
     result.url().endsWith("/api/rpc/items/capture")
   );
@@ -278,6 +298,20 @@ for (const sample of samples) {
     await expect(
       dialog.getByText(sample.filename, { exact: true })
     ).toBeVisible();
+    if (sample.kind === "image") {
+      const preview = dialog.getByRole("img", {
+        name: `Preview: ${sample.filename}`,
+      });
+      await expect(preview).toBeVisible();
+      await expect
+        .poll(
+          async () =>
+            await preview.evaluate(
+              (image) => image instanceof HTMLImageElement && image.naturalWidth
+            )
+        )
+        .toBeGreaterThan(0);
+    }
     const response = page.waitForResponse((result) =>
       result.url().endsWith("/api/rpc/items/capture")
     );
@@ -303,8 +337,9 @@ for (const sample of samples) {
   });
 }
 
-test("mixed capture saves text, code context, link, Source, Notes and original files after a failed submission", async ({
+test("mixed capture saves and reopens original Content, actions and metadata after a failed submission", async ({
   page,
+  request,
 }) => {
   const dialog = page.getByRole("dialog", { name: "New Item" });
   const linkSource = `http://localhost/mixed-link-${crypto.randomUUID()}`;
@@ -411,6 +446,7 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
   const saved = z
     .object({
       json: z.object({
+        id: z.uuid(),
         content: z.array(
           z.object({ kind: z.string(), assetId: z.uuid().optional() }).loose()
         ),
@@ -465,6 +501,192 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
     })
   );
   await expect(dialog).toHaveCount(0);
+  execFileSync("bun", [
+    fileURLToPath(new URL("fixtures/item-detail-metadata.ts", import.meta.url)),
+    saved.id,
+  ]);
+  await page
+    .getByRole("button", {
+      name: "Open Item: Original mixed text",
+      exact: true,
+    })
+    .press("Enter");
+  await expect(page).toHaveURL(`/items/${saved.id}`);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Original mixed text", exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("A stored description", { exact: true })
+  ).toBeVisible();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByText("Original mixed text", { exact: true })
+  ).toBeVisible();
+  await expect(
+    content.getByText("const x = 1;", { exact: false })
+  ).toBeVisible();
+  await expect(content.getByText("x.ts", { exact: true })).toBeVisible();
+  await expect(
+    content.getByText("Navigation module", { exact: true })
+  ).toBeVisible();
+  const image = content.getByRole("img", { name: "pixel.png" });
+  await expect(image).toBeVisible();
+  const inspect = content.getByRole("button", {
+    name: "Inspect image: pixel.png",
+  });
+  await expect(inspect).toBeVisible();
+  await inspect.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Inspect pixel.png" });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("img", { name: "pixel.png" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Zoom in" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Zoom out" })).toBeVisible();
+  const imageAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(imageAccessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(inspect).toBeFocused();
+  await expect
+    .poll(
+      async () =>
+        await image.evaluate(
+          (element) =>
+            element instanceof HTMLImageElement && element.naturalWidth
+        )
+    )
+    .toBe(1);
+  await expect(
+    content.getByText("images/pixel.png", { exact: true })
+  ).toBeVisible();
+  await expect(
+    content.getByText("src/original.bin", { exact: true })
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: linkSource, exact: true })
+  ).toHaveAttribute("href", linkSource);
+  await expect(content.getByRole("button", { name: /Download/u })).toHaveCount(
+    2
+  );
+  await content
+    .getByRole("button", { name: "Copy code 2", exact: true })
+    .press("Enter");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe("const x = 1;\n");
+  await content
+    .getByRole("button", { name: "Copy text 1", exact: true })
+    .press("Enter");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe("Original mixed text");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () =>
+        await Promise.reject(
+          new DOMException("Clipboard denied", "NotAllowedError")
+        ),
+    });
+  });
+  await content
+    .getByRole("button", { name: "Copy text 1", exact: true })
+    .press("Enter");
+  await expect(page.getByText("Copy failed", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Select the original text to copy it manually.")
+  ).toBeVisible();
+  await expect(
+    content.getByText("Original mixed text", { exact: true })
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe("Original mixed text");
+  const downloadPromise = page.waitForEvent("download");
+  await content
+    .getByRole("button", { name: "Download original.bin" })
+    .press("Enter");
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("original.bin");
+  expect([...(await readFile(await download.path()))]).toEqual(
+    samples[1]?.bytes
+  );
+  const relevant = page.getByRole("region", { name: "Relevant properties" });
+  await expect(relevant.getByText("abc123", { exact: true })).toBeVisible();
+  await expect(
+    relevant.getByRole("link", { name: explicitSource, exact: true })
+  ).toBeVisible();
+  await expect(
+    relevant.getByText("Example for a keyboard-operated navigation", {
+      exact: true,
+    })
+  ).toBeVisible();
+  await expect(
+    relevant.getByText("Desktop web", { exact: true })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  const properties = page.getByRole("region", { name: "Other properties" });
+  await expect(
+    properties.getByText("My context", { exact: true })
+  ).toBeVisible();
+  await expect(properties.getByText("Design", { exact: true })).toBeVisible();
+  await expect(
+    properties.getByText("Engineering", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("Agent / AI explanation", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("A separate Agent explanation", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("Origin: Codex (Agent)", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText("Codex (Agent)", { exact: true })
+  ).toBeVisible();
+  await expect(
+    properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)
+  ).toHaveAttribute("datetime", "2026-11-26T12:00:00.000Z");
+  await expect(
+    properties.getByText(/Nov 27, 2026.*1:01 PM UTC/u)
+  ).toHaveAttribute("datetime", "2026-11-27T13:01:00.000Z");
+  // The same route and image URL never disclose private Content without a session.
+  const visitor = await request.get(`/items/${saved.id}`);
+  expect(visitor.url()).toContain("/login");
+  expect(await visitor.text()).not.toContain("A separate Agent explanation");
+  const originalImage = saved.content[3]?.assetId;
+  const originalFile = saved.content[4]?.assetId;
+  if (originalImage === undefined || originalFile === undefined) {
+    throw new Error("Missing captured assets");
+  }
+  const deniedPreview = await request.get(
+    `/api/assets/${originalImage}?view=inline`
+  );
+  expect(deniedPreview.status()).toBe(401);
+  const deniedDownload = await request.get(`/api/assets/${originalFile}`);
+  expect(deniedDownload.status()).toBe(401);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.route(`**/api/assets/${originalFile}`, async (route) => {
+    await route.fulfill({ status: 503 });
+  });
+  await content
+    .getByRole("button", { name: "Download original.bin" })
+    .press("Enter");
+  await expect(
+    page.getByText("Download failed. Try again.", { exact: true })
+  ).toBeVisible();
+  await page.goto(`/items/${crypto.randomUUID()}`);
+  await expect(
+    page.getByRole("heading", { name: "Page not found" })
+  ).toBeVisible();
 });
 
 test("normalized duplicate Source warns, cancels and explicitly creates a separate Item", async ({
@@ -524,5 +746,56 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
   await expect(dialog).toHaveCount(0);
   await expect(
     page.getByText("Item saved", { exact: true }).last()
+  ).toBeVisible();
+});
+
+test("duplicate Source matches open the chosen existing Item by identity from the keyboard", async ({
+  page,
+}) => {
+  const url = `http://localhost/detail-duplicate-${crypto.randomUUID()}`;
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+  await paste(page, url);
+  await dialog.getByLabel("Title", { exact: true }).fill("First matching Item");
+  const firstResponse = page.waitForResponse((entry) =>
+    entry.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog
+    .getByRole("button", { name: "Save", exact: true })
+    .press("Enter");
+  const firstResult = await firstResponse;
+  const first = z
+    .object({ json: z.object({ id: z.uuid() }) })
+    .parse(await firstResult.json());
+  await expect(dialog).toHaveCount(0);
+  await paste(page, `${url}#second`);
+  await dialog
+    .getByLabel("Title", { exact: true })
+    .fill("Second matching Item");
+  await dialog
+    .getByRole("button", { name: "Save", exact: true })
+    .press("Enter");
+  await warning
+    .getByRole("button", { name: "Create separate Item" })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("heading", { name: "Library", exact: true }).click();
+  await paste(page, `${url}#third`);
+  await dialog
+    .getByRole("button", { name: "Save", exact: true })
+    .press("Enter");
+  await expect(
+    warning.getByText("Second matching Item", { exact: true })
+  ).toBeVisible();
+  const open = warning.getByRole("link", {
+    name: "Open existing First matching Item",
+  });
+  await expect(open).toBeVisible();
+  await open.press("Enter");
+  await expect(warning).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(`/items/${first.json.id}`);
+  await expect(
+    page.getByRole("heading", { name: "First matching Item" })
   ).toBeVisible();
 });

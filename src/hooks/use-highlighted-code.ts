@@ -1,6 +1,11 @@
 import * as React from "react";
 
-import { loadHighlighter } from "@/lib/highlighter";
+import type { loadHighlighter } from "@/lib/highlighter";
+
+const loadLanguage = async (language: string) => {
+  const { loadHighlighter: load } = await import("@/lib/highlighter");
+  return await load(language);
+};
 
 export const useHighlightedCode = (value: string, language: string) => {
   // A trailing newline would render as an extra empty line.
@@ -16,7 +21,7 @@ export const useHighlightedCode = (value: string, language: string) => {
 
     const load = async () => {
       try {
-        const next = await loadHighlighter(language);
+        const next = await loadLanguage(language);
         if (!cancelled) {
           setLoaded({ language, highlighter: next });
         }

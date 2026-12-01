@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -19,6 +20,10 @@ import {
   normalizeSourceUrl,
 } from "./duplicate-source.server";
 import { readLinkMetadata } from "./link-metadata.server";
+import {
+  serializeStoredSource,
+  storedSourceFields,
+} from "./stored-source.server";
 
 const prepareSources = async (
   input: CaptureInput,
@@ -74,6 +79,8 @@ const publishCapture = async (
         itemType: input.itemType,
         stance: input.stance,
         tags: input.tags,
+        // A new Item is unedited, so Updated starts at Created.
+        updatedAt: sql`now()`,
       })
       .returning();
     if (!created) {
@@ -113,24 +120,11 @@ const publishCapture = async (
                 itemId: id,
               }))
             )
-            .returning({
-              url: itemSource.url,
-              project: itemSource.project,
-              commit: itemSource.commit,
-              document: itemSource.document,
-              metadata: itemSource.metadata,
-            });
+            .returning(storedSourceFields);
     return {
       ...created,
       origin: "user" as const,
-      sources: storedSources.map(
-        ({ project, commit, document, ...source }) => ({
-          ...source,
-          ...(project === null ? {} : { project }),
-          ...(commit === null ? {} : { commit }),
-          ...(document === null ? {} : { document }),
-        })
-      ),
+      sources: storedSources.map(serializeStoredSource),
       content: contents.map((entry) => entry.content),
       collectionIds,
     };
