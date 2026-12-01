@@ -55,3 +55,30 @@ test("capture does not publish an empty Content document", () => {
     }).success
   ).toBe(false);
 });
+
+test("capture limits meaningful top-level Content entries while allowing empty editing paragraphs", () => {
+  const paragraph = {
+    type: "paragraph",
+    content: [{ type: "text", text: "Example" }],
+  };
+  const capture = (count: number) =>
+    captureInput.safeParse({
+      title: "Example",
+      collectionIds: [],
+      content: {
+        document: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              ...Array.from({ length: count }, () => paragraph),
+              { type: "paragraph" },
+            ],
+          },
+        },
+        files: [],
+      },
+    }).success;
+  expect(capture(20)).toBe(true);
+  expect(capture(21)).toBe(false);
+});

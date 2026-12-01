@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
 import { fromLegacyContent } from "./legacy";
-import { assetReferences, originalText, toMarkdown } from "./serialization";
+import { toMarkdown } from "./markdown";
+import { assetReferences, originalText } from "./serialization";
 import { contentDocument } from "./validation";
 
 test("legacy content retains the exact text, code metadata, and explicit link order", () => {
@@ -173,4 +174,80 @@ test("serialization keeps original whitespace and represents rich formatting and
       relativePath: "docs/notes.txt",
     },
   ]);
+});
+
+test("Markdown renderer keeps ordered starts, task checks, literal text and custom references", () => {
+  const document = contentDocument.parse({
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "orderedList",
+          attrs: { start: 3 },
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Three" }],
+                },
+              ],
+            },
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Four" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "taskList",
+          content: [
+            {
+              type: "taskItem",
+              attrs: { checked: true },
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Done" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "A & B < C " },
+            { type: "text", text: "a ` b", marks: [{ type: "code" }] },
+          ],
+        },
+        { type: "linkBlock", attrs: { url: "https://example.test/guide" } },
+        {
+          type: "file",
+          attrs: {
+            assetId: "7e5c6aa4-922e-44e4-b0fb-ef2f3a34efc0",
+            filename: "notes.txt",
+            mediaType: "text/plain",
+            size: 5,
+          },
+        },
+      ],
+    },
+  });
+  const markdown = toMarkdown(document);
+  expect(markdown).toContain("3. Three\n4. Four");
+  expect(markdown).toContain("- [x] Done");
+  expect(markdown).toContain("A & B \\< C");
+  expect(markdown).toContain("`` a ` b ``");
+  expect(markdown).toContain("<https://example.test/guide>");
+  expect(markdown).toContain(
+    "[notes.txt](asset:7e5c6aa4-922e-44e4-b0fb-ef2f3a34efc0)"
+  );
 });

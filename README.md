@@ -51,6 +51,8 @@ Apply the database migration before the first sign-in:
 bun run db:migrate
 ```
 
+Use this entry point for the shared Content migration (0007), rather than executing its SQL directly: it validates legacy URLs with the canonical application schema on the migration connection before the SQL cutover. Stop the previous application writer during the migration.
+
 Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.
 
 Original files are stored in a private Cloudflare R2 bucket in every environment. Uploads are never staged or stored on the application server’s local filesystem, and R2 errors never fall back to local storage. Use separate buckets for development and production. Create the bucket without public access, create an R2 API token with Object Read & Write scoped to that bucket, and set the `S3_*` variables in `.env.example`. Asset metadata is stored in PostgreSQL; original bytes are streamed by the authenticated application, never served from a public bucket URL.

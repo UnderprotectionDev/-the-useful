@@ -30,7 +30,7 @@ BEGIN
           AND c.asset_id IS NULL
         WHEN 'link' THEN
           jsonb_typeof(c.content->'url') = 'string'
-          AND c.content->>'url' ~* '^https?://[^[:space:]]+'
+          AND EXISTS (SELECT 1 FROM pg_temp.validated_legacy_content_urls v WHERE v.url = c.content->>'url')
           AND c.content - ARRAY['kind','url'] = '{}'::jsonb
           AND c.asset_id IS NULL
         ELSE

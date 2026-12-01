@@ -8,10 +8,68 @@ import type { SuggestionProps } from "@tiptap/suggestion";
 
 import { Button } from "@/components/ui/button";
 
+// Link blocks are atoms, so Tiptap's textblock commands cannot convert them.
+const convertLink = (editor: Editor, type: "paragraph" | "codeBlock") => {
+  const { selection } = editor.state;
+  if (
+    !(selection instanceof NodeSelection) ||
+    selection.node.type.name !== "linkBlock"
+  ) {
+    return false;
+  }
+  const url = String(selection.node.attrs.url);
+  return editor
+    .chain()
+    .focus()
+    .insertContentAt(
+      { from: selection.from, to: selection.to },
+      { type, ...(url ? { content: [{ type: "text", text: url }] } : {}) }
+    )
+    .run();
+};
+
+const toLinkBlock = (editor: Editor) => {
+  const { selection } = editor.state;
+  if (
+    selection instanceof NodeSelection &&
+    selection.node.type.name === "linkBlock"
+  ) {
+    return true;
+  }
+  const { $from, $to } = selection;
+  if ($from.sameParent($to) && $from.parent.isTextblock) {
+    return editor
+      .chain()
+      .focus()
+      .insertContentAt(
+        { from: $from.before(), to: $from.after() },
+        {
+          type: "linkBlock",
+          attrs: {
+            url: $from.parent.textBetween(
+              0,
+              $from.parent.content.size,
+              "\n",
+              "\n"
+            ),
+          },
+        }
+      )
+      .run();
+  }
+  return editor
+    .chain()
+    .focus()
+    .insertContent({ type: "linkBlock", attrs: { url: "" } })
+    .run();
+};
+
 export const blockActions = [
   {
     label: "Text",
-    run: (editor: Editor) => editor.chain().focus().setParagraph().run(),
+    run: (editor: Editor) =>
+      convertLink(editor, "paragraph") ||
+      editor.chain().focus().setParagraph().run(),
   },
   {
     label: "Heading",
@@ -36,7 +94,9 @@ export const blockActions = [
   },
   {
     label: "Code block",
-    run: (editor: Editor) => editor.chain().focus().toggleCodeBlock().run(),
+    run: (editor: Editor) =>
+      convertLink(editor, "codeBlock") ||
+      editor.chain().focus().toggleCodeBlock().run(),
   },
   {
     label: "Table",
@@ -49,12 +109,7 @@ export const blockActions = [
   },
   {
     label: "Link block",
-    run: (editor: Editor) =>
-      editor
-        .chain()
-        .focus()
-        .insertContent({ type: "linkBlock", attrs: { url: "" } })
-        .run(),
+    run: toLinkBlock,
   },
 ];
 

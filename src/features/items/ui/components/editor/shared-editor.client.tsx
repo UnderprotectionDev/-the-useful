@@ -4,7 +4,6 @@ import { FileHandler } from "@tiptap/extension-file-handler";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
 import { NodeSelection } from "@tiptap/pm/state";
-import { Decoration } from "@tiptap/pm/view";
 import {
   EditorContent,
   ReactNodeViewRenderer,
@@ -49,7 +48,7 @@ import { blockActions, moveBlock, SlashMenu } from "./editor-actions";
 import { AssetNodeView, CodeNodeView, LinkNodeView } from "./node-views";
 
 export interface SharedEditorHandle {
-  snapshot: () => DocumentCapture;
+  snapshot: () => unknown;
   focus: () => void;
   pasteFiles: (files: File[]) => void;
 }
@@ -69,37 +68,7 @@ const Highlight = Extension.create({
           const load = async () => {
             try {
               const { loadCodeParser } = await import("@/lib/highlighter");
-              const tokens = await loadCodeParser(language);
-              parsers.set(
-                language,
-                tokens
-                  ? ({ content, pos }) => {
-                      if (content.includes("\r")) {
-                        return [];
-                      }
-                      let from = pos + 1;
-                      return tokens(content).flatMap((line) => {
-                        const decorations = line.map((token) => {
-                          const to = from + token.content.length;
-                          const style =
-                            typeof token.htmlStyle === "string"
-                              ? token.htmlStyle
-                              : Object.entries(token.htmlStyle ?? {})
-                                  .map(([key, value]) => `${key}:${value}`)
-                                  .join(";");
-                          const decoration = Decoration.inline(from, to, {
-                            style,
-                            class: "shiki",
-                          });
-                          from = to;
-                          return decoration;
-                        });
-                        from += 1;
-                        return decorations;
-                      });
-                    }
-                  : null
-              );
+              parsers.set(language, await loadCodeParser(language));
             } catch {
               parsers.set(language, null);
             }
@@ -400,6 +369,7 @@ const SharedEditor = ({
       }
     },
   });
+  const preferPlainPaste = useRef(false);
   const editor = useEditor({
     immediatelyRender: false,
     content: initial.document.doc,
@@ -450,9 +420,15 @@ const SharedEditor = ({
         class:
           "content-editor min-h-52 space-y-3 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
       },
+      transformPasted: (slice, _view, plain) => {
+        preferPlainPaste.current = plain;
+        return slice;
+      },
       handlePaste: (view, event) => {
         const data = event.clipboardData;
-        if (!data || data.files.length || data.getData("text/html")) {
+        const plain = preferPlainPaste.current;
+        preferPlainPaste.current = false;
+        if (!data || data.files.length) {
           return false;
         }
         const text = data.getData("text/plain");
@@ -463,7 +439,10 @@ const SharedEditor = ({
           view.dispatch(view.state.tr.insertText(text));
           return true;
         }
-        const node = classifyText(text);
+        if (!plain && data.getData("text/html")) {
+          return false;
+        }
+        const node = plain ? { type: "paragraph" } : classifyText(text);
         if (
           view.state.doc.textContent === "" &&
           view.state.doc.childCount === 1 &&
@@ -515,14 +494,19 @@ const SharedEditor = ({
   }, [editor, disabled]);
   useImperativeHandle(ref, () => ({
     snapshot: () => {
-      const document = contentDocumentShape.parse({
-        version: 1,
-        doc: editor?.getJSON(),
+      if (!editor) {
+        return null;
+      }
+      const active = new Set<string>();
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "image" || node.type.name === "file") {
+          active.add(String(node.attrs.assetId));
+        }
       });
-      const active = new Set(
-        assetReferences(document).map(({ assetId }) => assetId)
-      );
-      return { document, files: files.referenced(active) };
+      return {
+        document: { version: 1, doc: editor.getJSON() },
+        files: files.referenced(active),
+      };
     },
     focus: () => {
       editor?.commands.focus();

@@ -230,6 +230,107 @@ test("capture lets users correct Content kind and preserves code context", async
   await expect(dialog).toHaveCount(0);
 });
 
+test("corrects a URL block to Text and Code and back without changing its value", async ({
+  page,
+}) => {
+  const url = `https://example.test/kind-correction-${crypto.randomUUID()}`;
+  await paste(page, url);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const editor = dialog.getByLabel("Content", { exact: true });
+  await editor
+    .locator("[data-node-view-wrapper]")
+    .click({ position: { x: 3, y: 3 } });
+  await dialog.getByRole("button", { name: "Text", exact: true }).click();
+  await expect(editor.locator("p")).toHaveText(url);
+  await dialog.getByRole("button", { name: "Code block", exact: true }).click();
+  await expect(editor.locator("pre code")).toHaveText(url);
+  await dialog.getByRole("button", { name: "Link block", exact: true }).click();
+  await expect(dialog.getByLabel("Link URL", { exact: true })).toHaveValue(url);
+  await expect(editor.locator("p")).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  const link = dialog.getByLabel("Link URL", { exact: true });
+  await link.click();
+  await expect(link).toBeFocused();
+  await link.fill("Not a URL");
+  await expect(link).toHaveValue("Not a URL");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Enter an HTTP or HTTPS URL."
+  );
+  await link.fill(url);
+  await expect(link).toHaveValue(url);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("dual-format clipboard keeps plain text in code and on explicit plain paste", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const editor = dialog.getByLabel("Content", { exact: true });
+  await expect(editor).toBeFocused();
+  const plain = "  first\n\tsecond\n";
+  // Exercise paste events with both clipboard formats in Chromium, including
+  // ProseMirror's explicit plain-paste mode independently of OS shortcuts.
+  const pasteBothFormats = async () => {
+    await editor.evaluate((element, text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      data.setData("text/html", "<p><strong>HTML alternative</strong></p>");
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }, plain);
+  };
+  await dialog.getByRole("button", { name: "Code block", exact: true }).click();
+  await expect(editor).toBeFocused();
+  await pasteBothFormats();
+  await expect(editor.locator("pre code")).toHaveText(plain);
+  await dialog.getByRole("button", { name: "Add paragraph" }).click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.down("Shift");
+  await pasteBothFormats();
+  await page.keyboard.up("Shift");
+  await expect(editor.locator("p")).toHaveText(plain);
+  await dialog.getByRole("button", { name: "Add paragraph" }).click();
+  await expect(editor).toBeFocused();
+  await pasteBothFormats();
+  await expect(editor.locator("strong")).toHaveText("HTML alternative");
+  const response = page.waitForResponse((entry) =>
+    entry.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  expect(result.ok()).toBe(true);
+  expect(await result.json()).toMatchObject({
+    json: {
+      content: {
+        doc: {
+          content: [
+            { type: "codeBlock", content: [{ type: "text", text: plain }] },
+            { type: "paragraph", content: [{ type: "text", text: plain }] },
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "HTML alternative",
+                  marks: [{ type: "bold" }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  });
+});
+
 test("invalid Source URL explains how to correct the draft", async ({
   page,
 }) => {
@@ -395,6 +496,14 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await dialog.getByLabel("Filename", { exact: true }).fill("x.ts");
   await dialog.getByLabel("Usage", { exact: true }).fill("Navigation module");
   await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.type("Formatted mixed paragraph");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(dialog.locator(".content-editor strong")).toHaveText(
+    "Formatted mixed paragraph"
+  );
+  await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
   await dialog
     .getByRole("button", { name: "Link block", exact: true })
     .press("Enter");
@@ -523,6 +632,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
             },
             content: [{ type: "text", text: "const x = 1;\n" }],
           },
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Formatted mixed paragraph",
+                marks: [{ type: "bold" }],
+              },
+            ],
+          },
           { type: "linkBlock", attrs: { url: linkSource } },
           {
             type: "image",
@@ -551,7 +670,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   expect(saved.collectionIds).toHaveLength(2);
   await Promise.all(
     samples.map(async (sample, index) => {
-      const entry = saved.content.doc.content[index + 3];
+      const entry = saved.content.doc.content[index + 4];
       const downloaded = await page.request.get(
         `/api/assets/${entry?.attrs?.assetId}`
       );
@@ -589,6 +708,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(
     content.getByText("Navigation module", { exact: true })
   ).toBeVisible();
+  await expect(content.locator("strong")).toHaveText(
+    "Formatted mixed paragraph"
+  );
   const image = content.getByRole("img", { name: "pixel.png" });
   await expect(image).toBeVisible();
   const inspect = content.getByRole("button", {
@@ -720,8 +842,8 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   const visitor = await request.get(`/items/${saved.id}`);
   expect(visitor.url()).toContain("/login");
   expect(await visitor.text()).not.toContain("A separate Agent explanation");
-  const originalImage = saved.content.doc.content[3]?.attrs?.assetId;
-  const originalFile = saved.content.doc.content[4]?.attrs?.assetId;
+  const originalImage = saved.content.doc.content[4]?.attrs?.assetId;
+  const originalFile = saved.content.doc.content[5]?.attrs?.assetId;
   if (originalImage === undefined || originalFile === undefined) {
     throw new Error("Missing captured assets");
   }

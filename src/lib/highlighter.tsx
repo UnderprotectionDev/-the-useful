@@ -1,3 +1,4 @@
+import type { Parser } from "prosemirror-highlight";
 import * as React from "react";
 import { createHighlighterCore } from "shiki/core";
 import type { GrammarState, HighlighterCore } from "shiki/core";
@@ -75,15 +76,21 @@ export const loadCodeParser = async (language: string) => {
   if (!shiki.getLoadedLanguages().includes(lang)) {
     await shiki.loadLanguage(languages[lang]);
   }
-  return (content: string) =>
-    shiki.codeToTokens(content, {
-      lang,
-      themes: {
-        light: "github-light-high-contrast",
-        dark: "github-dark-high-contrast",
-      },
-      defaultColor: false,
-    }).tokens;
+  const { createParser } = await import("prosemirror-highlight/shiki");
+  const parser = createParser(shiki, {
+    themes: {
+      light: "github-light-high-contrast",
+      dark: "github-dark-high-contrast",
+    },
+    defaultColor: false,
+  });
+  // The package adapter advances one character per line break. Preserve CR
+  // (including mixed line endings) in the document, without wrong offsets.
+  const parse: Parser = (options): ReturnType<Parser> =>
+    options.content.includes("\r")
+      ? []
+      : parser({ ...options, language: lang });
+  return parse;
 };
 
 export const loadHighlighter = async (language: string) => {

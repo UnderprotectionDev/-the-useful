@@ -3,7 +3,6 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -50,31 +49,27 @@ const useCaptureForm = (
   defaults: CaptureDraft,
   capture: (input: CaptureInput) => Promise<SavedItem>,
   onSaved: (item: SavedItem) => void,
-  snapshot: () => unknown,
-  onInvalid: (message: string) => void
+  snapshot: () => unknown
 ) =>
   useForm({
     defaultValues: defaults,
     validationLogic: revalidateLogic(),
-    validators: { onDynamic: captureDraftInput },
+    validators: {
+      onDynamic: captureDraftInput,
+      onSubmit: () => {
+        const result = documentCapture.safeParse(snapshot());
+        return result.success
+          ? undefined
+          : result.error.issues.map(({ message }) => message).join(" ");
+      },
+    },
     onSubmitMeta: { allowDuplicate: false },
     onSubmit: async ({ value, meta }) => {
-      let input: CaptureInput;
-      try {
-        input = captureInput.parse({
-          ...value,
-          content: documentCapture.parse(snapshot()),
-          allowDuplicate: meta.allowDuplicate,
-        });
-      } catch (error) {
-        onInvalid(
-          error instanceof z.ZodError
-            ? error.issues.map(({ message }) => message).join(" ")
-            : "Content is not ready."
-        );
-        return;
-      }
-      onInvalid("");
+      const input = captureInput.parse({
+        ...value,
+        content: documentCapture.parse(snapshot()),
+        allowDuplicate: meta.allowDuplicate,
+      });
       const saved = await capture(input);
       onSaved(saved);
     },
@@ -224,7 +219,6 @@ export const QuickCaptureForm = ({
   );
   const saveRef = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<SharedEditorHandle>(null);
-  const [contentError, setContentError] = useState("");
   const [editorReady, setEditorReady] = useState(false);
   useEffect(() => {
     if (editorReady && defaults.metadata.title) {
@@ -241,8 +235,7 @@ export const QuickCaptureForm = ({
     defaults.metadata,
     mutation.mutateAsync,
     onSaved,
-    () => editorRef.current?.snapshot(),
-    setContentError
+    () => editorRef.current?.snapshot()
   );
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
@@ -356,11 +349,6 @@ export const QuickCaptureForm = ({
               </aside>
             </div>
           </div>
-          {contentError && (
-            <p role="alert" className="mx-4 my-2 text-destructive">
-              {contentError}
-            </p>
-          )}
           {submissionErrors.length > 0 && (
             <div
               role="alert"
@@ -371,9 +359,11 @@ export const QuickCaptureForm = ({
                 {[
                   ...new Set(
                     submissionErrors.flatMap((errors) =>
-                      Object.values(errors).flatMap((issues) =>
-                        issues.map(({ message }) => message)
-                      )
+                      typeof errors === "string"
+                        ? [errors]
+                        : Object.values(errors).flatMap((issues) =>
+                            issues.map(({ message }) => message)
+                          )
                     )
                   ),
                 ].map((message) => (

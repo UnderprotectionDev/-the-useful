@@ -86,6 +86,13 @@ export const documentCapture = z
       .max(captureContentLimit),
   })
   .refine(
+    ({ document }) =>
+      document.doc.content.filter(
+        (node) => originalText(node).trim().length > 0
+      ).length <= captureContentLimit,
+    "Add at most 20 Content entries."
+  )
+  .refine(
     ({ files }) =>
       files.reduce((total, entry) => total + entry.file.size, 0) <=
       captureTotalFileSizeLimit,

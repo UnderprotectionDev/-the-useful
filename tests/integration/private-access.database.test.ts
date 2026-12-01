@@ -8,9 +8,9 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
 import { eq, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
 
 import { getDatabase } from "@/db/client.server";
+import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
 import { account, session, user, verification } from "@/db/schema/auth";
 import { item, itemAsset } from "@/db/schema/items";
@@ -137,15 +137,33 @@ const setupFixture = async () => {
   await db.execute(sql`INSERT INTO item_content (id, item_id, position, content)
     VALUES (${invalidId}, ${legacyItemId}, 5, '{"kind":"text","text":"Example","unexpected":true}'::jsonb)`);
   const [failedMigration] = await Promise.allSettled([
-    migrate(db, { migrationsFolder: "./drizzle" }),
+    migrateDatabase(db.$client),
   ]);
   expect(failedMigration).toMatchObject({ status: "rejected" });
   const [unchanged] = await db.execute(
     sql`SELECT count(*)::int AS count FROM item_content WHERE item_id = ${legacyItemId}`
   );
   expect(unchanged).toMatchObject({ count: 6 });
+  await db.execute(
+    sql`UPDATE item_content SET content = '{"kind":"link","url":"https://example.test:99999/"}'::jsonb WHERE id = ${invalidId}`
+  );
+  const [invalidUrlMigration] = await Promise.allSettled([
+    migrateDatabase(db.$client),
+  ]);
+  expect(invalidUrlMigration?.status).toBe("rejected");
+  if (invalidUrlMigration?.status === "rejected") {
+    const reason: unknown = invalidUrlMigration.reason;
+    expect(reason).toBeInstanceOf(Error);
+    expect(reason instanceof Error && reason.message).toBe(
+      "Invalid legacy Item Content URL; migration aborted"
+    );
+  }
+  const [stillUnchanged] = await db.execute(
+    sql`SELECT count(*)::int AS count FROM item_content WHERE item_id = ${legacyItemId}`
+  );
+  expect(stillUnchanged).toMatchObject({ count: 6 });
   await db.execute(sql`DELETE FROM item_content WHERE id = ${invalidId}`);
-  await migrate(db, { migrationsFolder: "./drizzle" });
+  await migrateDatabase(db.$client);
   await seedRichContent(db, owner.id);
 
   const captureTargets = async (headers: Headers, name: string) => {

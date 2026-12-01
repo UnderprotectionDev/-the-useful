@@ -46,7 +46,7 @@ const cellAttrs = z.strictObject({
   align: z.enum(["left", "center", "right"]).nullish(),
 });
 const linkAttrs = z.strictObject({ url: webUrl });
-const markSchema = z.union([
+const markSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.enum(["bold", "italic", "strike", "code"]) }),
   z.strictObject({
     type: z.literal("link"),
@@ -106,7 +106,7 @@ export type ContentNode =
 
 const nodeSchema: z.ZodType<ContentNode> = z.lazy(() => {
   const content = z.array(nodeSchema).optional();
-  return z.union([
+  return z.discriminatedUnion("type", [
     z.strictObject({
       type: z.enum([
         "doc",
