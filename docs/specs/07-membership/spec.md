@@ -1,6 +1,6 @@
 # Üyelikleri Yönetme ve Koleksiyon Silme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
