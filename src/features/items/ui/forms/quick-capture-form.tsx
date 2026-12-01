@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { captureInput, itemTypes, stances } from "@/features/items/schemas";
-import type { CaptureContent } from "@/features/items/schemas";
+import type { CaptureContent, CaptureInput } from "@/features/items/schemas";
 import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
@@ -38,6 +38,157 @@ import type {
   DraftContent,
 } from "@/features/items/ui/forms/capture-draft";
 import { rpcQuery } from "@/lib/orpc/query";
+
+const useCaptureForm = (
+  defaults: CaptureDraft,
+  capture: (input: CaptureInput) => Promise<unknown>,
+  onSaved: () => void
+) =>
+  useForm({
+    defaultValues: defaults,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: captureDraftInput },
+    onSubmitMeta: { allowDuplicate: false },
+    onSubmit: async ({ value, meta }) => {
+      await capture(
+        captureInput.parse({
+          ...value,
+          allowDuplicate: meta.allowDuplicate,
+        })
+      );
+      onSaved();
+    },
+  });
+
+interface CaptureSectionProps {
+  form: ReturnType<typeof useCaptureForm>;
+  id: string;
+  isSubmitting: boolean;
+}
+
+const CaptureSourceAndNotes = ({
+  form,
+  id,
+  isSubmitting,
+}: CaptureSectionProps) => (
+  <details className="space-y-3">
+    <summary className="cursor-pointer font-medium">Source and Notes</summary>
+    <form.Field name="sources" mode="array">
+      {(field) => (
+        <div className="space-y-2">
+          {field.state.value.map((source, index) => (
+            <form.Field key={source.draftId} name={`sources[${index}]`}>
+              {(entry) => (
+                <CaptureSourceFields
+                  source={entry.state.value}
+                  index={index}
+                  disabled={isSubmitting}
+                  onChange={entry.handleChange}
+                  onRemove={() => {
+                    field.removeValue(index);
+                  }}
+                />
+              )}
+            </form.Field>
+          ))}
+          <Button
+            variant="outline"
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => {
+              field.pushValue({ draftId: crypto.randomUUID() });
+            }}
+          >
+            Add Source
+          </Button>
+        </div>
+      )}
+    </form.Field>
+    <form.Field name="notes">
+      {(field) => (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-notes`}>Notes</Label>
+          <Textarea
+            id={`${id}-notes`}
+            disabled={isSubmitting}
+            value={field.state.value ?? ""}
+            onChange={(event) => {
+              field.handleChange(event.target.value);
+            }}
+          />
+        </div>
+      )}
+    </form.Field>
+  </details>
+);
+
+const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
+  <details className="space-y-3">
+    <summary className="cursor-pointer font-medium">
+      Optional properties
+    </summary>
+    <form.Field name="itemType">
+      {(field) => (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-type`}>Item type</Label>
+          <NativeSelect
+            id={`${id}-type`}
+            value={field.state.value ?? ""}
+            disabled={isSubmitting}
+            onChange={(event) => {
+              field.handleChange(
+                itemTypes.find((type) => type === event.target.value)
+              );
+            }}
+          >
+            <NativeSelectOption value="">Unspecified</NativeSelectOption>
+            {itemTypes.map((type) => (
+              <NativeSelectOption key={type}>{type}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+    </form.Field>
+    <form.Field name="stance">
+      {(field) => (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-stance`}>Stance</Label>
+          <NativeSelect
+            id={`${id}-stance`}
+            value={field.state.value ?? "unspecified"}
+            disabled={isSubmitting}
+            onChange={(event) => {
+              field.handleChange(
+                stances.find((stance) => stance === event.target.value)
+              );
+            }}
+          >
+            {stances.map((stance) => (
+              <NativeSelectOption value={stance} key={stance}>
+                {stance.charAt(0).toUpperCase() + stance.slice(1)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+    </form.Field>
+    <form.Field name="tags">
+      {(field) => (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-tags`}>Tags (comma-separated)</Label>
+          <Input
+            id={`${id}-tags`}
+            value={field.state.value?.join(",") ?? ""}
+            disabled={isSubmitting}
+            onChange={(event) => {
+              field.handleChange(event.target.value.split(","));
+            }}
+          />
+        </div>
+      )}
+    </form.Field>
+  </details>
+);
 
 export const QuickCaptureForm = ({
   defaults,
@@ -59,21 +210,7 @@ export const QuickCaptureForm = ({
     isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
       ? mutation.error.data
       : null;
-  const form = useForm({
-    defaultValues: defaults,
-    validationLogic: revalidateLogic(),
-    validators: { onDynamic: captureDraftInput },
-    onSubmitMeta: { allowDuplicate: false },
-    onSubmit: async ({ value, meta }) => {
-      await mutation.mutateAsync(
-        captureInput.parse({
-          ...value,
-          allowDuplicate: meta.allowDuplicate,
-        })
-      );
-      onSaved();
-    },
-  });
+  const form = useCaptureForm(defaults, mutation.mutateAsync, onSaved);
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
   const setDerivedTitle = (entry: DraftContent) => {
@@ -245,57 +382,11 @@ export const QuickCaptureForm = ({
               </div>
             )}
           </form.Field>
-          <details className="space-y-3">
-            <summary className="cursor-pointer font-medium">
-              Source and Notes
-            </summary>
-            <form.Field name="sources" mode="array">
-              {(field) => (
-                <div className="space-y-2">
-                  {field.state.value.map((source, index) => (
-                    <form.Field key={source.draftId} name={`sources[${index}]`}>
-                      {(entry) => (
-                        <CaptureSourceFields
-                          source={entry.state.value}
-                          index={index}
-                          disabled={isSubmitting}
-                          onChange={entry.handleChange}
-                          onRemove={() => {
-                            field.removeValue(index);
-                          }}
-                        />
-                      )}
-                    </form.Field>
-                  ))}
-                  <Button
-                    variant="outline"
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      field.pushValue({ draftId: crypto.randomUUID() });
-                    }}
-                  >
-                    Add Source
-                  </Button>
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="notes">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-notes`}>Notes</Label>
-                  <Textarea
-                    id={`${id}-notes`}
-                    disabled={isSubmitting}
-                    value={field.state.value ?? ""}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                    }}
-                  />
-                </div>
-              )}
-            </form.Field>
-          </details>
+          <CaptureSourceAndNotes
+            form={form}
+            id={id}
+            isSubmitting={isSubmitting}
+          />
           <form.Field name="collectionIds">
             {(field) => (
               <CaptureDestination
@@ -306,73 +397,7 @@ export const QuickCaptureForm = ({
               />
             )}
           </form.Field>
-          <details className="space-y-3">
-            <summary className="cursor-pointer font-medium">
-              Optional properties
-            </summary>
-            <form.Field name="itemType">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-type`}>Item type</Label>
-                  <NativeSelect
-                    id={`${id}-type`}
-                    value={field.state.value ?? ""}
-                    disabled={isSubmitting}
-                    onChange={(event) => {
-                      field.handleChange(
-                        itemTypes.find((type) => type === event.target.value)
-                      );
-                    }}
-                  >
-                    <NativeSelectOption value="">
-                      Unspecified
-                    </NativeSelectOption>
-                    {itemTypes.map((type) => (
-                      <NativeSelectOption key={type}>{type}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="stance">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-stance`}>Stance</Label>
-                  <NativeSelect
-                    id={`${id}-stance`}
-                    value={field.state.value ?? "unspecified"}
-                    disabled={isSubmitting}
-                    onChange={(event) => {
-                      field.handleChange(
-                        stances.find((stance) => stance === event.target.value)
-                      );
-                    }}
-                  >
-                    {stances.map((stance) => (
-                      <NativeSelectOption value={stance} key={stance}>
-                        {stance.charAt(0).toUpperCase() + stance.slice(1)}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="tags">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={`${id}-tags`}>Tags (comma-separated)</Label>
-                  <Input
-                    id={`${id}-tags`}
-                    value={field.state.value?.join(",") ?? ""}
-                    disabled={isSubmitting}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value.split(","));
-                    }}
-                  />
-                </div>
-              )}
-            </form.Field>
-          </details>
+          <CaptureProperties form={form} id={id} isSubmitting={isSubmitting} />
           {submissionErrors.length > 0 && (
             <div role="alert" className="text-destructive">
               <p>Correct the following before saving:</p>

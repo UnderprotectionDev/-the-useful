@@ -63,6 +63,7 @@ export const StatusView = ({
         <Button
           type="button"
           variant="outline"
+          className="transition-colors"
           disabled={!hydrated || isFetching}
           onClick={() => {
             void refetch();

@@ -32,7 +32,8 @@ export const CaptureBoundary = ({
         return;
       }
       if (files.length > 0 && !rejections.length) {
-        setDraft((current) => current ?? captureDefaults(files, collectionId));
+        const next = captureDefaults(files, collectionId);
+        setDraft((current) => current ?? next);
       } else if (rejections.length > 0) {
         toast.add({
           title: "Unable to capture files",
@@ -67,11 +68,11 @@ export const CaptureBoundary = ({
       const text = clipboard.getData("text/plain");
       if (files.length > 0 || text.trim()) {
         event.preventDefault();
-        setDraft(
-          (current) =>
-            current ??
-            captureDefaults(files.length > 0 ? files : text, collectionId)
+        const next = captureDefaults(
+          files.length > 0 ? files : text,
+          collectionId
         );
+        setDraft((current) => current ?? next);
       }
     };
     document.addEventListener("paste", paste);
