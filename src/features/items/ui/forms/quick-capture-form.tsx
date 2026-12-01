@@ -1,3 +1,4 @@
+import { isDefinedError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
@@ -25,6 +26,7 @@ import {
   captureDefaults,
   classifyText,
 } from "@/features/items/ui/components/capture-draft";
+import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const QuickCaptureForm = ({
@@ -44,11 +46,19 @@ export const QuickCaptureForm = ({
   const id = useId();
   const contentLabels = { link: "URL", code: "Code", text: "Text" };
   const mutation = useMutation(rpcQuery.items.capture.mutationOptions());
+  const duplicate =
+    isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
+      ? mutation.error.data
+      : null;
   const form = useForm({
     defaultValues: defaults,
     validators: { onSubmit: captureInput },
-    onSubmit: async ({ value }) => {
-      await mutation.mutateAsync(value);
+    onSubmitMeta: { allowDuplicate: false },
+    onSubmit: async ({ value, meta }) => {
+      await mutation.mutateAsync({
+        ...value,
+        allowDuplicate: meta.allowDuplicate,
+      });
       onSaved();
     },
   });
@@ -318,7 +328,7 @@ export const QuickCaptureForm = ({
               Check the content and title, then try again.
             </p>
           )}
-          {mutation.isError && (
+          {mutation.isError && !duplicate && (
             <p role="alert" className="text-destructive">
               Unable to save Item. Try again.
             </p>
@@ -337,6 +347,17 @@ export const QuickCaptureForm = ({
             </Button>
           </div>
         </form>
+        {duplicate && (
+          <DuplicateSourceWarning
+            matches={duplicate.matches}
+            onCancel={onClose}
+            onCreateSeparate={() => {
+              void form.handleSubmit({ allowDuplicate: true }).catch(() => {
+                /* Query retains the failure. */
+              });
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

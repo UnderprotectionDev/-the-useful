@@ -68,7 +68,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
     page.getByRole("heading", { name: "Design", exact: true })
   ).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  const link = "https://example.invalid/reference";
+  const link = `https://example.invalid/reference-${crypto.randomUUID()}`;
   await paste(page, link);
   await expect(dialog.getByLabel("Content", { exact: true })).toHaveValue(link);
   await expect(
@@ -209,3 +209,54 @@ for (const sample of samples) {
     expect(denied.status()).toBe(401);
   });
 }
+
+test("normalized duplicate Source warns, cancels and explicitly creates a separate Item", async ({
+  page,
+}) => {
+  const url = `http://localhost/duplicate-${crypto.randomUUID()}`;
+  const original = `${url}#original`;
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await paste(page, original);
+  await dialog.getByLabel("Title", { exact: true }).fill("Original reference");
+  const response = page.waitForResponse((entry) =>
+    entry.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  const saved = z
+    .object({ json: z.object({ id: z.uuid() }) })
+    .parse(await result.json());
+  await expect(dialog).toHaveCount(0);
+  const choose = async (choice: string) => {
+    await paste(page, `${url}#repeated`);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+    await expect(warning).toBeVisible();
+    await expect(warning.getByText("Item ID", { exact: true })).toHaveCount(1);
+    await expect(
+      warning.getByText("Original reference", { exact: true })
+    ).toBeVisible();
+    await expect(warning.getByText("Active", { exact: true })).toBeVisible();
+    await expect(warning.getByText("Design", { exact: true })).toBeVisible();
+    await expect(warning.getByText(original, { exact: true })).toBeVisible();
+    await expect(
+      warning.getByText(saved.json.id, { exact: true })
+    ).toBeVisible();
+    await expect(
+      warning.getByRole("button", { name: "Cancel", exact: true })
+    ).toBeFocused();
+    if (choice === "Cancel") {
+      const accessibility = await new AxeBuilder({ page }).analyze();
+      expect(accessibility.violations).toEqual([]);
+    }
+    await warning.getByRole("button", { name: choice, exact: true }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+  };
+  await choose("Cancel");
+  await choose("Create separate Item");
+  await expect(
+    page.getByText("Item saved", { exact: true }).last()
+  ).toBeVisible();
+});

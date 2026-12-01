@@ -5,6 +5,7 @@ import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemContent, itemSource } from "@/db/schema/items";
 import { withCaptureAsset } from "@/features/assets/public.server";
 import { addInitialMemberships } from "@/features/collections/public.server";
+import { duplicateSourceData } from "@/features/items/duplicate-source";
 import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
   CaptureInput,
@@ -13,6 +14,7 @@ import type {
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { enforceDuplicateSource } from "./duplicate-source.server";
 import { readLinkMetadata } from "./link-metadata.server";
 
 const publishCapture = async (
@@ -27,6 +29,12 @@ const publishCapture = async (
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
   return await db.transaction(async (tx) => {
+    await enforceDuplicateSource(
+      tx,
+      ownerId,
+      content.kind === "link" ? [content.url] : [],
+      input.allowDuplicate
+    );
     const id = crypto.randomUUID();
     const [created] = await tx
       .insert(item)
@@ -83,6 +91,7 @@ const publishCapture = async (
 
 export const items = {
   capture: ownerProcedure
+    .errors({ CONFLICT: { data: duplicateSourceData } })
     .input(captureInput)
     .output(capturedItem)
     .handler(async ({ input, context }) => {

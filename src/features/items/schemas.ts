@@ -31,6 +31,7 @@ const fileContent = z.object({
 });
 
 export const captureInput = z.object({
+  allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1).max(300),
   content: z.union([textContent, linkContent, fileContent]),
   collectionIds: z
