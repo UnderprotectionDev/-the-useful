@@ -195,7 +195,9 @@ test("capture lets users correct Content kind and preserves code context", async
   await dialog.getByLabel("Filename").fill("query.sql");
   await dialog.getByLabel("Usage").fill("List titles");
   await dialog.locator(".content-editor pre code").click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(
+    process.platform === "darwin" ? "Meta+ArrowRight" : "End"
+  );
   await page.keyboard.insertText(" WHERE active");
   await expect(dialog.getByLabel("Language")).toHaveValue("SQL");
   await expect(dialog.getByLabel("Filename")).toHaveValue("query.sql");
@@ -240,7 +242,7 @@ test("corrects a URL block to Text and Code and back without changing its value"
   await editor
     .locator("[data-node-view-wrapper]")
     .click({ position: { x: 3, y: 3 } });
-  await dialog.getByRole("button", { name: "Text", exact: true }).click();
+  await dialog.getByLabel("Block style", { exact: true }).selectOption("text");
   await expect(editor.locator("p")).toHaveText(url);
   await dialog.getByRole("button", { name: "Code block", exact: true }).click();
   await expect(editor.locator("pre code")).toHaveText(url);
@@ -1055,7 +1057,9 @@ test("shared editor creates and reorders rich text with keyboard commands and re
   await expect(editor).toBeFocused();
   await page.keyboard.type("/hea");
   const menu = dialog.getByRole("menu", { name: "Insert block" });
-  await expect(menu.getByRole("menuitem", { name: "Heading" })).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Heading 2", exact: true })
+  ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);
   await page.keyboard.type("Rich capture heading");
@@ -1267,6 +1271,12 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   await expect(editor).toBeFocused();
   await page.keyboard.type("Second header");
   await expect(editor.locator("table")).toBeVisible();
+  await toolbar.getByRole("button", { name: "Add row after" }).click();
+  await toolbar.getByRole("button", { name: "Add column after" }).click();
+  await expect(editor.locator("table tr")).toHaveCount(4);
+  await expect(editor.locator("table tr").first().locator("th,td")).toHaveCount(
+    4
+  );
   await dialog
     .getByLabel("Title", { exact: true })
     .fill("Toolbar Content test");
@@ -1287,6 +1297,7 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   ).toBeVisible();
   await expect(content.getByText("Task", { exact: true })).toBeVisible();
   await expect(content.locator("blockquote")).toHaveText("Quotation");
+  await expect(content.locator("table tr")).toHaveCount(4);
   await expect(content.locator("em")).toHaveText("Italic text");
   await expect(content.locator("s")).toHaveText("Strike text");
   await expect(content.locator("code")).toHaveText("code text");
@@ -1369,4 +1380,79 @@ test("Markdown typing shortcuts work while pasted plain text and an in-document 
       },
     },
   });
+});
+
+test("rich typography, colors, alignment and divider survive save and reload", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const editor = dialog.getByRole("textbox", { name: "Content", exact: true });
+  const toolbar = dialog.getByRole("group", { name: "Content toolbar" });
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("Styled heading");
+  await page.keyboard.press("ControlOrMeta+A");
+  await toolbar.getByLabel("Block style").selectOption("h1");
+  await toolbar.getByLabel("Text alignment").selectOption("center");
+  await toolbar.getByLabel("Font family").selectOption("serif");
+  await toolbar.getByLabel("Font size").selectOption("24px");
+  await toolbar.getByRole("button", { name: "Underline", exact: true }).click();
+  await toolbar
+    .getByRole("button", { name: "Text color", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Text color: Blue", exact: true })
+    .click();
+  await toolbar.getByRole("button", { name: "Highlight", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Highlight: Yellow", exact: true })
+    .click();
+  await expect(editor.locator("h1")).toHaveCSS("text-align", "center");
+  await expect(editor.locator("h1 span[style]")).toHaveCSS("font-size", "24px");
+  await expect(editor.locator("u")).toHaveText("Styled heading");
+  await expect(editor.locator("mark")).toHaveCSS(
+    "background-color",
+    "rgb(254, 240, 138)"
+  );
+  await toolbar.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(toolbar.getByRole("button", { name: /Reset zoom/u })).toHaveText(
+    "125%"
+  );
+  await toolbar.getByRole("button", { name: /Reset zoom/u }).click();
+  await toolbar
+    .getByRole("button", { name: "Add paragraph", exact: true })
+    .click();
+  await toolbar.getByRole("button", { name: "Divider", exact: true }).click();
+  await expect(editor.locator("hr")).toHaveCount(1);
+  await dialog
+    .getByLabel("Title", { exact: true })
+    .fill("Rich typography demo");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Open Item: Rich typography demo" })
+    .click();
+  await page.reload();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByRole("heading", { name: "Styled heading", level: 1 })
+  ).toHaveCSS("text-align", "center");
+  await expect(content.locator("h1 span[style]")).toHaveCSS(
+    "font-family",
+    "serif"
+  );
+  await expect(content.locator("h1 span[style]")).toHaveCSS(
+    "color",
+    "rgb(29, 78, 216)"
+  );
+  await expect(content.locator("h1 span[style]")).toHaveCSS(
+    "font-size",
+    "24px"
+  );
+  await expect(content.locator("u")).toHaveText("Styled heading");
+  await expect(content.locator("mark")).toHaveCSS(
+    "background-color",
+    "rgb(254, 240, 138)"
+  );
+  await expect(content.locator("hr")).toHaveCount(1);
 });

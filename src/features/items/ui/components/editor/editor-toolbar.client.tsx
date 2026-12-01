@@ -3,6 +3,15 @@ import { closeHistory } from "@tiptap/pm/history";
 import { useEditorState } from "@tiptap/react";
 import {
   ArrowDownIcon,
+  EraserIcon,
+  IndentIncreaseIcon,
+  IndentDecreaseIcon,
+  MinusIcon,
+  UnderlineIcon,
+  Columns2Icon,
+  Rows2Icon,
+  TableCellsMergeIcon,
+  TableCellsSplitIcon,
   ArrowUpIcon,
   BoldIcon,
   CodeIcon,
@@ -35,6 +44,7 @@ import {
 } from "@/components/ui/tooltip";
 
 import { blockActions, moveBlock } from "./editor-actions";
+import { FormatControls } from "./format-controls.client";
 
 const ToolbarButton = ({
   label,
@@ -154,8 +164,12 @@ export const EditorToolbar = ({
   editor,
   chooseFile,
   disabled,
+  zoom,
+  onZoom,
 }: {
   editor: Editor;
+  zoom: number;
+  onZoom: (value: number) => void;
   chooseFile: () => void;
   disabled: boolean;
 }) => {
@@ -165,6 +179,17 @@ export const EditorToolbar = ({
       bold: active.isActive("bold"),
       italic: active.isActive("italic"),
       strike: active.isActive("strike"),
+      underline: active.isActive("underline"),
+      table: active.isActive("table"),
+      listType: active.isActive("taskItem") ? "taskItem" : "listItem",
+      indent: active
+        .can()
+        .sinkListItem(active.isActive("taskItem") ? "taskItem" : "listItem"),
+      outdent: active
+        .can()
+        .liftListItem(active.isActive("taskItem") ? "taskItem" : "listItem"),
+      merge: active.can().mergeCells(),
+      split: active.can().splitCell(),
       code: active.isActive("code"),
       link: active.isActive("link"),
       undo: active.can().undo(),
@@ -186,6 +211,12 @@ export const EditorToolbar = ({
       icon: ItalicIcon,
       active: state.italic,
       run: () => editor.chain().focus().toggleItalic().run(),
+    },
+    {
+      label: "Underline",
+      icon: UnderlineIcon,
+      active: state.underline,
+      run: () => editor.chain().focus().toggleUnderline().run(),
     },
     {
       label: "Strike",
@@ -216,99 +247,258 @@ export const EditorToolbar = ({
     <TooltipProvider delay={450}>
       <fieldset
         aria-label="Content toolbar"
-        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-t-lg border-b bg-muted/25 px-2 py-1.5"
+        className="min-w-0 space-y-1.5 rounded-t-lg border-b bg-muted/20 px-3 py-2"
       >
-        <ToolbarGroup>
-          <ToolbarButton
-            label="Undo"
-            icon={Undo2Icon}
-            disabled={disabled || !state.undo}
-            onClick={() => {
-              editor.chain().focus().undo().run();
-            }}
-          />
-          <ToolbarButton
-            label="Redo"
-            icon={Redo2Icon}
-            disabled={disabled || !state.redo}
-            onClick={() => {
-              editor.chain().focus().redo().run();
-            }}
-          />
-        </ToolbarGroup>
-        <ToolbarGroup>{blocks.slice(0, 2)}</ToolbarGroup>
-        <ToolbarGroup>
-          {marks.map(({ label, icon, active, run }) => (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+          <FormatControls editor={editor} disabled={disabled} />
+          <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
             <ToolbarButton
-              key={label}
-              label={label}
-              icon={icon}
-              active={active}
-              disabled={disabled}
+              label="Zoom out"
+              icon={MinusIcon}
+              disabled={disabled || zoom <= 75}
               onClick={() => {
-                run();
+                onZoom(zoom - 25);
               }}
             />
-          ))}
-          <InlineLink editor={editor} disabled={disabled} active={state.link} />
-        </ToolbarGroup>
-        <ToolbarGroup>{blocks.slice(2, 5)}</ToolbarGroup>
-        <ToolbarGroup>{blocks.slice(5)}</ToolbarGroup>
-        <ToolbarGroup>
-          <ToolbarButton
-            label="Add paragraph"
-            icon={PlusIcon}
-            disabled={disabled}
-            onClick={() => {
-              const { $from, to } = editor.state.selection;
-              const position = $from.depth > 0 ? $from.after(1) : to;
-              editor
-                .chain()
-                .focus()
-                .insertContentAt(position, { type: "paragraph" })
-                .setTextSelection(position + 1)
-                .run();
-            }}
-          />
-          <ToolbarButton
-            label="Choose file"
-            icon={FilePlusIcon}
-            disabled={disabled}
-            onClick={chooseFile}
-          />
-        </ToolbarGroup>
-        <ToolbarGroup>
-          <ToolbarButton
-            label="Move block up"
-            icon={ArrowUpIcon}
-            disabled={disabled}
-            onClick={() => {
-              moveBlock(editor, -1);
-            }}
-          />
-          <ToolbarButton
-            label="Move block down"
-            icon={ArrowDownIcon}
-            disabled={disabled}
-            onClick={() => {
-              moveBlock(editor, 1);
-            }}
-          />
-          <ToolbarButton
-            label="Remove block"
-            icon={Trash2Icon}
-            disabled={disabled}
-            onClick={() => {
-              const { $from, from, to } = editor.state.selection;
-              const start = $from.depth > 0 ? $from.before(1) : from;
-              const end = $from.depth > 0 ? $from.after(1) : to;
-              editor.view.dispatch(
-                closeHistory(editor.state.tr.delete(start, end))
-              );
-              editor.commands.focus();
-            }}
-          />
-        </ToolbarGroup>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`${zoom}% — Reset zoom`}
+              disabled={disabled}
+              onClick={() => {
+                onZoom(100);
+              }}
+              className="min-w-12 px-1 tabular-nums"
+            >
+              {zoom}%
+            </Button>
+            <ToolbarButton
+              label="Zoom in"
+              icon={PlusIcon}
+              disabled={disabled || zoom >= 150}
+              onClick={() => {
+                onZoom(zoom + 25);
+              }}
+            />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <ToolbarGroup>
+            <ToolbarButton
+              label="Undo"
+              icon={Undo2Icon}
+              disabled={disabled || !state.undo}
+              onClick={() => {
+                editor.chain().focus().undo().run();
+              }}
+            />
+            <ToolbarButton
+              label="Redo"
+              icon={Redo2Icon}
+              disabled={disabled || !state.redo}
+              onClick={() => {
+                editor.chain().focus().redo().run();
+              }}
+            />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            {marks.map(({ label, icon, active, run }) => (
+              <ToolbarButton
+                key={label}
+                label={label}
+                icon={icon}
+                active={active}
+                disabled={disabled}
+                onClick={() => {
+                  run();
+                }}
+              />
+            ))}
+            <InlineLink
+              editor={editor}
+              disabled={disabled}
+              active={state.link}
+            />
+            <ToolbarButton
+              label="Clear formatting"
+              icon={EraserIcon}
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().unsetAllMarks().unsetTextAlign().run();
+              }}
+            />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            {blocks.slice(2, 5)}
+            <ToolbarButton
+              label="Indent list"
+              icon={IndentIncreaseIcon}
+              disabled={disabled || !state.indent}
+              onClick={() => {
+                editor.chain().focus().sinkListItem(state.listType).run();
+              }}
+            />
+            <ToolbarButton
+              label="Outdent list"
+              icon={IndentDecreaseIcon}
+              disabled={disabled || !state.outdent}
+              onClick={() => {
+                editor.chain().focus().liftListItem(state.listType).run();
+              }}
+            />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            {blocks.slice(5)}
+            <ToolbarButton
+              label="Divider"
+              icon={MinusIcon}
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().setHorizontalRule().run();
+              }}
+            />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            <ToolbarButton
+              label="Add paragraph"
+              icon={PlusIcon}
+              disabled={disabled}
+              onClick={() => {
+                const { $from, to } = editor.state.selection;
+                const position = $from.depth > 0 ? $from.after(1) : to;
+                editor
+                  .chain()
+                  .focus()
+                  .insertContentAt(position, { type: "paragraph" })
+                  .setTextSelection(position + 1)
+                  .run();
+              }}
+            />
+            <ToolbarButton
+              label="Choose file"
+              icon={FilePlusIcon}
+              disabled={disabled}
+              onClick={chooseFile}
+            />
+          </ToolbarGroup>
+          <ToolbarGroup>
+            <ToolbarButton
+              label="Move block up"
+              icon={ArrowUpIcon}
+              disabled={disabled}
+              onClick={() => {
+                moveBlock(editor, -1);
+              }}
+            />
+            <ToolbarButton
+              label="Move block down"
+              icon={ArrowDownIcon}
+              disabled={disabled}
+              onClick={() => {
+                moveBlock(editor, 1);
+              }}
+            />
+            <ToolbarButton
+              label="Remove block"
+              icon={Trash2Icon}
+              disabled={disabled}
+              onClick={() => {
+                const { $from, from, to } = editor.state.selection;
+                const start = $from.depth > 0 ? $from.before(1) : from;
+                const end = $from.depth > 0 ? $from.after(1) : to;
+                editor.view.dispatch(
+                  closeHistory(editor.state.tr.delete(start, end))
+                );
+                editor.commands.focus();
+              }}
+            />
+          </ToolbarGroup>
+        </div>
+        {state.table && (
+          <div
+            className="flex flex-wrap items-center gap-1.5 border-t pt-1.5 text-xs text-muted-foreground"
+            aria-label="Table tools"
+          >
+            <span className="mr-1 font-medium">Table</span>
+            <ToolbarButton
+              label="Add row after"
+              icon={Rows2Icon}
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().addRowAfter().run();
+              }}
+            />
+            <ToolbarButton
+              label="Add column after"
+              icon={Columns2Icon}
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().addColumnAfter().run();
+              }}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().deleteRow().run();
+              }}
+            >
+              Delete row
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().deleteColumn().run();
+              }}
+            >
+              Delete column
+            </Button>
+            <ToolbarButton
+              label="Merge cells"
+              icon={TableCellsMergeIcon}
+              disabled={disabled || !state.merge}
+              onClick={() => {
+                editor.chain().focus().mergeCells().run();
+              }}
+            />
+            <ToolbarButton
+              label="Split cell"
+              icon={TableCellsSplitIcon}
+              disabled={disabled || !state.split}
+              onClick={() => {
+                editor.chain().focus().splitCell().run();
+              }}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().toggleHeaderRow().run();
+              }}
+            >
+              Header row
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => {
+                editor.chain().focus().deleteTable().run();
+              }}
+            >
+              Delete table
+            </Button>
+          </div>
+        )}
       </fieldset>
     </TooltipProvider>
   );

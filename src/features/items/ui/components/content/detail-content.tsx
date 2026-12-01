@@ -176,6 +176,16 @@ const cellAlignment = {
   right: "text-right",
 };
 
+const textAlignment = { ...cellAlignment, justify: "text-justify" };
+const headingSize = {
+  1: "text-3xl",
+  2: "text-2xl",
+  3: "text-xl",
+  4: "text-lg",
+  5: "text-base",
+  6: "text-sm",
+};
+
 const contentMapping: Parameters<
   typeof renderJSONContentToReactElement<ContentMark, ContentNode>
 >[0] = {
@@ -183,6 +193,7 @@ const contentMapping: Parameters<
     doc: ({ children }) => <div className="space-y-4">{children}</div>,
     text: ({ node }) => (node.type === "text" ? node.text : null),
     hardBreak: () => <br />,
+    horizontalRule: () => <hr className="my-4 border-t" />,
     paragraph: ({ node, parent, children }) => {
       const plain =
         node.type === "paragraph" &&
@@ -193,7 +204,15 @@ const contentMapping: Parameters<
           (child) => child.type === "text" && (child.marks?.length ?? 0) === 0
         );
       const paragraph = (
-        <p className="wrap-break-word whitespace-pre-wrap">{children}</p>
+        <p
+          className={cn(
+            "wrap-break-word whitespace-pre-wrap",
+            node.type === "paragraph" &&
+              textAlignment[node.attrs?.textAlign ?? "left"]
+          )}
+        >
+          {children}
+        </p>
       );
       if (!plain) {
         return paragraph;
@@ -218,7 +237,13 @@ const contentMapping: Parameters<
       }
       const Heading = `h${node.attrs.level}` as const;
       return (
-        <Heading className="text-lg font-semibold wrap-break-word">
+        <Heading
+          className={cn(
+            "font-semibold wrap-break-word",
+            headingSize[node.attrs.level],
+            textAlignment[node.attrs.textAlign ?? "left"]
+          )}
+        >
           {children}
         </Heading>
       );
@@ -309,6 +334,35 @@ const contentMapping: Parameters<
     bold: ({ children }) => <strong>{children}</strong>,
     italic: ({ children }) => <em>{children}</em>,
     strike: ({ children }) => <s>{children}</s>,
+    underline: ({ children }) => <u>{children}</u>,
+    textStyle: ({ mark, children }): ReactNode =>
+      mark.type === "textStyle" ? (
+        <span
+          style={{
+            color: mark.attrs.color ?? undefined,
+            fontFamily: mark.attrs.fontFamily ?? undefined,
+            fontSize: mark.attrs.fontSize ?? undefined,
+          }}
+        >
+          {children}
+        </span>
+      ) : (
+        children
+      ),
+    highlight: ({ mark, children }): ReactNode =>
+      mark.type === "highlight" ? (
+        <mark
+          className="rounded-sm"
+          style={{
+            backgroundColor: mark.attrs?.color ?? "#fef08a",
+            color: "inherit",
+          }}
+        >
+          {children}
+        </mark>
+      ) : (
+        children
+      ),
     code: ({ children }) => (
       <code className="rounded bg-muted px-1 font-mono text-sm">
         {children}

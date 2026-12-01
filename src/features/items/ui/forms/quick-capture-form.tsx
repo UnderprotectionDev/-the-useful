@@ -249,7 +249,7 @@ export const QuickCaptureForm = ({
       }}
     >
       <DialogContent
-        className="flex max-h-[min(90dvh,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl lg:max-w-4xl"
+        className="flex max-h-[min(90dvh,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl lg:max-w-6xl"
         initialFocus={defaults.metadata.title ? saveRef : undefined}
         showCloseButton={!isSubmitting}
       >
@@ -281,7 +281,7 @@ export const QuickCaptureForm = ({
           }}
         >
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
               <div className="min-w-0 space-y-4">
                 <form.Field name="title">
                   {(field) => (

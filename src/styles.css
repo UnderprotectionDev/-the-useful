@@ -124,3 +124,43 @@
 .content-editor .ProseMirror-selectednode {
   outline: 2px solid var(--ring);
 }
+
+.content-editor h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.content-editor h2 {
+  font-size: 1.625rem;
+  line-height: 1.3;
+}
+.content-editor h3 {
+  font-size: 1.375rem;
+  line-height: 1.4;
+}
+.content-editor h4 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.content-editor h5 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.content-editor h6 {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.content-editor hr {
+  border-top: 1px solid var(--border);
+  margin-block: 1.25rem;
+}
+.content-editor mark {
+  border-radius: 0.15rem;
+}
+.content-editor td.selectedCell,
+.content-editor th.selectedCell {
+  background: var(--accent);
+}
+.content-editor blockquote {
+  border-left-width: 3px;
+  color: var(--muted-foreground);
+}

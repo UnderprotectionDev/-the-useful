@@ -88,7 +88,8 @@ export const documentCapture = z
   .refine(
     ({ document }) =>
       document.doc.content.filter(
-        (node) => originalText(node).trim().length > 0
+        (node) =>
+          node.type === "horizontalRule" || originalText(node).trim().length > 0
       ).length <= captureContentLimit,
     "Add at most 20 Content entries."
   )

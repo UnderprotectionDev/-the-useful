@@ -251,3 +251,64 @@ test("Markdown renderer keeps ordered starts, task checks, literal text and cust
     "[notes.txt](asset:7e5c6aa4-922e-44e4-b0fb-ef2f3a34efc0)"
   );
 });
+
+test("rich typography values are portable, strict and preserve original text", () => {
+  const document = contentDocument.parse({
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 1, textAlign: "center" },
+          content: [
+            {
+              type: "text",
+              text: "Styled",
+              marks: [
+                { type: "underline" },
+                {
+                  type: "textStyle",
+                  attrs: {
+                    fontFamily: "serif",
+                    fontSize: "24px",
+                    color: "#1d4ed8",
+                  },
+                },
+                { type: "highlight", attrs: { color: "#fef08a" } },
+              ],
+            },
+          ],
+        },
+        { type: "horizontalRule" },
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "Original text" }],
+        },
+      ],
+    },
+  });
+  expect(originalText(document.doc)).toContain("Styled");
+  expect(toMarkdown(document)).toContain("==Styled==");
+  expect(toMarkdown(document)).toContain("---");
+  expect(
+    contentDocument.safeParse({
+      version: 1,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Not a preset",
+                marks: [{ type: "textStyle", attrs: { fontSize: "999px" } }],
+              },
+            ],
+          },
+        ],
+      },
+    }).success
+  ).toBe(false);
+});

@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import {
+  highlightColors,
+  textAlignments,
+  textColors,
+  textFonts,
+  textSizes,
+} from "./formatting";
+
 export const webUrl = z.url({
   protocol: /^https?$/u,
   error: "Enter an HTTP or HTTPS URL.",
@@ -33,7 +41,12 @@ const assetAttrs = z.strictObject({
   relativePath: relativePath.nullish(),
   alt: z.string().max(1024).nullish(),
 });
-const headingAttrs = z.strictObject({ level: z.literal([1, 2, 3, 4, 5, 6]) });
+const alignmentAttrs = z.strictObject({
+  textAlign: z.enum(textAlignments).nullish(),
+});
+const headingAttrs = alignmentAttrs.extend({
+  level: z.literal([1, 2, 3, 4, 5, 6]),
+});
 const orderedListAttrs = z.strictObject({
   start: z.number().int().positive().optional(),
   type: z.enum(["1", "a", "A", "i", "I"]).nullish(),
@@ -47,7 +60,23 @@ const cellAttrs = z.strictObject({
 });
 const linkAttrs = z.strictObject({ url: webUrl });
 const markSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.enum(["bold", "italic", "strike", "code"]) }),
+  z.strictObject({
+    type: z.enum(["bold", "italic", "strike", "code", "underline"]),
+  }),
+  z.strictObject({
+    type: z.literal("textStyle"),
+    attrs: z.strictObject({
+      color: z.enum(textColors).nullish(),
+      fontFamily: z.enum(textFonts).nullish(),
+      fontSize: z.enum(textSizes).nullish(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal("highlight"),
+    attrs: z
+      .strictObject({ color: z.enum(highlightColors).nullish() })
+      .optional(),
+  }),
   z.strictObject({
     type: z.literal("link"),
     attrs: z.strictObject({
@@ -65,7 +94,6 @@ type CodeAttributes = z.infer<typeof codeAttrs>;
 
 type ContainerType =
   | "doc"
-  | "paragraph"
   | "blockquote"
   | "bulletList"
   | "listItem"
@@ -78,6 +106,12 @@ interface ContainerNode {
 }
 export type ContentNode =
   | ContainerNode
+  | {
+      type: "paragraph";
+      attrs?: z.infer<typeof alignmentAttrs>;
+      content?: ContentNode[];
+    }
+  | { type: "horizontalRule" }
   | { type: "text"; text: string; marks?: ContentMark[] }
   | { type: "hardBreak"; marks?: ContentMark[] }
   | {
@@ -110,7 +144,6 @@ const nodeSchema: z.ZodType<ContentNode> = z.lazy(() => {
     z.strictObject({
       type: z.enum([
         "doc",
-        "paragraph",
         "blockquote",
         "bulletList",
         "listItem",
@@ -120,6 +153,12 @@ const nodeSchema: z.ZodType<ContentNode> = z.lazy(() => {
       ]),
       content,
     }),
+    z.strictObject({
+      type: z.literal("paragraph"),
+      attrs: alignmentAttrs.optional(),
+      content,
+    }),
+    z.strictObject({ type: z.literal("horizontalRule") }),
     z.strictObject({
       type: z.literal("text"),
       text: z.string().min(1).max(1_000_000),

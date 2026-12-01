@@ -19,6 +19,8 @@
 - [x] Editör, dar/geniş ekran ve klavye ile erişilebilir; uzun dokümanda Save/Cancel görünür kalır. Ortak editor bileşeni capture'a özgü Form/Mutation veya route bağımlılığı taşımaz; Ticket 18 mevcut Item düzenlemesinde aynı editörü kullanabilir.
 - [x] Eski textarea blok editörü kaldırılır; paralel kalıcı içerik formatı veya ikinci editor state bırakılmaz. Tüm 08–11 ve 05A kabul senaryoları, gerçek route/byte/a11y kontrolleri ve `bun run verify` geçer.
 
+- [x] Genişletilmiş rich toolbar: heading 1–6, font/size, renk/highlight, underline, alignment, divider, liste girintisi, tablo düzenleme araçları ve yerel zoom. Kalıcı biçimler Detail reload sonrası korunur; zoom yalnız görünümü etkiler.
+
 ## Implementation evidence
 
 - Ortak editor: `src/features/items/ui/components/editor/shared-editor.client.tsx`; tek Tiptap state, gerçek codeBlock/asset node view'ları, Suggestion toolbar/slash menu, FileHandler, react-dropzone ve Shiki/ProseMirror decorations. Eski textarea Content alanları kaldırıldı. Form Title/metadata/submit, Query/oRPC mutation, ortak Content validation ve asset hazırlama işlemleri kendi sahiplerinde kaldı.
@@ -33,3 +35,8 @@
 - Form onSubmit validator/error map, Tiptap snapshot validation'ının sahibidir; ikinci editor state veya ayrı submit error state yoktur. 20 anlamlı üst düzey Content limiti `capture.test.ts` ile, URL/Text/Code değer koruyan dönüşümleri ve geçersiz URL düzeltme/retry gerçek New Item route'unda doğrulandı.
 - Dual-format clipboard (text/plain + text/html) browser paste regresyonu code/plain-paste whitespace korumasını ve normal rich HTML paste'i doğrular. Karma route testi mevcut text Copy ve code Copy kontrollerine ek olarak bold paragrafı kod, link, görsel, dosya ile aynı kayıt içinde saklar ve reload sonrası aynı biçimi doğrular; original byte ve Download/Inspect kontrolleri korunur.
 - Son review doğrulaması: `bun run verify` Bun 1.4.5 ile geçti (31 Bun testi, production Chromium 29/29, development Chromium 29/29; bundle 675,303 / 696,320 gzip bytes). `bun run db:check` ve 0007 Squawk lint geçti. İzole PostgreSQL 16.15, memory-only S3 ve test auth kullanıldı; hedef PostgreSQL 18.7, gerçek R2 ve Google callback doğrulanmadı.
+
+## Rich formatting follow-up
+
+- `content/formatting.ts`, Tiptap TextStyle, TextAlign ve Highlight extension'ları ve strict Content v1 şeması ortak preset değerlerini tanımlar; eski v1 dokümanları migration gerektirmeden okunur. Toolbar/Detail aynı biçimleri kullanır; Markdown sunum-only özellikleri açıkça atlar.
+- `content.test.ts` strict tipografi sözleşmesi, `quick-capture.spec.ts` gerçek owner route'unda heading, font, size, underline, renk/highlight, alignment, divider, zoom ve tablo satır/sütun değişikliklerini ve yeniden açılışı doğruladı. `bun run verify`: 32 Bun testi, production/development Chromium 30/30 ayrı ayrı; bundle 698,587 / 716,800 gzip bytes.

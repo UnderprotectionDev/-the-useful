@@ -29,6 +29,7 @@ export const toMarkdown = (document: ContentDocument) =>
           joinChildren(children).replaceAll(/^\n|\n$/gu, ""),
         text: ({ node }) => escapeMarkdown(node.text ?? ""),
         hardBreak: () => "  \n",
+        horizontalRule: () => "\n---\n",
         codeBlock: ({ node }) => {
           const text = node.textContent;
           const fence = backticks(text, 3);
@@ -66,6 +67,10 @@ export const toMarkdown = (document: ContentDocument) =>
           joinChildren(children).trim().replaceAll("\n", " "),
       },
       markMapping: {
+        // Markdown has no portable font, color, underline or alignment syntax.
+        textStyle: ({ children }) => joinChildren(children),
+        underline: ({ children }) => joinChildren(children),
+        highlight: ({ children }) => `==${joinChildren(children)}==`,
         code: ({ node }) => {
           const text = node.textContent;
           const fence = backticks(text, 1);

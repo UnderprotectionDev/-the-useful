@@ -108,6 +108,7 @@ const SharedEditor = ({
   ref: Ref<SharedEditorHandle>;
 }) => {
   const [error, setError] = useState("");
+  const [zoom, setZoom] = useState(100);
   // Keep File handles for history (undo/redo); only live nodes are submitted.
   // Node views own and revoke their own object URLs on removal/unmount.
   const files = useMemo(() => new DraftFiles(initial.files), [initial.files]);
@@ -215,7 +216,7 @@ const SharedEditor = ({
         "aria-label": "Content",
         "aria-multiline": "true",
         class:
-          "content-editor min-h-64 space-y-3 px-5 py-4 text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring ring-inset",
+          "content-editor min-h-80 space-y-4 px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring ring-inset",
       },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;
@@ -328,9 +329,14 @@ const SharedEditor = ({
           editor={editor}
           disabled={disabled}
           chooseFile={dropzone.open}
+          zoom={zoom}
+          onZoom={setZoom}
         />
       )}
-      <div className="relative">
+      <div
+        className="relative"
+        style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
+      >
         <EditorContent editor={editor} />
       </div>
       {error && (

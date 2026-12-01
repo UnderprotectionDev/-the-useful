@@ -9,6 +9,7 @@ import {
   CodeXmlIcon,
   FilePlusIcon,
   Heading2Icon,
+  MinusIcon,
   Link2Icon,
   ListIcon,
   ListOrderedIcon,
@@ -94,7 +95,7 @@ export const blockActions: BlockAction[] = [
       editor.chain().focus().setParagraph().run(),
   },
   {
-    label: "Heading",
+    label: "Heading 2",
     icon: Heading2Icon,
     node: "heading",
     run: (editor: Editor) =>
@@ -196,7 +197,21 @@ export const SlashMenu = Extension.create<{ chooseFile: (() => void) | null }>({
   },
   addProseMirrorPlugins() {
     const { chooseFile } = this.options;
-    const actions: BlockAction[] = [...blockActions];
+    const actions: BlockAction[] = [
+      ...blockActions,
+      ...([1, 3, 4, 5, 6] as const).map((level) => ({
+        label: `Heading ${level}`,
+        icon: Heading2Icon,
+        run: (editor: Editor) =>
+          editor.chain().focus().setHeading({ level }).run(),
+      })),
+      {
+        label: "Divider",
+        icon: MinusIcon,
+        run: (editor: Editor) =>
+          editor.chain().focus().setHorizontalRule().run(),
+      },
+    ];
     if (chooseFile) {
       actions.push({
         label: "Image or file",
