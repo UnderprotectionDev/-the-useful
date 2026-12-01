@@ -118,6 +118,44 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   ).toHaveCount(0);
 });
 
+test("Inbox distinguishes an empty result from a failed refresh after saving", async ({
+  page,
+}) => {
+  const inboxRpc = "**/api/rpc/items/inbox";
+  // Control the empty response independently of Items created by parallel tests.
+  await page.route(
+    inboxRpc,
+    async (route) => {
+      await route.fulfill({ json: { json: [] } });
+    },
+    { times: 1 }
+  );
+  await page.getByRole("link", { name: "Inbox", exact: true }).press("Enter");
+  await expect(page.getByText("Inbox is empty", { exact: true })).toBeVisible();
+  await page.route(inboxRpc, async (route) => {
+    await route.abort("failed");
+  });
+
+  const title = `Inbox refresh note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Unable to load Inbox" })
+  ).toBeVisible();
+  await expect(page.getByText("Inbox is empty", { exact: true })).toHaveCount(
+    0
+  );
+
+  await page.unroute(inboxRpc);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toBeVisible();
+});
+
 test("pasted URLs and code use the open Collection and preserve a changed draft on retry", async ({
   page,
 }) => {

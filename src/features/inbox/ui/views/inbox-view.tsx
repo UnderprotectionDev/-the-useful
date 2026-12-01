@@ -11,8 +11,40 @@ import {
 } from "@/components/ui/empty";
 import { rpcQuery } from "@/lib/orpc/query";
 
+const InboxLoadError = ({
+  onRetry,
+  retrying = false,
+}: {
+  onRetry: () => void;
+  retrying?: boolean;
+}) => (
+  <div className="space-y-4">
+    <div role="alert">
+      <h1 className="text-xl font-semibold">Unable to load Inbox</h1>
+    </div>
+    <Button disabled={retrying} onClick={onRetry}>
+      {retrying ? "Retrying…" : "Retry"}
+    </Button>
+  </div>
+);
+
 export const InboxView = () => {
-  const { data: items } = useSuspenseQuery(rpcQuery.items.inbox.queryOptions());
+  const {
+    data: items,
+    isRefetchError,
+    isFetching,
+    refetch,
+  } = useSuspenseQuery(rpcQuery.items.inbox.queryOptions());
+  if (isRefetchError) {
+    return (
+      <InboxLoadError
+        retrying={isFetching}
+        onRetry={() => {
+          void refetch();
+        }}
+      />
+    );
+  }
   return (
     <section className="space-y-5">
       <header className="space-y-2">
@@ -58,15 +90,10 @@ export const InboxView = () => {
 export const InboxError = () => {
   const router = useRouter();
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Unable to load Inbox</h1>
-      <Button
-        onClick={() => {
-          void router.invalidate();
-        }}
-      >
-        Retry
-      </Button>
-    </div>
+    <InboxLoadError
+      onRetry={() => {
+        void router.invalidate();
+      }}
+    />
   );
 };
