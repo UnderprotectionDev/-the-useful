@@ -6,7 +6,7 @@
 
 **Blocked by:** [11 — Karma Item ayrıntısı ve içerik alma](../../05-detail/tickets/11-item-detail.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 

@@ -6,7 +6,7 @@
 
 **Blocked by:** [11A — Sürümlü ortak Content ve salt okunur sunum](11a-content-contract.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 

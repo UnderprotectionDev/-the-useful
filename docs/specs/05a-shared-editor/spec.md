@@ -1,6 +1,6 @@
 # Ortak Blok Tabanlı İçerik Editörü ve Sunumu
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
