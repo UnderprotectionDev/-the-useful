@@ -26,6 +26,7 @@ New Item; URL veya metin, türetilen düzenlenebilir Title, hedef Collection vey
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - URL, metin, kod, tek görsel ve tek dosya: paste/drop → Save, en fazla iki eylem. Açık Space/Collection varsayılan hedef; diğer ekranlarda Inbox. Hedefler değiştirilebilir, tür/tutum/etiket zorunlu değildir.
+- Görsel seçildiğinde veya yapıştırıldığında taslakta özgün dosyanın yerel önizlemesi, adı ve okunabilir boyutu gösterilir. Önizleme yükleme gerektirmez; desteklenemeyen önizlemeler dosya kaydetmeyi engellemez.
 - Etkin editör veya dialog paste/drop işlemini kendi alır; ikinci capture açılmaz. Link metadata başarısız olsa da kayıt mümkün; kullanıcı alanları üzerine yazılmaz.
 - Save failed: içerik ve hedefler korunur; Retry.
 
@@ -46,6 +47,7 @@ Metin, kod (language, filename, usage), görsel ve dosyalar; Source, Notes ayrı
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Source: URL, Project, Commit, Document; özgün dosya adı, göreli yol ve kod bağlamı görünür. Upload başarısızsa kısmi başarı gösterilmez.
+- İçerik blokları türlerine göre ayırt edilir; geniş ekranda Destination ve isteğe bağlı metadata ayrı sütunda, dar ekranda içerik altında bulunur. Uzun taslaklarda Save ve Cancel görünür kalır.
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md).
 

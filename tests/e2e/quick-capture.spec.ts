@@ -230,6 +230,7 @@ test("invalid Source URL explains how to correct the draft", async ({
 test("image clipboard paste opens capture and additional file paste stays in dialog", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 680, height: 760 });
   const [sample] = samples;
   if (!sample) {
     throw new Error("Missing sample image");
@@ -244,12 +245,30 @@ test("image clipboard paste opens capture and additional file paste stays in dia
   await page.keyboard.press("ControlOrMeta+V");
   const dialog = page.getByRole("dialog", { name: "New Item" });
   await expect(dialog.getByLabel("Relative path 1")).toBeVisible();
+  const previews = dialog.getByRole("img", { name: /Preview:/u });
+  await expect(previews).toHaveCount(1);
+  await expect(previews.first()).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        await previews
+          .first()
+          .evaluate(
+            (image) => image instanceof HTMLImageElement && image.naturalWidth
+          )
+    )
+    .toBeGreaterThan(0);
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
   await page.keyboard.press("ControlOrMeta+V");
   await expect(dialog.getByLabel("Relative path 2")).toBeVisible();
+  await expect(previews).toHaveCount(2);
+  await expect(previews.last()).toBeVisible();
   await expect(dialog).toHaveCount(1);
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeInViewport();
   const response = page.waitForResponse((result) =>
     result.url().endsWith("/api/rpc/items/capture")
   );
@@ -279,6 +298,20 @@ for (const sample of samples) {
     await expect(
       dialog.getByText(sample.filename, { exact: true })
     ).toBeVisible();
+    if (sample.kind === "image") {
+      const preview = dialog.getByRole("img", {
+        name: `Preview: ${sample.filename}`,
+      });
+      await expect(preview).toBeVisible();
+      await expect
+        .poll(
+          async () =>
+            await preview.evaluate(
+              (image) => image instanceof HTMLImageElement && image.naturalWidth
+            )
+        )
+        .toBeGreaterThan(0);
+    }
     const response = page.waitForResponse((result) =>
       result.url().endsWith("/api/rpc/items/capture")
     );
