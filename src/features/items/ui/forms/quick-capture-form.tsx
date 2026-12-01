@@ -1,3 +1,4 @@
+import { isDefinedError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
@@ -34,6 +35,7 @@ import type {
   CaptureDraft,
   DraftContent,
 } from "@/features/items/ui/components/capture-draft";
+import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const QuickCaptureForm = ({
@@ -52,11 +54,21 @@ export const QuickCaptureForm = ({
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const mutation = useMutation(rpcQuery.items.capture.mutationOptions());
+  const duplicate =
+    isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
+      ? mutation.error.data
+      : null;
   const form = useForm({
     defaultValues: defaults,
     validators: { onSubmit: captureDraftInput },
-    onSubmit: async ({ value }) => {
-      await mutation.mutateAsync(captureInput.parse(value));
+    onSubmitMeta: { allowDuplicate: false },
+    onSubmit: async ({ value, meta }) => {
+      await mutation.mutateAsync(
+        captureInput.parse({
+          ...value,
+          allowDuplicate: meta.allowDuplicate,
+        })
+      );
       onSaved();
     },
   });
@@ -88,7 +100,7 @@ export const QuickCaptureForm = ({
     noClick: true,
     noKeyboard: true,
     noPaste: true,
-    disabled: isSubmitting,
+    disabled: isSubmitting || duplicate !== null,
     onDrop: (files, rejections) => {
       if (files.length > 0 && rejections.length === 0) {
         appendContent(files.map(fileContent));
@@ -109,7 +121,7 @@ export const QuickCaptureForm = ({
         initialFocus={defaults.title ? saveRef : contentRef}
         onPaste={(event) => {
           const files = [...event.clipboardData.files];
-          if (!isSubmitting && files.length > 0) {
+          if (!isSubmitting && duplicate === null && files.length > 0) {
             event.preventDefault();
             appendContent(files.map(fileContent));
           }
@@ -119,7 +131,7 @@ export const QuickCaptureForm = ({
         <DialogTitle>New Item</DialogTitle>
         <DialogDescription>Save content to your Library.</DialogDescription>
         <form
-          className="space-y-4"
+          {...dropzone.getRootProps({ className: "space-y-4" })}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -157,7 +169,7 @@ export const QuickCaptureForm = ({
           </form.Field>
           <form.Field name="content" mode="array">
             {(field) => (
-              <div {...dropzone.getRootProps({ className: "space-y-2" })}>
+              <div className="space-y-2">
                 <input
                   {...dropzone.getInputProps({ "aria-label": "Choose a file" })}
                 />
@@ -438,7 +450,7 @@ export const QuickCaptureForm = ({
               Check the content and title, then try again.
             </p>
           )}
-          {mutation.isError && (
+          {mutation.isError && !duplicate && (
             <p role="alert" className="text-destructive">
               Unable to save Item. Try again.
             </p>
@@ -457,6 +469,17 @@ export const QuickCaptureForm = ({
             </Button>
           </div>
         </form>
+        {duplicate && (
+          <DuplicateSourceWarning
+            matches={duplicate.matches}
+            onCancel={onClose}
+            onCreateSeparate={() => {
+              void form.handleSubmit({ allowDuplicate: true }).catch(() => {
+                /* Query retains the failure. */
+              });
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -68,7 +68,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
     page.getByRole("heading", { name: "Design", exact: true })
   ).toBeVisible();
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  const link = "https://example.invalid/reference";
+  const link = `https://example.invalid/reference-${crypto.randomUUID()}`;
   await paste(page, link);
   await expect(dialog.getByLabel("Content", { exact: true })).toHaveValue(link);
   await expect(
@@ -213,17 +213,29 @@ for (const sample of samples) {
 test("mixed capture saves text, code context, link, Source, Notes and original files after a failed submission", async ({
   page,
 }) => {
-  await paste(page, "Original mixed text");
   const dialog = page.getByRole("dialog", { name: "New Item" });
+  const linkSource = `http://localhost/mixed-link-${crypto.randomUUID()}`;
+  const explicitSource = `http://localhost/mixed-source-${crypto.randomUUID()}`;
+  await paste(page, linkSource);
+  await dialog.getByLabel("Title", { exact: true }).fill("Original link");
+  await dialog
+    .getByRole("button", { name: "Save", exact: true })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await paste(page, explicitSource);
+  await dialog.getByLabel("Title", { exact: true }).fill("Original Source");
+  await dialog
+    .getByRole("button", { name: "Save", exact: true })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await paste(page, "Original mixed text");
   await dialog.getByRole("button", { name: "Add code" }).press("Enter");
   await dialog.getByLabel("Content 2", { exact: true }).fill("const x = 1;\n");
   await dialog.getByLabel("Language 2", { exact: true }).fill("TypeScript");
   await dialog.getByLabel("Filename 2", { exact: true }).fill("x.ts");
   await dialog.getByLabel("Usage 2", { exact: true }).fill("Navigation module");
   await dialog.getByRole("button", { name: "Add link" }).press("Enter");
-  await dialog
-    .getByLabel("Content 3", { exact: true })
-    .fill("http://localhost/mixed-link");
+  await dialog.getByLabel("Content 3", { exact: true }).fill(linkSource);
   await dialog.getByLabel("Choose a file").setInputFiles(
     samples.map((sample) => ({
       name: sample.filename,
@@ -235,9 +247,7 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
   await dialog.getByLabel("Relative path 5").fill("src/original.bin");
   await dialog.getByText("Source and Notes", { exact: true }).press("Enter");
   await dialog.getByRole("button", { name: "Add Source" }).press("Enter");
-  await dialog
-    .getByLabel("URL 1", { exact: true })
-    .fill("http://localhost/mixed-source");
+  await dialog.getByLabel("URL 1", { exact: true }).fill(explicitSource);
   await dialog.getByLabel("Project 1", { exact: true }).fill("Library");
   await dialog.getByLabel("Commit 1", { exact: true }).fill("abc123");
   await dialog.getByLabel("Document 1", { exact: true }).fill("Reference");
@@ -267,10 +277,42 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
   await expect(dialog.getByLabel("Content 2", { exact: true })).toHaveValue(
     "const x = 1;\n"
   );
+  const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+  await save.press("Enter");
+  await expect(
+    warning.getByText("Original link", { exact: true })
+  ).toBeVisible();
+  await expect(
+    warning.getByText("Original Source", { exact: true })
+  ).toBeVisible();
+  await page.route(
+    "**/api/rpc/items/capture",
+    async (route) => {
+      await route.abort("failed");
+    },
+    { times: 1 }
+  );
+  await warning
+    .getByRole("button", { name: "Create separate Item" })
+    .press("Enter");
+  await expect(warning).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toContainText("Unable to save Item");
+  await expect(dialog.getByLabel("Relative path 5")).toHaveValue(
+    "src/original.bin"
+  );
+  await save.press("Enter");
+  await expect(
+    warning.getByText("Original link", { exact: true })
+  ).toBeVisible();
+  await expect(
+    warning.getByText("Original Source", { exact: true })
+  ).toBeVisible();
   const response = page.waitForResponse((result) =>
     result.url().endsWith("/api/rpc/items/capture")
   );
-  await save.press("Enter");
+  await warning
+    .getByRole("button", { name: "Create separate Item" })
+    .press("Enter");
   const result = await response;
   expect(result.ok()).toBe(true);
   const saved = z
@@ -296,7 +338,7 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
         filename: "x.ts",
         usage: "Navigation module",
       },
-      { kind: "link", url: "http://localhost/mixed-link" },
+      { kind: "link", url: linkSource },
       {
         kind: "image",
         filename: "pixel.png",
@@ -310,12 +352,12 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
     ],
     sources: [
       {
-        url: "http://localhost/mixed-source",
+        url: explicitSource,
         project: "Library",
         commit: "abc123",
         document: "Reference",
       },
-      { url: "http://localhost/mixed-link" },
+      { url: linkSource },
     ],
   });
   expect(saved.collectionIds).toHaveLength(2);
@@ -330,4 +372,61 @@ test("mixed capture saves text, code context, link, Source, Notes and original f
     })
   );
   await expect(dialog).toHaveCount(0);
+});
+
+test("normalized duplicate Source warns, cancels and explicitly creates a separate Item", async ({
+  page,
+}) => {
+  const url = `http://localhost/duplicate-${crypto.randomUUID()}`;
+  const original = `${url}#original`;
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
+  await paste(page, original);
+  await expect(
+    dialog.getByRole("checkbox", { name: "Design", exact: true })
+  ).toBeChecked();
+  await dialog.getByLabel("Title", { exact: true }).fill("Original reference");
+  const response = page.waitForResponse((entry) =>
+    entry.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  const saved = z
+    .object({ json: z.object({ id: z.uuid() }) })
+    .parse(await result.json());
+  await expect(dialog).toHaveCount(0);
+  const choose = async (choice: string) => {
+    await paste(page, `${url}#repeated`);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+    await expect(warning).toBeVisible();
+    await expect(warning.getByText("Item ID", { exact: true })).toHaveCount(1);
+    await expect(
+      warning.getByText("Original reference", { exact: true })
+    ).toBeVisible();
+    await expect(warning.getByText("Active", { exact: true })).toBeVisible();
+    await expect(warning.getByText("Design", { exact: true })).toBeVisible();
+    await expect(warning.getByText(original, { exact: true })).toBeVisible();
+    await expect(
+      warning.getByText(saved.json.id, { exact: true })
+    ).toBeVisible();
+    await expect(
+      warning.getByRole("button", { name: "Cancel", exact: true })
+    ).toBeFocused();
+    if (choice === "Cancel") {
+      const accessibility = await new AxeBuilder({ page }).analyze();
+      expect(accessibility.violations).toEqual([]);
+    }
+    await warning.getByRole("button", { name: choice, exact: true }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+  };
+  await choose("Cancel");
+  await choose("Create separate Item");
+  await expect(
+    page.getByText("Item saved", { exact: true }).last()
+  ).toBeVisible();
 });

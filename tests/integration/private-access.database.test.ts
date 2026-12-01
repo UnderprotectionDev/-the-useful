@@ -3,14 +3,16 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { createRouterClient } from "@orpc/server";
+import { createRouterClient, isDefinedError, safe } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 
 import { getDatabase } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
 import { account, session, user, verification } from "@/db/schema/auth";
+import { item } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { getAuth } from "@/lib/auth/auth.server";
@@ -322,6 +324,161 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(
       libraryClient(new Headers()).collections.list()
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const duplicateInput = {
+      title: "Original source",
+      content: {
+        kind: "link" as const,
+        url: "http://LOCALHOST:80/guide/../duplicate-reference#first",
+      },
+      collectionIds: [design.id, child.id],
+    };
+    const originalSource = await libraryClient(first.headers).items.capture(
+      duplicateInput
+    );
+    expect(originalSource.sources[0]?.url).toBe(duplicateInput.content.url);
+    const repeatedInput = {
+      ...duplicateInput,
+      content: {
+        kind: "link" as const,
+        url: "http://localhost/duplicate-reference#second",
+      },
+    };
+    const rejected = await safe(
+      libraryClient(second.headers).items.capture(repeatedInput)
+    );
+    expect(rejected.error).toMatchObject({
+      code: "CONFLICT",
+      data: {
+        matches: [
+          {
+            id: originalSource.id,
+            title: "Original source",
+            lifecycle: "active",
+            collectionPaths: ["Design", "Personal Library / Navigation"],
+            sourceUrls: [duplicateInput.content.url],
+          },
+        ],
+      },
+    });
+    const separate = await libraryClient(second.headers).items.capture({
+      ...repeatedInput,
+      title: "Separate reference",
+      collectionIds: [],
+      allowDuplicate: true,
+    });
+    expect(separate.id).not.toBe(originalSource.id);
+    // Lifecycle procedures arrive in the management phase. Seed their outcomes.
+    await db
+      .update(item)
+      .set({ lifecycle: "archived" })
+      .where(eq(item.id, originalSource.id));
+    const archivedWarning = await safe(
+      libraryClient(first.headers).items.capture(repeatedInput)
+    );
+    if (
+      !isDefinedError(archivedWarning.error) ||
+      archivedWarning.error.code !== "CONFLICT"
+    ) {
+      throw new Error("Expected duplicate Source conflict");
+    }
+    const archiveMatches = archivedWarning.error.data.matches;
+    expect(archiveMatches).toHaveLength(2);
+    expect(archiveMatches).toContainEqual({
+      id: originalSource.id,
+      title: originalSource.title,
+      lifecycle: "archived",
+      collectionPaths: ["Design", "Personal Library / Navigation"],
+      sourceUrls: [duplicateInput.content.url],
+    });
+    expect(archiveMatches).toContainEqual({
+      id: separate.id,
+      title: separate.title,
+      lifecycle: "active",
+      collectionPaths: [],
+      sourceUrls: [repeatedInput.content.url],
+    });
+    await db
+      .update(item)
+      .set({ lifecycle: "trashed" })
+      .where(eq(item.id, separate.id));
+    const archivedOnlyWarning = await safe(
+      libraryClient(first.headers).items.capture(repeatedInput)
+    );
+    expect(archivedOnlyWarning.error).toMatchObject({
+      code: "CONFLICT",
+      data: {
+        matches: [
+          {
+            id: originalSource.id,
+            title: originalSource.title,
+            lifecycle: "archived",
+            collectionPaths: ["Design", "Personal Library / Navigation"],
+            sourceUrls: [duplicateInput.content.url],
+          },
+        ],
+      },
+    });
+    await db
+      .update(item)
+      .set({ lifecycle: "trashed" })
+      .where(eq(item.id, originalSource.id));
+    const restoredSource = await libraryClient(first.headers).items.capture(
+      repeatedInput
+    );
+    expect(restoredSource.id).not.toBe(originalSource.id);
+    // Simultaneous unconfirmed captures may publish only one Item.
+    const concurrentURL = "http://localhost/concurrent-reference";
+    const concurrentInput = {
+      title: "Concurrent source",
+      content: { kind: "link" as const, url: concurrentURL },
+      collectionIds: [],
+    };
+    const competing = await Promise.allSettled([
+      libraryClient(first.headers).items.capture(concurrentInput),
+      libraryClient(second.headers).items.capture(concurrentInput),
+    ]);
+    const successful = competing.filter(
+      (result) => result.status === "fulfilled"
+    );
+    expect(successful).toHaveLength(1);
+    expect(
+      competing.filter((result) => result.status === "rejected")
+    ).toMatchObject([
+      {
+        reason: {
+          code: "CONFLICT",
+          data: {
+            matches: [
+              {
+                id: successful[0]?.value.id,
+                title: concurrentInput.title,
+                lifecycle: "active",
+                collectionPaths: [],
+                sourceUrls: [concurrentURL],
+              },
+            ],
+          },
+        },
+      },
+    ]);
+    // Meaningful query, path case and protocol distinctions are preserved.
+    const distinctUrls = [
+      "http://localhost/concurrent-reference?view=other",
+      "http://localhost/Concurrent-reference",
+      "https://localhost/concurrent-reference",
+    ];
+    const distinctItems = await Promise.all(
+      distinctUrls.map(
+        async (url) =>
+          await libraryClient(first.headers).items.capture({
+            ...concurrentInput,
+            content: { kind: "link", url },
+          })
+      )
+    );
+    expect(distinctItems.map((entry) => entry.sources[0]?.url)).toEqual(
+      distinctUrls
+    );
     const captured = await libraryClient(second.headers).items.capture({
       title: "Original note",
       content: { kind: "text", text: "  Exact copied text\n" },
@@ -483,9 +640,30 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       })
     );
     const beforeMixedFailure = await readdir(directory);
+    const repeatedMixed = await safe(
+      libraryClient(first.headers).items.capture(mixed)
+    );
+    expect(repeatedMixed.error).toMatchObject({
+      code: "CONFLICT",
+      data: {
+        matches: [
+          {
+            id: mixedItem.id,
+            sourceUrls: [
+              "http://localhost/project",
+              "http://localhost/reference/mixed",
+            ],
+          },
+        ],
+      },
+    });
+    expect(new Set(await readdir(directory))).toEqual(
+      new Set(beforeMixedFailure)
+    );
     const [mixedFailure] = await Promise.allSettled([
       libraryClient(first.headers).items.capture({
         ...mixed,
+        allowDuplicate: true,
         collectionIds: [crypto.randomUUID()],
       }),
     ]);
@@ -496,6 +674,32 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(new Set(await readdir(directory))).toEqual(
       new Set(beforeMixedFailure)
     );
+    const failedFileTitle = "Capture with unreadable file";
+    const unreadable = new File(
+      [Bun.file(path.join(directory, crypto.randomUUID()))],
+      "missing.bin"
+    );
+    const fileFailure = await safe(
+      libraryClient(first.headers).items.capture({
+        title: failedFileTitle,
+        collectionIds: [design.id],
+        content: [
+          { kind: "file", file: new File([original], "valid.bin") },
+          { kind: "file", file: unreadable },
+        ],
+      })
+    );
+    expect(fileFailure.error).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+    expect(new Set(await readdir(directory))).toEqual(
+      new Set(beforeMixedFailure)
+    );
+    // No item read procedure exists yet (ticket 11).
+    expect(
+      await db
+        .select({ id: item.id })
+        .from(item)
+        .where(eq(item.title, failedFileTitle))
+    ).toEqual([]);
     const response = await downloadAsset(fileRequest(first.headers), assetId);
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);

@@ -71,6 +71,7 @@ const sourceInput = sourceFields.refine(
   "Enter Source information."
 );
 export const captureInput = z.object({
+  allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1).max(300),
   content: z.union([
     captureContent,

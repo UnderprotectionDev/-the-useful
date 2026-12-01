@@ -6,11 +6,19 @@
 
 **Blocked by:** [08 — Tek içerikle hızlı kayıt](../../04-capture/tickets/08-quick-capture.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Bir Item görsel, kod, metin, bağlantı ve birden fazla dosya taşır.
-- [ ] Dosya adları, göreli yollar, baytlar; kod dili, dosya adı ve kullanım bağlamı korunur.
-- [ ] URL, proje, commit veya doküman Source olarak, kişisel not ayrı alan olarak saklanır.
-- [ ] Klavyeyle kayıt yapılabilir; dosya hatası yarım başarılı kayıt gibi sunulmaz.
+- [x] Bir Item görsel, kod, metin, bağlantı ve birden fazla dosya taşır.
+- [x] Dosya adları, göreli yollar, baytlar; kod dili, dosya adı ve kullanım bağlamı korunur.
+- [x] URL, proje, commit veya doküman Source olarak, kişisel not ayrı alan olarak saklanır.
+- [x] Klavyeyle kayıt yapılabilir; dosya hatası yarım başarılı kayıt gibi sunulmaz.
+
+
+## Implementation and verification
+
+- New Item içinde sıralı metin, kod, URL, görsel ve dosya parçaları, birden çok dosya seçme/drop/paste, kod dili/dosya adı/kullanım bağlamı, göreli dosya yolları, ayrı Source ve Notes alanları ile birden çok Membership desteklenir. TanStack Form taslak, doğrulama ve gönderimi; Query oRPC mutation'ını; react-dropzone ve shadcn bileşenleri dosya/dialog etkileşimini yönetir. Tek içerikli hızlı yakalamanın paste/drop → Save akışı korunur.
+- `0006_mixed_capture` migration'ı Item Notes ve Source Project/Commit/Document alanlarını ekler; Source URL'yi nullable yapar. Mevcut kayıtlar korunur. Drizzle/PostgreSQL ile sıralı Content, Source ve Membership tek transaction'da yayımlanır; assets feature'ı özgün dosyaları hazırlayıp hata halinde temizler. Açık Source ve link Content URL'leri korunur; ticket 10'un duplicate guard'ı aynı transaction'da tüm URL'leri değerlendirir.
+- TDD: gerçek oRPC / izole PostgreSQL ve private storage testinde önce karma giriş reddedildi; Playwright route testinde karma içerik ekleme denetimleri yoktu. Uygulama sonrası iki test de geçti. RPC testi ayrıca gerçek okunamayan dosya yüzünden hiçbir yarım Item/dosya kalmadığını, geçersiz Membership ve duplicate conflict sonrası hazırlanmış dosyaların temizlendiğini doğrular. Playwright iki farklı URL eşleşmesini, ayrı Item onayını ve hata sonrası yeniden uyarı ile tüm içeriğin korunduğunu, özgün dosyaların yetkili HTTP indirme ile byte bütünlüğünü doğrular.
+- Bun 1.4.5, izole PostgreSQL 16.15 ve private storage ile birleşik 08/09/10 üzerinde `bun run verify` geçti: 10 Bun test, production ve development'ta 16'şar Playwright test, 300886 gzip byte (307200 bütçe). Drizzle schema kontrolü ve yeni migration Squawk lint geçti. PostgreSQL 18.7, S3 ve gerçek Google OAuth kullanılmadı. Klasör/ZIP hazırlama ve atlanan dosya önizlemesi ticket 46 kapsamındadır.
