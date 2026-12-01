@@ -192,3 +192,33 @@ Bir teslim özeti aşağıdaki soruları hızlıca cevaplayabiliyorsa yeterlidir
 - Kullanıcıdan gerçekten bir işlem gerekiyor mu?
 
 Zorunlu olmayan bölümleri atlamak, uzunluğunu azaltmak, ancak teslim gerçeğini eksiltmemek önerilir. Bu sayede geçici `implementation.md` ürün sahibine yönelik okunabilir bir sonuç olarak kalır, Git'teki spec/ticket/README ise kalıcı bilgi kaynağı olmaya devam eder.
+
+## 8. Yazım kuralları için ek kaynaklar (1 Aralık 2026)
+
+Bu bölüm [rapor sözleşmesindeki](../specs/IMPLEMENTATION-REPORT.md) yazım ve görünüm kurallarının dayanağıdır. Her satır, kaynaktan çıkan kuralı ve sözleşmedeki yerini gösterir.
+
+| Kaynak | Dayanılan iddia | Sözleşmedeki kural |
+| --- | --- | --- |
+| [Microsoft · Run manual tests](https://learn.microsoft.com/en-us/azure/devops/test/run-manual-tests?view=azure-devops), [GitHub · Task lists](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#task-lists) | Test sonucu ile görevin tamamlanması ayrı kayıtlardır. | Özet kutusu: durum etiketinin öncelik sırası; eksik davranış hiçbir zaman “Uygulandı, doğrulama bekliyor” olmaz. |
+| [Australian Government Style Manual · Inverted pyramid](https://www.stylemanual.gov.au/structuring-content/types-structure/inverted-pyramid-structure) | Okurun en çok ihtiyaç duyduğu bilgi en üstte durur. | Özet kutusunun ikinci satırı ürünü tekrar etmez, kabul kararını verir. |
+| [W3C · Understanding Label in Name (WCAG 2.5.3)](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html) | Erişilebilir ad görünen metni içerir ve ondan uzun olabilir. | Test etiketleri: e2e locator'ındaki ad değil, ekranda görünen metin; tekrar eden etiket bağlamla ayrılır. |
+| [Google · Procedures, steps with results](https://developers.google.com/style/procedures#steps-with-results-or-justifications) | Bir adımın sonucu eylemin hemen ardından verilir. | `Görmelisin` sonuç bloğu onu doğuran adımın hemen altında; hazırlık adımlarında yok. |
+| [Microsoft · Writing step-by-step instructions](https://learn.microsoft.com/en-us/style-guide/procedures-instructions/writing-step-by-step-instructions) | Her talimat kendi adımıdır; aynı alandaki kısa işlemler birleşebilir. | Aynı formdaki alanlar birlikte; ekran veya amaç değişince yeni paragraf. “2–4 işlem grubu” hedefi kaldırıldı. |
+| [Google · Notices](https://developers.google.com/style/notices), [GOV.UK · Warning text](https://design-system.service.gov.uk/components/warning-text/) | Çok kullanılan uyarı etkisini kaybeder; uyarı önemli sonucu olan eylem için kullanılır. | En fazla bir `[!WARNING]` kutusu, yalnız yapılmadığında önemli sonuç doğuran işlemde. |
+| [Chrome DevTools · Emulate offline](https://developer.chrome.com/docs/devtools/network/reference/#offline) | Offline yalnız bağlantı kesintisini taklit eder. | Ağ hatası denemesi aynı denemede **No throttling** seçimine dönüşle biter. |
+| [Microsoft · Create manual test cases](https://learn.microsoft.com/en-us/azure/devops/test/create-test-cases?view=azure-devops) | Test tanımı ile belirli bir koşunun sonucu ayrıdır. | Doğrulama: bu oturumda çalışan ile kayıttan alınan ayrılır; test dosyası bağlantısı koşu kanıtı sayılmaz. |
+| [Diátaxis · How-to guides](https://diataxis.fr/how-to-guides/) | Uygulama rehberi okurun gerçekten yapabileceği bir işe dayanır. | Doğrudan denenebilen giriş yoksa test bölümü bunu söyler ve Doğrulama'ya yönlendirir; örnek veri gerçek bir kullanım ihtiyacını yansıtır. |
+| [Google · Cross-references and linking](https://developers.google.com/style/cross-references) | Bağlantı metni hedefi tanımlar. | Bağlantılar açtıkları içerikle adlandırılır (`Spec 05 · Item ayrıntısı`); dosya adı tekrarlanmaz. |
+| [GOV.UK Design System · Table](https://design-system.service.gov.uk/components/table/) | Tablo, değerleri satır ve sütunlar arasında karşılaştırmak içindir. | Ek bloklar tek kurala indirildi: karşılaştırma tablosu, akış diyagramı, entegrasyon ayarı ve doğrulanmış görsel. |
+| [Microsoft Localization Style Guide · Turkish](https://download.microsoft.com/download/c/7/e/c7e1f405-1a5a-418d-a56d-3a8c183cabd9/tur-tur-StyleGuide.pdf) | Etken anlatım ve giriş yönteminden bağımsız fiiller tercih edilir. | Adımlar kısa emir kipinde (“**Save** düğmesini seç”); İngilizce UI etiketleri çevrilmez. |
+| [Git · git-diff](https://git-scm.com/docs/git-diff#_description) | Üç noktalı karşılaştırma ortak atadan başlar ve çalışma ağacını kapsamaz. | Başlangıç commit SHA'sı kaydedilir; commit'lenmemiş teslim değişiklikleri de incelenir. |
+
+**Görüntüleyici doğrulaması.** Rapor T3 Code'un dosya görüntüleyicisinde açılır. Görüntüleyici, sohbetle aynı Markdown işleyicisini kullanır. Kaynak kodda ([pingdotgg/t3code](https://github.com/pingdotgg/t3code) `3763606d`) ve işleyici çıktısında şunlar doğrulandı: tablolar render edilir ama sütun hizalaması CSS tarafından yok sayılır; görev kutuları salt okunur checkbox olur; `[!WARNING]` işareti kendi satırındaysa renkli uyarı kutusu çıkar; her kod bloğunda her zaman görünen bir **Copy code** düğmesi vardır; mutlak yollu görseller hem görüntüleyicide hem sohbette yüklenir, göreli yollu görseller sohbette yüklenmez; yerel dosya bağlantısında bağlantı metninin ardından dosya adı çipi gösterilir. Görüntüleyici `.md` dosyasını varsayılan olarak ham kaynak halinde açar; görüntüleyicide “Show rendered markdown” seçeneği açık olmalıdır.
+
+**Örnek raporla değerlendirme.** Spec 05 için aynı ajan ayarlarıyla önceki ve yeni sözleşmeden iki rapor üretildi, ardından bu raporlar kör olarak karşılaştırıldı. Değerlendirme yeni kural ihtiyaçlarını gösterdi:
+- Doğrulama kanıtı teslim commit'ine ait olmalıdır. Kayıttaki koşudan sonra kod değiştiyse veya CI'da kabul senaryosu atlandıysa bu açık bir kontroldür.
+- Aynı kayda dönüldüğü başlıkla değil, URL veya kimlikle kanıtlanır.
+- Dosyanın açılması bayt eşitliğini kanıtlamaz.
+- Paragraf `1. denemede` ile başlarsa GFM onu numaralı listeye çevirir.
+- T3 Code görüntüleyicisinde yapılan görsel karşılaştırmada (ayrı paragraflar, alıntı, numaralı adım, tablo) en okunur biçim, adım altında girintili sonuç alıntısı olan numaralı adımlar oldu. Sonuç satırlarının `✓` ile başlayıp `<br>` ile bağlandığı ilk biçim küçük ve okunması zor bulundu; `**Görmelisin**` başlığı ve madde listesi taşıyan alıntı ayrı bir kutu gibi okunur ve `<br>` gerektirmez; `####` başlıkları gövde metniyle aynı boyda olduğundan kullanılmaz.
+- Hedef ortama migration uygulamak bir dağıtım adımıdır, kabul kutusu değildir.
