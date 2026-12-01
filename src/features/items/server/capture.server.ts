@@ -1,16 +1,28 @@
 import { ORPCError } from "@orpc/server";
 import { sql } from "drizzle-orm";
+import type { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import { item, itemContent, itemSource } from "@/db/schema/items";
+import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { withCaptureAssets } from "@/features/assets/public.server";
 import { addInitialMemberships } from "@/features/collections/public.server";
+import { fromLegacyContent } from "@/features/items/content/legacy";
+import type { ContentDocument } from "@/features/items/content/schema";
+import {
+  assetReferences,
+  explicitLinks,
+  mapContentAssets,
+} from "@/features/items/content/serialization";
+import {
+  assertAllowedAssetReferences,
+  contentDocument,
+} from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
 import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
-  CaptureContent,
   CaptureInput,
+  DocumentCapture,
   StoredContent,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -25,17 +37,11 @@ import {
   storedSourceFields,
 } from "./stored-source.server";
 
-const prepareSources = async (
-  input: CaptureInput,
-  content: CaptureContent[]
-) => {
+const prepareSources = async (input: CaptureInput, links: string[]) => {
   const sources = [...(input.sources ?? [])];
-  for (const entry of content) {
-    if (
-      entry.kind === "link" &&
-      !sources.some((source) => source.url === entry.url)
-    ) {
-      sources.push({ url: entry.url });
+  for (const url of links) {
+    if (!sources.some((source) => source.url === url)) {
+      sources.push({ url });
     }
   }
   return await Promise.all(
@@ -53,9 +59,10 @@ const prepareSources = async (
 const publishCapture = async (
   ownerId: string,
   input: CaptureInput,
-  content: StoredContent[],
+  document: ContentDocument,
   sources: Awaited<ReturnType<typeof prepareSources>>,
-  persistAssets: (tx: DatabaseTransaction) => Promise<void>
+  persistAssets: (tx: DatabaseTransaction) => Promise<void>,
+  preparedAssetIds: ReadonlySet<string>
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -68,6 +75,7 @@ const publishCapture = async (
       sources.flatMap((source) => (source.url === null ? [] : [source.url])),
       input.allowDuplicate
     );
+    assertAllowedAssetReferences(document, preparedAssetIds);
     const id = crypto.randomUUID();
     const [created] = await tx
       .insert(item)
@@ -75,6 +83,7 @@ const publishCapture = async (
         id,
         ownerId,
         title: input.title,
+        content: document,
         notes: input.notes,
         itemType: input.itemType,
         stance: input.stance,
@@ -93,21 +102,14 @@ const publishCapture = async (
       input.collectionIds
     );
     await persistAssets(tx);
-    const contents = await tx
-      .insert(itemContent)
-      .values(
-        content.map((entry, position) => ({
-          id: crypto.randomUUID(),
-          itemId: id,
-          position,
-          content: entry,
-          assetId: "assetId" in entry ? entry.assetId : null,
-        }))
-      )
-      .returning({
-        content: itemContent.content,
-        position: itemContent.position,
-      });
+    const assetIds = [
+      ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
+    ];
+    if (assetIds.length) {
+      await tx
+        .insert(itemAsset)
+        .values(assetIds.map((assetId) => ({ itemId: id, assetId })));
+    }
     const storedSources =
       sources.length === 0
         ? []
@@ -125,10 +127,39 @@ const publishCapture = async (
       ...created,
       origin: "user" as const,
       sources: storedSources.map(serializeStoredSource),
-      content: contents.map((entry) => entry.content),
+      content: document,
       collectionIds,
     };
   });
+};
+
+// The legacy input remains a boundary adapter for existing callers. Both
+// inputs publish through the same versioned Content and asset preparation path.
+const captureDocument = (
+  content: z.output<typeof captureInput>["content"]
+): DocumentCapture => {
+  if ("document" in content) {
+    return content;
+  }
+  const entries = Array.isArray(content) ? content : [content];
+  const files: DocumentCapture["files"] = [];
+  const stored = entries.map((entry): StoredContent => {
+    if (!("file" in entry)) {
+      return entry;
+    }
+    const { file, kind, relativePath } = entry;
+    const assetId = crypto.randomUUID();
+    files.push({ assetId, file });
+    return {
+      kind,
+      assetId,
+      filename: file.name,
+      size: file.size,
+      mediaType: file.type || "application/octet-stream",
+      relativePath,
+    };
+  });
+  return { document: fromLegacyContent(stored), files };
 };
 
 export const items = {
@@ -138,36 +169,58 @@ export const items = {
     .output(capturedItem)
     .handler(async ({ input, context }) => {
       const ownerId = context.owner.id;
-      const content = Array.isArray(input.content)
-        ? input.content
-        : [input.content];
-      const sources = await prepareSources(input, content);
-      const files = content.flatMap((entry) =>
-        "file" in entry ? [entry.file] : []
+      const { document: provisional, files } = captureDocument(input.content);
+      const validated = contentDocument.safeParse(provisional);
+      if (!validated.success) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Invalid Content document structure.",
+        });
+      }
+      const draft = validated.data;
+      const sources = await prepareSources(
+        input,
+        draft.doc.content.flatMap(explicitLinks)
       );
       return await withCaptureAssets(
         ownerId,
-        files,
+        files.map(({ file }) => file),
         async (prepared, persist) => {
-          const assets = prepared.values();
-          const stored = content.map((entry): StoredContent => {
-            if (!("file" in entry)) {
-              return entry;
-            }
-            const { value } = assets.next();
-            if (!value) {
-              throw new ORPCError("INTERNAL_SERVER_ERROR");
-            }
-            return {
-              assetId: value.assetId,
-              filename: value.filename,
-              kind: value.kind,
-              mediaType: value.mediaType,
-              size: value.size,
-              relativePath: entry.relativePath,
-            };
+          const byDraftId = new Map(
+            files.map(({ assetId }, index) => [assetId, prepared[index]])
+          );
+          const document = contentDocument.parse({
+            ...draft,
+            doc: {
+              ...draft.doc,
+              content: draft.doc.content.map((node) =>
+                mapContentAssets(node, (entry) => {
+                  const stored = byDraftId.get(entry.attrs.assetId);
+                  if (!stored) {
+                    throw new ORPCError("BAD_REQUEST");
+                  }
+                  return {
+                    type: stored.kind,
+                    attrs: {
+                      assetId: stored.assetId,
+                      filename: stored.filename,
+                      mediaType: stored.mediaType,
+                      size: stored.size,
+                      relativePath: entry.attrs.relativePath,
+                      alt: entry.attrs.alt,
+                    },
+                  };
+                })
+              ),
+            },
           });
-          return await publishCapture(ownerId, input, stored, sources, persist);
+          return await publishCapture(
+            ownerId,
+            input,
+            document,
+            sources,
+            persist,
+            new Set(prepared.map(({ assetId }) => assetId))
+          );
         }
       );
     }),

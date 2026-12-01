@@ -1,6 +1,6 @@
 # Ortak Blok Tabanlı İçerik Editörü ve Sunumu
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -13,7 +13,7 @@ New Item'da kullanıcı tek bir blok tabanlı Tiptap editöründe sıralı karma
 ## User Stories
 
 1. Kütüphane sahibi olarak bir metin, kod, URL, görsel veya dosyayı doğrudan yapıştırıp kaydedebilmek istiyorum; hızlı kayıt ek adım gerektirmesin.
-2. Bir Item'da başlıklar, listeler, tablo, kod, bağlantılar ve görselleri tek bir düzenlenebilir dokümanda bir araya getirmek istiyorum.
+2. Bir Item'da başlıklar, listeler, tablo, kod, bağlantılar ve görselleri tek bir düzenlenebilir dokümanda bir araya getirmek; metni sınırlı yazı tipi, boyut, renk, vurgu ve hizalama seçenekleriyle biçimlendirmek istiyorum.
 3. Slash menu ve toolbar ile blok eklemek, değiştirmek ve sıralamak; kodun dilini, dosya adını ve kullanım bağlamını kaydetmek istiyorum.
 4. Dosyaları ve gerçek görselleri kaydetmeden önce görmek, kaldırmak ve özgün yollarını korumak istiyorum.
 5. Ayrıntıda oluşturduğum yapıyı aynı sırayla ve okunabilir biçimde görmek, özgün kodu/metni kopyalamak ve dosyaları indirmek istiyorum.
@@ -22,11 +22,12 @@ New Item'da kullanıcı tek bir blok tabanlı Tiptap editöründe sıralı karma
 ## Implementation Decisions
 
 - Bu ek faz Spec 04/05'i yeniden açmaz; tamamlanmış davranışların üzerine ortak içerik altyapısı ve kullanıcı deneyimi ekler. Spec 06'dan önce tamamlanır.
-- [Tech Stack](../../TECH-STACK.md) birincil seçimleri geçerli: Tiptap 3.35.0 (React, Core, PM, StarterKit, TableKit, TaskList/TaskItem, CodeBlock, Suggestion ve Placeholder), ortak Shiki 4.6.0 ve prosemirror-highlight 0.16.0, salt okunur `@tiptap/static-renderer`, shadcn/Base UI, Lucide. Dosya paste/drop için mevcut react-dropzone ve Tiptap FileHandler kullanılır. Sürümü belirtilmemiş gerekli paketler uyumlu sürümde pinlenir; bağımlılıklar ihtiyaç halinde eklenir.
+- [Tech Stack](../../TECH-STACK.md) birincil seçimleri geçerli: Tiptap 3.35.0 (React, Core, PM, StarterKit, TableKit, TaskList/TaskItem, CodeBlock, Suggestion, Placeholder, TextStyle/Color/FontFamily/FontSize, TextAlign ve Highlight), ortak Shiki 4.6.0 ve prosemirror-highlight 0.16.0, salt okunur `@tiptap/static-renderer`, shadcn/Base UI, Lucide. Dosya paste/drop için mevcut react-dropzone ve Tiptap FileHandler kullanılır. Sürümü belirtilmemiş gerekli paketler uyumlu sürümde pinlenir; bağımlılıklar ihtiyaç halinde eklenir.
 - Tiptap dokümanı sürümlü kanonik Content sözleşmesidir. Strict Zod attribute/node doğrulaması ve ProseMirror `nodeFromJSON().check()` uygulanır. Desteklenen node/mark listesi açıkça tanımlanır; bilinmeyen, geçersiz veya izinsiz referans kabul edilmez. Kullanıcı HTML'i ya da kodu çalıştırılmaz. Geçici taslak asset referansları kalıcı dokümana yazılmaz.
 - Ortak `items/content/` modülü node şeması, mevcut format dönüşümü, düz metin/kod/Markdown serialization ve asset referanslarını yönetir. Editör ve salt okunur renderer aynı şemayı kullanır. PostgreSQL'de tek kanonik içerik kaynağı bulunur; kalıcı iki ayrı içerik kopyası senkronize edilmez. Asset ilişkileri aynı işlemde tutarlı kalır; domain/route/query sınırları ve owner erişimi korunur.
 - Mevcut sıralı Content kayıtları kayıpsız dönüştürülür; düz metin/kodun boşlukları, satır sonları, dil/dosya adı/usage, link URL'leri, asset kimlikleri, özgün adlar/yollar ve baytlar korunur. Item kimliği, Source, Notes, Origin, Membership, bağımsız durum eksenleri ve Created/Updated zamanları dönüşüm nedeniyle değişmez. Dönüşüm ve geçiş eski capture ile uyumlu olmalı; veri silme veya yeniden upload gerekmez. Geçersiz dönüşüm açıkça reddedilir.
-- Rich text: paragraf, heading, bold/italic/strike, inline code, liste, task list, blockquote, table, codeblock, bağlantı ve özel görsel/dosya node'ları. Blok ekleme/düzenleme toolbar ve slash menu ile yapılır; markdown biçimlendirme kısayolları desteklenir. Düz metin/prompt/kod paste'inde özgün içerik sessizce değiştirilmez. Kod düzenleyicide Shiki renklendirmesi, dil seçimi, filename ve usage alanları, plain text fallback bulunur. Kod hiçbir zaman çalıştırılmaz.
+- Rich text: paragraf, heading (1–6), bold/italic/underline/strike, inline code, font family/size ve sınırlı renk/highlight paletleri, hizalama, liste (girinti), task list, blockquote, table (satır/sütun, hücre işlemleri), horizontal rule, codeblock, bağlantı ve özel görsel/dosya node'ları. Görünüm zoom'u yalnız editör oturumuna aittir. Blok ekleme/düzenleme toolbar ve slash menu ile yapılır; markdown biçimlendirme kısayolları desteklenir. Düz metin/prompt/kod paste'inde özgün içerik sessizce değiştirilmez. Kod düzenleyicide Shiki renklendirmesi, dil seçimi, filename ve usage alanları, plain text fallback bulunur. Kod hiçbir zaman çalıştırılmaz.
+- Yeni rich Content için Spec 04 karma kayıt üst sınırı 20 anlamlı üst düzey blok olarak uygulanır; liste/tablo iç yapısı tek üst düzey bloktur, boş düzenleme paragrafları sayılmaz. En fazla 20 dosya ve mevcut byte limitleri ayrı olarak korunur.
 - Tiptap editör, selection, undo/redo ve içerik işlemlerinin sahibidir; Form başlık/metadata taslağını, validation ve submit sürecini; Query oRPC çağrısını yönetir. Editörün tamamı React state'e kopyalanarak ikinci bir editor state oluşturulmaz. Editör gerektiğinde lazy-loaded; salt okunur ekranda düzenleme runtime'ı yüklenmez.
 - Kayıt taslağında File/Blob referansları ve geçici browser URL'leri ile gerçek görsel önizlemesi yapılır; kaldırılan/iptal edilen önizleme kaynakları serbest bırakılır. Save sırasında mevcut ortak asset hazırlama servisi ile özgün byte'lar private R2'ye aktarılır, asset kimlikleri geçici node referanslarını değiştirir ve Item/Content/Source/Membership atomik yayımlanır. Hata halinde yarım Item görünmez, taslak ve hedefler korunur, gereksiz hazırlanmış nesneler temizlenir. Disk staging/fallback veya public URL yoktur.
 - İki eylemli hızlı capture, otomatik Title, açık Collection/Inbox hedefi, duplicate Source uyarısı, mevcut Item'ı açma, Source/Notes ayrımı korunur. Açıkça eklenen link blokları ve explicit Source URL'leri mevcut tekrar politikasına tabidir; prose içindeki inline link tek başına explicit Source yerine geçmez. Kaydetme başarısı mevcut tek Item detail kimliğini açabilmelidir.

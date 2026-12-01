@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
+import { assetReferences, originalText } from "./content/serialization";
+
+// Shared Content contract for other layers (database schema and migration).
+export { webUrl } from "./content/schema";
+export type { ContentDocument } from "./content/schema";
+
 export const itemTypes = [
   "Reference",
   "Recipe",
@@ -15,10 +22,6 @@ export const stances = [
   "alternative",
   "avoid",
 ] as const;
-const webUrl = z.url({
-  protocol: /^https?$/u,
-  error: "Enter an HTTP or HTTPS URL.",
-});
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -33,21 +36,6 @@ const codeContent = textContent.extend({
   filename: z.string().max(1024).optional(),
   usage: z.string().max(10_000).optional(),
 });
-const relativePath = z
-  .string()
-  .max(4096)
-  .refine(
-    (value) =>
-      !value.includes("\\") &&
-      !value.includes(":") &&
-      !value.includes("\0") &&
-      value
-        .split("/")
-        .every(
-          (segment) => segment !== "" && segment !== "." && segment !== ".."
-        ),
-    "Enter a relative file path."
-  );
 const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureFileSizeLimit = 25 * 1024 * 1024;
 const captureTotalFileSizeLimit = 100 * 1024 * 1024;
@@ -64,7 +52,6 @@ const captureContent = z.discriminatedUnion("kind", [
   linkContent,
   fileContent,
 ]);
-export type CaptureContent = z.input<typeof captureContent>;
 
 const sourceFields = z.object({
   url: webUrl.optional(),
@@ -76,7 +63,7 @@ const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
   "Enter Source information."
 );
-export const captureContentArray = z
+const captureContentArray = z
   .array(captureContent)
   .min(1, "Add at least one Content entry.")
   .max(captureContentLimit, "Add at most 20 Content entries.")
@@ -88,10 +75,55 @@ export const captureContentArray = z
       ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
+export const documentCapture = z
+  .strictObject({
+    document: contentDocumentShape,
+    files: z
+      .array(
+        z.strictObject({
+          assetId: z.uuid(),
+          file: z
+            .file()
+            .max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
+        })
+      )
+      .max(captureContentLimit),
+  })
+  .refine(
+    ({ document }) =>
+      document.doc.content.filter(
+        (node) =>
+          node.type === "horizontalRule" || originalText(node).trim().length > 0
+      ).length <= captureContentLimit,
+    "Add at most 20 Content entries."
+  )
+  .refine(
+    ({ files }) =>
+      files.reduce((total, entry) => total + entry.file.size, 0) <=
+      captureTotalFileSizeLimit,
+    "The combined file size must be at most 100 MiB."
+  )
+  .refine(({ document, files }) => {
+    const ids = new Set(files.map(({ assetId }) => assetId));
+    const referenced = new Set(
+      assetReferences(document).map(({ assetId }) => assetId)
+    );
+    return (
+      ids.size === files.length &&
+      ids.size === referenced.size &&
+      [...referenced].every((id) => ids.has(id))
+    );
+  }, "Every draft file must correspond to a Content attachment.")
+  .refine(
+    ({ document }) =>
+      document.doc.content.some((node) => originalText(node).trim().length > 0),
+    "Enter content."
+  );
+export type DocumentCapture = z.infer<typeof documentCapture>;
 export const captureInput = z.object({
   allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1, "Enter a title.").max(300),
-  content: z.union([captureContent, captureContentArray]),
+  content: z.union([documentCapture, captureContent, captureContentArray]),
   sources: z.array(sourceInput).max(20, "Add at most 20 Sources.").optional(),
   notes: z.string().max(1_000_000).optional(),
   collectionIds: z
@@ -140,7 +172,7 @@ export type Origin = z.infer<typeof origin>;
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
-  content: z.array(storedContent),
+  content: contentDocumentShape,
   sources: z.array(
     sourceFields.extend({ url: webUrl.nullable(), metadata: linkMetadata })
   ),
@@ -162,17 +194,17 @@ export const capturedItem = z.object({
 
 export type CapturedItem = z.infer<typeof capturedItem>;
 
-// The owner detail read keeps the original ordered Content representation.
+// Detail exposes the versioned canonical Content document.
 export const itemDetail = capturedItem
   .pick({
     id: true,
     title: true,
     itemType: true,
-    content: true,
     sources: true,
     notes: true,
   })
   .extend({
+    content: contentDocumentShape,
     origin,
     description: z.string().nullable(),
     usage: z.string().nullable(),

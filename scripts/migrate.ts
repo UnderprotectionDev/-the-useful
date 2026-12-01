@@ -1,6 +1,6 @@
 import { SQL } from "bun";
-import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
+
+import { migrateDatabase } from "../src/db/migrate.server";
 
 const url = Bun.env.DATABASE_DIRECT_URL;
 if (url === undefined || url.length === 0) {
@@ -9,7 +9,7 @@ if (url === undefined || url.length === 0) {
 
 const client = new SQL(url);
 try {
-  await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
+  await migrateDatabase(client);
 } finally {
   await client.close();
 }

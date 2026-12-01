@@ -11,7 +11,7 @@ import {
   hasActiveDialog,
   isEditing,
 } from "@/features/items/ui/forms/capture-draft";
-import type { CaptureDraft } from "@/features/items/ui/forms/capture-draft";
+import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 
 export const CaptureBoundary = ({
@@ -23,7 +23,7 @@ export const CaptureBoundary = ({
 }) => {
   const hydrated = useHydrated();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState<CaptureDraft | null>(null);
+  const [draft, setDraft] = useState<CaptureDefaults | null>(null);
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
     noPaste: true,

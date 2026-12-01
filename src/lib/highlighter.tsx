@@ -64,9 +64,14 @@ const getLanguage = (language: string) => {
   return aliases[name] ?? null;
 };
 
-// Loads a language and returns a highlighter for it, or null for a language
-// that is not listed.
-export const loadHighlighter = async (language: string) => {
+export const shikiThemes = {
+  light: "github-light-high-contrast",
+  dark: "github-dark-high-contrast",
+} as const;
+
+// Loads the shared Shiki instance with a language's grammar, or returns null
+// for a language that is not listed.
+export const loadGrammar = async (language: string) => {
   const lang = getLanguage(language);
 
   if (!lang) {
@@ -79,6 +84,20 @@ export const loadHighlighter = async (language: string) => {
     await shiki.loadLanguage(languages[lang]);
   }
 
+  return { shiki, lang };
+};
+
+// Loads a language and returns a highlighter for it, or null for a language
+// that is not listed.
+export const loadHighlighter = async (language: string) => {
+  const loaded = await loadGrammar(language);
+
+  if (!loaded) {
+    return null;
+  }
+
+  const { shiki, lang } = loaded;
+
   return {
     // Returns one React node per line, and the grammar state after the last
     // line. Pass that state back to continue where the code left off.
@@ -86,10 +105,7 @@ export const loadHighlighter = async (language: string) => {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: {
-            light: "github-light-high-contrast",
-            dark: "github-dark-high-contrast",
-          },
+          themes: shikiThemes,
           defaultColor: false,
           grammarState: state,
         }).tokens;
