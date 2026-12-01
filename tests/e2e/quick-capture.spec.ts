@@ -209,3 +209,125 @@ for (const sample of samples) {
     expect(denied.status()).toBe(401);
   });
 }
+
+test("mixed capture saves text, code context, link, Source, Notes and original files after a failed submission", async ({
+  page,
+}) => {
+  await paste(page, "Original mixed text");
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await dialog.getByRole("button", { name: "Add code" }).press("Enter");
+  await dialog.getByLabel("Content 2", { exact: true }).fill("const x = 1;\n");
+  await dialog.getByLabel("Language 2", { exact: true }).fill("TypeScript");
+  await dialog.getByLabel("Filename 2", { exact: true }).fill("x.ts");
+  await dialog.getByLabel("Usage 2", { exact: true }).fill("Navigation module");
+  await dialog.getByRole("button", { name: "Add link" }).press("Enter");
+  await dialog
+    .getByLabel("Content 3", { exact: true })
+    .fill("http://localhost/mixed-link");
+  await dialog.getByLabel("Choose a file").setInputFiles(
+    samples.map((sample) => ({
+      name: sample.filename,
+      mimeType: sample.type,
+      buffer: Buffer.from(sample.bytes),
+    }))
+  );
+  await dialog.getByLabel("Relative path 4").fill("images/pixel.png");
+  await dialog.getByLabel("Relative path 5").fill("src/original.bin");
+  await dialog.getByText("Source and Notes", { exact: true }).press("Enter");
+  await dialog.getByRole("button", { name: "Add Source" }).press("Enter");
+  await dialog
+    .getByLabel("URL 1", { exact: true })
+    .fill("http://localhost/mixed-source");
+  await dialog.getByLabel("Project 1", { exact: true }).fill("Library");
+  await dialog.getByLabel("Commit 1", { exact: true }).fill("abc123");
+  await dialog.getByLabel("Document 1", { exact: true }).fill("Reference");
+  await dialog.getByLabel("Notes", { exact: true }).fill("My context");
+  await dialog
+    .getByRole("checkbox", { name: "Design", exact: true })
+    .press("Space");
+  await dialog
+    .getByRole("checkbox", { name: "Engineering", exact: true })
+    .press("Space");
+  await page.route(
+    "**/api/rpc/items/capture",
+    async (route) => {
+      await route.abort("failed");
+    },
+    { times: 1 }
+  );
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await save.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Unable to save Item");
+  await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue(
+    "My context"
+  );
+  await expect(dialog.getByLabel("Relative path 5")).toHaveValue(
+    "src/original.bin"
+  );
+  await expect(dialog.getByLabel("Content 2", { exact: true })).toHaveValue(
+    "const x = 1;\n"
+  );
+  const response = page.waitForResponse((result) =>
+    result.url().endsWith("/api/rpc/items/capture")
+  );
+  await save.press("Enter");
+  const result = await response;
+  expect(result.ok()).toBe(true);
+  const saved = z
+    .object({
+      json: z.object({
+        content: z.array(
+          z.object({ kind: z.string(), assetId: z.uuid().optional() }).loose()
+        ),
+        sources: z.array(z.object({ url: z.string() }).loose()),
+        notes: z.string(),
+        collectionIds: z.array(z.uuid()),
+      }),
+    })
+    .parse(await result.json()).json;
+  expect(saved).toMatchObject({
+    notes: "My context",
+    content: [
+      { kind: "text", text: "Original mixed text" },
+      {
+        kind: "code",
+        text: "const x = 1;\n",
+        language: "TypeScript",
+        filename: "x.ts",
+        usage: "Navigation module",
+      },
+      { kind: "link", url: "http://localhost/mixed-link" },
+      {
+        kind: "image",
+        filename: "pixel.png",
+        relativePath: "images/pixel.png",
+      },
+      {
+        kind: "file",
+        filename: "original.bin",
+        relativePath: "src/original.bin",
+      },
+    ],
+    sources: [
+      {
+        url: "http://localhost/mixed-source",
+        project: "Library",
+        commit: "abc123",
+        document: "Reference",
+      },
+      { url: "http://localhost/mixed-link" },
+    ],
+  });
+  expect(saved.collectionIds).toHaveLength(2);
+  await Promise.all(
+    samples.map(async (sample, index) => {
+      const entry = saved.content[index + 3];
+      const downloaded = await page.request.get(
+        `/api/assets/${entry?.assetId}`
+      );
+      expect(downloaded.ok()).toBe(true);
+      expect([...(await downloaded.body())]).toEqual(sample.bytes);
+    })
+  );
+  await expect(dialog).toHaveCount(0);
+});

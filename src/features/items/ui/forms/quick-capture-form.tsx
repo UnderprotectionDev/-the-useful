@@ -20,10 +20,19 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { collectionPath } from "@/features/collections/public";
 import { captureInput, itemTypes, stances } from "@/features/items/schemas";
-import type { CaptureInput } from "@/features/items/schemas";
+import type { CaptureContent } from "@/features/items/schemas";
+import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
 import {
   captureDefaults,
-  classifyText,
+  captureDraftInput,
+  deriveTitle,
+  draftContent,
+  fileContent,
+  isEmptyContent,
+} from "@/features/items/ui/components/capture-draft";
+import type {
+  CaptureDraft,
+  DraftContent,
 } from "@/features/items/ui/components/capture-draft";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -32,7 +41,7 @@ export const QuickCaptureForm = ({
   onClose,
   onSaved,
 }: {
-  defaults: CaptureInput;
+  defaults: CaptureDraft;
   onClose: () => void;
   onSaved: () => void;
 }) => {
@@ -42,30 +51,47 @@ export const QuickCaptureForm = ({
   const saveRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  const contentLabels = { link: "URL", code: "Code", text: "Text" };
   const mutation = useMutation(rpcQuery.items.capture.mutationOptions());
   const form = useForm({
     defaultValues: defaults,
-    validators: { onSubmit: captureInput },
+    validators: { onSubmit: captureDraftInput },
     onSubmit: async ({ value }) => {
-      await mutation.mutateAsync(value);
+      await mutation.mutateAsync(captureInput.parse(value));
       onSaved();
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
+  const setDerivedTitle = (entry: DraftContent) => {
+    if (form.getFieldMeta("title")?.isDirty !== true) {
+      form.setFieldValue("title", deriveTitle(entry), { dontUpdateMeta: true });
+    }
+  };
+  const appendContent = (entries: DraftContent[]) => {
+    const current = form.getFieldValue("content");
+    const [first] = current;
+    if (first && current.length === 1 && isEmptyContent(first)) {
+      form.setFieldValue("content", entries);
+      const [entry] = entries;
+      if (entry) {
+        setDerivedTitle(entry);
+      }
+    } else {
+      form.setFieldValue("content", [...current, ...entries]);
+    }
+  };
+  const addContent = (entry: CaptureContent) => {
+    appendContent([draftContent(entry)]);
+  };
   const dropzone = useDropzone({
-    multiple: false,
+    multiple: true,
     noClick: true,
     noKeyboard: true,
+    noPaste: true,
     disabled: isSubmitting,
-    onDrop: ([file]) => {
-      if (file) {
-        const next = captureDefaults(file);
-        form.setFieldValue("content", next.content);
-        if (form.getFieldMeta("title")?.isDirty !== true) {
-          form.setFieldValue("title", next.title, { dontUpdateMeta: true });
-        }
+    onDrop: (files, rejections) => {
+      if (files.length > 0 && rejections.length === 0) {
+        appendContent(files.map(fileContent));
       }
     },
   });
@@ -81,6 +107,13 @@ export const QuickCaptureForm = ({
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
         initialFocus={defaults.title ? saveRef : contentRef}
+        onPaste={(event) => {
+          const files = [...event.clipboardData.files];
+          if (!isSubmitting && files.length > 0) {
+            event.preventDefault();
+            appendContent(files.map(fileContent));
+          }
+        }}
         showCloseButton={!isSubmitting}
       >
         <DialogTitle>New Item</DialogTitle>
@@ -122,61 +155,78 @@ export const QuickCaptureForm = ({
               </div>
             )}
           </form.Field>
-          <form.Field name="content">
-            {(field) => {
-              const content = field.state.value;
-              return (
-                <div {...dropzone.getRootProps({ className: "space-y-2" })}>
-                  <input
-                    {...dropzone.getInputProps({
-                      "aria-label": "Choose a file",
-                    })}
-                  />
-                  {"file" in content ? (
-                    <div className="space-y-2 rounded-lg border p-3">
-                      <p className="font-medium break-all">
-                        {content.file.name}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {content.file.size} bytes
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
+          <form.Field name="content" mode="array">
+            {(field) => (
+              <div {...dropzone.getRootProps({ className: "space-y-2" })}>
+                <input
+                  {...dropzone.getInputProps({ "aria-label": "Choose a file" })}
+                />
+                {field.state.value.map((entry, index) => (
+                  <form.Field key={entry.draftId} name={`content[${index}]`}>
+                    {(entryField) => (
+                      <CaptureContentFields
+                        content={entryField.state.value}
+                        index={index}
                         disabled={isSubmitting}
-                        onClick={() => {
-                          field.handleChange({ kind: "text", text: "" });
+                        firstRef={index === 0 ? contentRef : undefined}
+                        onChange={(next) => {
+                          entryField.handleChange(next);
+                          if (index === 0) {
+                            setDerivedTitle(next);
+                          }
                         }}
-                      >
-                        Remove file
-                      </Button>
-                    </div>
-                  ) : (
-                    <>
-                      <Label htmlFor={`${id}-content`}>Content</Label>
-                      <Textarea
-                        id={`${id}-content`}
-                        ref={contentRef}
-                        disabled={isSubmitting}
-                        className="max-h-48 overflow-y-auto"
-                        value={"url" in content ? content.url : content.text}
-                        onChange={(event) => {
-                          const { value } = event.target;
-                          field.handleChange(classifyText(value));
-                          if (form.getFieldMeta("title")?.isDirty !== true) {
-                            form.setFieldValue(
-                              "title",
-                              captureDefaults(value).title,
-                              { dontUpdateMeta: true }
-                            );
+                        onRemove={() => {
+                          if (field.state.value.length === 1) {
+                            const blank = captureDefaults("");
+                            field.handleChange(blank.content);
+                            if (form.getFieldMeta("title")?.isDirty !== true) {
+                              form.setFieldValue("title", blank.title, {
+                                dontUpdateMeta: true,
+                              });
+                            }
+                          } else {
+                            const [, replacement] = field.state.value;
+                            field.removeValue(index);
+                            if (index === 0 && replacement) {
+                              setDerivedTitle(replacement);
+                            }
                           }
                         }}
                       />
-                      <p className="text-muted-foreground">
-                        {contentLabels[content.kind]}
-                      </p>
-                    </>
-                  )}
+                    )}
+                  </form.Field>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      addContent({ kind: "text", text: "" });
+                    }}
+                  >
+                    Add text
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      addContent({ kind: "code", text: "" });
+                    }}
+                  >
+                    Add code
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      addContent({ kind: "link", url: "" });
+                    }}
+                  >
+                    Add link
+                  </Button>
                   <Button
                     variant="outline"
                     type="button"
@@ -187,24 +237,94 @@ export const QuickCaptureForm = ({
                   >
                     Choose file
                   </Button>
-                  {dropzone.fileRejections.length > 0 && (
-                    <p role="alert" className="text-destructive">
-                      Choose a single file.
-                    </p>
-                  )}
-                  {field.state.meta.errors.map((error) => (
-                    <p
-                      key={error?.message}
-                      role="alert"
-                      className="text-destructive"
-                    >
-                      {error?.message}
-                    </p>
-                  ))}
                 </div>
-              );
-            }}
+                {dropzone.fileRejections.length > 0 && (
+                  <p role="alert" className="text-destructive">
+                    Unable to add files.
+                  </p>
+                )}
+              </div>
+            )}
           </form.Field>
+          <details className="space-y-3">
+            <summary className="cursor-pointer font-medium">
+              Source and Notes
+            </summary>
+            <form.Field name="sources" mode="array">
+              {(field) => (
+                <div className="space-y-2">
+                  {field.state.value.map((source, index) => (
+                    <form.Field key={source.draftId} name={`sources[${index}]`}>
+                      {(entry) => (
+                        <fieldset className="space-y-2 rounded-lg border p-3">
+                          <legend>Source {index + 1}</legend>
+                          {(
+                            ["url", "project", "commit", "document"] as const
+                          ).map((key) => (
+                            <div className="space-y-1" key={key}>
+                              <Label htmlFor={`${source.draftId}-${key}`}>
+                                {key === "url"
+                                  ? "URL"
+                                  : key.charAt(0).toUpperCase() +
+                                    key.slice(1)}{" "}
+                                {index + 1}
+                              </Label>
+                              <Input
+                                id={`${source.draftId}-${key}`}
+                                disabled={isSubmitting}
+                                value={entry.state.value[key] ?? ""}
+                                onChange={(event) => {
+                                  entry.handleChange({
+                                    ...entry.state.value,
+                                    [key]: event.target.value || undefined,
+                                  });
+                                }}
+                              />
+                            </div>
+                          ))}
+                          <Button
+                            variant="outline"
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              field.removeValue(index);
+                            }}
+                          >
+                            Remove Source {index + 1}
+                          </Button>
+                        </fieldset>
+                      )}
+                    </form.Field>
+                  ))}
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      field.pushValue({ draftId: crypto.randomUUID() });
+                    }}
+                  >
+                    Add Source
+                  </Button>
+                </div>
+              )}
+            </form.Field>
+            <form.Field name="notes">
+              {(field) => (
+                <div className="space-y-2">
+                  <Label htmlFor={`${id}-notes`}>Notes</Label>
+                  <Textarea
+                    id={`${id}-notes`}
+                    disabled={isSubmitting}
+                    value={field.state.value ?? ""}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value);
+                    }}
+                  />
+                </div>
+              )}
+            </form.Field>
+          </details>
           <form.Field name="collectionIds">
             {(field) => (
               <fieldset className="space-y-2">

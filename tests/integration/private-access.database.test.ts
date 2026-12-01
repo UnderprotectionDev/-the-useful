@@ -400,6 +400,102 @@ test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     expect(new Set(filesAfterRejectedCapture)).toEqual(
       new Set(filesBeforeRejectedCapture)
     );
+    const imageBytes = Uint8Array.from(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqioAAAAASUVORK5CYII=",
+        "base64"
+      )
+    );
+    const mixed = {
+      title: "Mixed reference",
+      notes: "Personal context, not the Source",
+      sources: [
+        {
+          url: "http://localhost/project",
+          project: "UI",
+          commit: "abc123",
+          document: "Guide",
+        },
+        { project: "Offline project", document: "Design notes" },
+      ],
+      content: [
+        { kind: "text" as const, text: " Original notes\r\n" },
+        {
+          kind: "code" as const,
+          text: code,
+          language: "typescript",
+          filename: "example.ts",
+          usage: "In the navigation module",
+        },
+        { kind: "link" as const, url: "http://localhost/reference/mixed" },
+        {
+          kind: "image" as const,
+          file: new File([imageBytes], "pixel.png"),
+          relativePath: "images/pixel.png",
+        },
+        {
+          kind: "file" as const,
+          file: new File([original], "exact.bin"),
+          relativePath: "src/exact.bin",
+        },
+      ],
+      collectionIds: [design.id, child.id],
+    };
+    const mixedItem = await libraryClient(first.headers).items.capture(mixed);
+    expect(mixedItem).toMatchObject({
+      title: mixed.title,
+      notes: mixed.notes,
+      collectionIds: [design.id, child.id],
+      sources: [
+        { ...mixed.sources[0], metadata: {} },
+        { ...mixed.sources[1], url: null, metadata: {} },
+        { url: "http://localhost/reference/mixed", metadata: {} },
+      ],
+      content: [
+        mixed.content[0],
+        mixed.content[1],
+        mixed.content[2],
+        {
+          kind: "image",
+          filename: "pixel.png",
+          relativePath: "images/pixel.png",
+        },
+        { kind: "file", filename: "exact.bin", relativePath: "src/exact.bin" },
+      ],
+    });
+    await Promise.all(
+      (
+        [
+          [3, imageBytes],
+          [4, original],
+        ] as const
+      ).map(async ([index, bytes]) => {
+        const entry = mixedItem.content[index];
+        if (!entry || !("assetId" in entry)) {
+          throw new Error("Missing original attachment");
+        }
+        const download = await downloadAsset(
+          fileRequest(second.headers),
+          entry.assetId
+        );
+        expect(download.status).toBe(200);
+        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+      })
+    );
+    const beforeMixedFailure = await readdir(directory);
+    const [mixedFailure] = await Promise.allSettled([
+      libraryClient(first.headers).items.capture({
+        ...mixed,
+        collectionIds: [crypto.randomUUID()],
+      }),
+    ]);
+    expect(mixedFailure).toMatchObject({
+      status: "rejected",
+      reason: { code: "NOT_FOUND" },
+    });
+    expect(new Set(await readdir(directory))).toEqual(
+      new Set(beforeMixedFailure)
+    );
     const response = await downloadAsset(fileRequest(first.headers), assetId);
     expect(response.status).toBe(200);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);

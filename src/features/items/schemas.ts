@@ -21,18 +21,75 @@ const copiedText = z
   .max(1_000_000)
   .refine((value) => value.trim().length > 0, "Enter content.");
 const textContent = z.object({
-  kind: z.enum(["text", "code"]),
+  kind: z.literal("text"),
   text: copiedText,
 });
+const codeContent = textContent.extend({
+  kind: z.literal("code"),
+  language: z.string().max(100).optional(),
+  filename: z.string().max(1024).optional(),
+  usage: z.string().max(10_000).optional(),
+});
+const relativePath = z
+  .string()
+  .max(4096)
+  .refine(
+    (value) =>
+      !value.includes("\\") &&
+      !value.includes(":") &&
+      !value.includes("\0") &&
+      value
+        .split("/")
+        .every(
+          (segment) => segment !== "" && segment !== "." && segment !== ".."
+        ),
+    "Enter a relative file path."
+  );
 const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
   file: z.file().max(25 * 1024 * 1024),
+  relativePath: relativePath.optional(),
 });
 
+const captureContent = z.union([
+  textContent,
+  codeContent,
+  linkContent,
+  fileContent,
+]);
+export type CaptureContent = z.input<typeof captureContent>;
+
+const sourceFields = z.object({
+  url: webUrl.optional(),
+  project: z.string().trim().min(1).max(2000).optional(),
+  commit: z.string().trim().min(1).max(2000).optional(),
+  document: z.string().trim().min(1).max(2000).optional(),
+});
+const sourceInput = sourceFields.refine(
+  (source) => Object.values(source).some((value) => value !== undefined),
+  "Enter Source information."
+);
 export const captureInput = z.object({
   title: z.string().trim().min(1).max(300),
-  content: z.union([textContent, linkContent, fileContent]),
+  content: z.union([
+    captureContent,
+    z
+      .array(captureContent)
+      .min(1)
+      .max(20)
+      .refine(
+        (entries) =>
+          entries.reduce(
+            (total, entry) => total + ("file" in entry ? entry.file.size : 0),
+            0
+          ) <=
+          100 * 1024 * 1024,
+        "The combined file size must be at most 100 MiB."
+      ),
+  ]),
+  sources: z.array(sourceInput).max(20).optional(),
+  notes: z.string().max(1_000_000).optional(),
   collectionIds: z
     .array(z.uuid())
     .refine((ids) => new Set(ids).size === ids.length),
@@ -55,11 +112,13 @@ const linkMetadata = z.object({
 export type LinkMetadata = z.infer<typeof linkMetadata>;
 const storedContent = z.union([
   textContent,
+  codeContent,
   linkContent,
   z.object({
     kind: z.enum(["image", "file"]),
     assetId: z.uuid(),
     filename: z.string(),
+    relativePath: relativePath.optional(),
     mediaType: z.string(),
     size: z.number().nonnegative(),
   }),
@@ -70,7 +129,10 @@ export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
   content: z.array(storedContent),
-  sources: z.array(z.object({ url: webUrl, metadata: linkMetadata })),
+  sources: z.array(
+    sourceFields.extend({ url: webUrl.nullable(), metadata: linkMetadata })
+  ),
+  notes: z.string(),
   collectionIds: z.array(z.uuid()),
   itemType: z.enum(itemTypes).nullable(),
   stance: z.enum(stances),

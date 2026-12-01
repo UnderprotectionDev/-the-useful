@@ -35,6 +35,7 @@ export const item = pgTable("item", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   title: text().notNull(),
+  notes: text().notNull().default(""),
   itemType: itemType("item_type"),
   stance: stance().notNull().default("unspecified"),
   tags: text().array().notNull().default([]),
@@ -65,6 +66,9 @@ export const itemSource = pgTable("item_source", {
   itemId: uuid("item_id")
     .notNull()
     .references(() => item.id, { onDelete: "cascade" }),
-  url: text().notNull(),
+  url: text(),
+  project: text(),
+  commit: text(),
+  document: text(),
   metadata: jsonb().$type<LinkMetadata>().notNull().default({}),
 });

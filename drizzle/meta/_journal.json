@@ -43,6 +43,13 @@
       "when": 1796110393062,
       "tag": "0005_quick_capture",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796111033672,
+      "tag": "0006_mixed_capture",
+      "breakpoints": true
     }
   ]
 }

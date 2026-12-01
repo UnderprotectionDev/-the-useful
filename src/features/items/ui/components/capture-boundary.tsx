@@ -5,10 +5,10 @@ import { useDropzone } from "react-dropzone";
 
 import { Button } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
-import type { CaptureInput } from "@/features/items/schemas";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 
 import { captureDefaults, hasActiveDialog, isEditing } from "./capture-draft";
+import type { CaptureDraft } from "./capture-draft";
 
 export const CaptureBoundary = ({
   collectionId,
@@ -18,21 +18,21 @@ export const CaptureBoundary = ({
   children: ReactNode;
 }) => {
   const hydrated = useHydrated();
-  const [draft, setDraft] = useState<CaptureInput | null>(null);
+  const [draft, setDraft] = useState<CaptureDraft | null>(null);
   const dropzone = useDropzone({
-    multiple: false,
+    multiple: true,
     noClick: true,
     noKeyboard: true,
     noPaste: true,
     disabled: Boolean(draft),
-    onDrop: ([file], rejections, event) => {
+    onDrop: (files, rejections, event) => {
       if (isEditing(event.target) || isEditing(document.activeElement)) {
         return;
       }
-      if (file && !rejections.length) {
-        setDraft((current) => current ?? captureDefaults(file, collectionId));
+      if (files.length > 0 && !rejections.length) {
+        setDraft((current) => current ?? captureDefaults(files, collectionId));
       } else if (rejections.length > 0) {
-        toast.add({ title: "Drop a single file", type: "error" });
+        toast.add({ title: "Unable to capture files", type: "error" });
       }
     },
   });
@@ -51,15 +51,14 @@ export const CaptureBoundary = ({
       if (!clipboard) {
         return;
       }
-      const file = clipboard.files.item(0);
+      const files = [...clipboard.files];
       const text = clipboard.getData("text/plain");
-      if (clipboard.files.length > 1) {
-        event.preventDefault();
-        toast.add({ title: "Paste a single file", type: "error" });
-      } else if (file || text.trim()) {
+      if (files.length > 0 || text.trim()) {
         event.preventDefault();
         setDraft(
-          (current) => current ?? captureDefaults(file ?? text, collectionId)
+          (current) =>
+            current ??
+            captureDefaults(files.length > 0 ? files : text, collectionId)
         );
       }
     };
@@ -95,7 +94,7 @@ export const CaptureBoundary = ({
             New Item
           </Button>
           <span className="text-sm text-muted-foreground">
-            Paste content or drop a file anywhere here to capture.
+            Paste content or drop files anywhere here to capture.
           </span>
         </div>
         {children}

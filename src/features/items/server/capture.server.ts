@@ -3,24 +3,47 @@ import { ORPCError } from "@orpc/server";
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemContent, itemSource } from "@/db/schema/items";
-import { withCaptureAsset } from "@/features/assets/public.server";
+import { withCaptureAssets } from "@/features/assets/public.server";
 import { addInitialMemberships } from "@/features/collections/public.server";
 import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
+  CaptureContent,
   CaptureInput,
   StoredContent,
-  LinkMetadata,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { readLinkMetadata } from "./link-metadata.server";
 
+const prepareSources = async (
+  input: CaptureInput,
+  content: CaptureContent[]
+) => {
+  const sources = [...(input.sources ?? [])];
+  for (const entry of content) {
+    if (
+      entry.kind === "link" &&
+      !sources.some((source) => source.url === entry.url)
+    ) {
+      sources.push({ url: entry.url });
+    }
+  }
+  return await Promise.all(
+    sources.map(async (source) => ({
+      ...source,
+      url: source.url ?? null,
+      metadata:
+        source.url === undefined ? {} : await readLinkMetadata(source.url),
+    }))
+  );
+};
+
 const publishCapture = async (
   ownerId: string,
   input: CaptureInput,
-  content: StoredContent,
-  metadata: LinkMetadata,
-  persistAsset?: (tx: DatabaseTransaction) => Promise<void>
+  content: StoredContent[],
+  sources: Awaited<ReturnType<typeof prepareSources>>,
+  persistAssets: (tx: DatabaseTransaction) => Promise<void>
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -34,6 +57,7 @@ const publishCapture = async (
         id,
         ownerId,
         title: input.title,
+        notes: input.notes,
         itemType: input.itemType,
         stance: input.stance,
         tags: input.tags,
@@ -48,33 +72,52 @@ const publishCapture = async (
       id,
       input.collectionIds
     );
-    await persistAsset?.(tx);
+    await persistAssets(tx);
     const contents = await tx
       .insert(itemContent)
-      .values({
-        id: crypto.randomUUID(),
-        itemId: id,
-        position: 0,
-        content,
-        assetId: "assetId" in content ? content.assetId : null,
-      })
-      .returning({ content: itemContent.content });
-    const sources =
-      content.kind === "link"
-        ? await tx
+      .values(
+        content.map((entry, position) => ({
+          id: crypto.randomUUID(),
+          itemId: id,
+          position,
+          content: entry,
+          assetId: "assetId" in entry ? entry.assetId : null,
+        }))
+      )
+      .returning({
+        content: itemContent.content,
+        position: itemContent.position,
+      });
+    const storedSources =
+      sources.length === 0
+        ? []
+        : await tx
             .insert(itemSource)
-            .values({
-              id: crypto.randomUUID(),
-              itemId: id,
-              url: content.url,
-              metadata,
-            })
-            .returning({ url: itemSource.url, metadata: itemSource.metadata })
-        : [];
+            .values(
+              sources.map((source) => ({
+                ...source,
+                id: crypto.randomUUID(),
+                itemId: id,
+              }))
+            )
+            .returning({
+              url: itemSource.url,
+              project: itemSource.project,
+              commit: itemSource.commit,
+              document: itemSource.document,
+              metadata: itemSource.metadata,
+            });
     return {
       ...created,
       origin: "user" as const,
-      sources,
+      sources: storedSources.map(
+        ({ project, commit, document, ...source }) => ({
+          ...source,
+          ...(project === null ? {} : { project }),
+          ...(commit === null ? {} : { commit }),
+          ...(document === null ? {} : { document }),
+        })
+      ),
       content: contents.map((entry) => entry.content),
       collectionIds,
     };
@@ -87,17 +130,30 @@ export const items = {
     .output(capturedItem)
     .handler(async ({ input, context }) => {
       const ownerId = context.owner.id;
-      const { content } = input;
-      if ("file" in content) {
-        return await withCaptureAsset(
-          ownerId,
-          content.file,
-          async ({ persist, ...stored }) =>
-            await publishCapture(ownerId, input, stored, {}, persist)
-        );
-      }
-      const metadata =
-        content.kind === "link" ? await readLinkMetadata(content.url) : {};
-      return await publishCapture(ownerId, input, content, metadata);
+      const content = Array.isArray(input.content)
+        ? input.content
+        : [input.content];
+      const sources = await prepareSources(input, content);
+      const files = content.flatMap((entry) =>
+        "file" in entry ? [entry.file] : []
+      );
+      return await withCaptureAssets(
+        ownerId,
+        files,
+        async (prepared, persist) => {
+          const assets = prepared.values();
+          const stored = content.map((entry): StoredContent => {
+            if (!("file" in entry)) {
+              return entry;
+            }
+            const { value } = assets.next();
+            if (!value) {
+              throw new ORPCError("INTERNAL_SERVER_ERROR");
+            }
+            return { ...value, relativePath: entry.relativePath };
+          });
+          return await publishCapture(ownerId, input, stored, sources, persist);
+        }
+      );
     }),
 };
