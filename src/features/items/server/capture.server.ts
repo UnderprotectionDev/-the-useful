@@ -3,9 +3,12 @@ import { sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import { item, itemContent, itemSource } from "@/db/schema/items";
+import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { withCaptureAssets } from "@/features/assets/public.server";
 import { addInitialMemberships } from "@/features/collections/public.server";
+import { fromLegacyContent } from "@/features/items/content/legacy";
+import { assetReferences } from "@/features/items/content/serialization";
+import { assertAllowedAssetReferences } from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
 import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
@@ -55,7 +58,8 @@ const publishCapture = async (
   input: CaptureInput,
   content: StoredContent[],
   sources: Awaited<ReturnType<typeof prepareSources>>,
-  persistAssets: (tx: DatabaseTransaction) => Promise<void>
+  persistAssets: (tx: DatabaseTransaction) => Promise<void>,
+  preparedAssetIds: ReadonlySet<string>
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -68,6 +72,8 @@ const publishCapture = async (
       sources.flatMap((source) => (source.url === null ? [] : [source.url])),
       input.allowDuplicate
     );
+    const document = fromLegacyContent(content);
+    assertAllowedAssetReferences(document, preparedAssetIds);
     const id = crypto.randomUUID();
     const [created] = await tx
       .insert(item)
@@ -75,6 +81,7 @@ const publishCapture = async (
         id,
         ownerId,
         title: input.title,
+        content: document,
         notes: input.notes,
         itemType: input.itemType,
         stance: input.stance,
@@ -93,21 +100,14 @@ const publishCapture = async (
       input.collectionIds
     );
     await persistAssets(tx);
-    const contents = await tx
-      .insert(itemContent)
-      .values(
-        content.map((entry, position) => ({
-          id: crypto.randomUUID(),
-          itemId: id,
-          position,
-          content: entry,
-          assetId: "assetId" in entry ? entry.assetId : null,
-        }))
-      )
-      .returning({
-        content: itemContent.content,
-        position: itemContent.position,
-      });
+    const assetIds = [
+      ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
+    ];
+    if (assetIds.length) {
+      await tx
+        .insert(itemAsset)
+        .values(assetIds.map((assetId) => ({ itemId: id, assetId })));
+    }
     const storedSources =
       sources.length === 0
         ? []
@@ -125,7 +125,7 @@ const publishCapture = async (
       ...created,
       origin: "user" as const,
       sources: storedSources.map(serializeStoredSource),
-      content: contents.map((entry) => entry.content),
+      content,
       collectionIds,
     };
   });
@@ -167,7 +167,14 @@ export const items = {
               relativePath: entry.relativePath,
             };
           });
-          return await publishCapture(ownerId, input, stored, sources, persist);
+          return await publishCapture(
+            ownerId,
+            input,
+            stored,
+            sources,
+            persist,
+            new Set(prepared.map(({ assetId }) => assetId))
+          );
         }
       );
     }),

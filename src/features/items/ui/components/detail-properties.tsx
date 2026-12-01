@@ -7,6 +7,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { containsNodeType } from "@/features/items/content/serialization";
 import type { ItemDetail, Origin } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
@@ -89,10 +90,10 @@ const UsageAndScope = ({
 export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   const showSources =
     detail.sources.length > 0 &&
-    detail.content.some(({ kind }) => kind === "image" || kind === "link");
+    containsNodeType(detail.content.doc, "image", "linkBlock");
   const showUsage =
     (detail.usage !== null || detail.scope !== null) &&
-    detail.content.some(({ kind }) => kind === "code" || kind === "file");
+    containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
     <>
       {(showSources || showUsage) && (

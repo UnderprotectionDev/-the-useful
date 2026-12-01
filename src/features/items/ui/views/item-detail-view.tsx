@@ -31,9 +31,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       </header>
       <section aria-label="Content" className="space-y-4">
         <h2 className="text-xl font-semibold">Content</h2>
-        {detail.content.map((entry, index) => (
-          <DetailContent key={index} entry={entry} number={index + 1} />
-        ))}
+        <DetailContent document={detail.content} />
       </section>
       <DetailProperties detail={detail} />
     </article>

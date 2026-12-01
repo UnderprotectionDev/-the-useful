@@ -1,5 +1,5 @@
 import {
-  bigint,
+  customType,
   index,
   jsonb,
   pgEnum,
@@ -7,15 +7,12 @@ import {
   text,
   timestamp,
   uuid,
-  unique,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
+import type { ContentDocument } from "@/features/items/content/schema";
 import { itemTypes, stances } from "@/features/items/schemas";
-import type {
-  LinkMetadata,
-  Origin,
-  StoredContent,
-} from "@/features/items/schemas";
+import type { LinkMetadata, Origin } from "@/features/items/schemas";
 
 import { asset } from "./assets";
 import { user } from "./auth";
@@ -34,12 +31,22 @@ export const validity = pgEnum("item_validity", [
 ]);
 export const stance = pgEnum("item_stance", stances);
 export const itemType = pgEnum("item_type", itemTypes);
+// Bun.SQL natively encodes object parameters as JSONB. Drizzle's generic
+// jsonb mapper stringifies first, which would store a JSON string instead.
+const contentJson = customType<{
+  data: ContentDocument;
+  driverData: ContentDocument;
+}>({
+  dataType: () => "jsonb",
+});
+
 export const item = pgTable("item", {
   id: uuid().primaryKey(),
   ownerId: text("owner_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   title: text().notNull(),
+  content: contentJson().notNull(),
   notes: text().notNull().default(""),
   description: text(),
   usage: text(),
@@ -59,18 +66,17 @@ export const item = pgTable("item", {
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
 
-export const itemContent = pgTable(
-  "item_content",
+export const itemAsset = pgTable(
+  "item_asset",
   {
-    id: uuid().primaryKey(),
     itemId: uuid("item_id")
       .notNull()
       .references(() => item.id, { onDelete: "cascade" }),
-    position: bigint({ mode: "number" }).notNull(),
-    content: jsonb().$type<StoredContent>().notNull(),
-    assetId: uuid("asset_id").references(() => asset.id),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => asset.id),
   },
-  (table) => [unique("item_content_position").on(table.itemId, table.position)]
+  (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
 );
 export const itemSource = pgTable(
   "item_source",

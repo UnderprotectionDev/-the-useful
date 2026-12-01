@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
+
 export const itemTypes = [
   "Reference",
   "Recipe",
@@ -15,10 +17,6 @@ export const stances = [
   "alternative",
   "avoid",
 ] as const;
-const webUrl = z.url({
-  protocol: /^https?$/u,
-  error: "Enter an HTTP or HTTPS URL.",
-});
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -33,21 +31,6 @@ const codeContent = textContent.extend({
   filename: z.string().max(1024).optional(),
   usage: z.string().max(10_000).optional(),
 });
-const relativePath = z
-  .string()
-  .max(4096)
-  .refine(
-    (value) =>
-      !value.includes("\\") &&
-      !value.includes(":") &&
-      !value.includes("\0") &&
-      value
-        .split("/")
-        .every(
-          (segment) => segment !== "" && segment !== "." && segment !== ".."
-        ),
-    "Enter a relative file path."
-  );
 const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureFileSizeLimit = 25 * 1024 * 1024;
 const captureTotalFileSizeLimit = 100 * 1024 * 1024;
@@ -162,17 +145,17 @@ export const capturedItem = z.object({
 
 export type CapturedItem = z.infer<typeof capturedItem>;
 
-// The owner detail read keeps the original ordered Content representation.
+// Detail exposes the versioned canonical Content document.
 export const itemDetail = capturedItem
   .pick({
     id: true,
     title: true,
     itemType: true,
-    content: true,
     sources: true,
     notes: true,
   })
   .extend({
+    content: contentDocumentShape,
     origin,
     description: z.string().nullable(),
     usage: z.string().nullable(),

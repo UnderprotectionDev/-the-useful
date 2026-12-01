@@ -1,5 +1,7 @@
+import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
 import { ExternalLinkIcon, MaximizeIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -10,41 +12,49 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
-import type { StoredContent } from "@/features/items/schemas";
+import type {
+  ContentDocument,
+  ContentMark,
+  ContentNode,
+} from "@/features/items/content/schema";
+import { originalText } from "@/features/items/content/serialization";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
+import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
 
 const CodeContent = ({
-  entry,
+  node,
   number,
 }: {
-  entry: Extract<StoredContent, { kind: "code" }>;
+  node: Extract<ContentNode, { type: "codeBlock" }>;
   number: number;
 }) => {
-  const lines = useHighlightedCode(entry.text, entry.language ?? "");
+  const text = originalText(node);
+  const { language, filename, usage } = node.attrs ?? {};
+  const lines = useHighlightedCode(text, language ?? "");
   return (
     <div className="space-y-2">
       <CodeBlock>
         <CodeBlockHeader>
           <CodeBlockTitle className="wrap-break-word whitespace-normal">
-            {entry.filename ?? `Code ${number}`}
+            {filename ?? `Code ${number}`}
           </CodeBlockTitle>
-          {entry.language !== undefined && <span>{entry.language}</span>}
+          {language !== undefined && language !== null && (
+            <span>{language}</span>
+          )}
           <CodeBlockActions>
-            <CopyContent value={entry.text} label={`Copy code ${number}`} />
+            <CopyContent value={text} label={`Copy code ${number}`} />
           </CodeBlockActions>
         </CodeBlockHeader>
-        <CodeBlockContent aria-label={entry.filename ?? `Code ${number}`}>
+        <CodeBlockContent aria-label={filename ?? `Code ${number}`}>
           {lines.map((line, index) => (
             <CodeBlockLine key={index}>{line}</CodeBlockLine>
           ))}
         </CodeBlockContent>
       </CodeBlock>
-      {entry.usage !== undefined && (
-        <p className="text-sm wrap-break-word whitespace-pre-wrap">
-          {entry.usage}
-        </p>
+      {usage !== undefined && usage !== null && (
+        <p className="text-sm wrap-break-word whitespace-pre-wrap">{usage}</p>
       )}
     </div>
   );
@@ -101,31 +111,35 @@ const StoredImage = ({
 };
 
 const FileContent = ({
-  entry,
+  node,
 }: {
-  entry: Extract<StoredContent, { assetId: string }>;
+  node: Extract<ContentNode, { type: "image" | "file" }>;
 }) => (
   <div className="space-y-3 rounded-lg border p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 space-y-1">
-        <p className="font-medium wrap-break-word">{entry.filename}</p>
-        {entry.relativePath !== undefined && (
-          <p className="text-sm wrap-break-word text-muted-foreground">
-            {entry.relativePath}
-          </p>
-        )}
+        <p className="font-medium wrap-break-word">{node.attrs.filename}</p>
+        {node.attrs.relativePath !== undefined &&
+          node.attrs.relativePath !== null && (
+            <p className="text-sm wrap-break-word text-muted-foreground">
+              {node.attrs.relativePath}
+            </p>
+          )}
         <p className="text-xs text-muted-foreground">
-          {entry.kind === "image" ? "Stored image" : "Stored file"} ·{" "}
-          {entry.mediaType}
+          {node.type === "image" ? "Stored image" : "Stored file"} ·{" "}
+          {node.attrs.mediaType}
         </p>
       </div>
-      <DownloadContent assetId={entry.assetId} filename={entry.filename} />
+      <DownloadContent
+        assetId={node.attrs.assetId}
+        filename={node.attrs.filename}
+      />
     </div>
-    {entry.kind === "image" && (
+    {node.type === "image" && (
       <StoredImage
-        key={entry.assetId}
-        assetId={entry.assetId}
-        filename={entry.filename}
+        key={node.attrs.assetId}
+        assetId={node.attrs.assetId}
+        filename={node.attrs.filename}
       />
     )}
   </div>
@@ -143,43 +157,176 @@ export const ExternalContentLink = ({ url }: { url: string }) => (
   </a>
 );
 
-export const DetailContent = ({
-  entry,
-  number,
-}: {
-  entry: StoredContent;
-  number: number;
-}) => {
-  if ("assetId" in entry) {
-    return <FileContent entry={entry} />;
-  }
-  switch (entry.kind) {
-    case "text": {
+const blockNumber = (node: ContentNode, parent?: ContentNode) =>
+  parent && "content" in parent ? (parent.content?.indexOf(node) ?? 0) + 1 : 1;
+
+const listStyles = {
+  "1": "list-decimal",
+  a: "list-[lower-alpha]",
+  A: "list-[upper-alpha]",
+  i: "list-[lower-roman]",
+  I: "list-[upper-roman]",
+};
+const cellAlignment = {
+  left: "text-left",
+  center: "text-center",
+  right: "text-right",
+};
+
+const contentMapping: Parameters<
+  typeof renderJSONContentToReactElement<ContentMark, ContentNode>
+>[0] = {
+  nodeMapping: {
+    doc: ({ children }) => <div className="space-y-4">{children}</div>,
+    text: ({ node }) => (node.type === "text" ? node.text : null),
+    hardBreak: () => <br />,
+    paragraph: ({ node, parent, children }) => {
+      const plain =
+        node.type === "paragraph" &&
+        parent?.type === "doc" &&
+        node.content !== undefined &&
+        node.content.length > 0 &&
+        node.content.every(
+          (child) => child.type === "text" && (child.marks?.length ?? 0) === 0
+        );
+      const paragraph = (
+        <p className="wrap-break-word whitespace-pre-wrap">{children}</p>
+      );
+      if (!plain) {
+        return paragraph;
+      }
+      const number = blockNumber(node, parent);
       return (
         <div className="space-y-3 rounded-lg border p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium">Text {number}</p>
-            <CopyContent value={entry.text} label={`Copy text ${number}`} />
+            <CopyContent
+              value={originalText(node)}
+              label={`Copy text ${number}`}
+            />
           </div>
-          <p className="wrap-break-word whitespace-pre-wrap">{entry.text}</p>
+          {paragraph}
         </div>
       );
-    }
-    case "code": {
-      return <CodeContent entry={entry} number={number} />;
-    }
-    case "link": {
+    },
+    heading: ({ node, children }) => {
+      if (node.type !== "heading") {
+        return null;
+      }
+      const Heading = `h${node.attrs.level}` as const;
       return (
+        <Heading className="text-lg font-semibold wrap-break-word">
+          {children}
+        </Heading>
+      );
+    },
+    blockquote: ({ children }) => (
+      <blockquote className="space-y-2 border-l-2 pl-4 text-muted-foreground">
+        {children}
+      </blockquote>
+    ),
+    bulletList: ({ children }) => (
+      <ul className="list-disc space-y-1 pl-6">{children}</ul>
+    ),
+    orderedList: ({ node, children }) =>
+      node.type === "orderedList" ? (
+        <ol
+          start={node.attrs?.start}
+          type={node.attrs?.type ?? undefined}
+          className={cn("space-y-1 pl-6", listStyles[node.attrs?.type ?? "1"])}
+        >
+          {children}
+        </ol>
+      ) : null,
+    listItem: ({ children }) => <li>{children}</li>,
+    taskList: ({ children }) => <ul className="space-y-1 pl-2">{children}</ul>,
+    taskItem: ({ node, children }) =>
+      node.type === "taskItem" ? (
+        <li className="flex items-start gap-2">
+          <span aria-hidden="true">{node.attrs.checked ? "☑" : "☐"}</span>
+          <span className="sr-only">
+            {node.attrs.checked ? "Completed" : "Incomplete"}
+          </span>
+          <div>{children}</div>
+        </li>
+      ) : null,
+    table: ({ children }) => (
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse">
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    ),
+    tableRow: ({ children }) => <tr>{children}</tr>,
+    tableCell: ({ node, children }) =>
+      node.type === "tableCell" ? (
+        <td
+          colSpan={node.attrs?.colspan}
+          rowSpan={node.attrs?.rowspan}
+          className={cn(
+            "border p-2",
+            cellAlignment[node.attrs?.align ?? "left"]
+          )}
+        >
+          {children}
+        </td>
+      ) : null,
+    tableHeader: ({ node, children }) =>
+      node.type === "tableHeader" ? (
+        <th
+          colSpan={node.attrs?.colspan}
+          rowSpan={node.attrs?.rowspan}
+          className={cn(
+            "border bg-muted p-2",
+            cellAlignment[node.attrs?.align ?? "left"]
+          )}
+        >
+          {children}
+        </th>
+      ) : null,
+    codeBlock: ({ node, parent }) =>
+      node.type === "codeBlock" ? (
+        <CodeContent node={node} number={blockNumber(node, parent)} />
+      ) : null,
+    linkBlock: ({ node }) =>
+      node.type === "linkBlock" ? (
         <div className="space-y-2 rounded-lg border p-4">
           <p className="text-sm text-muted-foreground">
             External link · Not stored in Library
           </p>
-          <ExternalContentLink url={entry.url} />
+          <ExternalContentLink url={node.attrs.url} />
         </div>
-      );
-    }
-    default: {
-      return null;
-    }
-  }
+      ) : null,
+    image: ({ node }) =>
+      node.type === "image" ? <FileContent node={node} /> : null,
+    file: ({ node }) =>
+      node.type === "file" ? <FileContent node={node} /> : null,
+  },
+  markMapping: {
+    bold: ({ children }) => <strong>{children}</strong>,
+    italic: ({ children }) => <em>{children}</em>,
+    strike: ({ children }) => <s>{children}</s>,
+    code: ({ children }) => (
+      <code className="rounded bg-muted px-1 font-mono text-sm">
+        {children}
+      </code>
+    ),
+    link: ({ mark, children }) =>
+      mark.type === "link" ? (
+        <a
+          href={mark.attrs.href}
+          className="text-primary underline"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {children}
+        </a>
+      ) : null,
+  },
 };
+export const DetailContent = ({
+  document,
+}: {
+  document: ContentDocument;
+}): ReactNode =>
+  renderJSONContentToReactElement(contentMapping)({ content: document.doc });

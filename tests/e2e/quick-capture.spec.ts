@@ -799,3 +799,68 @@ test("duplicate Source matches open the chosen existing Item by identity from th
     page.getByRole("heading", { name: "First matching Item" })
   ).toBeVisible();
 });
+
+test("migrated Item opens at its original URL and retains its stored content", async ({
+  page,
+}) => {
+  await page.goto("/items/f0589c10-34a5-43e2-81e5-f5d332d4aa1e");
+  await expect(
+    page.getByRole("heading", { name: "Migrated mixed Item" })
+  ).toBeVisible();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(content.getByText("Legacy text", { exact: true })).toBeVisible();
+  await expect(content.getByText("legacy.ts", { exact: true })).toBeVisible();
+  await expect(
+    content.getByText("Legacy example", { exact: true })
+  ).toBeVisible();
+  await expect(
+    content.getByRole("link", { name: "https://example.test/legacy#original" })
+  ).toBeVisible();
+  await expect(content.getByRole("img", { name: "legacy.png" })).toBeVisible();
+  await expect(
+    content.getByText("files/legacy.bin", { exact: true })
+  ).toBeVisible();
+  await expect(
+    content.getByRole("button", { name: "Copy text 1" })
+  ).toBeVisible();
+  await expect(
+    content.getByRole("button", { name: "Copy code 2" })
+  ).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await content.getByRole("button", { name: "Download legacy.bin" }).click();
+  const download = await downloadPromise;
+  const downloadedPath = await download.path();
+  expect([...(await readFile(downloadedPath))]).toEqual([0, 255, 65, 13, 10]);
+});
+
+test("rich Content is rendered semantically without an editing surface", async ({
+  page,
+}) => {
+  await page.goto("/items/f0589c10-34a5-43e2-81e5-f5d332d4aa4e");
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByRole("heading", { name: "Rich heading" })
+  ).toBeVisible();
+  await expect(content.locator("strong")).toHaveText("Bold");
+  await expect(content.locator("em")).toHaveText("italic");
+  await expect(content.locator("s")).toHaveText("strike");
+  await expect(content.locator("code")).toHaveText("inline code");
+  await expect(
+    content.getByRole("link", { name: "linked text" })
+  ).toHaveAttribute("href", "https://example.test/rich");
+  await expect(
+    content.getByRole("listitem").filter({ hasText: "Bullet example" })
+  ).toBeVisible();
+  await expect(content.locator("ol")).toHaveAttribute("start", "3");
+  await expect(content.getByText("Task example")).toBeVisible();
+  await expect(content.locator("blockquote")).toHaveText("Quoted example");
+  await expect(
+    content.getByRole("columnheader", { name: "Table heading" })
+  ).toBeVisible();
+  await expect(
+    content.getByRole("cell", { name: "Table value" })
+  ).toBeVisible();
+  await expect(content.locator("[contenteditable]")).toHaveCount(0);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+});

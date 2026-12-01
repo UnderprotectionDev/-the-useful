@@ -7,18 +7,30 @@ import { createRouterClient, isDefinedError, safe } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 
 import { getDatabase } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
 import { account, session, user, verification } from "@/db/schema/auth";
-import { item } from "@/db/schema/items";
+import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
+
+import {
+  legacyEntries,
+  legacyFileBytes,
+  legacyFileId,
+  legacyImageBytes,
+  legacyImageId,
+  legacyItemId,
+  migrateToLegacyContent,
+  seedLegacyContent,
+} from "./fixtures/legacy-content";
+import { seedRichContent } from "./fixtures/rich-content";
 
 // Requires a freshly created, isolated database and an empty storage bucket.
 const setupFixture = async () => {
@@ -46,7 +58,7 @@ const setupFixture = async () => {
   ) {
     throw new Error("Configure isolated private-access test services");
   }
-  await migrate(db, { migrationsFolder: "./drizzle" });
+  await migrateToLegacyContent(db);
   const fixture = betterAuth({
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -106,6 +118,35 @@ const setupFixture = async () => {
     first: await authTest.login({ userId: owner.id }),
     second: await authTest.login({ userId: owner.id }),
   });
+  const { first, second } = await sessions();
+  const [roots, simultaneousRoots] = await Promise.all([
+    libraryClient(first.headers).collections.list(),
+    libraryClient(second.headers).collections.list(),
+  ]);
+  expect(simultaneousRoots).toEqual(roots);
+  const legacyCollection = roots.find(({ name }) => name === "Design");
+  if (!legacyCollection) {
+    throw new Error("Missing legacy Collection");
+  }
+  await seedLegacyContent(db, owner.id, legacyCollection.id);
+  await storage.write(legacyImageId, legacyImageBytes);
+  await storage.write(legacyFileId, legacyFileBytes);
+  // A malformed legacy record must stop migration without discarding valid records.
+  const invalidId = crypto.randomUUID();
+  await db.execute(sql`INSERT INTO item_content (id, item_id, position, content)
+    VALUES (${invalidId}, ${legacyItemId}, 5, '{"kind":"text","text":"Example","unexpected":true}'::jsonb)`);
+  const [failedMigration] = await Promise.allSettled([
+    migrate(db, { migrationsFolder: "./drizzle" }),
+  ]);
+  expect(failedMigration).toMatchObject({ status: "rejected" });
+  const [unchanged] = await db.execute(
+    sql`SELECT count(*)::int AS count FROM item_content WHERE item_id = ${legacyItemId}`
+  );
+  expect(unchanged).toMatchObject({ count: 6 });
+  await db.execute(sql`DELETE FROM item_content WHERE id = ${invalidId}`);
+  await migrate(db, { migrationsFolder: "./drizzle" });
+  await seedRichContent(db, owner.id);
+
   const captureTargets = async (headers: Headers, name: string) => {
     const { collections } = libraryClient(headers);
     const entries = await collections.list();
@@ -140,6 +181,108 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     beforeAll(async () => {
       fixture = await setupFixture();
     });
+    test("migration keeps ordered legacy Content, metadata, memberships and original bytes", async () => {
+      const { first } = await fixture.sessions();
+      const detail = await fixture
+        .libraryClient(first.headers)
+        .items.detail({ id: legacyItemId });
+      const [text, code, link, image, file] = legacyEntries;
+      expect(detail).toMatchObject({
+        id: legacyItemId,
+        title: "Migrated mixed Item",
+        notes: "Legacy notes",
+        description: "Legacy description",
+        itemType: "Reusable Part",
+        origin: "agent:Codex",
+        membershipPaths: ["Design"],
+        createdAt: "2026-11-26T12:00:00.000Z",
+        updatedAt: "2026-11-27T13:01:00.000Z",
+        sources: [
+          {
+            url: link.url,
+            project: "Legacy project",
+            metadata: { title: "Legacy source" },
+          },
+        ],
+        content: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: text.text }],
+              },
+              {
+                type: "codeBlock",
+                attrs: {
+                  language: code.language,
+                  filename: code.filename,
+                  usage: code.usage,
+                },
+                content: [{ type: "text", text: code.text }],
+              },
+              { type: "linkBlock", attrs: { url: link.url } },
+              {
+                type: "image",
+                attrs: {
+                  assetId: image.assetId,
+                  filename: image.filename,
+                  mediaType: image.mediaType,
+                  size: image.size,
+                  relativePath: image.relativePath,
+                },
+              },
+              {
+                type: "file",
+                attrs: {
+                  assetId: file.assetId,
+                  filename: file.filename,
+                  mediaType: file.mediaType,
+                  size: file.size,
+                  relativePath: file.relativePath,
+                },
+              },
+            ],
+          },
+        },
+      });
+      const [record] = await fixture.db
+        .select()
+        .from(item)
+        .where(eq(item.id, legacyItemId));
+      expect(record).toMatchObject({
+        stance: "preference",
+        lifecycle: "archived",
+        maturity: "reviewed",
+        validity: "verified",
+      });
+      const references = await fixture.db
+        .select()
+        .from(itemAsset)
+        .where(eq(itemAsset.itemId, legacyItemId));
+      expect(references).toHaveLength(2);
+      await Promise.all(
+        (
+          [
+            [legacyImageId, legacyImageBytes],
+            [legacyFileId, legacyFileBytes],
+          ] as const
+        ).map(async ([id, bytes]) => {
+          expect(references).toContainEqual({
+            itemId: legacyItemId,
+            assetId: id,
+          });
+          const response = await downloadAsset(
+            fixture.fileRequest(first.headers),
+            id
+          );
+          expect(response.status).toBe(200);
+          expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+        })
+      );
+    });
+
     test("independent sessions share the Collection hierarchy and guidance", async () => {
       const { libraryClient, otherSession } = fixture;
       const { first, second } = await fixture.sessions();
@@ -578,6 +721,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: { kind: "text", text: "  Exact copied text\n" },
         collectionIds: [design.id],
       });
+      const [representation] = await db.execute(
+        sql`SELECT jsonb_typeof(content) AS kind FROM item WHERE id = ${captured.id}`
+      );
+      expect(representation).toMatchObject({ kind: "object" });
       expect(captured).toMatchObject({
         title: "Original note",
         content: [{ kind: "text", text: "  Exact copied text\n" }],
@@ -876,7 +1023,27 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         itemType: "Reusable Part",
         notes: "Personal observation",
         origin: "user",
-        content: original.content,
+        content: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "  Original text\r\n" }],
+              },
+              {
+                type: "codeBlock",
+                attrs: { language: "typescript", usage: "Navigation" },
+                content: [{ type: "text", text: "const value = 1;\n" }],
+              },
+              {
+                type: "linkBlock",
+                attrs: { url: "http://localhost/detail-example" },
+              },
+            ],
+          },
+        },
         membershipPaths: ["Design", "Design / Detail examples"],
       });
       for (const source of original.sources) {
