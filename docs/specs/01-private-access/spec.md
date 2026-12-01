@@ -22,6 +22,7 @@ Kütüphane sahibi farklı bilgisayarlarda kişisel web oturumuyla aynı kütüp
 - Tek owner kimliği, doğrulanmış Google e-postasıyla kontrollü ilk kayıt (veya önceden belirlenmiş Google subject) ve Google OAuth/OIDC ile Better Auth kullanılır. İlk başarılı kayıt Google subject değerini kalıcı bağlar; sonraki girişler bu kimliği kullanır.
 - Web RPC, arama, medya ve dosya yolları ortak owner yetkilendirmesine tabi olur.
 - Geçerli oturuma ait aynı kalıcı Library kullanılır.
+- Private asset baytları yalnız Cloudflare R2'de saklanır; web oturumu doğrulanmadan R2 içeriği sunulmaz. Yerel dosya depolama veya public bucket adresi yoktur. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-import type { CaptureDraft } from "./capture-draft";
+import type { CaptureDraft } from "@/features/items/ui/forms/capture-draft";
 
 export const CaptureSourceFields = ({
   source,

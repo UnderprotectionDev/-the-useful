@@ -1,0 +1,72 @@
+// In-memory S3-compatible endpoint for isolated verification runs. It covers
+// the path-style object calls the storage adapter uses (PUT, GET, HEAD,
+// DELETE) and ListObjectsV2 for storage assertions. Real deployments use
+// Cloudflare R2.
+const endpoint = new URL(Bun.env.S3_ENDPOINT ?? "http://127.0.0.1:9100");
+const objects = new Map<string, ArrayBuffer>();
+
+const escapeXml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+
+const listing = (bucket: string, prefix: string) => {
+  const keys = [...objects.keys()]
+    .filter((key) => key.startsWith(`${bucket}/${prefix}`))
+    .map((key) => key.slice(bucket.length + 1));
+  const contents = keys
+    .map(
+      (key) =>
+        `<Contents><Key>${escapeXml(key)}</Key><Size>${objects.get(`${bucket}/${key}`)?.byteLength ?? 0}</Size><LastModified>${new Date().toISOString()}</LastModified><ETag>"stub"</ETag><StorageClass>STANDARD</StorageClass></Contents>`
+    )
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${escapeXml(bucket)}</Name><Prefix>${escapeXml(prefix)}</Prefix><KeyCount>${keys.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`;
+};
+
+Bun.serve({
+  hostname: endpoint.hostname,
+  port: Number(endpoint.port),
+  fetch: async (request) => {
+    const url = new URL(request.url);
+    const [bucket = "", ...rest] = decodeURIComponent(url.pathname)
+      .slice(1)
+      .split("/");
+    const key = rest.join("/");
+    if (key === "" && request.method === "GET") {
+      return new Response(
+        listing(bucket, url.searchParams.get("prefix") ?? ""),
+        { headers: { "Content-Type": "application/xml" } }
+      );
+    }
+    const id = `${bucket}/${key}`;
+    switch (request.method) {
+      case "PUT": {
+        objects.set(id, await request.arrayBuffer());
+        return new Response(null, { headers: { ETag: '"stub"' } });
+      }
+      case "GET":
+      case "HEAD": {
+        const bytes = objects.get(id);
+        if (!bytes) {
+          return new Response(null, { status: 404 });
+        }
+        return new Response(request.method === "HEAD" ? null : bytes, {
+          headers: {
+            "Content-Length": String(bytes.byteLength),
+            "Content-Type": "application/octet-stream",
+            ETag: '"stub"',
+            "Last-Modified": new Date().toUTCString(),
+          },
+        });
+      }
+      case "DELETE": {
+        objects.delete(id);
+        return new Response(null, { status: 204 });
+      }
+      default: {
+        return new Response(null, { status: 405 });
+      }
+    }
+  },
+});

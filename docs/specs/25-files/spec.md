@@ -25,6 +25,7 @@ Kullanıcı saklanan dosyaları özgün ad, göreli yol ve baytlarıyla kullanı
 - Dosya ağacı saklanan Content metadata'sından türetilir, tek dosya kopyalama/indirme private asset sözleşmesini kullanır.
 - ZIP paketleme seçilen Item'ın saklanan dosyalarıyla yapılır; path ve byte bütünlüğü korunur.
 - Metin kodlama, BOM, satır sonu ve whitespace özgün dosyada korunur.
+- Klasör/ZIP içeriği sunucu diskine çıkarılmadan stream veya bellekte işlenip özgün yollarıyla private R2'ye aktarılır. Dosya ağacı ve paket aynı R2 nesnelerini kullanır; yerel fallback yoktur. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

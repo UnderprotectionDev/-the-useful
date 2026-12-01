@@ -5,10 +5,14 @@ import { useDropzone } from "react-dropzone";
 
 import { Button } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
+import {
+  captureDefaults,
+  captureDropzoneOptions,
+  hasActiveDialog,
+  isEditing,
+} from "@/features/items/ui/forms/capture-draft";
+import type { CaptureDraft } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
-
-import { captureDefaults, hasActiveDialog, isEditing } from "./capture-draft";
-import type { CaptureDraft } from "./capture-draft";
 
 export const CaptureBoundary = ({
   collectionId,
@@ -20,9 +24,7 @@ export const CaptureBoundary = ({
   const hydrated = useHydrated();
   const [draft, setDraft] = useState<CaptureDraft | null>(null);
   const dropzone = useDropzone({
-    multiple: true,
-    noClick: true,
-    noKeyboard: true,
+    ...captureDropzoneOptions,
     noPaste: true,
     disabled: Boolean(draft),
     onDrop: (files, rejections, event) => {
@@ -32,7 +34,17 @@ export const CaptureBoundary = ({
       if (files.length > 0 && !rejections.length) {
         setDraft((current) => current ?? captureDefaults(files, collectionId));
       } else if (rejections.length > 0) {
-        toast.add({ title: "Unable to capture files", type: "error" });
+        toast.add({
+          title: "Unable to capture files",
+          description: [
+            ...new Set(
+              rejections.flatMap(({ errors }) =>
+                errors.map(({ message }) => message)
+              )
+            ),
+          ].join(" "),
+          type: "error",
+        });
       }
     },
   });

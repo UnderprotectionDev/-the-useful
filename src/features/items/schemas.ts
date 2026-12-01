@@ -50,6 +50,8 @@ const relativePath = z
   );
 const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureFileSizeLimit = 25 * 1024 * 1024;
+const captureTotalFileSizeLimit = 100 * 1024 * 1024;
+export const captureContentLimit = 20;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
   file: z.file().max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
@@ -77,14 +79,13 @@ const sourceInput = sourceFields.refine(
 export const captureContentArray = z
   .array(captureContent)
   .min(1, "Add at least one Content entry.")
-  .max(20, "Add at most 20 Content entries.")
+  .max(captureContentLimit, "Add at most 20 Content entries.")
   .refine(
     (entries) =>
       entries.reduce(
         (total, entry) => total + ("file" in entry ? entry.file.size : 0),
         0
-      ) <=
-      100 * 1024 * 1024,
+      ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
 export const captureInput = z.object({

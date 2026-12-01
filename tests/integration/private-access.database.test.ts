@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { createRouterClient, isDefinedError, safe } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
+import { S3Client } from "bun";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 
@@ -19,7 +20,7 @@ import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
 
-// Requires a freshly created, isolated database and storage directory.
+// Requires a freshly created, isolated database and an empty storage bucket.
 const setupFixture = async () => {
   const db = getDatabase();
   const configured = getAuth();
@@ -27,7 +28,10 @@ const setupFixture = async () => {
     BETTER_AUTH_SECRET: secret,
     BETTER_AUTH_URL: baseURL,
     OWNER_ID: ownerId,
-    PRIVATE_STORAGE_DIR: directory,
+    S3_ENDPOINT: endpoint,
+    S3_BUCKET: bucket,
+    S3_ACCESS_KEY_ID: accessKeyId,
+    S3_SECRET_ACCESS_KEY: secretAccessKey,
   } = serverEnv;
   if (
     !db ||
@@ -35,7 +39,10 @@ const setupFixture = async () => {
     secret === undefined ||
     baseURL === undefined ||
     ownerId === undefined ||
-    directory === undefined
+    endpoint === undefined ||
+    bucket === undefined ||
+    accessKeyId === undefined ||
+    secretAccessKey === undefined
   ) {
     throw new Error("Configure isolated private-access test services");
   }
@@ -71,7 +78,18 @@ const setupFixture = async () => {
   await db
     .insert(asset)
     .values({ id: assetId, ownerId: owner.id, filename: "original.bin" });
-  await Bun.write(path.join(directory, assetId), original);
+  const storage = new S3Client({
+    endpoint,
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    region: "auto",
+  });
+  await storage.write(assetId, original);
+  const storedKeys = async () => {
+    const { contents = [] } = await storage.list();
+    return new Set(contents.map(({ key }) => key));
+  };
   const other = await authTest.saveUser(
     authTest.createUser({ email: "other@example.test" })
   );
@@ -104,7 +122,7 @@ const setupFixture = async () => {
     db,
     configured,
     ownerId,
-    directory,
+    storedKeys,
     assetId,
     original,
     otherSession,
@@ -544,7 +562,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     test("quick capture persists exact Content and protected original bytes", async () => {
       const {
         db,
-        directory,
+        storedKeys,
         original,
         libraryClient,
         fileRequest,
@@ -656,7 +674,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         stored.assetId
       );
       expect(anonymousCapture.status).toBe(401);
-      const filesBeforeRejectedCapture = await readdir(directory);
+      const filesBeforeRejectedCapture = await storedKeys();
       const failedCaptures = await Promise.allSettled([
         libraryClient(first.headers).items.capture({
           ...fileCapture,
@@ -668,14 +686,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         { status: "rejected", reason: { code: "NOT_FOUND" } },
         { status: "rejected", reason: { code: "FORBIDDEN" } },
       ]);
-      const filesAfterRejectedCapture = await readdir(directory);
-      expect(new Set(filesAfterRejectedCapture)).toEqual(
-        new Set(filesBeforeRejectedCapture)
-      );
+      expect(await storedKeys()).toEqual(filesBeforeRejectedCapture);
     });
 
     test("mixed capture publishes all Content atomically or cleans staged files", async () => {
-      const { db, directory, original, libraryClient, fileRequest } = fixture;
+      const { db, storedKeys, original, libraryClient, fileRequest } = fixture;
       const { first, second } = await fixture.sessions();
       const { design, child } = await fixture.captureTargets(
         first.headers,
@@ -768,7 +783,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
         })
       );
-      const beforeMixedFailure = await readdir(directory);
+      const beforeMixedFailure = await storedKeys();
       const repeatedMixed = await safe(
         libraryClient(first.headers).items.capture(mixed)
       );
@@ -786,9 +801,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           ],
         },
       });
-      expect(new Set(await readdir(directory))).toEqual(
-        new Set(beforeMixedFailure)
-      );
+      expect(await storedKeys()).toEqual(beforeMixedFailure);
       const [mixedFailure] = await Promise.allSettled([
         libraryClient(first.headers).items.capture({
           ...mixed,
@@ -800,12 +813,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         status: "rejected",
         reason: { code: "NOT_FOUND" },
       });
-      expect(new Set(await readdir(directory))).toEqual(
-        new Set(beforeMixedFailure)
-      );
+      expect(await storedKeys()).toEqual(beforeMixedFailure);
       const failedFileTitle = "Capture with unreadable file";
       const unreadable = new File(
-        [Bun.file(path.join(directory, crypto.randomUUID()))],
+        [Bun.file(path.join(tmpdir(), crypto.randomUUID()))],
         "missing.bin"
       );
       const fileFailure = await safe(
@@ -821,9 +832,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(fileFailure.error).toMatchObject({
         code: "INTERNAL_SERVER_ERROR",
       });
-      expect(new Set(await readdir(directory))).toEqual(
-        new Set(beforeMixedFailure)
-      );
+      expect(await storedKeys()).toEqual(beforeMixedFailure);
       // No item read procedure exists yet (ticket 11).
       expect(
         await db

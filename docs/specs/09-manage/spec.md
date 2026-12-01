@@ -28,6 +28,7 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 - Archive ve Trash geçişleri kullanıcıya aittir; Trash önceki Lifecycle'i saklar.
 - Restore yalnız hâlen var olan Membership ve Relationship hedeflerini döndürür.
 - Kalıcı silme Item referanslarını temizler, başka Item'ın kullandığı dosyayı korur; kayıp işlemler ayrı onay ister.
+- Dosya ekleme/değiştirme yalnız ortak private R2 storage sözleşmesiyle yapılır; başarısız aktarım mevcut Item'ı ve dosyalarını korur. Kalıcı silme yalnız başka Item tarafından kullanılmayan R2 nesnelerini kaldırır; Archive/Trash dosyaları saklar. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

@@ -182,6 +182,7 @@ Ortak özelliklerin anlamları korunur; her kayıtta bütün özellikler aynı a
 ### 6.5. İçerik ve medya
 
 - Bir kayıt bir veya birden fazla görsel, metin bölümü, kod bloğu, bağlantı ya da dosya içerebilir.
+- Web veya ajan üzerinden yüklenen tüm görsel, medya ve dosyaların özgün baytları geliştirme ve production ortamlarında yalnızca private Cloudflare R2 object storage’da saklanır. Uygulama sunucusunun yerel dosya sistemi yükleme, hazırlama veya kalıcı depolama için kullanılmaz; yerel fallback yoktur. PostgreSQL yalnız asset metadata ve kimlik/referanslarını tutar. R2 erişimi başarısızsa işlem başarısız sayılır; okuma, indirme ve paketleme güncel yetkili asset erişimiyle yapılır. Harici link olarak saklanan içerik bu kural nedeniyle otomatik olarak indirilmez.
 - Kod parçaları gerektiğinde dil, dosya adı veya göreli dosya yolu ve kullanım bağlamıyla saklanabilir. Bir tarif, birden fazla dosyayı birlikte içerebilir.
 - Ekran görüntüleri ve diğer görsel referanslarda asıl görselin veya izin verilen bir kopyasının erişilebilir olması önemlidir.
 - Video, etkileşim kaydı veya başka bir dosya başlangıçta ek dosya ya da bağlantı şeklinde saklanabilir.

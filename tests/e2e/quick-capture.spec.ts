@@ -491,8 +491,8 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
     .object({ json: z.object({ id: z.uuid() }) })
     .parse(await result.json());
   await expect(dialog).toHaveCount(0);
+  await paste(page, `${url}#repeated`);
   const choose = async (choice: string) => {
-    await paste(page, `${url}#repeated`);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
     await expect(warning).toBeVisible();
@@ -515,10 +515,13 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
     }
     await warning.getByRole("button", { name: choice, exact: true }).click();
     await expect(warning).toHaveCount(0);
-    await expect(dialog).toHaveCount(0);
   };
   await choose("Cancel");
+  await expect(dialog.getByLabel("Content", { exact: true })).toHaveValue(
+    `${url}#repeated`
+  );
   await choose("Create separate Item");
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.getByText("Item saved", { exact: true }).last()
   ).toBeVisible();

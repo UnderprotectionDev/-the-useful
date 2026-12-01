@@ -15,7 +15,10 @@ const authFields = z.object({
 
 export const serverEnv = createEnv({
   server: {
-    PRIVATE_STORAGE_DIR: z.string().min(1).optional(),
+    S3_ENDPOINT: z.url().optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     ...authFields.partial().shape,
     NODE_ENV: z
       .enum(["development", "production", "test"])

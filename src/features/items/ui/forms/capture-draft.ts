@@ -1,6 +1,12 @@
+import type { DropzoneOptions } from "react-dropzone";
 import { z } from "zod";
 
-import { captureContentArray, captureInput } from "@/features/items/schemas";
+import {
+  captureContentArray,
+  captureContentLimit,
+  captureFileSizeLimit,
+  captureInput,
+} from "@/features/items/schemas";
 import type { CaptureContent, CaptureInput } from "@/features/items/schemas";
 
 const codePattern =
@@ -44,11 +50,30 @@ export const draftContent = (content: CaptureContent): DraftContent => ({
   draftId: crypto.randomUUID(),
 });
 
+export const captureDropzoneOptions = {
+  multiple: true,
+  noClick: true,
+  noKeyboard: true,
+  maxSize: captureFileSizeLimit,
+  maxFiles: captureContentLimit,
+} satisfies DropzoneOptions;
+
+// react-dropzone sets `relativePath` to `./name` for loose files and to the
+// dropped folder path (`/folder/name`) for directory entries.
+const droppedPath = (file: File) => {
+  const path = (
+    "relativePath" in file && typeof file.relativePath === "string"
+      ? file.relativePath
+      : file.webkitRelativePath
+  ).replace(/^\.?\//u, "");
+  return path === "" || path === file.name ? undefined : path;
+};
+
 export const fileContent = (file: File): DraftContent =>
   draftContent({
     kind: file.type.startsWith("image/") ? "image" : "file",
     file,
-    relativePath: file.webkitRelativePath || undefined,
+    relativePath: droppedPath(file),
   });
 
 export const captureDefaults = (
@@ -68,18 +93,19 @@ export const captureDefaults = (
   };
 };
 
+const dialogSelector =
+  "[role='dialog']:not([data-slot='toast']), [role='alertdialog'], dialog[open]";
+
 export const isEditing = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(
     target.closest(
-      "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='dialog']:not([data-slot='toast']), [role='alertdialog'], dialog[open], form"
+      `input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], ${dialogSelector}, form`
     )
   );
 
 export const hasActiveDialog = () =>
-  document.querySelector(
-    "[role='dialog']:not([data-slot='toast']), [role='alertdialog'], dialog[open]"
-  ) !== null;
+  document.querySelector(dialogSelector) !== null;
 
 export const deriveTitle = (content: DraftContent) => {
   if ("file" in content) {

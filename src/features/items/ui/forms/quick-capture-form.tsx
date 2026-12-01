@@ -18,29 +18,25 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  captureFileSizeLimit,
-  captureInput,
-  itemTypes,
-  stances,
-} from "@/features/items/schemas";
+import { captureInput, itemTypes, stances } from "@/features/items/schemas";
 import type { CaptureContent } from "@/features/items/schemas";
 import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
+import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
+import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
 import {
   captureDefaults,
   captureDraftInput,
+  captureDropzoneOptions,
   deriveTitle,
   draftContent,
   fileContent,
   isEmptyContent,
-} from "@/features/items/ui/components/capture-draft";
+} from "@/features/items/ui/forms/capture-draft";
 import type {
   CaptureDraft,
   DraftContent,
-} from "@/features/items/ui/components/capture-draft";
-import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
-import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
+} from "@/features/items/ui/forms/capture-draft";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const QuickCaptureForm = ({
@@ -102,11 +98,7 @@ export const QuickCaptureForm = ({
     appendContent([draftContent(entry)]);
   };
   const dropzone = useDropzone({
-    multiple: true,
-    noClick: true,
-    noKeyboard: true,
-    maxSize: captureFileSizeLimit,
-    maxFiles: 20,
+    ...captureDropzoneOptions,
     disabled: isSubmitting || duplicate !== null,
     onDrop: (files, rejections) => {
       if (files.length > 0 && rejections.length === 0) {
@@ -421,7 +413,9 @@ export const QuickCaptureForm = ({
         {duplicate && (
           <DuplicateSourceWarning
             matches={duplicate.matches}
-            onCancel={onClose}
+            onCancel={() => {
+              mutation.reset();
+            }}
             onCreateSeparate={() => {
               void form.handleSubmit({ allowDuplicate: true }).catch(() => {
                 /* Query retains the failure. */

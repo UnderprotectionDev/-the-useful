@@ -27,6 +27,7 @@ Kullanıcı Space’leri, koleksiyon ağacını ve koleksiyon açıklamalarını
 - Tüm sağlanan metadata (Source, not, Origin, Tag, Stance, durum eksenleri, doğrulama, zamanlar, kullanım/önizleme/demo) saklanır.
 - Archived ve Trashed ayırt edilerek dahil, kalıcı silinen hariç tutulur; harici içerik Source olarak kalır.
 - Ayarlar ve export ekranına gezinmeden ulaşılır; dosya byte'ları ve ilişki tutarlılığı doğrulanır.
+- Export özgün dosyaları private R2'den okuyup ZIP akışına ekler; sunucu diskinde asset kopyası veya yerel export depolama kullanılmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

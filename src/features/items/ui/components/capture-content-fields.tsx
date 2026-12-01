@@ -8,9 +8,8 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-
-import { classifyText } from "./capture-draft";
-import type { DraftContent } from "./capture-draft";
+import { classifyText } from "@/features/items/ui/forms/capture-draft";
+import type { DraftContent } from "@/features/items/ui/forms/capture-draft";
 
 const labels = { link: "URL", code: "Code", text: "Text" };
 const codeFields = [

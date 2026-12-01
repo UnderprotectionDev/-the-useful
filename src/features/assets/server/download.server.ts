@@ -3,9 +3,8 @@ import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
-import { serverEnv } from "@/env.server";
 import { getOwner } from "@/server/access/owner.server";
-import { openStoredFile } from "@/server/storage/local-storage.server";
+import { openStoredFile } from "@/server/storage/storage.server";
 
 const privateHeaders = { "Cache-Control": "private, no-store" };
 
@@ -19,8 +18,7 @@ export const downloadAsset = async (request: Request, assetId: string) => {
   }
   const id = z.uuid().safeParse(assetId);
   const db = getDatabase();
-  const directory = serverEnv.PRIVATE_STORAGE_DIR;
-  if (!(db && directory !== undefined && id.success)) {
+  if (!(db && id.success)) {
     return new Response("Not found", { status: 404, headers: privateHeaders });
   }
   const [metadata] = await db
@@ -28,7 +26,7 @@ export const downloadAsset = async (request: Request, assetId: string) => {
     .from(asset)
     .where(and(eq(asset.id, id.data), eq(asset.ownerId, owner.id)))
     .limit(1);
-  const file = metadata && (await openStoredFile(directory, id.data));
+  const file = metadata && (await openStoredFile(id.data));
   if (!file) {
     return new Response("Not found", { status: 404, headers: privateHeaders });
   }

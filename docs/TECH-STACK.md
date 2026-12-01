@@ -96,13 +96,14 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 | Katman | Teknoloji |
 | --- | --- |
 | Upload/download | Fetch, FormData, Blob, Web Streams, Start server routes; progress gerekirse XHR |
-| Lokal storage | `Bun.file`, `Bun.write`, `node:fs/promises`; private dizin, DB metadata ve storage key |
-| Object storage | `Bun.S3Client` (S3-compatible / Cloudflare R2) |
+| Object storage | `Bun.S3Client` ile private Cloudflare R2 bucket; tüm ortamlarda özgün dosyalar, DB metadata ve asset ID storage key |
 | Dosya doğrulama | `file-type` 22.3.0, binary signature, native SHA-256 ve encoding doğrulaması |
 | Görsel işleme | `sharp` 0.35.5; metadata, format doğrulaması ve thumbnail |
 | Link preview | Native fetch + `HTMLRewriter` + `entities`; başlık, açıklama, site, favicon, OG/Twitter image |
 | HTML sunumu | Tiptap schema ve React text rendering / custom node mapping |
 | Export / ZIP yükleme | `@zip.js/zip.js` 2.25.0; streaming/ZIP64, `useWebWorkers: false`; export ve koleksiyon paketi için JSON manifest + Markdown + orijinal dosyalar; ZIP yüklemede göreli yolları koruyarak açma ve sistem/bağımlılık dosyalarını atlama |
+
+- **R2-only asset politikası (PRD §6.5):** Owner ve Agent upload, karma kayıt, mevcut dosya değişikliği, klasör/ZIP aktarımı ve saklanan türetilmiş medya aynı private Cloudflare R2 storage servisinden geçer. Dev ve production için ayrı bucket kullanılır. Sunucuda yerel dosya sistemi adaptörü, disk tabanlı upload staging/cache veya R2 hatasında yerel fallback yoktur. Hazırlama bellek/stream veya private R2 nesneleriyle yapılır; başarısız işlemde hazırlanan nesneler temizlenir. Yetkili asset endpoint orijinal baytları R2'den stream eder; export ve package saklanan R2 nesnelerini okur. Otomatik testlerde gerçek bucket yerine izole bellek içi S3-compatible endpoint kullanılır; kullanıcının kendi cihazına indirdiği dosya veya export paketi bu sunucu depolama kuralının dışında kalır.
 
 - Özgün byte'lar, encoding, BOM, CRLF ve whitespace korunur; thumbnail/highlight türetilen çıktıdır. CodeMirror `EditorState.lineSeparator` + `sliceDoc()`; karma satır sonları ayrıca doğrulanır. MCP/export güncel kaynak dosyalarını kullanır.
 - Merkezi HTTP erişim politikası, süre/boyut/yönlendirme kontrolleri. Metadata best-effort; hata kaydı engellemez, kullanıcı alanlarının üzerine yazılmaz. Crawler veya harici preview servisi yok. Quick capture metadata isteği yalnız HTTP(S), varsayılan port ve doğrulanmış public IPv4 adresine yapılır; DNS sonucu bağlantıya sabitlenir, TLS kaynak host adıyla doğrulanır, proxy ve yönlendirmeler kullanılmaz. DNS sorgusu 1 s, HTTP 2,5 s ve HTML gövdesi 256 KiB ile sınırlıdır.
@@ -113,7 +114,7 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 
 | Katman | Teknoloji |
 | --- | --- |
-| Unit / integration | `bun:test`, izole gerçek PostgreSQL, storage contract testleri |
+| Unit / integration | `bun:test`, izole gerçek PostgreSQL, bellek içi S3-compatible test endpoint'iyle storage contract testleri |
 | UI test | `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `happy-dom` |
 | E2E / erişilebilirlik | `@playwright/test` 1.65.1 (Chromium, gerekirse Firefox/WebKit) + `@axe-core/playwright` |
 | UI geliştirme | Gerçek route'lar ve screenshot testleri; gerektiğinde Playwright `mount()` + dev/test-only gallery ve feature-local `*.story.tsx` |
@@ -137,10 +138,10 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 
 | Ortam | Karar |
 | --- | --- |
-| Development | Lokal Bun + Neon Free + lokal filesystem |
-| Production | Portable Bun Docker image + Docker Compose, private storage, healthcheck, TLS/reverse proxy |
+| Development | Lokal Bun + Neon Free + Cloudflare R2 (ortama ayrı private bucket) |
+| Production | Portable Bun Docker image + Docker Compose, private Cloudflare R2 bucket, healthcheck, TLS/reverse proxy |
 | Hosting | Yayın öncesi VPS/Coolify veya Railway; şimdilik satın alma yok |
-| Backup | `pg_dump` / `pg_restore` + eşleşen asset backup ve restore testi |
+| Backup | `pg_dump` / `pg_restore` + eşleşen R2 asset backup ve restore testi |
 | Log saklama | Docker retention/rotation |
 
 Ortam verileri ayrıdır. Operational backup kullanıcı ZIP export'undan bağımsızdır.
@@ -190,7 +191,7 @@ Aşağıdaki MVP gereksinimlerinde temel araçlar mevcut olsa da uygulama sözle
 
 - UI tasarım dili ve tema.
 - Tiptap özel blok şeması, Markdown round-trip ve dosya encoding/line-ending politikası.
-- Neon pooled/direct ve uzak TLS, Google OAuth, gerçek R2 (yalnız lokal stub test edildi), Linux Docker/Sharp. Arama indeksi ve kesin paket sürümleri.
+- Neon pooled/direct ve uzak TLS, Google OAuth, Linux Docker/Sharp. Arama indeksi ve kesin paket sürümleri.
 - Dosya boyut limitleri, performans eşikleri ve gerçek MCP istemci desteği.
 - Production host, packaging, operational backup/restore ve deployment ayrıntıları.
 

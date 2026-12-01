@@ -4,6 +4,8 @@ import type { LinkMetadata } from "@/features/items/schemas";
 import { fetchPublicHtml } from "@/server/http/public-html.server";
 
 const clean = (value: string) => {
+  // The UTF-8 round-trip replaces lone surrogates with U+FFFD so the value is
+  // valid Unicode for JSON storage.
   const text = new TextDecoder()
     .decode(new TextEncoder().encode(decodeHTML(value)))
     .replaceAll("\0", "")

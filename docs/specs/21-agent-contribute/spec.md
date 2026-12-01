@@ -30,6 +30,7 @@ Ajan açık istek ve yazma izniyle, ikinci web onayı almadan kaydı Aktif, Ham 
 - İçerik, dosya, üyelik, etiket, ilişki tek görünür sonuç halinde atomiktir; storage hatası görünür yarım kayıt bırakmaz.
 - Normalize URL Active/Archived eşleşmede mevcut kimlik döner; ayrı oluşturma açık talep gerektirir.
 - Origin Item, content parçası, Tag katkısı ve Relationship üzerinde ayırt edilir.
+- Agent upload hazırlığı ve özgün dosya yazmaları yalnız private Cloudflare R2 üzerinden yapılır; yerel disk staging/fallback yoktur. Başarısız aktarımda hazırlanan R2 nesneleri temizlenir, görünür Item oluşturulmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions
 

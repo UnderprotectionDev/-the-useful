@@ -13,3 +13,4 @@
 - [ ] Başlık, kısa açıklama, tür, Content, Source, not, Tag, kullanım amacı, kapsam ve uyumluluk değiştirilebilir.
 - [ ] Klavyeyle düzenleme yapılır; güncel zaman ve değişiklikler tüm Membership'lerde aynı Item'da görünür.
 - [ ] Hedeflenmeyen dosya, ilişki ve üyelikler korunur; kaydetme hatası anlaşılır.
+- [ ] Yeni/değişen dosya baytları private R2 üzerinden kaydedilir; R2 hatasında yerel fallback olmadan önceki Item korunur.

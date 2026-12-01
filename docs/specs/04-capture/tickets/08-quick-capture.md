@@ -25,3 +25,5 @@
 - Bun 1.4.5, izole PostgreSQL 16.15 ve private storage ile `bun run verify` geçti (10 Bun test, production ve development'ta 14'er Playwright test). Klavye ile URL/metin/kod; gerçek browser drop/HTTP multipart ile görsel ve dosya baytları; hedefler, yeniden deneme, erişilebilirlik ve private access doğrulandı. PostgreSQL integration ayrıca geçersiz hedef/owner erişimini ve başarısız hazırlanan dosya temizliğini doğruladı. Drizzle schema kontrolü ve yeni migration Squawk lint geçti; public HTTPS metadata smoke başarılı. PostgreSQL 18.7, S3 ve gerçek Google OAuth bu doğrulamada kullanılmadı.
 
 - Review düzeltmeleriyle gerçek browser image paste, açık dialog içinde Dropzone native file paste, Unicode-safe link metadata ve Content kind düzeltme/validation sonrası tekrar deneme doğrulandı.
+
+- Sonraki storage kararı: görsel ve dosya yüklemeleri private Cloudflare R2'ye yapılır; yerel disk staging veya fallback yoktur. Geçmişteki local-storage doğrulama notları tarihsel sonuçlardır. Güncel sözleşme [PRD §6.5](../../../PRD.md#65-içerik-ve-medya) ve [Tech Stack](../../../TECH-STACK.md) ile tanımlanır.

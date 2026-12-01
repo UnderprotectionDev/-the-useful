@@ -121,7 +121,7 @@ const Calendar = ({
             defaultClassNames.dropdown_root
           ),
           dropdown: cn(
-            "bg-popover absolute inset-0 opacity-0",
+            "absolute inset-0 bg-popover opacity-0",
             defaultClassNames.dropdown
           ),
           caption_label: cn(

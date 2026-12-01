@@ -38,7 +38,11 @@ jobs:
           GOOGLE_CLIENT_SECRET: fixture
           OWNER_ID: ci-owner
           OWNER_GOOGLE_SUBJECT: test-owner-subject
+          S3_ENDPOINT: http://127.0.0.1:9100
+          S3_BUCKET: ci
+          S3_ACCESS_KEY_ID: test
+          S3_SECRET_ACCESS_KEY: test
         run: |
-          export PRIVATE_STORAGE_DIR="$RUNNER_TEMP/private-storage"
-          mkdir -p "$PRIVATE_STORAGE_DIR"
+          bun tests/e2e/fixtures/s3-stub.ts &
+          timeout 10 bash -c 'until curl -s -o /dev/null http://127.0.0.1:9100/; do sleep 0.2; done'
           BETTER_AUTH_SECRET="$(openssl rand -hex 32)" bun test tests/integration/private-access.database.test.ts

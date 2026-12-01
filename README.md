@@ -53,9 +53,9 @@ bun run db:migrate
 
 Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.
 
-Set `PRIVATE_STORAGE_DIR` to a private filesystem directory outside the public web root. Asset metadata is stored in PostgreSQL; original bytes are served by the authenticated application, never as public static files.
+Original files are stored in a private Cloudflare R2 bucket in every environment. Uploads are never staged or stored on the application server’s local filesystem, and R2 errors never fall back to local storage. Use separate buckets for development and production. Create the bucket without public access, create an R2 API token with Object Read & Write scoped to that bucket, and set the `S3_*` variables in `.env.example`. Asset metadata is stored in PostgreSQL; original bytes are streamed by the authenticated application, never served from a public bucket URL.
 
-For the real PostgreSQL integration test, create a disposable empty database and an empty private storage directory. Set the private auth environment variables to test-only values (the Google client is not contacted by this test) and `PRIVATE_ACCESS_TEST_DATABASE=1`, then run:
+For the real PostgreSQL integration test, create a disposable empty database and start the in-memory S3-compatible test endpoint with `bun tests/e2e/fixtures/s3-stub.ts`, pointing `S3_ENDPOINT` at it (default `http://127.0.0.1:9100`) with any test-only bucket and key values. Never point verification at the real R2 bucket. Set the private auth environment variables to test-only values (the Google client is not contacted by this test) and `PRIVATE_ACCESS_TEST_DATABASE=1`, then run:
 
 ```sh
 bun test tests/integration/private-access.database.test.ts
@@ -63,7 +63,7 @@ bun test tests/integration/private-access.database.test.ts
 
 This uses Better Auth's test-only fixture to create two independent sessions, checks Library identity, private file byte integrity and logout. It also verifies Collection hierarchy changes, including concurrent moves. It does not verify the actual Google callback.
 
-To include the authenticated Collection browser flow in verification, use the same disposable database and test-only environment with `PRIVATE_ACCESS_TEST_DATABASE=1`, and run `bun run verify` instead of the standalone integration test. The integration suite prepares an owner fixture; Playwright obtains independent test sessions without connecting to Google. Start with a fresh disposable database for each full verification run.
+To include the authenticated Collection browser flow in verification, use the same disposable database, a freshly started test storage endpoint and test-only environment with `PRIVATE_ACCESS_TEST_DATABASE=1`, and run `bun run verify` instead of the standalone integration test. The integration suite prepares an owner fixture; Playwright obtains independent test sessions without connecting to Google. Start with a fresh disposable database for each full verification run.
 
 Collection names are trimmed and Unicode-normalized (NFC), then compared case-sensitively within the same parent, including the Library root. Spaces are root Collections, not a separate record type.
 
