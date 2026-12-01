@@ -61,7 +61,7 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
-test("owner files an Inbox Item into two Spaces and opens the same Item from both", async ({
+test("owner files an Inbox Item into two Spaces and removes each Membership without losing the Item", async ({
   page,
 }) => {
   const suffix = crypto.randomUUID();
@@ -132,8 +132,66 @@ test("owner files an Inbox Item into two Spaces and opens the same Item from bot
   };
   await openFromCollection(`Design / ${firstName}`, firstURL);
   await openFromCollection(`Engineering / ${secondName}`, secondURL);
-  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  const visitInbox = async () => {
+    await page.getByRole("link", { name: "Inbox", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Inbox", exact: true })
+    ).toBeVisible();
+  };
+  await visitInbox();
   await expect(itemLink).toHaveCount(0);
+  const visitCollection = async (space: string, name: string) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: space, exact: true }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true })
+    ).toBeVisible();
+  };
+  await visitCollection("Engineering", secondName);
+  await itemLink.press("Enter");
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  const firstPath = `Design / ${firstName}`;
+  const secondPath = `Engineering / ${secondName}`;
+  await page
+    .getByRole("button", {
+      name: `Remove from Collection: ${firstPath}`,
+      exact: true,
+    })
+    .press("Enter");
+  await expect(
+    page.getByRole("link", { name: firstPath, exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: secondPath, exact: true })
+  ).toBeVisible();
+  await visitCollection("Design", firstName);
+  await expect(page).toHaveURL(firstURL);
+  await expect(itemLink).toHaveCount(0);
+  await visitInbox();
+  await expect(itemLink).toHaveCount(0);
+  await visitCollection("Engineering", secondName);
+  await itemLink.press("Enter");
+  await expect(page).toHaveURL(itemURL);
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  await page
+    .getByRole("button", {
+      name: `Remove from Collection: ${secondPath}`,
+      exact: true,
+    })
+    .press("Enter");
+  await expect(
+    page.getByText("No Collection Membership", { exact: true })
+  ).toBeVisible();
+  await visitCollection("Engineering", secondName);
+  await expect(itemLink).toHaveCount(0);
+  await visitInbox();
+  await expect(itemLink).toBeVisible();
+  await itemLink.press("Enter");
+  await expect(page).toHaveURL(itemURL);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    title
+  );
 });
 
 test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({

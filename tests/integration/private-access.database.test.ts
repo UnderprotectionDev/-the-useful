@@ -692,6 +692,149 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
     });
 
+    test("removing a selected Membership preserves Content, files and other Memberships", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Remove Membership"
+      );
+      const original = await writer.items.capture({
+        title: "Keep this Item",
+        notes: "Keep the notes",
+        content: [
+          { kind: "text", text: "Keep the Content" },
+          { kind: "file", file: new File([fixture.original], "keep.bin") },
+        ],
+        collectionIds: [design.id, child.id],
+      });
+      const neighbor = await writer.items.capture({
+        title: "Keep the other Item",
+        content: { kind: "text", text: "Unrelated Content" },
+        collectionIds: [child.id],
+      });
+      const before = await reader.items.detail({ id: original.id });
+      await writer.collections.removeMembership({
+        itemId: original.id,
+        collectionId: child.id,
+      });
+      const after = await reader.items.detail({ id: original.id });
+      expect(after).toEqual({
+        ...before,
+        updatedAt: after.updatedAt,
+        membershipPaths: ["Design"],
+        memberships: [{ collectionId: design.id, path: "Design" }],
+      });
+      const designItems = await reader.collections.listItems({ id: design.id });
+      const childItems = await reader.collections.listItems({ id: child.id });
+      const inbox = await reader.items.inbox();
+      expect(designItems.map(({ id }) => id)).toContain(original.id);
+      expect(childItems.map(({ id }) => id)).toEqual([neighbor.id]);
+      expect(inbox.map(({ id }) => id)).not.toContain(original.id);
+      const [attachment] = assetReferences(after.content);
+      if (!attachment || !("assetId" in attachment)) {
+        throw new Error("Expected retained attachment");
+      }
+      const response = await downloadAsset(
+        fixture.fileRequest(second.headers),
+        attachment.assetId
+      );
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        fixture.original
+      );
+    });
+
+    test("removing the last Membership returns only Active Items to Inbox", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Last Membership"
+      );
+      const capture = async (title: string) =>
+        await writer.items.capture({
+          title,
+          content: { kind: "text", text: "Preserved Content" },
+          collectionIds: [child.id],
+        });
+      const active = await capture("Active Item to unfile");
+      const archived = await capture("Archived Item to unfile");
+      // Lifecycle writes belong to a later ticket.
+      await fixture.db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, archived.id));
+      const activeInput = { itemId: active.id, collectionId: child.id };
+      await writer.collections.removeMembership(activeInput);
+      const detail = await reader.items.detail({ id: active.id });
+      await reader.collections.removeMembership(activeInput);
+      expect(await reader.items.detail({ id: active.id })).toEqual(detail);
+      await writer.collections.removeMembership({
+        ...activeInput,
+        itemId: archived.id,
+      });
+      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
+      const inbox = await reader.items.inbox();
+      expect(inbox.map(({ id }) => id)).toContain(active.id);
+      expect(inbox.map(({ id }) => id)).not.toContain(archived.id);
+      expect(detail.memberships).toEqual([]);
+      expect(detail.content).toEqual(active.content);
+      expect(await reader.items.detail({ id: archived.id })).toMatchObject({
+        memberships: [],
+        content: archived.content,
+      });
+    });
+
+    test("Membership removal requires owner access and existing Item and Collection identities", async () => {
+      const { first } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Protected Membership"
+      );
+      const original = await writer.items.capture({
+        title: "Protected Item",
+        content: { kind: "text", text: "Private Content" },
+        collectionIds: [child.id],
+      });
+      const input = { itemId: original.id, collectionId: child.id };
+      const before = await writer.items.detail({ id: original.id });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(new Headers())
+            .collections.removeMembership(input)
+        )
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.removeMembership(input)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.collections.removeMembership({
+            ...input,
+            itemId: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          writer.collections.removeMembership({
+            ...input,
+            collectionId: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await writer.items.detail({ id: original.id })).toEqual(before);
+    });
+
     test("concurrent repeated Membership additions are idempotent and require owner access", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);

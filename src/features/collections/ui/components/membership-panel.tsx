@@ -19,6 +19,21 @@ import { membershipInput } from "@/features/collections/schemas";
 import type { MembershipReference } from "@/features/collections/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
+const useInvalidateMembership = (itemId: string) => {
+  const client = useQueryClient();
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({
+        queryKey: rpcQuery.items.detail.key({ input: { id: itemId } }),
+      }),
+      client.invalidateQueries({ queryKey: rpcQuery.items.inbox.key() }),
+      client.invalidateQueries({
+        queryKey: rpcQuery.collections.listItems.key(),
+      }),
+    ]);
+  };
+};
+
 const AddMembershipForm = ({
   itemId,
   memberships,
@@ -28,7 +43,7 @@ const AddMembershipForm = ({
 }) => {
   const id = useId();
   const hydrated = useHydrated();
-  const client = useQueryClient();
+  const invalidateMembership = useInvalidateMembership(itemId);
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
@@ -38,17 +53,7 @@ const AddMembershipForm = ({
   );
   const mutation = useMutation(
     rpcQuery.collections.addMembership.mutationOptions({
-      onSuccess: async () => {
-        await Promise.all([
-          client.invalidateQueries({
-            queryKey: rpcQuery.items.detail.key({ input: { id: itemId } }),
-          }),
-          client.invalidateQueries({ queryKey: rpcQuery.items.inbox.key() }),
-          client.invalidateQueries({
-            queryKey: rpcQuery.collections.listItems.key(),
-          }),
-        ]);
-      },
+      onSuccess: invalidateMembership,
     })
   );
   const form = useForm({
@@ -141,25 +146,57 @@ export const MembershipPanel = ({
 }: {
   itemId: string;
   memberships: MembershipReference[];
-}) => (
-  <div className="space-y-3">
-    {memberships.length > 0 ? (
-      <ul className="space-y-1">
-        {memberships.map(({ collectionId, path }) => (
-          <li key={collectionId}>
-            <Link
-              to="/collections/$collectionId"
-              params={{ collectionId }}
-              className="underline"
+}) => {
+  const hydrated = useHydrated();
+  const invalidateMembership = useInvalidateMembership(itemId);
+  const mutation = useMutation(
+    rpcQuery.collections.removeMembership.mutationOptions({
+      onSuccess: invalidateMembership,
+    })
+  );
+  return (
+    <div className="space-y-3">
+      {memberships.length > 0 ? (
+        <ul className="space-y-1">
+          {memberships.map(({ collectionId, path }) => (
+            <li
+              key={collectionId}
+              className="flex flex-wrap items-center gap-2"
             >
-              {path}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <p>No Collection Membership</p>
-    )}
-    <AddMembershipForm itemId={itemId} memberships={memberships} />
-  </div>
-);
+              <Link
+                to="/collections/$collectionId"
+                params={{ collectionId }}
+                className="underline"
+              >
+                {path}
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Remove from Collection: ${path}`}
+                disabled={!hydrated || mutation.isPending}
+                onClick={() => {
+                  mutation.mutate({ itemId, collectionId });
+                }}
+              >
+                Remove from Collection
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No Collection Membership</p>
+      )}
+      {mutation.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {mutation.error instanceof ORPCError &&
+          mutation.error.code === "NOT_FOUND"
+            ? mutation.error.message
+            : "Unable to remove Membership. Try again."}
+        </p>
+      )}
+      <AddMembershipForm itemId={itemId} memberships={memberships} />
+    </div>
+  );
+};

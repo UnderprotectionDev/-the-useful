@@ -199,6 +199,40 @@ export const collections = {
           return input;
         })
     ),
+  removeMembership: ownerProcedure
+    .input(membershipInput)
+    .output(membershipInput)
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+          const { tx, ownerId } = hierarchy;
+          const [entry] = await tx
+            .select({ id: item.id })
+            .from(item)
+            .where(and(eq(item.id, input.itemId), eq(item.ownerId, ownerId)))
+            .for("update");
+          if (!entry) {
+            throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+          }
+          await requireCollection(hierarchy, input.collectionId);
+          const removed = await tx
+            .delete(membership)
+            .where(
+              and(
+                eq(membership.itemId, entry.id),
+                eq(membership.collectionId, input.collectionId)
+              )
+            )
+            .returning({ collectionId: membership.collectionId });
+          if (removed.length > 0) {
+            await tx
+              .update(item)
+              .set({ updatedAt: sql`now()` })
+              .where(eq(item.id, entry.id));
+          }
+          return input;
+        })
+    ),
   listItems: ownerProcedure
     .input(z.object({ id: collectionId }))
     .output(itemSummary.array())
