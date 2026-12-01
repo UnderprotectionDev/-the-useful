@@ -1211,13 +1211,17 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
     "Reference"
   );
-  await toolbar
-    .getByLabel("Inline link URL")
-    .fill("https://example.test/inline");
+  await expect(page.getByLabel("Inline link URL")).toHaveCount(0);
   await toolbar
     .getByRole("button", { name: "Inline link", exact: true })
     .click();
+  await page.getByLabel("Inline link URL").fill("https://example.test/inline");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(editor.locator("a")).toHaveText("Reference");
+  await expect(page.getByLabel("Inline link URL")).toHaveCount(0);
+  await expect(
+    toolbar.getByRole("button", { name: "Inline link", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
   const add = async (name: string, value: string) => {
     await toolbar
       .getByRole("button", { name: "Add paragraph", exact: true })
@@ -1233,6 +1237,9 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   await expect(editor).toBeFocused();
   await toolbar.getByRole("button", { name: "Italic", exact: true }).click();
   await expect(editor).toBeFocused();
+  await expect(
+    toolbar.getByRole("button", { name: "Italic", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.type("Italic text");
   await toolbar.getByRole("button", { name: "Italic", exact: true }).click();
   await expect(editor).toBeFocused();

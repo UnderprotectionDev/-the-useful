@@ -5,6 +5,19 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
 import { Suggestion, exitSuggestion } from "@tiptap/suggestion";
 import type { SuggestionProps } from "@tiptap/suggestion";
+import {
+  CodeXmlIcon,
+  FilePlusIcon,
+  Heading2Icon,
+  Link2Icon,
+  ListIcon,
+  ListOrderedIcon,
+  ListTodoIcon,
+  PilcrowIcon,
+  QuoteIcon,
+  TableIcon,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -64,42 +77,64 @@ const toLinkBlock = (editor: Editor) => {
     .run();
 };
 
-export const blockActions = [
+interface BlockAction {
+  label: string;
+  icon: LucideIcon;
+  node?: string;
+  run: (editor: Editor) => boolean;
+}
+
+export const blockActions: BlockAction[] = [
   {
     label: "Text",
+    icon: PilcrowIcon,
+    node: "paragraph",
     run: (editor: Editor) =>
       convertLink(editor, "paragraph") ||
       editor.chain().focus().setParagraph().run(),
   },
   {
     label: "Heading",
+    icon: Heading2Icon,
+    node: "heading",
     run: (editor: Editor) =>
       editor.chain().focus().toggleHeading({ level: 2 }).run(),
   },
   {
     label: "Bullet list",
+    icon: ListIcon,
+    node: "bulletList",
     run: (editor: Editor) => editor.chain().focus().toggleBulletList().run(),
   },
   {
     label: "Ordered list",
+    icon: ListOrderedIcon,
+    node: "orderedList",
     run: (editor: Editor) => editor.chain().focus().toggleOrderedList().run(),
   },
   {
     label: "Task list",
+    icon: ListTodoIcon,
+    node: "taskList",
     run: (editor: Editor) => editor.chain().focus().toggleTaskList().run(),
   },
   {
     label: "Quote",
+    icon: QuoteIcon,
+    node: "blockquote",
     run: (editor: Editor) => editor.chain().focus().toggleBlockquote().run(),
   },
   {
     label: "Code block",
+    icon: CodeXmlIcon,
+    node: "codeBlock",
     run: (editor: Editor) =>
       convertLink(editor, "codeBlock") ||
       editor.chain().focus().toggleCodeBlock().run(),
   },
   {
     label: "Table",
+    icon: TableIcon,
     run: (editor: Editor) =>
       editor
         .chain()
@@ -109,11 +144,11 @@ export const blockActions = [
   },
   {
     label: "Link block",
+    icon: Link2Icon,
+    node: "linkBlock",
     run: toLinkBlock,
   },
 ];
-
-type BlockAction = (typeof blockActions)[number];
 
 const Menu = ({
   items,
@@ -125,7 +160,7 @@ const Menu = ({
   command: (item: BlockAction) => void;
 }) => (
   <div
-    className="max-h-64 overflow-auto rounded-md border bg-popover p-1 shadow-md"
+    className="max-h-64 w-48 overflow-auto rounded-lg border bg-popover p-1 shadow-lg"
     role="menu"
     aria-label="Insert block"
   >
@@ -136,7 +171,7 @@ const Menu = ({
         role="menuitem"
         aria-current={index === selected}
         variant={index === selected ? "secondary" : "ghost"}
-        className="flex w-full justify-start"
+        className="flex w-full justify-start gap-2"
         onMouseDown={(event) => {
           event.preventDefault();
         }}
@@ -144,6 +179,10 @@ const Menu = ({
           command(item);
         }}
       >
+        <item.icon
+          aria-hidden="true"
+          className="size-4 text-muted-foreground"
+        />
         {item.label}
       </Button>
     ))}
@@ -161,6 +200,7 @@ export const SlashMenu = Extension.create<{ chooseFile: (() => void) | null }>({
     if (chooseFile) {
       actions.push({
         label: "Image or file",
+        icon: FilePlusIcon,
         run: () => {
           chooseFile();
           return true;

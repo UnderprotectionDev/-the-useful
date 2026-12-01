@@ -2,15 +2,8 @@ import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { Placeholder } from "@tiptap/extensions";
-import { closeHistory } from "@tiptap/pm/history";
 import { NodeSelection } from "@tiptap/pm/state";
-import {
-  EditorContent,
-  ReactNodeViewRenderer,
-  useEditor,
-  useEditorState,
-} from "@tiptap/react";
-import { FilePlusIcon } from "lucide-react";
+import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { createHighlightPlugin } from "prosemirror-highlight";
 import type { Parser } from "prosemirror-highlight";
 import {
@@ -23,8 +16,6 @@ import {
 import type { Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   classifyText,
   deriveTitle,
@@ -44,7 +35,8 @@ import {
 } from "@/features/items/schemas";
 import type { DocumentCapture } from "@/features/items/schemas";
 
-import { blockActions, moveBlock, SlashMenu } from "./editor-actions";
+import { SlashMenu } from "./editor-actions";
+import { EditorToolbar } from "./editor-toolbar.client";
 import { AssetNodeView, CodeNodeView, LinkNodeView } from "./node-views";
 
 export interface SharedEditorHandle {
@@ -81,201 +73,6 @@ const Highlight = Extension.create({
     ];
   },
 });
-
-const Toolbar = ({
-  editor,
-  chooseFile,
-  disabled,
-}: {
-  editor: Editor;
-  chooseFile: () => void;
-  disabled: boolean;
-}) => {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: active }) => ({
-      bold: active.isActive("bold"),
-      italic: active.isActive("italic"),
-      strike: active.isActive("strike"),
-      code: active.isActive("code"),
-      undo: active.can().undo(),
-      redo: active.can().redo(),
-    }),
-  });
-  const [linkUrl, setLinkUrl] = useState("");
-  const marks = [
-    {
-      label: "Bold",
-      active: state.bold,
-      run: () => editor.chain().focus().toggleBold().run(),
-    },
-    {
-      label: "Italic",
-      active: state.italic,
-      run: () => editor.chain().focus().toggleItalic().run(),
-    },
-    {
-      label: "Strike",
-      active: state.strike,
-      run: () => editor.chain().focus().toggleStrike().run(),
-    },
-    {
-      label: "Inline code",
-      active: state.code,
-      run: () => editor.chain().focus().toggleCode().run(),
-    },
-  ];
-  return (
-    <fieldset
-      aria-label="Content toolbar"
-      className="flex flex-wrap gap-1 border-b p-2"
-    >
-      {marks.map(({ label, active, run }) => (
-        <Button
-          key={label}
-          size="sm"
-          type="button"
-          variant={active ? "secondary" : "ghost"}
-          aria-pressed={active}
-          disabled={disabled}
-          onClick={() => {
-            run();
-          }}
-        >
-          {label}
-        </Button>
-      ))}
-      {blockActions.map(({ label, run }) => (
-        <Button
-          key={label}
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={disabled}
-          onClick={() => {
-            run(editor);
-          }}
-        >
-          {label}
-        </Button>
-      ))}
-      <Input
-        aria-label="Inline link URL"
-        className="w-36"
-        placeholder="https://…"
-        value={linkUrl}
-        disabled={disabled}
-        onChange={(event) => {
-          setLinkUrl(event.target.value);
-        }}
-      />
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => {
-          if (/^https?:\/\//u.test(linkUrl)) {
-            editor.chain().focus().setLink({ href: linkUrl }).run();
-          } else if (linkUrl === "") {
-            editor.chain().focus().unsetLink().run();
-          }
-        }}
-      >
-        Inline link
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => {
-          const { $from, to } = editor.state.selection;
-          const position = $from.depth > 0 ? $from.after(1) : to;
-          editor
-            .chain()
-            .focus()
-            .insertContentAt(position, { type: "paragraph" })
-            .setTextSelection(position + 1)
-            .run();
-        }}
-      >
-        Add paragraph
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={chooseFile}
-      >
-        <FilePlusIcon aria-hidden="true" />
-        Choose file
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => {
-          moveBlock(editor, -1);
-        }}
-      >
-        Move block up
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => {
-          moveBlock(editor, 1);
-        }}
-      >
-        Move block down
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => {
-          const { $from, from, to } = editor.state.selection;
-          const start = $from.depth > 0 ? $from.before(1) : from;
-          const end = $from.depth > 0 ? $from.after(1) : to;
-          editor.view.dispatch(
-            closeHistory(editor.state.tr.delete(start, end))
-          );
-          editor.commands.focus();
-        }}
-      >
-        Remove block
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled || !state.undo}
-        onClick={() => {
-          editor.chain().focus().undo().run();
-        }}
-      >
-        Undo
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        disabled={disabled || !state.redo}
-        onClick={() => {
-          editor.chain().focus().redo().run();
-        }}
-      >
-        Redo
-      </Button>
-    </fieldset>
-  );
-};
 
 class DraftFiles {
   private readonly files: Map<string, File>;
@@ -418,7 +215,7 @@ const SharedEditor = ({
         "aria-label": "Content",
         "aria-multiline": "true",
         class:
-          "content-editor min-h-52 space-y-3 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "content-editor min-h-64 space-y-3 px-5 py-4 text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring ring-inset",
       },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;
@@ -522,12 +319,12 @@ const SharedEditor = ({
     <fieldset
       disabled={disabled}
       aria-label="Content editor"
-      className="min-w-0 rounded-lg border"
+      className="min-w-0 rounded-lg border bg-background"
       {...dropzone.getRootProps({ role: "group" })}
     >
       <input {...dropzone.getInputProps({ "aria-label": "Choose a file" })} />
       {editor && (
-        <Toolbar
+        <EditorToolbar
           editor={editor}
           disabled={disabled}
           chooseFile={dropzone.open}

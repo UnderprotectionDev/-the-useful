@@ -45,6 +45,7 @@ Metin, kod (language, filename, usage), görsel ve dosyalar; Source, Notes ayrı
 
 ### Durumlar
 
+- Ortak editör toolbar: kompakt Lucide ikonları, ayırıcılarla gruplar, seçimden türetilen etkin durum, klavye odağı ve tooltip. Dar ekranda gruplar sarılır. Inline link URL alanı yalnız link popover açıldığında gösterilir; slash menü ikon ve metinle blokları açıkça adlandırır.
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Source: URL, Project, Commit, Document; özgün dosya adı, göreli yol ve kod bağlamı görünür. Upload başarısızsa kısmi başarı gösterilmez.
 - İçerik blokları türlerine göre ayırt edilir; geniş ekranda Destination ve isteğe bağlı metadata ayrı sütunda, dar ekranda içerik altında bulunur. Uzun taslaklarda Save ve Cancel görünür kalır. ([05A](../../specs/05a-shared-editor/spec.md))
