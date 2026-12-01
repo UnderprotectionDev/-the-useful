@@ -1,20 +1,27 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { user } from "@/db/schema/auth";
 import { collection, collectionInitialization } from "@/db/schema/collections";
+import { item } from "@/db/schema/items";
+import { membership } from "@/db/schema/memberships";
 import {
   collectionGuidance,
+  collectionId,
   collectionSummary,
   createCollectionInput,
   getGuidanceInput,
   moveCollectionInput,
+  membershipInput,
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
+import { itemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
+
+import { addMemberships } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
 const collectionFields = {
@@ -166,6 +173,63 @@ const readGuidance = async (ownerId: string, id: string) => {
 };
 
 export const collections = {
+  addMembership: ownerProcedure
+    .input(membershipInput)
+    .output(membershipInput)
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
+          const [entry] = await tx
+            .select({ id: item.id })
+            .from(item)
+            .where(and(eq(item.id, input.itemId), eq(item.ownerId, ownerId)))
+            .for("update");
+          if (!entry) {
+            throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+          }
+          const added = await addMemberships(tx, ownerId, entry.id, [
+            input.collectionId,
+          ]);
+          if (added.length > 0) {
+            await tx
+              .update(item)
+              .set({ updatedAt: sql`now()` })
+              .where(eq(item.id, entry.id));
+          }
+          return input;
+        })
+    ),
+  listItems: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(itemSummary.array())
+    .handler(async ({ context, input }) => {
+      const ownerId = context.owner.id;
+      return await database().transaction(async (tx) => {
+        await requireCollection({ tx, ownerId }, input.id);
+        const entries = await tx
+          .select({
+            id: item.id,
+            title: item.title,
+            itemType: item.itemType,
+            description: item.description,
+            createdAt: item.createdAt,
+          })
+          .from(membership)
+          .innerJoin(item, eq(item.id, membership.itemId))
+          .where(
+            and(
+              eq(membership.collectionId, input.id),
+              eq(item.ownerId, ownerId),
+              eq(item.lifecycle, "active")
+            )
+          )
+          .orderBy(desc(item.createdAt), desc(item.id));
+        return entries.map(({ createdAt, ...entry }) => ({
+          ...entry,
+          createdAt: createdAt.toISOString(),
+        }));
+      });
+    }),
   getGuidance: ownerProcedure
     .input(getGuidanceInput)
     .output(collectionGuidance)

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { item, itemSource } from "@/db/schema/items";
-import { membershipPaths } from "@/features/collections/public.server";
+import { membershipReferences } from "@/features/collections/public.server";
 import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -35,12 +35,14 @@ export const detail = ownerProcedure
         .select(storedSourceFields)
         .from(itemSource)
         .where(eq(itemSource.itemId, id));
-      const paths = await membershipPaths(tx, ownerId, [id]);
+      const references = await membershipReferences(tx, ownerId, [id]);
+      const memberships = references.get(id) ?? [];
       return {
         ...entry,
         content: contentDocument.parse(entry.content),
         sources: sources.map(serializeStoredSource),
-        membershipPaths: paths.get(id) ?? [],
+        memberships,
+        membershipPaths: memberships.map(({ path }) => path),
         createdAt: entry.createdAt.toISOString(),
         // Items captured before this field existed have not been edited yet.
         updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),

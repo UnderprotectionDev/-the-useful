@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { collectionPath } from "@/features/collections/hierarchy";
 import { CollectionGuidanceSection } from "@/features/collections/ui/components/collection-guidance";
+import { CollectionItems } from "@/features/collections/ui/components/collection-items";
 import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
 import { SpaceGrid } from "@/features/collections/ui/components/space-grid";
 import {
@@ -127,6 +128,7 @@ export const CollectionsView = ({
         />
       )}
       {current && <CollectionGuidanceSection id={current.id} />}
+      {current && <CollectionItems collectionId={current.id} />}
       {current && <h2 className="text-xl font-semibold">Collections</h2>}
       {current ? (
         <CollectionTree collections={collections} parentId={current.id} />

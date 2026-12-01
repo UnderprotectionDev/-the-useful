@@ -13,6 +13,7 @@ import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
 import { account, session, user, verification } from "@/db/schema/auth";
+import { collection } from "@/db/schema/collections";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
@@ -623,6 +624,182 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(libraryClient(new Headers()).items.inbox()).rejects.toMatchObject({
         code: "UNAUTHORIZED",
       });
+    });
+
+    test("adding Memberships preserves one Item across Spaces and removes it from Inbox", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const design = await writer.collections.create({
+        name: "Membership Design",
+        parentId: null,
+      });
+      const engineering = await writer.collections.create({
+        name: "Membership Engineering",
+        parentId: null,
+      });
+      const a = await writer.collections.create({
+        name: "Design references",
+        parentId: design.id,
+      });
+      const b = await writer.collections.create({
+        name: "Engineering references",
+        parentId: engineering.id,
+      });
+      const original = await writer.items.capture({
+        title: "Shared reference",
+        notes: "Keep these notes",
+        content: { kind: "text", text: "Original Content" },
+        collectionIds: [],
+      });
+      const before = await reader.items.inbox();
+      expect(before.map(({ id }) => id)).toContain(original.id);
+
+      await writer.collections.addMembership({
+        itemId: original.id,
+        collectionId: a.id,
+      });
+      const after = await reader.items.inbox();
+      expect(after.map(({ id }) => id)).not.toContain(original.id);
+      await writer.collections.addMembership({
+        itemId: original.id,
+        collectionId: b.id,
+      });
+
+      const lists = await Promise.all(
+        [a, b].map(
+          async (target) =>
+            await reader.collections.listItems({ id: target.id })
+        )
+      );
+      for (const entries of lists) {
+        expect(entries.map(({ id, title }) => ({ id, title }))).toEqual([
+          { id: original.id, title: original.title },
+        ]);
+      }
+      expect(await reader.collections.listItems({ id: design.id })).toEqual([]);
+      expect(await reader.items.detail({ id: original.id })).toMatchObject({
+        id: original.id,
+        content: original.content,
+        notes: "Keep these notes",
+        memberships: [
+          { collectionId: a.id, path: "Membership Design / Design references" },
+          {
+            collectionId: b.id,
+            path: "Membership Engineering / Engineering references",
+          },
+        ],
+      });
+    });
+
+    test("concurrent repeated Membership additions are idempotent and require owner access", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Repeated Membership"
+      );
+      const original = await writer.items.capture({
+        title: "One Membership only",
+        content: { kind: "text", text: "Original Content" },
+        collectionIds: [],
+      });
+      const input = { itemId: original.id, collectionId: child.id };
+      await Promise.all([
+        writer.collections.addMembership(input),
+        reader.collections.addMembership(input),
+      ]);
+      const detail = await reader.items.detail({ id: original.id });
+      expect(detail.memberships).toEqual([
+        { collectionId: child.id, path: "Design / Repeated Membership" },
+      ]);
+      expect(detail.content).toEqual(original.content);
+      await writer.collections.addMembership(input);
+      expect(await reader.items.detail({ id: original.id })).toEqual(detail);
+      const entries = await reader.collections.listItems({ id: child.id });
+      expect(entries.map(({ id }) => id)).toEqual([original.id]);
+
+      expect(
+        await safe(
+          writer.collections.addMembership({
+            ...input,
+            collectionId: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          writer.collections.addMembership({
+            ...input,
+            itemId: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.addMembership(input)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          fixture.libraryClient(new Headers()).collections.addMembership(input)
+        )
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+      const foreignCollectionId = crypto.randomUUID();
+      const foreignItemId = crypto.randomUUID();
+      await fixture.db.insert(collection).values({
+        id: foreignCollectionId,
+        ownerId: fixture.otherId,
+        name: "Foreign Collection",
+      });
+      await fixture.db.insert(item).values({
+        id: foreignItemId,
+        ownerId: fixture.otherId,
+        title: "Foreign Item",
+        content: original.content,
+      });
+      expect(
+        await safe(
+          writer.collections.addMembership({
+            ...input,
+            collectionId: foreignCollectionId,
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          writer.collections.addMembership({ ...input, itemId: foreignItemId })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(reader.collections.listItems({ id: foreignCollectionId }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await reader.items.detail({ id: original.id })).toEqual(detail);
+      // Lifecycle writes belong to a later ticket.
+      await fixture.db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, original.id));
+      const otherTarget = await writer.collections.create({
+        name: "Archived Membership",
+        parentId: null,
+      });
+      await writer.collections.addMembership({
+        ...input,
+        collectionId: otherTarget.id,
+      });
+      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
+      expect(
+        await reader.collections.listItems({ id: otherTarget.id })
+      ).toEqual([]);
+      const inbox = await reader.items.inbox();
+      expect(inbox.map(({ id }) => id)).not.toContain(original.id);
+      const archived = await reader.items.detail({ id: original.id });
+      expect(archived.memberships).toHaveLength(2);
+      expect(archived.content).toEqual(original.content);
     });
 
     test("normalized Source matches respect Lifecycle, paths, and concurrency", async () => {

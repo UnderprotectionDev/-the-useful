@@ -234,9 +234,12 @@ export const QuickCaptureForm = ({
   const mutation = useMutation(
     rpcQuery.items.capture.mutationOptions({
       onSuccess: async () => {
-        await client.invalidateQueries({
-          queryKey: rpcQuery.items.inbox.key(),
-        });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: rpcQuery.items.inbox.key() }),
+          client.invalidateQueries({
+            queryKey: rpcQuery.collections.listItems.key(),
+          }),
+        ]);
       },
     })
   );

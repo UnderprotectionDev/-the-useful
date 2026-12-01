@@ -61,6 +61,81 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
+test("owner files an Inbox Item into two Spaces and opens the same Item from both", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const firstName = `Design reference ${suffix}`;
+  const secondName = `Engineering reference ${suffix}`;
+  const createDestination = async (space: string, name: string) => {
+    await page.getByRole("link", { name: space, exact: true }).click();
+    await page.getByRole("button", { name: "New Collection" }).click();
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page
+      .getByRole("button", { name: "Create", exact: true })
+      .press("Enter");
+    await page.getByRole("link", { name, exact: true }).click();
+    const url = page.url();
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    return url;
+  };
+  const firstURL = await createDestination("Design", firstName);
+  const secondURL = await createDestination("Engineering", secondName);
+
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  const title = `Shared reference ${suffix}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const itemLink = page.getByRole("link", { name: title, exact: true });
+  await itemLink.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+  const itemURL = page.url();
+  await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  const destination = page.getByLabel("Collection", { exact: true });
+  await expect(destination).toBeVisible();
+  const addMembership = async (space: string, name: string) => {
+    await destination.selectOption({ label: `${space} / ${name}` });
+    await page
+      .getByRole("button", { name: "Add to Collection" })
+      .press("Enter");
+    await expect(
+      page.getByRole("link", { name: `${space} / ${name}`, exact: true })
+    ).toBeVisible();
+    await expect(
+      destination.getByRole("option", {
+        name: `${space} / ${name}`,
+        exact: true,
+      })
+    ).toHaveCount(0);
+  };
+  await addMembership("Design", firstName);
+  await addMembership("Engineering", secondName);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  const openFromCollection = async (path: string, url: string) => {
+    await page.getByRole("link", { name: path, exact: true }).click();
+    await expect(page).toHaveURL(url);
+    await expect(itemLink).toBeVisible();
+    await itemLink.press("Enter");
+    await expect(page).toHaveURL(itemURL);
+    await expect(page.getByRole("region", { name: "Content" })).toContainText(
+      title
+    );
+    await page.getByRole("button", { name: "Other properties" }).press("Enter");
+  };
+  await openFromCollection(`Design / ${firstName}`, firstURL);
+  await openFromCollection(`Engineering / ${secondName}`, secondURL);
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(itemLink).toHaveCount(0);
+});
+
 test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({
   page,
 }) => {

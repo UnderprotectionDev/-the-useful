@@ -39,3 +39,14 @@ export const guidanceFields = [
   { name: "description", label: "Description" },
   { name: "notes", label: "Notes" },
 ] as const;
+
+export const membershipInput = z.object({
+  itemId: z.uuid(),
+  collectionId,
+});
+
+export const membershipReference = z.object({
+  collectionId,
+  path: z.string(),
+});
+export type MembershipReference = z.infer<typeof membershipReference>;

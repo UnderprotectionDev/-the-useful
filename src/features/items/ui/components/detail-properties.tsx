@@ -7,6 +7,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { MembershipPanel } from "@/features/collections/public";
 import { containsNodeType } from "@/features/items/content/serialization";
 import type { ItemDetail, Origin } from "@/features/items/schemas";
 
@@ -129,15 +130,10 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
             {!showSources && <Sources sources={detail.sources} />}
             <dl className="space-y-4">
               <Property label="Membership">
-                {detail.membershipPaths.length > 0 ? (
-                  <ul className="space-y-1">
-                    {detail.membershipPaths.map((path, index) => (
-                      <li key={index}>{path}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  "No Collection Membership"
-                )}
+                <MembershipPanel
+                  itemId={detail.id}
+                  memberships={detail.memberships}
+                />
               </Property>
               <Property label="Personal notes">
                 {detail.notes || "No personal notes recorded."}
