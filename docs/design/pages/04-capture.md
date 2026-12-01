@@ -41,7 +41,7 @@ New Item; URL veya metin, türetilen düzenlenebilir Title, hedef Collection vey
 
 ### İçerik ve eylemler
 
-Metin, kod (language, filename, usage), görsel ve dosyalar; Source, Notes ayrı; Membership; klavye/drop/paste; hata sonrası içerik korunur.
+Metin, kod (language, filename, usage), görsel ve dosyalar; Source, Notes ayrı; Membership; klavye/drop/paste; hata sonrası içerik korunur. [05A](../../specs/05a-shared-editor/spec.md) ile New Item, toolbar/slash menu ve görsel/dosya node’ları olan ortak Tiptap blok editörünü kullanır; [05.3](05-item-detail.md) ile aynı editör bileşeni ve Content şeması.
 
 ### Durumlar
 

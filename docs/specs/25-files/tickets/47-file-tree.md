@@ -4,7 +4,7 @@
 
 **What to build:** Kullanıcı dosya ağacından seçtiği metin veya kodu kopyalayabilsin, saklanan asıl dosyayı özgün adı ve yoluyla indirebilsin.
 
-**Blocked by:** [11 — Karma Item ayrıntısı ve içerik alma](../../05-detail/tickets/11-item-detail.md), [46 — Klasör veya ZIP ile çok dosyalı Item kaydetme](../../25-files/tickets/46-folder-zip-capture.md)
+**Blocked by:** [11B — Ortak Tiptap editörü ve New Item](../../05a-shared-editor/tickets/11b-shared-editor.md), [46 — Klasör veya ZIP ile çok dosyalı Item kaydetme](../../25-files/tickets/46-folder-zip-capture.md)
 
 **Status:** ready-for-agent
 

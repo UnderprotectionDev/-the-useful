@@ -61,10 +61,10 @@ Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compa
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- İçerik editörü: blok ekleme (slash menu/toolbar), Markdown metin, heading, list/task list, table, code, image/file; kaynak dosyası için dosya bazlı editör ve undo/redo (TECH-STACK).
+- İçerik editörü: [05A](../../specs/05a-shared-editor/spec.md) ile Capture ve Detail ortak Tiptap şemasını, toolbar/slash menu, Markdown biçimlendirme, heading, list/task list, table, code, image/file node’larını kullanır. Edit Item aynı editörü yeniden kullanır; özgün kaynak dosyaları için CodeMirror dosya bazlı editör ve undo/redo (TECH-STACK) Spec 09’da eklenir.
 - Kaydetme hatasında hedeflenmeyen alanlar korunur; güncel Revision çakışması ve kaydedilmemiş değerler açıkça ayrılır; tüm üyeliklerde aynı Item güncellenir.
 
-**Spec:** [09-manage](../../specs/09-manage/spec.md).
+**Spec:** [05A-shared-editor](../../specs/05a-shared-editor/spec.md) (ortak editör) · [09-manage](../../specs/09-manage/spec.md) (mevcut Item güncelleme).
 
 ## 05.4 · Image inspection
 

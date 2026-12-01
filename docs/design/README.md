@@ -45,7 +45,7 @@ Toplam 58 ekran grubu, 106 önerilen artboard (DS hariç).
 
 ## Ticket izlenebilirliği
 
-[55 ticket → Paper ekranı eşleştirmesi](coverage.md).
+[57 ticket → Paper ekranı eşleştirmesi](coverage.md).
 
 ## Ekran dışı spec’ler
 

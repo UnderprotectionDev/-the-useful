@@ -15,6 +15,8 @@ Bu tablo ürün davranışını değiştirmez; ticket kabul kriterleriyle tasar�
 | [09-mixed-capture](../specs/04-capture/tickets/09-mixed-capture.md) | [04.2 · Mixed capture](pages/04-capture.md) |
 | [10-duplicate-source](../specs/04-capture/tickets/10-duplicate-source.md) | [04.3 · Duplicate source](pages/04-capture.md) · [05.1 · Item detail](pages/05-item-detail.md) |
 | [11-item-detail](../specs/05-detail/tickets/11-item-detail.md) | [05.1 · Item detail](pages/05-item-detail.md) · [05.2 · Item metadata](pages/05-item-detail.md) · [05.4 · Image inspection](pages/05-item-detail.md) |
+| [11a-content-contract](../specs/05a-shared-editor/tickets/11a-content-contract.md) | [05.1 · Item detail](pages/05-item-detail.md) · [05.4 · Image inspection](pages/05-item-detail.md) |
+| [11b-shared-editor](../specs/05a-shared-editor/tickets/11b-shared-editor.md) | [04.1 · Quick capture](pages/04-capture.md) · [04.2 · Mixed capture](pages/04-capture.md) · [05.3 · Edit Item (ortak editör)](pages/05-item-detail.md) |
 | [12-inbox](../specs/06-inbox/tickets/12-inbox.md) | [03.4 · Inbox](pages/03-library-browse.md) |
 | [13-add-membership](../specs/07-membership/tickets/13-add-membership.md) | [06.1 · Manage Membership](pages/06-membership-and-relationships.md) · [03.4 · Inbox](pages/03-library-browse.md) |
 | [14-remove-membership](../specs/07-membership/tickets/14-remove-membership.md) | [06.1 · Manage Membership](pages/06-membership-and-relationships.md) · [03.4 · Inbox](pages/03-library-browse.md) |

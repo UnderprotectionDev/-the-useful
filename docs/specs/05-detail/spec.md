@@ -53,6 +53,8 @@ Kullanıcı asıl görselleri, kodu, dosyaları, kişisel notu, kaynakları, kol
 
 ## Further Notes
 
+- Tamamlanan temel davranışlar korunur; ortak Tiptap Content modeli, editör ve salt okunur sunum [05A ek fazında](../05a-shared-editor/spec.md), Spec 06 öncesinde eklenir.
+
 - Kaynak faz: [05-detail](../../workflow/05-detail/phase-context.md).
 - PRD izlenebilirliği: FR-10, FR-15, FR-27 · V-01, V-19, V-23. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [11 — Karma Item ayrıntısı ve içerik alma](tickets/11-item-detail.md).
