@@ -75,20 +75,30 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
       .getByRole("button", { name: "Create", exact: true })
       .press("Enter");
     await page.getByRole("link", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true })
+    ).toBeVisible();
     const url = page.url();
     await page.getByRole("link", { name: "Library", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Library", exact: true })
+    ).toBeVisible();
     return url;
   };
   const firstURL = await createDestination("Design", firstName);
   const secondURL = await createDestination("Engineering", secondName);
 
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toBeVisible();
   const title = `Shared reference ${suffix}`;
   await paste(page, title);
   const dialog = page.getByRole("dialog", { name: "New Item" });
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
+  await expect(dialog.getByText("Inbox", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   const itemLink = page.getByRole("link", { name: title, exact: true });
