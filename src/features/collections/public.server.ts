@@ -1,4 +1,3 @@
-export { collections } from "./server/collections.server";
 export {
   addMemberships,
   membershipPaths,

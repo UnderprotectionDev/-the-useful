@@ -1,11 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { user } from "@/db/schema/auth";
 import { collection, collectionInitialization } from "@/db/schema/collections";
-import { item } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import {
   collectionGuidance,
@@ -20,6 +19,11 @@ import {
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
+import {
+  listActiveItemSummaries,
+  lockItem,
+  touchItem,
+} from "@/features/items/public.server";
 import { itemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -235,22 +239,12 @@ export const collections = {
     .handler(
       async ({ context, input }) =>
         await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
-          const [entry] = await tx
-            .select({ id: item.id })
-            .from(item)
-            .where(and(eq(item.id, input.itemId), eq(item.ownerId, ownerId)))
-            .for("update");
-          if (!entry) {
-            throw new ORPCError("NOT_FOUND", { message: "Item not found." });
-          }
-          const added = await addMemberships(tx, ownerId, entry.id, [
+          await lockItem(tx, ownerId, input.itemId);
+          const added = await addMemberships(tx, ownerId, input.itemId, [
             input.collectionId,
           ]);
           if (added.length > 0) {
-            await tx
-              .update(item)
-              .set({ updatedAt: sql`now()` })
-              .where(eq(item.id, entry.id));
+            await touchItem(tx, ownerId, input.itemId);
           }
           return input;
         })
@@ -262,29 +256,19 @@ export const collections = {
       async ({ context, input }) =>
         await withLockedHierarchy(context.owner.id, async (hierarchy) => {
           const { tx, ownerId } = hierarchy;
-          const [entry] = await tx
-            .select({ id: item.id })
-            .from(item)
-            .where(and(eq(item.id, input.itemId), eq(item.ownerId, ownerId)))
-            .for("update");
-          if (!entry) {
-            throw new ORPCError("NOT_FOUND", { message: "Item not found." });
-          }
+          await lockItem(tx, ownerId, input.itemId);
           await requireCollection(hierarchy, input.collectionId);
           const removed = await tx
             .delete(membership)
             .where(
               and(
-                eq(membership.itemId, entry.id),
+                eq(membership.itemId, input.itemId),
                 eq(membership.collectionId, input.collectionId)
               )
             )
             .returning({ collectionId: membership.collectionId });
           if (removed.length > 0) {
-            await tx
-              .update(item)
-              .set({ updatedAt: sql`now()` })
-              .where(eq(item.id, entry.id));
+            await touchItem(tx, ownerId, input.itemId);
           }
           return input;
         })
@@ -296,28 +280,19 @@ export const collections = {
       const ownerId = context.owner.id;
       return await database().transaction(async (tx) => {
         await requireCollection({ tx, ownerId }, input.id);
-        const entries = await tx
-          .select({
-            id: item.id,
-            title: item.title,
-            itemType: item.itemType,
-            description: item.description,
-            createdAt: item.createdAt,
-          })
-          .from(membership)
-          .innerJoin(item, eq(item.id, membership.itemId))
-          .where(
-            and(
-              eq(membership.collectionId, input.id),
-              eq(item.ownerId, ownerId),
-              eq(item.lifecycle, "active")
-            )
+        return await listActiveItemSummaries(tx, ownerId, (itemId) =>
+          exists(
+            tx
+              .select({ itemId: membership.itemId })
+              .from(membership)
+              .where(
+                and(
+                  eq(membership.collectionId, input.id),
+                  eq(membership.itemId, itemId)
+                )
+              )
           )
-          .orderBy(desc(item.createdAt), desc(item.id));
-        return entries.map(({ createdAt, ...entry }) => ({
-          ...entry,
-          createdAt: createdAt.toISOString(),
-        }));
+        );
       });
     }),
   getGuidance: ownerProcedure

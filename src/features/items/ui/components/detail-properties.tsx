@@ -88,7 +88,13 @@ const UsageAndScope = ({
   </>
 );
 
-export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
+export const DetailProperties = ({
+  detail,
+  refreshing,
+}: {
+  detail: ItemDetail;
+  refreshing: boolean;
+}) => {
   const showSources =
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
@@ -133,6 +139,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 <MembershipPanel
                   itemId={detail.id}
                   memberships={detail.memberships}
+                  refreshing={refreshing}
                 />
               </Property>
               <Property label="Personal notes">

@@ -37,16 +37,21 @@ const useInvalidateMembership = (itemId: string) => {
 const AddMembershipForm = ({
   itemId,
   memberships,
+  refreshing,
 }: {
   itemId: string;
   memberships: MembershipReference[];
+  refreshing: boolean;
 }) => {
   const id = useId();
   const hydrated = useHydrated();
   const invalidateMembership = useInvalidateMembership(itemId);
-  const { data: collections } = useSuspenseQuery(
-    rpcQuery.collections.list.queryOptions()
-  );
+  const {
+    data: collections,
+    isRefetchError,
+    isFetching,
+    refetch,
+  } = useSuspenseQuery(rpcQuery.collections.list.queryOptions());
   const destinations = collections.filter(
     ({ id: collectionId }) =>
       !memberships.some((entry) => entry.collectionId === collectionId)
@@ -70,6 +75,23 @@ const AddMembershipForm = ({
     (state) => state.values.collectionId
   );
 
+  if (isRefetchError) {
+    return (
+      <div className="space-y-2">
+        <p role="alert">Unable to load Collections.</p>
+        <Button
+          variant="outline"
+          disabled={isFetching}
+          onClick={() => {
+            void refetch();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  const disabled = !hydrated || isSubmitting || refreshing || isFetching;
   if (destinations.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -83,7 +105,7 @@ const AddMembershipForm = ({
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (hydrated && !isSubmitting) {
+        if (!disabled && destinations.some((entry) => entry.id === selection)) {
           void form.handleSubmit().catch(() => {
             // Keep the draft and show the mutation error.
           });
@@ -98,7 +120,7 @@ const AddMembershipForm = ({
               className="w-full max-w-md"
               id={id}
               required
-              disabled={!hydrated || isSubmitting}
+              disabled={disabled}
               value={field.state.value}
               onChange={(event) => {
                 field.handleChange(event.target.value);
@@ -129,9 +151,7 @@ const AddMembershipForm = ({
         type="submit"
         variant="outline"
         disabled={
-          !hydrated ||
-          isSubmitting ||
-          !destinations.some((entry) => entry.id === selection)
+          disabled || !destinations.some((entry) => entry.id === selection)
         }
       >
         {isSubmitting ? "Adding…" : "Add to Collection"}
@@ -143,9 +163,11 @@ const AddMembershipForm = ({
 export const MembershipPanel = ({
   itemId,
   memberships,
+  refreshing,
 }: {
   itemId: string;
   memberships: MembershipReference[];
+  refreshing: boolean;
 }) => {
   const hydrated = useHydrated();
   const invalidateMembership = useInvalidateMembership(itemId);
@@ -175,7 +197,7 @@ export const MembershipPanel = ({
                 variant="outline"
                 size="sm"
                 aria-label={`Remove from Collection: ${path}`}
-                disabled={!hydrated || mutation.isPending}
+                disabled={!hydrated || mutation.isPending || refreshing}
                 onClick={() => {
                   mutation.mutate({ itemId, collectionId });
                 }}
@@ -196,7 +218,11 @@ export const MembershipPanel = ({
             : "Unable to remove Membership. Try again."}
         </p>
       )}
-      <AddMembershipForm itemId={itemId} memberships={memberships} />
+      <AddMembershipForm
+        itemId={itemId}
+        memberships={memberships}
+        refreshing={refreshing || mutation.isPending}
+      />
     </div>
   );
 };

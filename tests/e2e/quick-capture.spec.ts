@@ -194,6 +194,70 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   );
 });
 
+test("Membership refresh failures hide stale controls and Retry only reads", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  const title = `Membership refresh ${crypto.randomUUID()}`;
+  await paste(page, title);
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "Other properties" }).click();
+  const destination = page.getByLabel("Collection", { exact: true });
+  await destination.selectOption({ label: "Design" });
+  const addRpc = "**/api/rpc/collections/addMembership";
+  const detailRpc = "**/api/rpc/items/detail";
+  let writes = 0;
+  await page.route(addRpc, async (route) => {
+    writes += 1;
+    await route.continue();
+  });
+  await page.route(detailRpc, async (route) => {
+    await route.abort("failed");
+  });
+  await page.getByRole("button", { name: "Add to Collection" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Unable to refresh Item" })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("button", { name: "Add to Collection" })
+  ).toHaveCount(0);
+  await page.unroute(detailRpc);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Other properties" }).click();
+  await expect(
+    page.getByRole("button", { name: "Remove from Collection: Design" })
+  ).toBeVisible();
+  await expect(
+    destination.getByRole("option", { name: "Design", exact: true })
+  ).toHaveCount(0);
+  expect(writes).toBe(1);
+
+  const listRpc = "**/api/rpc/collections/list";
+  await page.route(listRpc, async (route) => {
+    await route.abort("failed");
+  });
+  // Advance just the wall clock beyond the query freshness interval and
+  // simulate returning to the visible page, which triggers background reads.
+  await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange"))
+  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Unable to load Collections" })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(destination).toHaveCount(0);
+  await page.unroute(listRpc);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(destination).toBeVisible();
+  await expect(
+    destination.getByRole("option", { name: "Engineering", exact: true })
+  ).toHaveCount(1);
+  expect(writes).toBe(1);
+});
+
 test("owner reviews Collection deletion impact, cancels, then deletes without losing Items", async ({
   page,
 }) => {

@@ -8,9 +8,35 @@ import { DetailProperties } from "@/features/items/ui/components/detail-properti
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
-  const { data: detail } = useSuspenseQuery(
+  const {
+    data: detail,
+    isRefetchError,
+    isFetching,
+    refetch,
+  } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
+  if (isRefetchError) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-semibold" role="alert">
+          Unable to refresh Item.
+        </h1>
+        <Button
+          variant="outline"
+          disabled={isFetching}
+          onClick={() => {
+            void refetch();
+          }}
+        >
+          Retry
+        </Button>
+        <Link to="/" className="ml-3 text-sm underline">
+          Library
+        </Link>
+      </div>
+    );
+  }
   return (
     <article className="space-y-6">
       <header className="space-y-3">
@@ -33,7 +59,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         <h2 className="text-xl font-semibold">Content</h2>
         <DetailContent document={detail.content} />
       </section>
-      <DetailProperties detail={detail} />
+      <DetailProperties detail={detail} refreshing={isFetching} />
     </article>
   );
 };
