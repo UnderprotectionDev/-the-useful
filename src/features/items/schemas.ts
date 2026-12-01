@@ -15,7 +15,10 @@ export const stances = [
   "alternative",
   "avoid",
 ] as const;
-const webUrl = z.url({ protocol: /^https?$/u });
+const webUrl = z.url({
+  protocol: /^https?$/u,
+  error: "Enter an HTTP or HTTPS URL.",
+});
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -46,13 +49,14 @@ const relativePath = z
     "Enter a relative file path."
   );
 const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
+export const captureFileSizeLimit = 25 * 1024 * 1024;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
-  file: z.file().max(25 * 1024 * 1024),
+  file: z.file().max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
   relativePath: relativePath.optional(),
 });
 
-const captureContent = z.union([
+const captureContent = z.discriminatedUnion("kind", [
   textContent,
   codeContent,
   linkContent,
@@ -70,26 +74,24 @@ const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
   "Enter Source information."
 );
+export const captureContentArray = z
+  .array(captureContent)
+  .min(1, "Add at least one Content entry.")
+  .max(20, "Add at most 20 Content entries.")
+  .refine(
+    (entries) =>
+      entries.reduce(
+        (total, entry) => total + ("file" in entry ? entry.file.size : 0),
+        0
+      ) <=
+      100 * 1024 * 1024,
+    "The combined file size must be at most 100 MiB."
+  );
 export const captureInput = z.object({
   allowDuplicate: z.boolean().optional(),
-  title: z.string().trim().min(1).max(300),
-  content: z.union([
-    captureContent,
-    z
-      .array(captureContent)
-      .min(1)
-      .max(20)
-      .refine(
-        (entries) =>
-          entries.reduce(
-            (total, entry) => total + ("file" in entry ? entry.file.size : 0),
-            0
-          ) <=
-          100 * 1024 * 1024,
-        "The combined file size must be at most 100 MiB."
-      ),
-  ]),
-  sources: z.array(sourceInput).max(20).optional(),
+  title: z.string().trim().min(1, "Enter a title.").max(300),
+  content: z.union([captureContent, captureContentArray]),
+  sources: z.array(sourceInput).max(20, "Add at most 20 Sources.").optional(),
   notes: z.string().max(1_000_000).optional(),
   collectionIds: z
     .array(z.uuid())

@@ -3,6 +3,10 @@ import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
 import { classifyText } from "./capture-draft";
@@ -32,6 +36,7 @@ export const CaptureContentFields = ({
 }) => {
   const id = content.draftId;
   const number = index + 1;
+  const textKinds = ["text", "code", "link"] as const;
   return (
     <div className="space-y-2 rounded-lg border p-3">
       {"file" in content ? (
@@ -64,13 +69,9 @@ export const CaptureContentFields = ({
             value={"url" in content ? content.url : content.text}
             onChange={(event) => {
               const { value } = event.target;
-              if (content.automatic === true) {
+              if (content.automatic === true && content.kind !== "code") {
                 const classified = classifyText(value);
-                const next =
-                  classified.kind === "code" && content.kind === "code"
-                    ? { ...content, text: value }
-                    : { ...classified, draftId: id, automatic: true };
-                onChange(next);
+                onChange({ ...classified, draftId: id, automatic: true });
               } else {
                 onChange(
                   "url" in content
@@ -80,7 +81,34 @@ export const CaptureContentFields = ({
               }
             }}
           />
-          <p className="text-muted-foreground">{labels[content.kind]}</p>
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`${id}-kind`}>Content kind {number}</Label>
+            <NativeSelect
+              id={`${id}-kind`}
+              value={content.kind}
+              disabled={disabled}
+              onChange={(event) => {
+                const kind = textKinds.find(
+                  (entry) => entry === event.target.value
+                );
+                if (kind === undefined || kind === content.kind) {
+                  return;
+                }
+                const value = "url" in content ? content.url : content.text;
+                onChange(
+                  kind === "link"
+                    ? { kind, url: value, draftId: id, automatic: false }
+                    : { kind, text: value, draftId: id, automatic: false }
+                );
+              }}
+            >
+              {textKinds.map((kind) => (
+                <NativeSelectOption key={kind} value={kind}>
+                  {labels[kind]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
           {content.kind === "code" && (
             <div className="space-y-2">
               {codeFields.map(([key, label]) => (
@@ -95,6 +123,7 @@ export const CaptureContentFields = ({
                     onChange={(event) => {
                       onChange({
                         ...content,
+                        automatic: false,
                         [key]: event.target.value || undefined,
                       });
                     }}

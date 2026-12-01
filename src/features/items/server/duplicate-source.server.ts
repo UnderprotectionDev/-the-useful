@@ -9,7 +9,7 @@ import type { DuplicateSourceMatch } from "@/features/items/duplicate-source";
 
 // Compare resource URLs, not fragment locations. WHATWG URL handles host casing,
 // default ports and dot segments; path case, query and scheme remain significant.
-const normalizedUrl = (original: string) => {
+export const normalizeSourceUrl = (original: string) => {
   const url = new URL(original);
   url.hash = "";
   return url.href;
@@ -34,7 +34,7 @@ export const enforceDuplicateSource = async (
   if (allowDuplicate === true) {
     return;
   }
-  const normalized = new Set(urls.map(normalizedUrl));
+  const normalized = [...new Set(urls.map(normalizeSourceUrl))];
   const sources = await tx
     .select({
       id: item.id,
@@ -47,17 +47,14 @@ export const enforceDuplicateSource = async (
     .where(
       and(
         eq(item.ownerId, ownerId),
-        inArray(item.lifecycle, ["active", "archived"])
+        inArray(item.lifecycle, ["active", "archived"]),
+        inArray(itemSource.normalizedUrl, normalized)
       )
     )
     .orderBy(asc(item.id), asc(itemSource.url));
   const matches = new Map<string, DuplicateSourceMatch>();
   for (const { id, title, lifecycle, url } of sources) {
-    if (
-      url === null ||
-      lifecycle === "trashed" ||
-      !normalized.has(normalizedUrl(url))
-    ) {
+    if (url === null || lifecycle === "trashed") {
       continue;
     }
     const existing = matches.get(id);

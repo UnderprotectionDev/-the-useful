@@ -1,11 +1,10 @@
 import { isDefinedError } from "@orpc/client";
-import { useForm, useSelector } from "@tanstack/react-form";
+import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -19,10 +18,15 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { collectionPath } from "@/features/collections/public";
-import { captureInput, itemTypes, stances } from "@/features/items/schemas";
+import {
+  captureFileSizeLimit,
+  captureInput,
+  itemTypes,
+  stances,
+} from "@/features/items/schemas";
 import type { CaptureContent } from "@/features/items/schemas";
 import { CaptureContentFields } from "@/features/items/ui/components/capture-content-fields";
+import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
 import {
   captureDefaults,
   captureDraftInput,
@@ -35,6 +39,7 @@ import type {
   CaptureDraft,
   DraftContent,
 } from "@/features/items/ui/components/capture-draft";
+import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
 import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -60,7 +65,8 @@ export const QuickCaptureForm = ({
       : null;
   const form = useForm({
     defaultValues: defaults,
-    validators: { onSubmit: captureDraftInput },
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: captureDraftInput },
     onSubmitMeta: { allowDuplicate: false },
     onSubmit: async ({ value, meta }) => {
       await mutation.mutateAsync(
@@ -99,7 +105,8 @@ export const QuickCaptureForm = ({
     multiple: true,
     noClick: true,
     noKeyboard: true,
-    noPaste: true,
+    maxSize: captureFileSizeLimit,
+    maxFiles: 20,
     disabled: isSubmitting || duplicate !== null,
     onDrop: (files, rejections) => {
       if (files.length > 0 && rejections.length === 0) {
@@ -119,13 +126,6 @@ export const QuickCaptureForm = ({
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
         initialFocus={defaults.title ? saveRef : contentRef}
-        onPaste={(event) => {
-          const files = [...event.clipboardData.files];
-          if (!isSubmitting && duplicate === null && files.length > 0) {
-            event.preventDefault();
-            appendContent(files.map(fileContent));
-          }
-        }}
         showCloseButton={!isSubmitting}
       >
         <DialogTitle>New Item</DialogTitle>
@@ -155,15 +155,6 @@ export const QuickCaptureForm = ({
                   }}
                   maxLength={300}
                 />
-                {field.state.meta.errors.map((error) => (
-                  <p
-                    key={error?.message}
-                    role="alert"
-                    className="text-destructive"
-                  >
-                    {error?.message}
-                  </p>
-                ))}
               </div>
             )}
           </form.Field>
@@ -252,7 +243,11 @@ export const QuickCaptureForm = ({
                 </div>
                 {dropzone.fileRejections.length > 0 && (
                   <p role="alert" className="text-destructive">
-                    Unable to add files.
+                    {dropzone.fileRejections
+                      .flatMap(({ errors }) =>
+                        errors.map(({ message }) => message)
+                      )
+                      .join(" ")}
                   </p>
                 )}
               </div>
@@ -268,43 +263,15 @@ export const QuickCaptureForm = ({
                   {field.state.value.map((source, index) => (
                     <form.Field key={source.draftId} name={`sources[${index}]`}>
                       {(entry) => (
-                        <fieldset className="space-y-2 rounded-lg border p-3">
-                          <legend>Source {index + 1}</legend>
-                          {(
-                            ["url", "project", "commit", "document"] as const
-                          ).map((key) => (
-                            <div className="space-y-1" key={key}>
-                              <Label htmlFor={`${source.draftId}-${key}`}>
-                                {key === "url"
-                                  ? "URL"
-                                  : key.charAt(0).toUpperCase() +
-                                    key.slice(1)}{" "}
-                                {index + 1}
-                              </Label>
-                              <Input
-                                id={`${source.draftId}-${key}`}
-                                disabled={isSubmitting}
-                                value={entry.state.value[key] ?? ""}
-                                onChange={(event) => {
-                                  entry.handleChange({
-                                    ...entry.state.value,
-                                    [key]: event.target.value || undefined,
-                                  });
-                                }}
-                              />
-                            </div>
-                          ))}
-                          <Button
-                            variant="outline"
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => {
-                              field.removeValue(index);
-                            }}
-                          >
-                            Remove Source {index + 1}
-                          </Button>
-                        </fieldset>
+                        <CaptureSourceFields
+                          source={entry.state.value}
+                          index={index}
+                          disabled={isSubmitting}
+                          onChange={entry.handleChange}
+                          onRemove={() => {
+                            field.removeValue(index);
+                          }}
+                        />
                       )}
                     </form.Field>
                   ))}
@@ -339,43 +306,12 @@ export const QuickCaptureForm = ({
           </details>
           <form.Field name="collectionIds">
             {(field) => (
-              <fieldset className="space-y-2">
-                <legend className="mb-1 font-medium">Destination</legend>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={`${id}-inbox`}
-                    checked={field.state.value.length === 0}
-                    disabled={isSubmitting}
-                    onCheckedChange={() => {
-                      field.handleChange([]);
-                    }}
-                  />
-                  <Label htmlFor={`${id}-inbox`}>Inbox</Label>
-                </div>
-                <div className="max-h-32 space-y-3 overflow-y-auto p-1">
-                  {collections.map((entry) => (
-                    <div key={entry.id} className="flex items-center gap-2">
-                      <Checkbox
-                        id={`${id}-${entry.id}`}
-                        checked={field.state.value.includes(entry.id)}
-                        disabled={isSubmitting}
-                        onCheckedChange={(checked) => {
-                          field.handleChange(
-                            checked
-                              ? [...field.state.value, entry.id]
-                              : field.state.value.filter(
-                                  (target) => target !== entry.id
-                                )
-                          );
-                        }}
-                      />
-                      <Label htmlFor={`${id}-${entry.id}`}>
-                        {collectionPath(collections, entry)}
-                      </Label>
-                    </div>
-                  ))}
-                </div>
-              </fieldset>
+              <CaptureDestination
+                collections={collections}
+                selected={field.state.value}
+                disabled={isSubmitting}
+                onChange={field.handleChange}
+              />
             )}
           </form.Field>
           <details className="space-y-3">
@@ -446,9 +382,22 @@ export const QuickCaptureForm = ({
             </form.Field>
           </details>
           {submissionErrors.length > 0 && (
-            <p role="alert" className="text-destructive">
-              Check the content and title, then try again.
-            </p>
+            <div role="alert" className="text-destructive">
+              <p>Correct the following before saving:</p>
+              <ul className="list-disc pl-5">
+                {[
+                  ...new Set(
+                    submissionErrors.flatMap((errors) =>
+                      Object.values(errors).flatMap((issues) =>
+                        issues.map(({ message }) => message)
+                      )
+                    )
+                  ),
+                ].map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </div>
           )}
           {mutation.isError && !duplicate && (
             <p role="alert" className="text-destructive">

@@ -1,5 +1,4 @@
 import { ORPCError } from "@orpc/server";
-import { fileTypeFromBuffer } from "file-type";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
@@ -10,12 +9,18 @@ import {
   storeOriginalFile,
 } from "@/server/storage/local-storage.server";
 
+import { inspectOriginalFile } from "./asset-metadata.server";
+
 interface PreparedAsset {
   assetId: string;
   filename: string;
   size: number;
   mediaType: string;
   kind: "image" | "file";
+  sha256: string;
+  encoding: string | null;
+  width: number | null;
+  height: number | null;
 }
 
 export const withCaptureAssets = async <T>(
@@ -39,15 +44,13 @@ export const withCaptureAssets = async <T>(
           throw new ORPCError("INTERNAL_SERVER_ERROR");
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const signature = await fileTypeFromBuffer(bytes).catch(() => null);
-        const mediaType = signature?.mime ?? "application/octet-stream";
+        const metadata = await inspectOriginalFile(bytes);
         await storeOriginalFile(directory, assetId, bytes);
         return {
           assetId,
           filename: file.name,
           size: file.size,
-          mediaType,
-          kind: mediaType.startsWith("image/") ? "image" : "file",
+          ...metadata,
         };
       })
     );
@@ -60,11 +63,26 @@ export const withCaptureAssets = async <T>(
     return await publish(prepared, async (tx) => {
       if (prepared.length > 0) {
         await tx.insert(asset).values(
-          prepared.map(({ assetId, filename }) => ({
-            id: assetId,
-            ownerId,
-            filename,
-          }))
+          prepared.map(
+            ({
+              assetId,
+              filename,
+              sha256,
+              mediaType,
+              encoding,
+              width,
+              height,
+            }) => ({
+              id: assetId,
+              ownerId,
+              filename,
+              sha256,
+              mediaType,
+              encoding,
+              width,
+              height,
+            })
+          )
         );
       }
     });

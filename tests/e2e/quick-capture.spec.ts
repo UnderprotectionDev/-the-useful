@@ -87,7 +87,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   ).toBeVisible();
   const code = "const reusable = 42;\n";
   await paste(page, code);
-  await expect(dialog.getByText("Code", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Content kind 1")).toHaveValue("code");
   await expect(
     dialog.getByRole("checkbox", { name: "Design / Navigation", exact: true })
   ).toBeChecked();
@@ -155,7 +155,7 @@ const samples = [
     kind: "image",
     bytes: [
       ...Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqioAAAAASUVORK5CYII=",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQck3/DwAC6QG+MU8cLwAAAABJRU5ErkJggg==",
         "base64"
       ),
     ],
@@ -167,6 +167,99 @@ const samples = [
     bytes: [0, 255, 65, 13, 10],
   },
 ];
+test("capture lets users correct Content kind and preserves code context", async ({
+  page,
+}) => {
+  await paste(page, "SELECT title FROM item");
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const kind = dialog.getByLabel("Content kind 1", { exact: true });
+  await kind.selectOption("code");
+  await dialog.getByLabel("Language 1").fill("SQL");
+  await dialog.getByLabel("Filename 1").fill("query.sql");
+  await dialog.getByLabel("Usage 1").fill("List titles");
+  await dialog
+    .getByLabel("Content", { exact: true })
+    .fill("SELECT title FROM item WHERE active");
+  await expect(dialog.getByLabel("Language 1")).toHaveValue("SQL");
+  await expect(dialog.getByLabel("Filename 1")).toHaveValue("query.sql");
+  const response = page.waitForResponse((result) =>
+    result.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  expect(result.ok()).toBe(true);
+  expect(await result.json()).toMatchObject({
+    json: {
+      content: [
+        {
+          kind: "code",
+          text: "SELECT title FROM item WHERE active",
+          language: "SQL",
+          filename: "query.sql",
+          usage: "List titles",
+        },
+      ],
+    },
+  });
+  await expect(dialog).toHaveCount(0);
+});
+
+test("invalid Source URL explains how to correct the draft", async ({
+  page,
+}) => {
+  await paste(page, "Reference notes");
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await dialog.getByText("Source and Notes", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Add Source" }).click();
+  await dialog.getByLabel("URL 1", { exact: true }).fill("not a URL");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Enter an HTTP or HTTPS URL."
+  );
+  await expect(dialog.getByLabel("URL 1", { exact: true })).toHaveValue(
+    "not a URL"
+  );
+  await dialog
+    .getByLabel("URL 1", { exact: true })
+    .fill(`https://example.invalid/correction-${crypto.randomUUID()}`);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("image clipboard paste opens capture and additional file paste stays in dialog", async ({
+  page,
+}) => {
+  const [sample] = samples;
+  if (!sample) {
+    throw new Error("Missing sample image");
+  }
+  await page.evaluate(async ({ bytes, type }) => {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        [type]: new Blob([Uint8Array.from(bytes)], { type }),
+      }),
+    ]);
+  }, sample);
+  await page.keyboard.press("ControlOrMeta+V");
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await expect(dialog.getByLabel("Relative path 1")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+V");
+  await expect(dialog.getByLabel("Relative path 2")).toBeVisible();
+  await expect(dialog).toHaveCount(1);
+  const response = page.waitForResponse((result) =>
+    result.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  expect(result.ok()).toBe(true);
+  const stored = responseSchema.parse(await result.json()).json.content;
+  expect(stored.map(({ kind }) => kind)).toEqual(["image", "image"]);
+  await expect(dialog).toHaveCount(0);
+});
+
 for (const sample of samples) {
   test(`single ${sample.kind} drop saves original bytes`, async ({
     page,

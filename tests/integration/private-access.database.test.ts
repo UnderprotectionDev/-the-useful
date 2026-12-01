@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -19,717 +19,870 @@ import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
 
-// This test requires a freshly created, isolated database and storage directory.
-test.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
-  "independent owner sessions open the same Library, retrieve original files, and sign out independently",
-  async () => {
-    const db = getDatabase();
-    const configured = getAuth();
-    const {
-      BETTER_AUTH_SECRET: secret,
-      BETTER_AUTH_URL: baseURL,
-      OWNER_ID: ownerId,
-      PRIVATE_STORAGE_DIR: directory,
-    } = serverEnv;
-    if (
-      !db ||
-      !configured ||
-      secret === undefined ||
-      baseURL === undefined ||
-      ownerId === undefined ||
-      directory === undefined
-    ) {
-      throw new Error("Configure isolated private-access test services");
-    }
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    const fixture = betterAuth({
-      database: drizzleAdapter(db, {
-        provider: "pg",
-        schema: { account, session, user, verification },
-      }),
-      baseURL,
-      secret,
-      plugins: [testUtils()],
-      logger: { disabled: true },
-    });
-    const { test: authTest } = await fixture.$context;
-    const owner = await authTest.saveUser(
-      authTest.createUser({
-        id: ownerId,
-        email: "owner@example.test",
-        emailVerified: true,
-      })
-    );
-    await db.insert(account).values({
-      id: crypto.randomUUID(),
-      userId: owner.id,
-      accountId: "test-owner-subject",
-      providerId: "google",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    const assetId = crypto.randomUUID();
-    const original = Uint8Array.of(0, 255, 65, 13, 10);
-    await db
-      .insert(asset)
-      .values({ id: assetId, ownerId: owner.id, filename: "original.bin" });
-    await Bun.write(path.join(directory, assetId), original);
-    const first = await authTest.login({ userId: owner.id });
-    const second = await authTest.login({ userId: owner.id });
-    const other = await authTest.saveUser(
-      authTest.createUser({ email: "other@example.test" })
-    );
-    const otherSession = await authTest.login({ userId: other.id });
-    const libraryClient = (headers: Headers) =>
-      createRouterClient(rpcRouter, {
-        context: createRpcContext(
-          new Request(new URL("/api/rpc", baseURL), { headers })
-        ),
-      });
-    const fileRequest = (headers: Headers) =>
-      new Request(new URL(`/api/assets/${assetId}`, baseURL), { headers });
-    expect(await libraryClient(first.headers).library.open()).toEqual({
+// Requires a freshly created, isolated database and storage directory.
+const setupFixture = async () => {
+  const db = getDatabase();
+  const configured = getAuth();
+  const {
+    BETTER_AUTH_SECRET: secret,
+    BETTER_AUTH_URL: baseURL,
+    OWNER_ID: ownerId,
+    PRIVATE_STORAGE_DIR: directory,
+  } = serverEnv;
+  if (
+    !db ||
+    !configured ||
+    secret === undefined ||
+    baseURL === undefined ||
+    ownerId === undefined ||
+    directory === undefined
+  ) {
+    throw new Error("Configure isolated private-access test services");
+  }
+  await migrate(db, { migrationsFolder: "./drizzle" });
+  const fixture = betterAuth({
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: { account, session, user, verification },
+    }),
+    baseURL,
+    secret,
+    plugins: [testUtils()],
+    logger: { disabled: true },
+  });
+  const { test: authTest } = await fixture.$context;
+  const owner = await authTest.saveUser(
+    authTest.createUser({
       id: ownerId,
+      email: "owner@example.test",
+      emailVerified: true,
+    })
+  );
+  await db.insert(account).values({
+    id: crypto.randomUUID(),
+    userId: owner.id,
+    accountId: "test-owner-subject",
+    providerId: "google",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const assetId = crypto.randomUUID();
+  const original = Uint8Array.of(0, 255, 65, 13, 10);
+  await db
+    .insert(asset)
+    .values({ id: assetId, ownerId: owner.id, filename: "original.bin" });
+  await Bun.write(path.join(directory, assetId), original);
+  const other = await authTest.saveUser(
+    authTest.createUser({ email: "other@example.test" })
+  );
+  const otherSession = await authTest.login({ userId: other.id });
+  const libraryClient = (headers: Headers) =>
+    createRouterClient(rpcRouter, {
+      context: createRpcContext(
+        new Request(new URL("/api/rpc", baseURL), { headers })
+      ),
     });
-    expect(await libraryClient(second.headers).library.open()).toEqual({
-      id: ownerId,
-    });
-    const { collections } = libraryClient(first.headers);
-    const findCollection = async (client: typeof collections, id: string) => {
-      const entries = await client.list();
-      return entries.find((entry) => entry.id === id);
-    };
-    const [initial, simultaneous] = await Promise.all([
-      collections.list(),
-      libraryClient(second.headers).collections.list(),
-    ]);
-    expect(simultaneous).toEqual(initial);
-    expect(initial.map(({ name }) => name)).toEqual([
-      "AI & Workflows",
-      "Design",
-      "Engineering",
-      "Product",
-    ]);
-    expect(await libraryClient(second.headers).collections.list()).toEqual(
-      initial
+  const fileRequest = (headers: Headers) =>
+    new Request(new URL(`/api/assets/${assetId}`, baseURL), { headers });
+  const sessions = async () => ({
+    first: await authTest.login({ userId: owner.id }),
+    second: await authTest.login({ userId: owner.id }),
+  });
+  const captureTargets = async (headers: Headers, name: string) => {
+    const { collections } = libraryClient(headers);
+    const entries = await collections.list();
+    const design = entries.find(
+      (entry) => entry.name === "Design" && entry.parentId === null
     );
-    const invalidCreate = await Promise.allSettled([
-      collections.create({ name: "   ", parentId: null }),
-      collections.create({ name: "Personal", parentId: "not-a-uuid" }),
-    ]);
-    expect(invalidCreate).toMatchObject([
-      { status: "rejected", reason: { code: "BAD_REQUEST" } },
-      { status: "rejected", reason: { code: "BAD_REQUEST" } },
-    ]);
-    expect(await collections.list()).toEqual(initial);
-    const space = await collections.create({
-      name: "  Personal  ",
-      parentId: null,
-    });
-    expect(space.name).toBe("Personal");
-    expect(
-      await libraryClient(second.headers).collections.list()
-    ).toContainEqual(space);
-    expect(
-      collections.create({ name: "Personal", parentId: null })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    const design = initial.find(({ name }) => name === "Design");
     if (!design) {
       throw new Error("Missing Design Space");
     }
-    const child = await collections.create({
-      name: "Navigation",
-      parentId: space.id,
+    const child = await collections.create({ name, parentId: design.id });
+    return { design, child };
+  };
+  return {
+    db,
+    configured,
+    ownerId,
+    directory,
+    assetId,
+    original,
+    otherSession,
+    libraryClient,
+    fileRequest,
+    sessions,
+    captureTargets,
+  };
+};
+
+describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
+  "Owner Library",
+  () => {
+    let fixture: Awaited<ReturnType<typeof setupFixture>>;
+    beforeAll(async () => {
+      fixture = await setupFixture();
     });
-    const grandchild = await collections.create({
-      name: "Breadcrumbs",
-      parentId: child.id,
-    });
-    expect(
-      collections.create({ name: "Navigation", parentId: space.id })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    const otherChild = await collections.create({
-      name: "Navigation",
-      parentId: design.id,
-    });
-    expect(await findCollection(collections, grandchild.id)).toEqual(
-      grandchild
-    );
-    expect(await findCollection(collections, otherChild.id)).toEqual(
-      otherChild
-    );
-    const readGuidance = { id: grandchild.id };
-    const empty = await collections.getGuidance(readGuidance);
-    expect(empty).toEqual({
-      purpose: "",
-      description: "",
-      notes: "",
-      revision: 0,
-    });
-    const guidance = {
-      purpose: "Find useful breadcrumb patterns",
-      description: "Navigation examples",
-      notes: "Prefer keyboard-accessible examples.\nInclude narrow layouts.",
-    };
-    const saved = await collections.updateGuidance({
-      ...readGuidance,
-      ...guidance,
-      revision: empty.revision,
-    });
-    expect(saved).toEqual({ ...guidance, revision: 1 });
-    expect(
-      await libraryClient(second.headers).collections.getGuidance(readGuidance)
-    ).toEqual(saved);
-    expect(await collections.getGuidance({ id: child.id })).toEqual(empty);
-    const secondCollections = libraryClient(second.headers).collections;
-    const [firstWrite, secondWrite] = await Promise.allSettled([
-      collections.updateGuidance({
+    test("independent sessions share the Collection hierarchy and guidance", async () => {
+      const { libraryClient, otherSession } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { collections } = libraryClient(first.headers);
+      const findCollection = async (client: typeof collections, id: string) => {
+        const entries = await client.list();
+        return entries.find((entry) => entry.id === id);
+      };
+      const [initial, simultaneous] = await Promise.all([
+        collections.list(),
+        libraryClient(second.headers).collections.list(),
+      ]);
+      expect(simultaneous).toEqual(initial);
+      expect(initial.map(({ name }) => name)).toEqual([
+        "AI & Workflows",
+        "Design",
+        "Engineering",
+        "Product",
+      ]);
+      expect(await libraryClient(second.headers).collections.list()).toEqual(
+        initial
+      );
+      const invalidCreate = await Promise.allSettled([
+        collections.create({ name: "   ", parentId: null }),
+        collections.create({ name: "Personal", parentId: "not-a-uuid" }),
+      ]);
+      expect(invalidCreate).toMatchObject([
+        { status: "rejected", reason: { code: "BAD_REQUEST" } },
+        { status: "rejected", reason: { code: "BAD_REQUEST" } },
+      ]);
+      expect(await collections.list()).toEqual(initial);
+      const space = await collections.create({
+        name: "  Personal  ",
+        parentId: null,
+      });
+      expect(space.name).toBe("Personal");
+      expect(
+        await libraryClient(second.headers).collections.list()
+      ).toContainEqual(space);
+      expect(
+        collections.create({ name: "Personal", parentId: null })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      const design = initial.find(({ name }) => name === "Design");
+      if (!design) {
+        throw new Error("Missing Design Space");
+      }
+      const child = await collections.create({
+        name: "Navigation",
+        parentId: space.id,
+      });
+      const grandchild = await collections.create({
+        name: "Breadcrumbs",
+        parentId: child.id,
+      });
+      expect(
+        collections.create({ name: "Navigation", parentId: space.id })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      const otherChild = await collections.create({
+        name: "Navigation",
+        parentId: design.id,
+      });
+      expect(await findCollection(collections, grandchild.id)).toEqual(
+        grandchild
+      );
+      expect(await findCollection(collections, otherChild.id)).toEqual(
+        otherChild
+      );
+      const readGuidance = { id: grandchild.id };
+      const empty = await collections.getGuidance(readGuidance);
+      expect(empty).toEqual({
+        purpose: "",
+        description: "",
+        notes: "",
+        revision: 0,
+      });
+      const guidance = {
+        purpose: "Find useful breadcrumb patterns",
+        description: "Navigation examples",
+        notes: "Prefer keyboard-accessible examples.\nInclude narrow layouts.",
+      };
+      const saved = await collections.updateGuidance({
         ...readGuidance,
-        ...saved,
-        purpose: "First editor",
-      }),
-      secondCollections.updateGuidance({
+        ...guidance,
+        revision: empty.revision,
+      });
+      expect(saved).toEqual({ ...guidance, revision: 1 });
+      expect(
+        await libraryClient(second.headers).collections.getGuidance(
+          readGuidance
+        )
+      ).toEqual(saved);
+      expect(await collections.getGuidance({ id: child.id })).toEqual(empty);
+      const secondCollections = libraryClient(second.headers).collections;
+      const [firstWrite, secondWrite] = await Promise.allSettled([
+        collections.updateGuidance({
+          ...readGuidance,
+          ...saved,
+          purpose: "First editor",
+        }),
+        secondCollections.updateGuidance({
+          ...readGuidance,
+          ...saved,
+          purpose: "Second editor",
+        }),
+      ]);
+      expect(
+        [firstWrite, secondWrite].filter(
+          (result) => result.status === "fulfilled"
+        )
+      ).toHaveLength(1);
+      expect(
+        [firstWrite, secondWrite].filter(
+          (result) => result.status === "rejected"
+        )
+      ).toMatchObject([{ status: "rejected", reason: { code: "CONFLICT" } }]);
+      const currentGuidance = await collections.getGuidance(readGuidance);
+      expect(currentGuidance.revision).toBe(2);
+      expect(["First editor", "Second editor"]).toContain(
+        currentGuidance.purpose
+      );
+      expect(await secondCollections.getGuidance(readGuidance)).toEqual(
+        currentGuidance
+      );
+      const updatedGuidance = await secondCollections.updateGuidance({
         ...readGuidance,
-        ...saved,
-        purpose: "Second editor",
-      }),
-    ]);
-    expect(
-      [firstWrite, secondWrite].filter(
+        ...currentGuidance,
+        purpose: "Find accessible patterns",
+        notes: "",
+      });
+      expect(updatedGuidance).toEqual({
+        purpose: "Find accessible patterns",
+        description: guidance.description,
+        notes: "",
+        revision: 3,
+      });
+      expect(
+        collections.updateGuidance({ ...readGuidance, ...saved })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await collections.getGuidance(readGuidance)).toEqual(
+        updatedGuidance
+      );
+      expect(await findCollection(collections, grandchild.id)).toEqual(
+        grandchild
+      );
+      const missingId = crypto.randomUUID();
+      expect(collections.getGuidance({ id: missingId })).rejects.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      expect(
+        collections.updateGuidance({ id: missingId, ...saved })
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(
+        libraryClient(otherSession.headers).collections.getGuidance(
+          readGuidance
+        )
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        libraryClient(new Headers()).collections.updateGuidance({
+          ...readGuidance,
+          ...updatedGuidance,
+        })
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      const invalidEdits = await Promise.allSettled([
+        collections.rename({ id: space.id, name: "   " }),
+        collections.move({ id: space.id, parentId: "not-a-uuid" }),
+      ]);
+      expect(invalidEdits).toMatchObject([
+        { status: "rejected", reason: { code: "BAD_REQUEST" } },
+        { status: "rejected", reason: { code: "BAD_REQUEST" } },
+      ]);
+      expect(await findCollection(collections, space.id)).toEqual(space);
+      const renamed = await collections.rename({
+        id: space.id,
+        name: "Personal Library",
+      });
+      expect(renamed).toEqual({ ...space, name: "Personal Library" });
+      expect(await findCollection(collections, child.id)).toEqual(child);
+      expect(
+        collections.rename({ id: space.id, name: "Design" })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(
+        await findCollection(
+          libraryClient(second.headers).collections,
+          space.id
+        )
+      ).toEqual(renamed);
+      expect(
+        collections.move({ id: child.id, parentId: design.id })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(
+        collections.move({ id: space.id, parentId: grandchild.id })
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(
+        collections.move({ id: space.id, parentId: space.id })
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await findCollection(collections, child.id)).toEqual(child);
+      const moved = await collections.move({
+        id: space.id,
+        parentId: design.id,
+      });
+      expect(moved).toEqual({ ...renamed, parentId: design.id });
+      expect(await findCollection(collections, grandchild.id)).toEqual(
+        grandchild
+      );
+      expect(
+        await libraryClient(second.headers).collections.list()
+      ).toContainEqual(moved);
+      expect(await collections.getGuidance(readGuidance)).toEqual(
+        updatedGuidance
+      );
+      const concurrentA = await collections.create({
+        name: "A",
+        parentId: null,
+      });
+      const concurrentB = await collections.create({
+        name: "B",
+        parentId: null,
+      });
+      const oppositeMoves = await Promise.allSettled([
+        collections.move({ id: concurrentA.id, parentId: concurrentB.id }),
+        collections.move({ id: concurrentB.id, parentId: concurrentA.id }),
+      ]);
+      expect(
+        oppositeMoves.filter(({ status }) => status === "fulfilled")
+      ).toHaveLength(1);
+      expect(
+        oppositeMoves.filter(({ status }) => status === "rejected")
+      ).toHaveLength(1);
+      expect(await findCollection(collections, child.id)).toEqual(child);
+      const renamedDesign = await collections.rename({
+        id: design.id,
+        name: "Design renamed",
+      });
+      expect(await collections.list()).toContainEqual(renamedDesign);
+      const renamedTree = await collections.list();
+      expect(renamedTree.filter(({ name }) => name === "Design")).toHaveLength(
+        0
+      );
+      expect(
+        await collections.rename({ id: design.id, name: "Design" })
+      ).toEqual(design);
+      expect(await collections.move({ id: space.id, parentId: null })).toEqual(
+        renamed
+      );
+      expect(await findCollection(collections, grandchild.id)).toEqual(
+        grandchild
+      );
+      expect(
+        libraryClient(otherSession.headers).collections.list()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        libraryClient(new Headers()).collections.list()
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    });
+
+    test("normalized Source matches respect Lifecycle, paths, and concurrency", async () => {
+      const { db, libraryClient } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Duplicate examples"
+      );
+      const duplicateInput = {
+        title: "Original source",
+        content: {
+          kind: "link" as const,
+          url: "http://LOCALHOST:80/guide/../duplicate-reference#first",
+        },
+        collectionIds: [design.id, child.id],
+      };
+      const originalSource = await libraryClient(first.headers).items.capture(
+        duplicateInput
+      );
+      expect(originalSource.sources[0]?.url).toBe(duplicateInput.content.url);
+      const repeatedInput = {
+        ...duplicateInput,
+        content: {
+          kind: "link" as const,
+          url: "http://localhost/duplicate-reference#second",
+        },
+      };
+      const rejected = await safe(
+        libraryClient(second.headers).items.capture(repeatedInput)
+      );
+      expect(rejected.error).toMatchObject({
+        code: "CONFLICT",
+        data: {
+          matches: [
+            {
+              id: originalSource.id,
+              title: "Original source",
+              lifecycle: "active",
+              collectionPaths: ["Design", "Design / Duplicate examples"],
+              sourceUrls: [duplicateInput.content.url],
+            },
+          ],
+        },
+      });
+      const separate = await libraryClient(second.headers).items.capture({
+        ...repeatedInput,
+        title: "Separate reference",
+        collectionIds: [],
+        allowDuplicate: true,
+      });
+      expect(separate.id).not.toBe(originalSource.id);
+      // Lifecycle procedures arrive in the management phase. Seed their outcomes.
+      await db
+        .update(item)
+        .set({ lifecycle: "archived" })
+        .where(eq(item.id, originalSource.id));
+      const archivedWarning = await safe(
+        libraryClient(first.headers).items.capture(repeatedInput)
+      );
+      if (
+        !isDefinedError(archivedWarning.error) ||
+        archivedWarning.error.code !== "CONFLICT"
+      ) {
+        throw new Error("Expected duplicate Source conflict");
+      }
+      const archiveMatches = archivedWarning.error.data.matches;
+      expect(archiveMatches).toHaveLength(2);
+      expect(archiveMatches).toContainEqual({
+        id: originalSource.id,
+        title: originalSource.title,
+        lifecycle: "archived",
+        collectionPaths: ["Design", "Design / Duplicate examples"],
+        sourceUrls: [duplicateInput.content.url],
+      });
+      expect(archiveMatches).toContainEqual({
+        id: separate.id,
+        title: separate.title,
+        lifecycle: "active",
+        collectionPaths: [],
+        sourceUrls: [repeatedInput.content.url],
+      });
+      await db
+        .update(item)
+        .set({ lifecycle: "trashed" })
+        .where(eq(item.id, separate.id));
+      const archivedOnlyWarning = await safe(
+        libraryClient(first.headers).items.capture(repeatedInput)
+      );
+      expect(archivedOnlyWarning.error).toMatchObject({
+        code: "CONFLICT",
+        data: {
+          matches: [
+            {
+              id: originalSource.id,
+              title: originalSource.title,
+              lifecycle: "archived",
+              collectionPaths: ["Design", "Design / Duplicate examples"],
+              sourceUrls: [duplicateInput.content.url],
+            },
+          ],
+        },
+      });
+      await db
+        .update(item)
+        .set({ lifecycle: "trashed" })
+        .where(eq(item.id, originalSource.id));
+      const restoredSource = await libraryClient(first.headers).items.capture(
+        repeatedInput
+      );
+      expect(restoredSource.id).not.toBe(originalSource.id);
+      // Simultaneous unconfirmed captures may publish only one Item.
+      const concurrentURL = "http://localhost/concurrent-reference";
+      const concurrentInput = {
+        title: "Concurrent source",
+        content: { kind: "link" as const, url: concurrentURL },
+        collectionIds: [],
+      };
+      const competing = await Promise.allSettled([
+        libraryClient(first.headers).items.capture(concurrentInput),
+        libraryClient(second.headers).items.capture(concurrentInput),
+      ]);
+      const successful = competing.filter(
         (result) => result.status === "fulfilled"
-      )
-    ).toHaveLength(1);
-    expect(
-      [firstWrite, secondWrite].filter((result) => result.status === "rejected")
-    ).toMatchObject([{ status: "rejected", reason: { code: "CONFLICT" } }]);
-    const currentGuidance = await collections.getGuidance(readGuidance);
-    expect(currentGuidance.revision).toBe(2);
-    expect(["First editor", "Second editor"]).toContain(
-      currentGuidance.purpose
-    );
-    expect(await secondCollections.getGuidance(readGuidance)).toEqual(
-      currentGuidance
-    );
-    const updatedGuidance = await secondCollections.updateGuidance({
-      ...readGuidance,
-      ...currentGuidance,
-      purpose: "Find accessible patterns",
-      notes: "",
-    });
-    expect(updatedGuidance).toEqual({
-      purpose: "Find accessible patterns",
-      description: guidance.description,
-      notes: "",
-      revision: 3,
-    });
-    expect(
-      collections.updateGuidance({ ...readGuidance, ...saved })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    expect(await collections.getGuidance(readGuidance)).toEqual(
-      updatedGuidance
-    );
-    expect(await findCollection(collections, grandchild.id)).toEqual(
-      grandchild
-    );
-    const missingId = crypto.randomUUID();
-    expect(collections.getGuidance({ id: missingId })).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-    expect(
-      collections.updateGuidance({ id: missingId, ...saved })
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(
-      libraryClient(otherSession.headers).collections.getGuidance(readGuidance)
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(
-      libraryClient(new Headers()).collections.updateGuidance({
-        ...readGuidance,
-        ...updatedGuidance,
-      })
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    const invalidEdits = await Promise.allSettled([
-      collections.rename({ id: space.id, name: "   " }),
-      collections.move({ id: space.id, parentId: "not-a-uuid" }),
-    ]);
-    expect(invalidEdits).toMatchObject([
-      { status: "rejected", reason: { code: "BAD_REQUEST" } },
-      { status: "rejected", reason: { code: "BAD_REQUEST" } },
-    ]);
-    expect(await findCollection(collections, space.id)).toEqual(space);
-    const renamed = await collections.rename({
-      id: space.id,
-      name: "Personal Library",
-    });
-    expect(renamed).toEqual({ ...space, name: "Personal Library" });
-    expect(await findCollection(collections, child.id)).toEqual(child);
-    expect(
-      collections.rename({ id: space.id, name: "Design" })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    expect(
-      await findCollection(libraryClient(second.headers).collections, space.id)
-    ).toEqual(renamed);
-    expect(
-      collections.move({ id: child.id, parentId: design.id })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    expect(
-      collections.move({ id: space.id, parentId: grandchild.id })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(
-      collections.move({ id: space.id, parentId: space.id })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(await findCollection(collections, child.id)).toEqual(child);
-    const moved = await collections.move({ id: space.id, parentId: design.id });
-    expect(moved).toEqual({ ...renamed, parentId: design.id });
-    expect(await findCollection(collections, grandchild.id)).toEqual(
-      grandchild
-    );
-    expect(
-      await libraryClient(second.headers).collections.list()
-    ).toContainEqual(moved);
-    expect(await collections.getGuidance(readGuidance)).toEqual(
-      updatedGuidance
-    );
-    const concurrentA = await collections.create({ name: "A", parentId: null });
-    const concurrentB = await collections.create({ name: "B", parentId: null });
-    const oppositeMoves = await Promise.allSettled([
-      collections.move({ id: concurrentA.id, parentId: concurrentB.id }),
-      collections.move({ id: concurrentB.id, parentId: concurrentA.id }),
-    ]);
-    expect(
-      oppositeMoves.filter(({ status }) => status === "fulfilled")
-    ).toHaveLength(1);
-    expect(
-      oppositeMoves.filter(({ status }) => status === "rejected")
-    ).toHaveLength(1);
-    expect(await findCollection(collections, child.id)).toEqual(child);
-    const renamedDesign = await collections.rename({
-      id: design.id,
-      name: "Design renamed",
-    });
-    expect(await collections.list()).toContainEqual(renamedDesign);
-    const renamedTree = await collections.list();
-    expect(renamedTree.filter(({ name }) => name === "Design")).toHaveLength(0);
-    expect(await collections.rename({ id: design.id, name: "Design" })).toEqual(
-      design
-    );
-    expect(await collections.move({ id: space.id, parentId: null })).toEqual(
-      renamed
-    );
-    expect(await findCollection(collections, grandchild.id)).toEqual(
-      grandchild
-    );
-    expect(
-      libraryClient(otherSession.headers).collections.list()
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(
-      libraryClient(new Headers()).collections.list()
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    const duplicateInput = {
-      title: "Original source",
-      content: {
-        kind: "link" as const,
-        url: "http://LOCALHOST:80/guide/../duplicate-reference#first",
-      },
-      collectionIds: [design.id, child.id],
-    };
-    const originalSource = await libraryClient(first.headers).items.capture(
-      duplicateInput
-    );
-    expect(originalSource.sources[0]?.url).toBe(duplicateInput.content.url);
-    const repeatedInput = {
-      ...duplicateInput,
-      content: {
-        kind: "link" as const,
-        url: "http://localhost/duplicate-reference#second",
-      },
-    };
-    const rejected = await safe(
-      libraryClient(second.headers).items.capture(repeatedInput)
-    );
-    expect(rejected.error).toMatchObject({
-      code: "CONFLICT",
-      data: {
-        matches: [
-          {
-            id: originalSource.id,
-            title: "Original source",
-            lifecycle: "active",
-            collectionPaths: ["Design", "Personal Library / Navigation"],
-            sourceUrls: [duplicateInput.content.url],
-          },
-        ],
-      },
-    });
-    const separate = await libraryClient(second.headers).items.capture({
-      ...repeatedInput,
-      title: "Separate reference",
-      collectionIds: [],
-      allowDuplicate: true,
-    });
-    expect(separate.id).not.toBe(originalSource.id);
-    // Lifecycle procedures arrive in the management phase. Seed their outcomes.
-    await db
-      .update(item)
-      .set({ lifecycle: "archived" })
-      .where(eq(item.id, originalSource.id));
-    const archivedWarning = await safe(
-      libraryClient(first.headers).items.capture(repeatedInput)
-    );
-    if (
-      !isDefinedError(archivedWarning.error) ||
-      archivedWarning.error.code !== "CONFLICT"
-    ) {
-      throw new Error("Expected duplicate Source conflict");
-    }
-    const archiveMatches = archivedWarning.error.data.matches;
-    expect(archiveMatches).toHaveLength(2);
-    expect(archiveMatches).toContainEqual({
-      id: originalSource.id,
-      title: originalSource.title,
-      lifecycle: "archived",
-      collectionPaths: ["Design", "Personal Library / Navigation"],
-      sourceUrls: [duplicateInput.content.url],
-    });
-    expect(archiveMatches).toContainEqual({
-      id: separate.id,
-      title: separate.title,
-      lifecycle: "active",
-      collectionPaths: [],
-      sourceUrls: [repeatedInput.content.url],
-    });
-    await db
-      .update(item)
-      .set({ lifecycle: "trashed" })
-      .where(eq(item.id, separate.id));
-    const archivedOnlyWarning = await safe(
-      libraryClient(first.headers).items.capture(repeatedInput)
-    );
-    expect(archivedOnlyWarning.error).toMatchObject({
-      code: "CONFLICT",
-      data: {
-        matches: [
-          {
-            id: originalSource.id,
-            title: originalSource.title,
-            lifecycle: "archived",
-            collectionPaths: ["Design", "Personal Library / Navigation"],
-            sourceUrls: [duplicateInput.content.url],
-          },
-        ],
-      },
-    });
-    await db
-      .update(item)
-      .set({ lifecycle: "trashed" })
-      .where(eq(item.id, originalSource.id));
-    const restoredSource = await libraryClient(first.headers).items.capture(
-      repeatedInput
-    );
-    expect(restoredSource.id).not.toBe(originalSource.id);
-    // Simultaneous unconfirmed captures may publish only one Item.
-    const concurrentURL = "http://localhost/concurrent-reference";
-    const concurrentInput = {
-      title: "Concurrent source",
-      content: { kind: "link" as const, url: concurrentURL },
-      collectionIds: [],
-    };
-    const competing = await Promise.allSettled([
-      libraryClient(first.headers).items.capture(concurrentInput),
-      libraryClient(second.headers).items.capture(concurrentInput),
-    ]);
-    const successful = competing.filter(
-      (result) => result.status === "fulfilled"
-    );
-    expect(successful).toHaveLength(1);
-    expect(
-      competing.filter((result) => result.status === "rejected")
-    ).toMatchObject([
-      {
-        reason: {
-          code: "CONFLICT",
-          data: {
-            matches: [
-              {
-                id: successful[0]?.value.id,
-                title: concurrentInput.title,
-                lifecycle: "active",
-                collectionPaths: [],
-                sourceUrls: [concurrentURL],
-              },
-            ],
+      );
+      expect(successful).toHaveLength(1);
+      expect(
+        competing.filter((result) => result.status === "rejected")
+      ).toMatchObject([
+        {
+          reason: {
+            code: "CONFLICT",
+            data: {
+              matches: [
+                {
+                  id: successful[0]?.value.id,
+                  title: concurrentInput.title,
+                  lifecycle: "active",
+                  collectionPaths: [],
+                  sourceUrls: [concurrentURL],
+                },
+              ],
+            },
           },
         },
-      },
-    ]);
-    // Meaningful query, path case and protocol distinctions are preserved.
-    const distinctUrls = [
-      "http://localhost/concurrent-reference?view=other",
-      "http://localhost/Concurrent-reference",
-      "https://localhost/concurrent-reference",
-    ];
-    const distinctItems = await Promise.all(
-      distinctUrls.map(
-        async (url) =>
-          await libraryClient(first.headers).items.capture({
-            ...concurrentInput,
-            content: { kind: "link", url },
-          })
-      )
-    );
-    expect(distinctItems.map((entry) => entry.sources[0]?.url)).toEqual(
-      distinctUrls
-    );
-    const captured = await libraryClient(second.headers).items.capture({
-      title: "Original note",
-      content: { kind: "text", text: "  Exact copied text\n" },
-      collectionIds: [design.id],
+      ]);
+      // Meaningful query, path case and protocol distinctions are preserved.
+      const distinctUrls = [
+        "http://localhost/concurrent-reference?view=other",
+        "http://localhost/Concurrent-reference",
+        "https://localhost/concurrent-reference",
+      ];
+      const distinctItems = await Promise.all(
+        distinctUrls.map(
+          async (url) =>
+            await libraryClient(first.headers).items.capture({
+              ...concurrentInput,
+              content: { kind: "link", url },
+            })
+        )
+      );
+      expect(distinctItems.map((entry) => entry.sources[0]?.url)).toEqual(
+        distinctUrls
+      );
     });
-    expect(captured).toMatchObject({
-      title: "Original note",
-      content: [{ kind: "text", text: "  Exact copied text\n" }],
-      collectionIds: [design.id],
-      lifecycle: "active",
-      maturity: "raw",
-      validity: "unspecified",
-      origin: "user",
-      itemType: null,
-      stance: "unspecified",
-      tags: [],
-    });
-    const code = "const example = 42;\n";
-    const codeItem = await libraryClient(first.headers).items.capture({
-      title: "Code sample",
-      content: { kind: "code", text: code },
-      collectionIds: [design.id, child.id],
-    });
-    expect(codeItem.content).toEqual([{ kind: "code", text: code }]);
-    expect(codeItem.collectionIds).toEqual([design.id, child.id]);
-    const link = "http://localhost/reference";
-    const linkItem = await libraryClient(first.headers).items.capture({
-      title: "My own title",
-      content: { kind: "link", url: link },
-      collectionIds: [],
-    });
-    expect(linkItem.title).toBe("My own title");
-    expect(linkItem.sources).toEqual([{ url: link, metadata: {} }]);
-    expect(linkItem.content).toEqual([{ kind: "link", url: link }]);
-    const fileCapture = {
-      title: "Exact attachment",
-      content: {
-        kind: "file" as const,
-        file: new File([original], "exact.bin"),
-      },
-      collectionIds: [],
-    };
-    const attachment = await libraryClient(first.headers).items.capture(
-      fileCapture
-    );
-    expect(attachment.collectionIds).toEqual([]);
-    const [stored] = attachment.content;
-    if (!stored || !("assetId" in stored)) {
-      throw new Error("Expected stored attachment");
-    }
-    expect(stored.filename).toBe("exact.bin");
-    const storedFile = await downloadAsset(
-      fileRequest(second.headers),
-      stored.assetId
-    );
-    expect(storedFile.status).toBe(200);
-    expect(new Uint8Array(await storedFile.arrayBuffer())).toEqual(original);
-    const anonymousCapture = await downloadAsset(
-      fileRequest(new Headers()),
-      stored.assetId
-    );
-    expect(anonymousCapture.status).toBe(401);
-    const filesBeforeRejectedCapture = await readdir(directory);
-    const failedCaptures = await Promise.allSettled([
-      libraryClient(first.headers).items.capture({
-        ...fileCapture,
-        collectionIds: [crypto.randomUUID()],
-      }),
-      libraryClient(otherSession.headers).items.capture(fileCapture),
-    ]);
-    expect(failedCaptures).toMatchObject([
-      { status: "rejected", reason: { code: "NOT_FOUND" } },
-      { status: "rejected", reason: { code: "FORBIDDEN" } },
-    ]);
-    const filesAfterRejectedCapture = await readdir(directory);
-    expect(new Set(filesAfterRejectedCapture)).toEqual(
-      new Set(filesBeforeRejectedCapture)
-    );
-    const imageBytes = Uint8Array.from(
-      Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqioAAAAASUVORK5CYII=",
-        "base64"
-      )
-    );
-    const mixed = {
-      title: "Mixed reference",
-      notes: "Personal context, not the Source",
-      sources: [
-        {
-          url: "http://localhost/project",
-          project: "UI",
-          commit: "abc123",
-          document: "Guide",
-        },
-        { project: "Offline project", document: "Design notes" },
-      ],
-      content: [
-        { kind: "text" as const, text: " Original notes\r\n" },
-        {
-          kind: "code" as const,
-          text: code,
-          language: "typescript",
-          filename: "example.ts",
-          usage: "In the navigation module",
-        },
-        { kind: "link" as const, url: "http://localhost/reference/mixed" },
-        {
-          kind: "image" as const,
-          file: new File([imageBytes], "pixel.png"),
-          relativePath: "images/pixel.png",
-        },
-        {
+
+    test("quick capture persists exact Content and protected original bytes", async () => {
+      const {
+        db,
+        directory,
+        original,
+        libraryClient,
+        fileRequest,
+        otherSession,
+      } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Quick examples"
+      );
+      const captured = await libraryClient(second.headers).items.capture({
+        title: "Original note",
+        content: { kind: "text", text: "  Exact copied text\n" },
+        collectionIds: [design.id],
+      });
+      expect(captured).toMatchObject({
+        title: "Original note",
+        content: [{ kind: "text", text: "  Exact copied text\n" }],
+        collectionIds: [design.id],
+        lifecycle: "active",
+        maturity: "raw",
+        validity: "unspecified",
+        origin: "user",
+        itemType: null,
+        stance: "unspecified",
+        tags: [],
+      });
+      const code = "const example = 42;\n";
+      const codeItem = await libraryClient(first.headers).items.capture({
+        title: "Code sample",
+        content: { kind: "code", text: code },
+        collectionIds: [design.id, child.id],
+      });
+      expect(codeItem.content).toEqual([{ kind: "code", text: code }]);
+      expect(codeItem.collectionIds).toEqual([design.id, child.id]);
+      const link = "http://localhost/reference";
+      const linkItem = await libraryClient(first.headers).items.capture({
+        title: "My own title",
+        content: { kind: "link", url: link },
+        collectionIds: [],
+      });
+      expect(linkItem.title).toBe("My own title");
+      expect(linkItem.sources).toEqual([{ url: link, metadata: {} }]);
+      expect(linkItem.content).toEqual([{ kind: "link", url: link }]);
+      const fileCapture = {
+        title: "Exact attachment",
+        content: {
           kind: "file" as const,
           file: new File([original], "exact.bin"),
-          relativePath: "src/exact.bin",
         },
-      ],
-      collectionIds: [design.id, child.id],
-    };
-    const mixedItem = await libraryClient(first.headers).items.capture(mixed);
-    expect(mixedItem).toMatchObject({
-      title: mixed.title,
-      notes: mixed.notes,
-      collectionIds: [design.id, child.id],
-      sources: [
-        { ...mixed.sources[0], metadata: {} },
-        { ...mixed.sources[1], url: null, metadata: {} },
-        { url: "http://localhost/reference/mixed", metadata: {} },
-      ],
-      content: [
-        mixed.content[0],
-        mixed.content[1],
-        mixed.content[2],
-        {
-          kind: "image",
-          filename: "pixel.png",
-          relativePath: "images/pixel.png",
-        },
-        { kind: "file", filename: "exact.bin", relativePath: "src/exact.bin" },
-      ],
+        collectionIds: [],
+      };
+      const attachment = await libraryClient(first.headers).items.capture(
+        fileCapture
+      );
+      expect(attachment.collectionIds).toEqual([]);
+      const [stored] = attachment.content;
+      if (!stored || !("assetId" in stored)) {
+        throw new Error("Expected stored attachment");
+      }
+      expect(stored.filename).toBe("exact.bin");
+      expect(stored.mediaType).toBe("application/octet-stream");
+      const [binaryMetadata] = await db
+        .select()
+        .from(asset)
+        .where(eq(asset.id, stored.assetId));
+      expect(binaryMetadata).toMatchObject({
+        sha256:
+          "43dad0371d3959c8354335d8d72e4344bf16ea0252169ffc784bc18277051c1a",
+        mediaType: "application/octet-stream",
+        encoding: null,
+      });
+      const textBytes = new TextEncoder().encode("Example text\r\n");
+      const textItem = await libraryClient(first.headers).items.capture({
+        title: "Original text file",
+        content: { kind: "file", file: new File([textBytes], "example.txt") },
+        collectionIds: [],
+      });
+      const [textFile] = textItem.content;
+      if (!textFile || !("assetId" in textFile)) {
+        throw new Error("Expected stored text file");
+      }
+      expect(textFile.mediaType).toBe("text/plain");
+      const [textMetadata] = await db
+        .select()
+        .from(asset)
+        .where(eq(asset.id, textFile.assetId));
+      expect(textMetadata).toMatchObject({
+        sha256:
+          "717af451a4fe5aaebf3b9eb3849914a366aaa8fd380a260030df224352f17c39",
+        mediaType: "text/plain",
+        encoding: "utf-8",
+      });
+      const textDownload = await downloadAsset(
+        fileRequest(second.headers),
+        textFile.assetId
+      );
+      expect(new Uint8Array(await textDownload.arrayBuffer())).toEqual(
+        textBytes
+      );
+      const storedFile = await downloadAsset(
+        fileRequest(second.headers),
+        stored.assetId
+      );
+      expect(storedFile.status).toBe(200);
+      expect(new Uint8Array(await storedFile.arrayBuffer())).toEqual(original);
+      const anonymousCapture = await downloadAsset(
+        fileRequest(new Headers()),
+        stored.assetId
+      );
+      expect(anonymousCapture.status).toBe(401);
+      const filesBeforeRejectedCapture = await readdir(directory);
+      const failedCaptures = await Promise.allSettled([
+        libraryClient(first.headers).items.capture({
+          ...fileCapture,
+          collectionIds: [crypto.randomUUID()],
+        }),
+        libraryClient(otherSession.headers).items.capture(fileCapture),
+      ]);
+      expect(failedCaptures).toMatchObject([
+        { status: "rejected", reason: { code: "NOT_FOUND" } },
+        { status: "rejected", reason: { code: "FORBIDDEN" } },
+      ]);
+      const filesAfterRejectedCapture = await readdir(directory);
+      expect(new Set(filesAfterRejectedCapture)).toEqual(
+        new Set(filesBeforeRejectedCapture)
+      );
     });
-    await Promise.all(
-      (
-        [
-          [3, imageBytes],
-          [4, original],
-        ] as const
-      ).map(async ([index, bytes]) => {
-        const entry = mixedItem.content[index];
-        if (!entry || !("assetId" in entry)) {
-          throw new Error("Missing original attachment");
-        }
-        const download = await downloadAsset(
-          fileRequest(second.headers),
-          entry.assetId
-        );
-        expect(download.status).toBe(200);
-        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
-      })
-    );
-    const beforeMixedFailure = await readdir(directory);
-    const repeatedMixed = await safe(
-      libraryClient(first.headers).items.capture(mixed)
-    );
-    expect(repeatedMixed.error).toMatchObject({
-      code: "CONFLICT",
-      data: {
-        matches: [
+
+    test("mixed capture publishes all Content atomically or cleans staged files", async () => {
+      const { db, directory, original, libraryClient, fileRequest } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Mixed examples"
+      );
+      const code = "const example = 42;\n";
+      const imageBytes = Uint8Array.from(
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWMQck3/DwAC6QG+MU8cLwAAAABJRU5ErkJggg==",
+          "base64"
+        )
+      );
+      const mixed = {
+        title: "Mixed reference",
+        notes: "Personal context, not the Source",
+        sources: [
           {
-            id: mixedItem.id,
-            sourceUrls: [
-              "http://localhost/project",
-              "http://localhost/reference/mixed",
-            ],
+            url: "http://localhost/project",
+            project: "UI",
+            commit: "abc123",
+            document: "Guide",
+          },
+          { project: "Offline project", document: "Design notes" },
+        ],
+        content: [
+          { kind: "text" as const, text: " Original notes\r\n" },
+          {
+            kind: "code" as const,
+            text: code,
+            language: "typescript",
+            filename: "example.ts",
+            usage: "In the navigation module",
+          },
+          { kind: "link" as const, url: "http://localhost/reference/mixed" },
+          {
+            kind: "image" as const,
+            file: new File([imageBytes], "pixel.png"),
+            relativePath: "images/pixel.png",
+          },
+          {
+            kind: "file" as const,
+            file: new File([original], "exact.bin"),
+            relativePath: "src/exact.bin",
           },
         ],
-      },
-    });
-    expect(new Set(await readdir(directory))).toEqual(
-      new Set(beforeMixedFailure)
-    );
-    const [mixedFailure] = await Promise.allSettled([
-      libraryClient(first.headers).items.capture({
-        ...mixed,
-        allowDuplicate: true,
-        collectionIds: [crypto.randomUUID()],
-      }),
-    ]);
-    expect(mixedFailure).toMatchObject({
-      status: "rejected",
-      reason: { code: "NOT_FOUND" },
-    });
-    expect(new Set(await readdir(directory))).toEqual(
-      new Set(beforeMixedFailure)
-    );
-    const failedFileTitle = "Capture with unreadable file";
-    const unreadable = new File(
-      [Bun.file(path.join(directory, crypto.randomUUID()))],
-      "missing.bin"
-    );
-    const fileFailure = await safe(
-      libraryClient(first.headers).items.capture({
-        title: failedFileTitle,
-        collectionIds: [design.id],
-        content: [
-          { kind: "file", file: new File([original], "valid.bin") },
-          { kind: "file", file: unreadable },
+        collectionIds: [design.id, child.id],
+      };
+      const mixedItem = await libraryClient(first.headers).items.capture(mixed);
+      expect(mixedItem).toMatchObject({
+        title: mixed.title,
+        notes: mixed.notes,
+        collectionIds: [design.id, child.id],
+        sources: [
+          { ...mixed.sources[0], metadata: {} },
+          { ...mixed.sources[1], url: null, metadata: {} },
+          { url: "http://localhost/reference/mixed", metadata: {} },
         ],
-      })
-    );
-    expect(fileFailure.error).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
-    expect(new Set(await readdir(directory))).toEqual(
-      new Set(beforeMixedFailure)
-    );
-    // No item read procedure exists yet (ticket 11).
-    expect(
-      await db
-        .select({ id: item.id })
-        .from(item)
-        .where(eq(item.title, failedFileTitle))
-    ).toEqual([]);
-    const response = await downloadAsset(fileRequest(first.headers), assetId);
-    expect(response.status).toBe(200);
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);
-    expect(
-      libraryClient(otherSession.headers).library.open()
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    const otherResponse = await downloadAsset(
-      fileRequest(otherSession.headers),
-      assetId
-    );
-    expect(otherResponse.status).toBe(401);
-    const anonymousResponse = await downloadAsset(
-      fileRequest(new Headers()),
-      assetId
-    );
-    expect(anonymousResponse.status).toBe(401);
-    const signOut = await configured.auth.api.signOut({
-      headers: first.headers,
+        content: [
+          mixed.content[0],
+          mixed.content[1],
+          mixed.content[2],
+          {
+            kind: "image",
+            filename: "pixel.png",
+            relativePath: "images/pixel.png",
+          },
+          {
+            kind: "file",
+            filename: "exact.bin",
+            relativePath: "src/exact.bin",
+          },
+        ],
+      });
+      await Promise.all(
+        (
+          [
+            [3, imageBytes],
+            [4, original],
+          ] as const
+        ).map(async ([index, bytes]) => {
+          const entry = mixedItem.content[index];
+          if (!entry || !("assetId" in entry)) {
+            throw new Error("Missing original attachment");
+          }
+          const download = await downloadAsset(
+            fileRequest(second.headers),
+            entry.assetId
+          );
+          expect(download.status).toBe(200);
+          expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+        })
+      );
+      const beforeMixedFailure = await readdir(directory);
+      const repeatedMixed = await safe(
+        libraryClient(first.headers).items.capture(mixed)
+      );
+      expect(repeatedMixed.error).toMatchObject({
+        code: "CONFLICT",
+        data: {
+          matches: [
+            {
+              id: mixedItem.id,
+              sourceUrls: [
+                "http://localhost/project",
+                "http://localhost/reference/mixed",
+              ],
+            },
+          ],
+        },
+      });
+      expect(new Set(await readdir(directory))).toEqual(
+        new Set(beforeMixedFailure)
+      );
+      const [mixedFailure] = await Promise.allSettled([
+        libraryClient(first.headers).items.capture({
+          ...mixed,
+          allowDuplicate: true,
+          collectionIds: [crypto.randomUUID()],
+        }),
+      ]);
+      expect(mixedFailure).toMatchObject({
+        status: "rejected",
+        reason: { code: "NOT_FOUND" },
+      });
+      expect(new Set(await readdir(directory))).toEqual(
+        new Set(beforeMixedFailure)
+      );
+      const failedFileTitle = "Capture with unreadable file";
+      const unreadable = new File(
+        [Bun.file(path.join(directory, crypto.randomUUID()))],
+        "missing.bin"
+      );
+      const fileFailure = await safe(
+        libraryClient(first.headers).items.capture({
+          title: failedFileTitle,
+          collectionIds: [design.id],
+          content: [
+            { kind: "file", file: new File([original], "valid.bin") },
+            { kind: "file", file: unreadable },
+          ],
+        })
+      );
+      expect(fileFailure.error).toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+      });
+      expect(new Set(await readdir(directory))).toEqual(
+        new Set(beforeMixedFailure)
+      );
+      // No item read procedure exists yet (ticket 11).
+      expect(
+        await db
+          .select({ id: item.id })
+          .from(item)
+          .where(eq(item.title, failedFileTitle))
+      ).toEqual([]);
     });
-    expect(signOut.success).toBe(true);
-    expect(libraryClient(first.headers).library.open()).rejects.toMatchObject({
-      code: "UNAUTHORIZED",
-    });
-    const signedOutResponse = await downloadAsset(
-      fileRequest(first.headers),
-      assetId
-    );
-    expect(signedOutResponse.status).toBe(401);
-    expect(await libraryClient(second.headers).library.open()).toEqual({
-      id: ownerId,
+
+    test("owner sessions open the same Library, retrieve original files, and sign out independently", async () => {
+      const {
+        configured,
+        ownerId,
+        assetId,
+        original,
+        otherSession,
+        libraryClient,
+        fileRequest,
+      } = fixture;
+      const { first, second } = await fixture.sessions();
+      expect(await libraryClient(first.headers).library.open()).toEqual({
+        id: ownerId,
+      });
+      expect(await libraryClient(second.headers).library.open()).toEqual({
+        id: ownerId,
+      });
+      const response = await downloadAsset(fileRequest(first.headers), assetId);
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);
+      expect(
+        libraryClient(otherSession.headers).library.open()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const otherResponse = await downloadAsset(
+        fileRequest(otherSession.headers),
+        assetId
+      );
+      expect(otherResponse.status).toBe(401);
+      const anonymousResponse = await downloadAsset(
+        fileRequest(new Headers()),
+        assetId
+      );
+      expect(anonymousResponse.status).toBe(401);
+      const signOut = await configured.auth.api.signOut({
+        headers: first.headers,
+      });
+      expect(signOut.success).toBe(true);
+      expect(libraryClient(first.headers).library.open()).rejects.toMatchObject(
+        {
+          code: "UNAUTHORIZED",
+        }
+      );
+      const signedOutResponse = await downloadAsset(
+        fileRequest(first.headers),
+        assetId
+      );
+      expect(signedOutResponse.status).toBe(401);
+      expect(await libraryClient(second.headers).library.open()).toEqual({
+        id: ownerId,
+      });
     });
   }
 );

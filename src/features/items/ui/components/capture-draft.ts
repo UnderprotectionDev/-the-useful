@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { captureInput } from "@/features/items/schemas";
+import { captureContentArray, captureInput } from "@/features/items/schemas";
 import type { CaptureContent, CaptureInput } from "@/features/items/schemas";
 
 const codePattern =
@@ -21,7 +21,7 @@ export type CaptureDraft = Omit<CaptureInput, "content" | "sources"> & {
 
 export const captureDraftInput = z.preprocess(
   (value: CaptureDraft) => value,
-  captureInput
+  captureInput.extend({ content: captureContentArray })
 );
 
 export const classifyText = (text: string): CaptureContent => {

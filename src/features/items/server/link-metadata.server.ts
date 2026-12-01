@@ -3,24 +3,42 @@ import { decodeHTML } from "entities";
 import type { LinkMetadata } from "@/features/items/schemas";
 import { fetchPublicHtml } from "@/server/http/public-html.server";
 
-const clean = (value: string) => decodeHTML(value).trim().slice(0, 2000);
+const clean = (value: string) => {
+  const text = new TextDecoder()
+    .decode(new TextEncoder().encode(decodeHTML(value)))
+    .replaceAll("\0", "")
+    .trim();
+  let result = "";
+  let count = 0;
+  for (const character of text) {
+    if (count === 2000) {
+      break;
+    }
+    result += character;
+    count += 1;
+  }
+  return result;
+};
 const safeUrl = (value: string, base: string) => {
   try {
     const url = new URL(value, base);
-    return ["https:", "http:"].includes(url.protocol) &&
+    if (
+      ["https:", "http:"].includes(url.protocol) &&
       !url.username &&
-      !url.password
-      ? url.href.slice(0, 2000)
-      : null;
+      !url.password &&
+      url.href.length <= 2000
+    ) {
+      return url.href;
+    }
+    return null;
   } catch {
     return null;
   }
 };
-export const readLinkMetadata = async (url: string): Promise<LinkMetadata> => {
-  const html = await fetchPublicHtml(url);
-  if (html === null) {
-    return {};
-  }
+export const extractLinkMetadata = async (
+  html: string,
+  url: string
+): Promise<LinkMetadata> => {
   const metadata: LinkMetadata = {};
   let title = "";
   try {
@@ -72,6 +90,15 @@ export const readLinkMetadata = async (url: string): Promise<LinkMetadata> => {
       metadata.title = clean(title);
     }
     return metadata;
+  } catch {
+    return {};
+  }
+};
+
+export const readLinkMetadata = async (url: string): Promise<LinkMetadata> => {
+  try {
+    const html = await fetchPublicHtml(url);
+    return html === null ? {} : await extractLinkMetadata(html, url);
   } catch {
     return {};
   }

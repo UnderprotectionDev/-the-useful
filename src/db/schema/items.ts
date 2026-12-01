@@ -1,5 +1,6 @@
 import {
   bigint,
+  index,
   jsonb,
   pgEnum,
   pgTable,
@@ -61,14 +62,21 @@ export const itemContent = pgTable(
   },
   (table) => [unique("item_content_position").on(table.itemId, table.position)]
 );
-export const itemSource = pgTable("item_source", {
-  id: uuid().primaryKey(),
-  itemId: uuid("item_id")
-    .notNull()
-    .references(() => item.id, { onDelete: "cascade" }),
-  url: text(),
-  project: text(),
-  commit: text(),
-  document: text(),
-  metadata: jsonb().$type<LinkMetadata>().notNull().default({}),
-});
+export const itemSource = pgTable(
+  "item_source",
+  {
+    id: uuid().primaryKey(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    url: text(),
+    normalizedUrl: text("normalized_url"),
+    project: text(),
+    commit: text(),
+    document: text(),
+    metadata: jsonb().$type<LinkMetadata>().notNull().default({}),
+  },
+  (table) => [
+    index("item_source_normalized_url_idx").using("hash", table.normalizedUrl),
+  ]
+);

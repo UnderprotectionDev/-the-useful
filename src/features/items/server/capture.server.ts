@@ -14,7 +14,10 @@ import type {
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { enforceDuplicateSource } from "./duplicate-source.server";
+import {
+  enforceDuplicateSource,
+  normalizeSourceUrl,
+} from "./duplicate-source.server";
 import { readLinkMetadata } from "./link-metadata.server";
 
 const prepareSources = async (
@@ -34,6 +37,8 @@ const prepareSources = async (
     sources.map(async (source) => ({
       ...source,
       url: source.url ?? null,
+      normalizedUrl:
+        source.url === undefined ? null : normalizeSourceUrl(source.url),
       metadata:
         source.url === undefined ? {} : await readLinkMetadata(source.url),
     }))
@@ -159,7 +164,14 @@ export const items = {
             if (!value) {
               throw new ORPCError("INTERNAL_SERVER_ERROR");
             }
-            return { ...value, relativePath: entry.relativePath };
+            return {
+              assetId: value.assetId,
+              filename: value.filename,
+              kind: value.kind,
+              mediaType: value.mediaType,
+              size: value.size,
+              relativePath: entry.relativePath,
+            };
           });
           return await publishCapture(ownerId, input, stored, sources, persist);
         }
