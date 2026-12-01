@@ -8,7 +8,12 @@ import type { SuggestionProps } from "@tiptap/suggestion";
 import {
   CodeXmlIcon,
   FilePlusIcon,
+  Heading1Icon,
   Heading2Icon,
+  Heading3Icon,
+  Heading4Icon,
+  Heading5Icon,
+  Heading6Icon,
   MinusIcon,
   Link2Icon,
   ListIcon,
@@ -199,9 +204,17 @@ export const SlashMenu = Extension.create<{ chooseFile: (() => void) | null }>({
     const { chooseFile } = this.options;
     const actions: BlockAction[] = [
       ...blockActions,
-      ...([1, 3, 4, 5, 6] as const).map((level) => ({
+      ...(
+        [
+          [1, Heading1Icon],
+          [3, Heading3Icon],
+          [4, Heading4Icon],
+          [5, Heading5Icon],
+          [6, Heading6Icon],
+        ] as const
+      ).map(([level, icon]) => ({
         label: `Heading ${level}`,
-        icon: Heading2Icon,
+        icon,
         run: (editor: Editor) =>
           editor.chain().focus().setHeading({ level }).run(),
       })),

@@ -289,7 +289,8 @@ test("rich typography values are portable, strict and preserve original text", (
     },
   });
   expect(originalText(document.doc)).toContain("Styled");
-  expect(toMarkdown(document)).toContain("==Styled==");
+  expect(toMarkdown(document)).toContain("Styled");
+  expect(toMarkdown(document)).not.toContain("==");
   expect(toMarkdown(document)).toContain("---");
   expect(
     contentDocument.safeParse({

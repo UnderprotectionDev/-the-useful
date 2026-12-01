@@ -3,6 +3,10 @@ import { z } from "zod";
 import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
 
+// Shared Content contract for other layers (database schema and migration).
+export { webUrl } from "./content/schema";
+export type { ContentDocument } from "./content/schema";
+
 export const itemTypes = [
   "Reference",
   "Recipe",

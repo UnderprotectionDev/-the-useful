@@ -31,7 +31,7 @@
 
 ## Review correction evidence
 
-- Editor renklendirmesi locked `prosemirror-highlight/shiki` createParser API'sine taşındı; grammar alias, lazy loading ve CR plaintext fallback `highlighter.test.tsx` ile doğrulandı. Editor parser yalnız editor ihtiyaç duyduğunda import edilir; Detail ortak highlighter'ı editor runtime'ı olmadan kullanır.
+- Editor renklendirmesi locked `prosemirror-highlight/shiki` createParser API'sine taşındı; grammar alias, lazy loading ve CR plaintext fallback `items/content/code-parser.test.ts` ile doğrulandı. Editor parser (`items/content/code-parser.ts`) yalnız editor ihtiyaç duyduğunda import edilir; Detail ortak highlighter'ı editor runtime'ı olmadan kullanır.
 - Form onSubmit validator/error map, Tiptap snapshot validation'ının sahibidir; ikinci editor state veya ayrı submit error state yoktur. 20 anlamlı üst düzey Content limiti `capture.test.ts` ile, URL/Text/Code değer koruyan dönüşümleri ve geçersiz URL düzeltme/retry gerçek New Item route'unda doğrulandı.
 - Dual-format clipboard (text/plain + text/html) browser paste regresyonu code/plain-paste whitespace korumasını ve normal rich HTML paste'i doğrular. Karma route testi mevcut text Copy ve code Copy kontrollerine ek olarak bold paragrafı kod, link, görsel, dosya ile aynı kayıt içinde saklar ve reload sonrası aynı biçimi doğrular; original byte ve Download/Inspect kontrolleri korunur.
 - Son review doğrulaması: `bun run verify` Bun 1.4.5 ile geçti (31 Bun testi, production Chromium 29/29, development Chromium 29/29; bundle 675,303 / 696,320 gzip bytes). `bun run db:check` ve 0007 Squawk lint geçti. İzole PostgreSQL 16.15, memory-only S3 ve test auth kullanıldı; hedef PostgreSQL 18.7, gerçek R2 ve Google callback doğrulanmadı.

@@ -1,4 +1,4 @@
-import { serializeChildrenToHTMLString as joinChildren } from "@tiptap/static-renderer/pm/html-string";
+import { serializeChildrenToHTMLString } from "@tiptap/static-renderer/pm/html-string";
 import { renderToMarkdown } from "@tiptap/static-renderer/pm/markdown";
 
 import { contentExtensions } from "./extensions";
@@ -26,7 +26,7 @@ export const toMarkdown = (document: ContentDocument) =>
     options: {
       nodeMapping: {
         doc: ({ children }) =>
-          joinChildren(children).replaceAll(/^\n|\n$/gu, ""),
+          serializeChildrenToHTMLString(children).replaceAll(/^\n|\n$/gu, ""),
         text: ({ node }) => escapeMarkdown(node.text ?? ""),
         hardBreak: () => "  \n",
         horizontalRule: () => "\n---\n",
@@ -44,7 +44,8 @@ export const toMarkdown = (document: ContentDocument) =>
           `\n![${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](asset:${String(node.attrs.assetId)})\n`,
         file: ({ node }) =>
           `\n[${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](asset:${String(node.attrs.assetId)})\n`,
-        taskList: ({ children }) => `\n${joinChildren(children)}`,
+        taskList: ({ children }) =>
+          `\n${serializeChildrenToHTMLString(children)}`,
         taskItem: ({ node, children }) => {
           const prefix = node.attrs.checked === true ? "- [x] " : "- [ ] ";
           return listLine(prefix, children);
@@ -62,27 +63,28 @@ export const toMarkdown = (document: ContentDocument) =>
           return listLine(prefix, children);
         },
         tableCell: ({ children }) =>
-          joinChildren(children).trim().replaceAll("\n", " "),
+          serializeChildrenToHTMLString(children).trim().replaceAll("\n", " "),
         tableHeader: ({ children }) =>
-          joinChildren(children).trim().replaceAll("\n", " "),
+          serializeChildrenToHTMLString(children).trim().replaceAll("\n", " "),
       },
       markMapping: {
-        // Markdown has no portable font, color, underline or alignment syntax.
-        textStyle: ({ children }) => joinChildren(children),
-        underline: ({ children }) => joinChildren(children),
-        highlight: ({ children }) => `==${joinChildren(children)}==`,
+        // CommonMark has no font, color, underline, highlight or alignment
+        // syntax, so these presentation-only marks keep only their text.
+        textStyle: ({ children }) => serializeChildrenToHTMLString(children),
+        underline: ({ children }) => serializeChildrenToHTMLString(children),
+        highlight: ({ children }) => serializeChildrenToHTMLString(children),
         code: ({ node }) => {
           const text = node.textContent;
           const fence = backticks(text, 1);
           return `${fence} ${text} ${fence}`;
         },
         link: ({ mark, children }) =>
-          `[${joinChildren(children)}](${destination(String(mark.attrs.href))})`,
+          `[${serializeChildrenToHTMLString(children)}](${destination(String(mark.attrs.href))})`,
       },
     },
   });
 
 const listLine = (prefix: string, children?: string | string[]) =>
-  `${prefix}${joinChildren(children)
+  `${prefix}${serializeChildrenToHTMLString(children)
     .trim()
     .replaceAll("\n", `\n${" ".repeat(prefix.length)}`)}\n`;

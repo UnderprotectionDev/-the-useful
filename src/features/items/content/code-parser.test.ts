@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { loadCodeParser } from "./highlighter";
+import { loadCodeParser } from "./code-parser";
 
 test("editor highlighting loads an aliased grammar and skips CR line endings", async () => {
   const parse = await loadCodeParser("TS");

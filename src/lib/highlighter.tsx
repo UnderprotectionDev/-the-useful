@@ -1,4 +1,3 @@
-import type { Parser } from "prosemirror-highlight";
 import * as React from "react";
 import { createHighlighterCore } from "shiki/core";
 import type { GrammarState, HighlighterCore } from "shiki/core";
@@ -65,35 +64,14 @@ const getLanguage = (language: string) => {
   return aliases[name] ?? null;
 };
 
-// Loads a language and returns a highlighter for it, or null for a language
-// that is not listed.
-export const loadCodeParser = async (language: string) => {
-  const lang = getLanguage(language);
-  if (!lang || lang === "ansi") {
-    return null;
-  }
-  const shiki = await getHighlighter();
-  if (!shiki.getLoadedLanguages().includes(lang)) {
-    await shiki.loadLanguage(languages[lang]);
-  }
-  const { createParser } = await import("prosemirror-highlight/shiki");
-  const parser = createParser(shiki, {
-    themes: {
-      light: "github-light-high-contrast",
-      dark: "github-dark-high-contrast",
-    },
-    defaultColor: false,
-  });
-  // The package adapter advances one character per line break. Preserve CR
-  // (including mixed line endings) in the document, without wrong offsets.
-  const parse: Parser = (options): ReturnType<Parser> =>
-    options.content.includes("\r")
-      ? []
-      : parser({ ...options, language: lang });
-  return parse;
-};
+export const shikiThemes = {
+  light: "github-light-high-contrast",
+  dark: "github-dark-high-contrast",
+} as const;
 
-export const loadHighlighter = async (language: string) => {
+// Loads the shared Shiki instance with a language's grammar, or returns null
+// for a language that is not listed.
+export const loadGrammar = async (language: string) => {
   const lang = getLanguage(language);
 
   if (!lang) {
@@ -106,6 +84,20 @@ export const loadHighlighter = async (language: string) => {
     await shiki.loadLanguage(languages[lang]);
   }
 
+  return { shiki, lang };
+};
+
+// Loads a language and returns a highlighter for it, or null for a language
+// that is not listed.
+export const loadHighlighter = async (language: string) => {
+  const loaded = await loadGrammar(language);
+
+  if (!loaded) {
+    return null;
+  }
+
+  const { shiki, lang } = loaded;
+
   return {
     // Returns one React node per line, and the grammar state after the last
     // line. Pass that state back to continue where the code left off.
@@ -113,10 +105,7 @@ export const loadHighlighter = async (language: string) => {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: {
-            light: "github-light-high-contrast",
-            dark: "github-dark-high-contrast",
-          },
+          themes: shikiThemes,
           defaultColor: false,
           grammarState: state,
         }).tokens;

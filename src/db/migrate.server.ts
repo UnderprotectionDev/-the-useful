@@ -2,7 +2,7 @@ import type { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 
-import { webUrl } from "@/features/items/content/schema";
+import { webUrl } from "@/features/items/schemas";
 
 // PostgreSQL has no WHATWG URL parser. Use the canonical application validator
 // on a reserved migration connection, then check the exact approved values

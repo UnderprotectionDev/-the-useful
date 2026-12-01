@@ -20,6 +20,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   allowedStyle,
   highlightColors,
@@ -28,7 +29,6 @@ import {
   textFonts,
   textSizes,
 } from "@/features/items/content/formatting";
-import { cn } from "@/lib/utils";
 
 import { blockActions } from "./editor-actions";
 
@@ -107,23 +107,24 @@ const ColorPicker = ({
         className="w-64 space-y-1"
       >
         <PopoverTitle>{label}</PopoverTitle>
-        <div className="grid grid-cols-7 gap-1.5">
+        <ToggleGroup
+          aria-label={label}
+          variant="outline"
+          size="sm"
+          spacing={1.5}
+          className="grid grid-cols-7"
+          value={active === null ? [] : [active]}
+          onValueChange={([color]) => {
+            choose(color ?? null);
+          }}
+        >
           {colors.map((color, index) => (
-            <Button
+            <ToggleGroupItem
               key={color}
-              type="button"
-              variant="outline"
-              size="icon-sm"
+              value={color}
               aria-label={`${label}: ${names[index] ?? color}`}
               title={names[index]}
-              aria-pressed={active === color}
-              className={cn(
-                "rounded-md border-border",
-                active === color && "ring-2 ring-ring"
-              )}
-              onClick={() => {
-                choose(color);
-              }}
+              className="rounded-md px-0 aria-pressed:ring-2 aria-pressed:ring-ring"
             >
               <span
                 className="flex size-4 items-center justify-center rounded-sm"
@@ -136,9 +137,9 @@ const ColorPicker = ({
                   />
                 )}
               </span>
-            </Button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
         <Button
           type="button"
           variant="ghost"

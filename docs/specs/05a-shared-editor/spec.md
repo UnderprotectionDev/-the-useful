@@ -13,7 +13,7 @@ New Item'da kullanıcı tek bir blok tabanlı Tiptap editöründe sıralı karma
 ## User Stories
 
 1. Kütüphane sahibi olarak bir metin, kod, URL, görsel veya dosyayı doğrudan yapıştırıp kaydedebilmek istiyorum; hızlı kayıt ek adım gerektirmesin.
-2. Bir Item'da başlıklar, listeler, tablo, kod, bağlantılar ve görselleri tek bir düzenlenebilir dokümanda bir araya getirmek istiyorum.
+2. Bir Item'da başlıklar, listeler, tablo, kod, bağlantılar ve görselleri tek bir düzenlenebilir dokümanda bir araya getirmek; metni sınırlı yazı tipi, boyut, renk, vurgu ve hizalama seçenekleriyle biçimlendirmek istiyorum.
 3. Slash menu ve toolbar ile blok eklemek, değiştirmek ve sıralamak; kodun dilini, dosya adını ve kullanım bağlamını kaydetmek istiyorum.
 4. Dosyaları ve gerçek görselleri kaydetmeden önce görmek, kaldırmak ve özgün yollarını korumak istiyorum.
 5. Ayrıntıda oluşturduğum yapıyı aynı sırayla ve okunabilir biçimde görmek, özgün kodu/metni kopyalamak ve dosyaları indirmek istiyorum.

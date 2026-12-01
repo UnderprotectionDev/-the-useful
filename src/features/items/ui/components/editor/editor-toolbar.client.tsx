@@ -36,16 +36,24 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import { Toggle } from "@/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { webUrl } from "@/features/items/schemas";
 
 import { blockActions, moveBlock } from "./editor-actions";
 import { FormatControls } from "./format-controls.client";
 
+const toolbarControl =
+  "rounded-md text-muted-foreground aria-pressed:text-foreground";
+
+// Formatting state uses the shadcn Toggle (aria-pressed); one-shot actions
+// stay plain buttons.
 const ToolbarButton = ({
   label,
   icon: Icon,
@@ -62,16 +70,26 @@ const ToolbarButton = ({
   <Tooltip>
     <TooltipTrigger
       render={
-        <Button
-          aria-label={label}
-          aria-pressed={active}
-          className="rounded-md text-muted-foreground aria-pressed:text-foreground"
-          disabled={disabled}
-          size="icon-sm"
-          type="button"
-          variant={active === true ? "secondary" : "ghost"}
-          onClick={onClick}
-        />
+        active === undefined ? (
+          <Button
+            aria-label={label}
+            className={toolbarControl}
+            disabled={disabled}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+            onClick={onClick}
+          />
+        ) : (
+          <Toggle
+            aria-label={label}
+            className={toolbarControl}
+            disabled={disabled}
+            pressed={active}
+            size="sm"
+            onPressedChange={onClick}
+          />
+        )
       }
     >
       <Icon aria-hidden="true" className="size-4" />
@@ -81,9 +99,7 @@ const ToolbarButton = ({
 );
 
 const ToolbarGroup = ({ children }: { children: ReactNode }) => (
-  <div className="flex shrink-0 items-center gap-0.5 border-r pr-1.5 last:border-r-0 last:pr-0">
-    {children}
-  </div>
+  <div className="flex shrink-0 items-center gap-0.5">{children}</div>
 );
 
 const InlineLink = ({
@@ -98,7 +114,7 @@ const InlineLink = ({
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const apply = () => {
-    if (/^https?:\/\//u.test(url)) {
+    if (webUrl.safeParse(url).success) {
       editor.chain().focus().setLink({ href: url }).run();
     } else if (url === "") {
       editor.chain().focus().unsetLink().run();
@@ -120,15 +136,13 @@ const InlineLink = ({
     >
       <PopoverTrigger
         render={
-          <Button
-            type="button"
-            size="icon-sm"
+          <Toggle
+            size="sm"
             aria-label="Inline link"
             title="Inline link"
-            aria-pressed={active}
-            variant={active ? "secondary" : "ghost"}
+            pressed={active}
             disabled={disabled}
-            className="rounded-md text-muted-foreground aria-pressed:text-foreground"
+            className={toolbarControl}
           />
         }
       >
@@ -302,6 +316,7 @@ export const EditorToolbar = ({
               }}
             />
           </ToolbarGroup>
+          <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>
             {marks.map(({ label, icon, active, run }) => (
               <ToolbarButton
@@ -329,6 +344,7 @@ export const EditorToolbar = ({
               }}
             />
           </ToolbarGroup>
+          <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>
             {blocks.slice(2, 5)}
             <ToolbarButton
@@ -348,6 +364,7 @@ export const EditorToolbar = ({
               }}
             />
           </ToolbarGroup>
+          <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>
             {blocks.slice(5)}
             <ToolbarButton
@@ -359,6 +376,7 @@ export const EditorToolbar = ({
               }}
             />
           </ToolbarGroup>
+          <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>
             <ToolbarButton
               label="Add paragraph"
@@ -382,6 +400,7 @@ export const EditorToolbar = ({
               onClick={chooseFile}
             />
           </ToolbarGroup>
+          <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>
             <ToolbarButton
               label="Move block up"

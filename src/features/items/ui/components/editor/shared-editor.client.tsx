@@ -28,7 +28,10 @@ import {
   LinkBlock,
 } from "@/features/items/content/extensions";
 import { contentDocumentShape } from "@/features/items/content/schema";
-import { assetReferences } from "@/features/items/content/serialization";
+import {
+  assetNodeTypes,
+  assetReferences,
+} from "@/features/items/content/serialization";
 import {
   captureContentLimit,
   captureFileSizeLimit,
@@ -59,7 +62,8 @@ const Highlight = Extension.create({
           }
           const load = async () => {
             try {
-              const { loadCodeParser } = await import("@/lib/highlighter");
+              const { loadCodeParser } =
+                await import("@/features/items/content/code-parser");
               parsers.set(language, await loadCodeParser(language));
             } catch {
               parsers.set(language, null);
@@ -125,7 +129,9 @@ const SharedEditor = ({
       added.some((file) => file.size > captureFileSizeLimit) ||
       count + added.length > captureContentLimit
     ) {
-      setError("Add at most 20 files, each at most 25 MiB.");
+      setError(
+        `Add at most ${captureContentLimit} files, each at most ${captureFileSizeLimit / 1024 / 1024} MiB.`
+      );
       return;
     }
     setError("");
@@ -185,7 +191,7 @@ const SharedEditor = ({
       LinkBlock.extend({
         addNodeView: () => ReactNodeViewRenderer(LinkNodeView),
       }),
-      ...(["image", "file"] as const).map((name) =>
+      ...assetNodeTypes.map((name) =>
         assetNode(name).extend({
           addNodeView: () =>
             ReactNodeViewRenderer((props) => (
@@ -295,9 +301,11 @@ const SharedEditor = ({
       if (!editor) {
         return null;
       }
+      // Read live ProseMirror nodes: the draft may not be valid Content yet,
+      // and submission validation reports document errors separately.
       const active = new Set<string>();
       editor.state.doc.descendants((node) => {
-        if (node.type.name === "image" || node.type.name === "file") {
+        if (assetNodeTypes.some((type) => type === node.type.name)) {
           active.add(String(node.attrs.assetId));
         }
       });

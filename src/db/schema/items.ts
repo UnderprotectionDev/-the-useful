@@ -10,9 +10,12 @@ import {
   primaryKey,
 } from "drizzle-orm/pg-core";
 
-import type { ContentDocument } from "@/features/items/content/schema";
 import { itemTypes, stances } from "@/features/items/schemas";
-import type { LinkMetadata, Origin } from "@/features/items/schemas";
+import type {
+  ContentDocument,
+  LinkMetadata,
+  Origin,
+} from "@/features/items/schemas";
 
 import { asset } from "./assets";
 import { user } from "./auth";

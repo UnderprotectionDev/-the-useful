@@ -1,20 +1,16 @@
 import type { DocumentCapture } from "@/features/items/schemas";
 
+import { webUrl } from "./schema";
 import type { ContentNode } from "./schema";
-import { originalText } from "./serialization";
+import { isAssetNode, originalText } from "./serialization";
 
 const codePattern =
   /^(?:\s*(?:```|~~~|import\s|export\s|(?:const|let|var|def|function|class)\s|#!))|[{};]\s*$/u;
 
 export const classifyText = (text: string): ContentNode => {
   const value = text.trim();
-  try {
-    const url = new URL(value);
-    if (["http:", "https:"].includes(url.protocol) && !/\s/u.test(value)) {
-      return { type: "linkBlock", attrs: { url: value } };
-    }
-  } catch {
-    // Keep original text.
+  if (!/\s/u.test(value) && webUrl.safeParse(value).success) {
+    return { type: "linkBlock", attrs: { url: value } };
   }
   return {
     type: codePattern.test(text) ? "codeBlock" : "paragraph",
@@ -70,7 +66,7 @@ export const deriveTitle = (node: ContentNode | undefined) => {
   if (!node) {
     return "";
   }
-  if (node.type === "image" || node.type === "file") {
+  if (isAssetNode(node)) {
     return node.attrs.filename.slice(0, 120);
   }
   return (originalText(node).trim().split(/\r?\n/u)[0] ?? "").slice(0, 120);
