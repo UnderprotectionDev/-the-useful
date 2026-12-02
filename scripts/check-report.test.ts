@@ -6,9 +6,9 @@ import { checkReport } from "./check-report";
 
 const valid = `# 05 · Item ayrıntısı
 
-> **🟡 Kısmi**
+> **✅ Tamamlandı**
 >
-> Kabul için tarayıcı senaryoları bekleniyor.
+> Kabul kontrolleri geçti.
 
 ---
 
@@ -38,7 +38,7 @@ const valid = `# 05 · Item ayrıntısı
 
 ## Doğrulama
 
-- **Integration.** Geçti.
+- **Integration · Geçti.** Kabul senaryosu sınandı.
 `;
 
 const check = (markdown: string, uiText?: string) =>
@@ -61,6 +61,46 @@ describe("checkReport", () => {
       exists: existsSync,
     });
     expect(findings).toEqual([]);
+  });
+
+  test("rejects a completed report with an open acceptance check", () => {
+    const report = `${valid}\n---\n\n## Açık kalanlar\n\n- [ ] Tarayıcı senaryosu geçer.\n`;
+    expect(messages(report)).toContain(
+      "✅ Tamamlandı durumunda açık kabul kutusu olamaz."
+    );
+  });
+
+  test("rejects checked acceptance boxes in open work", () => {
+    const pending = valid.replace(
+      "✅ Tamamlandı",
+      "🟡 Uygulandı, doğrulama bekliyor"
+    );
+    const report = `${pending}\n---\n\n## Açık kalanlar\n\n- [x] Tarayıcı senaryosu geçer.\n- [X] Entegrasyon senaryosu geçer.\n- [ ] Doğrulama tamamlanır.\n`;
+    expect(messages(report)).toEqual([
+      "Açık kalanlar bölümünde yalnız açık kabul kutuları (- [ ]) kullanılır.",
+      "Açık kalanlar bölümünde yalnız açık kabul kutuları (- [ ]) kullanılır.",
+    ]);
+  });
+
+  test("requires an open acceptance check when verification is pending", () => {
+    const pending = valid.replace(
+      "✅ Tamamlandı",
+      "🟡 Uygulandı, doğrulama bekliyor"
+    );
+    expect(messages(pending)).toContain(
+      "Doğrulama bekleyen teslimde en az bir açık kabul kutusu olmalı."
+    );
+    const withDeployment = `${pending}\n---\n\n## Açık kalanlar\n\nGeliştirici migration uygular.\n`;
+    expect(messages(withDeployment)).toContain(
+      "Doğrulama bekleyen teslimde en az bir açık kabul kutusu olmalı."
+    );
+    const withOpenCheck = `${withDeployment}\n- [ ] Tarayıcı senaryosu geçer.\n`;
+    expect(check(withOpenCheck)).toEqual([]);
+  });
+
+  test("allows deployment instructions for completed deliveries and ignores fenced boxes", () => {
+    const report = `${valid}\n---\n\n## Açık kalanlar\n\nGeliştirici migration uygular.\n\n\`\`\`text\n- [ ] Örnek girdi\n- [x] Örnek girdi\n\`\`\`\n`;
+    expect(check(report)).toEqual([]);
   });
 
   test("rejects the legacy check-mark result lines", () => {
@@ -115,7 +155,7 @@ describe("checkReport", () => {
 
   test("flags leftovers, inline alert markers and broken structure", () => {
     const report = valid
-      .replace("**🟡 Kısmi**", "**Bitti**")
+      .replace("**✅ Tamamlandı**", "**Bitti**")
       .replace("**Bir Item'ı açabilirsin.**", "[Kalın cümle] <!-- not -->")
       .replace(
         "\n---\n\n## Neler yapıldı?",
@@ -131,6 +171,17 @@ describe("checkReport", () => {
       "`---` yalnız ana bölüm başlığından önce gelir.",
       "`####` görüntüleyicide gövde metniyle aynı boyda; kullanma.",
       "Zorunlu bölüm eksik: Doğrulama",
+    ]);
+  });
+
+  test("requires decision headings and outcome labels", () => {
+    const report = valid.replace(
+      "---\n\n## Doğrulama\n\n- **Integration · Geçti.** Kabul senaryosu sınandı.",
+      "---\n\n## Teknik değişiklikler\n\n### ![](icons/orpc.png) oRPC · Okuma\n\n### Yalnız sahibine okuma\n\n---\n\n## Doğrulama\n\n- **Code review.** Açık bulgu yok.\n- **Integration · Sınanmadı.** Ortam yok."
+    );
+    expect(messages(report)).toEqual([
+      "Teknik başlık kararla başlar; ikonu ve teknoloji adını başlığın altındaki satıra taşı.",
+      "Doğrulama maddesi `**Grup · Sonuç.**` içermeli; sonuç: Geçti / Başarısız / Atlandı / Sınanmadı / Kayıt yok",
     ]);
   });
 
@@ -157,6 +208,18 @@ describe("checkReport", () => {
         message:
           "**Save** yalnız aria-label içinde; ekranda görünen metni kullan.",
       },
+    ]);
+    const numbered = valid.replace("**Save**", "**Code 2**");
+    expect(
+      check(numbered, `<Label>Content</Label> <p>{\`Code \${number}\`}</p>`)
+    ).toEqual([]);
+    expect(
+      check(numbered, "<Label>Content</Label> <p>Code {number}</p>")
+    ).toEqual([]);
+    expect(
+      messages(numbered, "<Label>Content</Label> interface Code {\n}")
+    ).toEqual([
+      "**Code 2** kaynakta bulunamadı; görünen metni bileşende doğrula.",
     ]);
     expect(check(valid, "<Label>Content</Label>")).toEqual([
       {

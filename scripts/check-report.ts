@@ -25,12 +25,22 @@ const SECTIONS = [
 ];
 const REQUIRED_SECTIONS = ["Neler yapıldı?", "Nasıl test edilir?", "Doğrulama"];
 const TEST_SECTION = "Nasıl test edilir?";
+const TECHNICAL_SECTION = "Teknik değişiklikler";
+const VERIFICATION_SECTION = "Doğrulama";
+const OPEN_WORK_SECTION = "Açık kalanlar";
+const COMPLETE_STATUS = "✅ Tamamlandı";
+const PENDING_VERIFICATION_STATUS = "🟡 Uygulandı, doğrulama bekliyor";
 const STATUSES = [
   "❌ Engelli",
   "🟡 Kısmi",
-  "🟡 Uygulandı, doğrulama bekliyor",
-  "✅ Tamamlandı",
+  PENDING_VERIFICATION_STATUS,
+  COMPLETE_STATUS,
 ];
+const OUTCOMES = ["Geçti", "Başarısız", "Atlandı", "Sınanmadı", "Kayıt yok"];
+const OUTCOME = new RegExp(
+  `\\*\\*[^*]+ · (?:${OUTCOMES.join("|")})\\.\\*\\*`,
+  "u"
+);
 const ALERTS = new Set(["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]);
 const RESULT_HEADING = "**Görmelisin**";
 const MAX_RESULT_ITEMS = 3;
@@ -39,6 +49,7 @@ const STEP_INDENT = "   ";
 
 const FENCE = /^(?<indent>\s*)(?<marker>`{3,}|~{3,})/u;
 const ORDERED_ITEM = /^(?<number>\d+)\.\s/u;
+const ACCEPTANCE_BOX = /^\s*[-*+]\s+\[(?<checked>[ xX])\](?:\s|$)/u;
 const ALERT = /^\s*>\s*\[!(?<kind>\w+)\](?<rest>.*)$/u;
 const QUOTE = /^(?<indent>\s*)>\s?(?<content>.*)$/u;
 const LINK_TARGET = /\]\((?<target>[^)\s]+)\)/gu;
@@ -46,6 +57,7 @@ const PLACEHOLDER = /(?<![!\]])\[(?<inner>[^\]\n]*)\](?![([])/gu;
 const BOLD = /\*\*(?<label>[^*]+)\*\*/gu;
 const UI_LABEL = /^[A-Za-z][\w .·'’,!?&()/-]*$/u;
 const ARIA_LABEL = /aria-label=(?:"[^"]*"|\{[^}]*\})/gu;
+const NUMBERED_LABEL = /^(?<prefix>.*\S) \d+$/u;
 const URL_SCHEME = /^[a-z][a-z\d+-]*:/iu;
 
 interface ResultBlock {
@@ -63,7 +75,8 @@ interface Context {
   section: string | undefined;
   sectionIndex: number;
   inSteps: boolean;
-  statusSeen: boolean;
+  status: string | undefined;
+  openAcceptanceBox: boolean;
   warnings: number;
   result: ResultBlock | undefined;
   seenSections: Set<string>;
@@ -195,16 +208,44 @@ const checkAlert = (context: Context, line: string, number: number) => {
 };
 
 const checkStatus = (context: Context, line: string, number: number) => {
-  if (context.statusSeen || !line.startsWith("> **")) {
+  if (context.status !== undefined || !line.startsWith("> **")) {
     return;
   }
-  context.statusSeen = true;
+  context.status = line.slice(4, -2);
   if (!STATUSES.some((status) => line === `> **${status}**`)) {
     report(
       context,
       number,
       "error",
       `Durum etiketi şunlardan biri olmalı: ${STATUSES.join(" / ")}`
+    );
+  }
+};
+
+const checkAcceptanceBox = (context: Context, line: string, number: number) => {
+  if (context.section !== OPEN_WORK_SECTION) {
+    return;
+  }
+  const checked = ACCEPTANCE_BOX.exec(line)?.groups?.checked;
+  if (checked === undefined) {
+    return;
+  }
+  if (checked !== " ") {
+    report(
+      context,
+      number,
+      "error",
+      "Açık kalanlar bölümünde yalnız açık kabul kutuları (- [ ]) kullanılır."
+    );
+    return;
+  }
+  context.openAcceptanceBox = true;
+  if (context.status === COMPLETE_STATUS) {
+    report(
+      context,
+      number,
+      "error",
+      "✅ Tamamlandı durumunda açık kabul kutusu olamaz."
     );
   }
 };
@@ -222,6 +263,14 @@ const checkStructure = (context: Context, line: string, index: number) => {
   }
   if (line.startsWith("### ")) {
     context.inSteps = false;
+    if (context.section === TECHNICAL_SECTION && line.startsWith("### ![")) {
+      report(
+        context,
+        number,
+        "error",
+        "Teknik başlık kararla başlar; ikonu ve teknoloji adını başlığın altındaki satıra taşı."
+      );
+    }
     return true;
   }
   if (!line.startsWith("## ")) {
@@ -365,6 +414,33 @@ const checkResult = (context: Context, line: string, number: number) => {
   }
 };
 
+const checkOutcome = (context: Context, line: string, number: number) => {
+  if (
+    context.section === VERIFICATION_SECTION &&
+    line.startsWith("- ") &&
+    !OUTCOME.test(line)
+  ) {
+    report(
+      context,
+      number,
+      "error",
+      `Doğrulama maddesi \`**Grup · Sonuç.**\` içermeli; sonuç: ${OUTCOMES.join(" / ")}`
+    );
+  }
+};
+
+/** Matches a numbered label ("Code 2") to source that renders its prefix before an expression. */
+const rendersNumbered = (visible: string, label: string) => {
+  const prefix = NUMBERED_LABEL.exec(label)?.groups?.prefix;
+  return (
+    prefix !== undefined &&
+    [`${prefix} \${`, `${prefix} {`].some((start) => {
+      const at = visible.indexOf(start);
+      return at !== -1 && /\w/u.test(visible[at + start.length] ?? "");
+    })
+  );
+};
+
 const checkLabels = (context: Context, text: string, number: number) => {
   const { uiText } = context.options;
   if (uiText === undefined || context.uiVisible === undefined) {
@@ -372,7 +448,11 @@ const checkLabels = (context: Context, text: string, number: number) => {
   }
   for (const match of text.matchAll(BOLD)) {
     const label = match.groups?.label?.trim() ?? "";
-    if (UI_LABEL.test(label) && !context.uiVisible.includes(label)) {
+    if (
+      UI_LABEL.test(label) &&
+      !context.uiVisible.includes(label) &&
+      !rendersNumbered(context.uiVisible, label)
+    ) {
       report(
         context,
         number,
@@ -402,6 +482,8 @@ const checkLine = (context: Context, line: string, index: number) => {
   }
   checkOrderedStart(context, line, index);
   checkLinks(context, line, number);
+  checkAcceptanceBox(context, line, number);
+  checkOutcome(context, line, number);
   if (context.section === TEST_SECTION) {
     checkResult(context, line, number);
     checkLabels(context, text, number);
@@ -419,7 +501,8 @@ export const checkReport = (markdown: string, options: CheckOptions) => {
     section: undefined,
     sectionIndex: -1,
     inSteps: false,
-    statusSeen: false,
+    status: undefined,
+    openAcceptanceBox: false,
     warnings: 0,
     result: undefined,
     seenSections: new Set(),
@@ -436,8 +519,19 @@ export const checkReport = (markdown: string, options: CheckOptions) => {
     checkLine(context, line, index);
   }
   closeResult(context);
-  if (!context.statusSeen) {
+  if (context.status === undefined) {
     report(context, 1, "error", "Özet kutusunda durum etiketi yok.");
+  }
+  if (
+    context.status === PENDING_VERIFICATION_STATUS &&
+    !context.openAcceptanceBox
+  ) {
+    report(
+      context,
+      1,
+      "error",
+      "Doğrulama bekleyen teslimde en az bir açık kabul kutusu olmalı."
+    );
   }
   for (const required of REQUIRED_SECTIONS) {
     if (!context.seenSections.has(required)) {
