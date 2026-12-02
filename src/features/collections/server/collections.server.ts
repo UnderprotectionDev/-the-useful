@@ -27,7 +27,7 @@ import {
 import { itemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { addMemberships } from "./memberships.server";
+import { addMemberships, removeMembership } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
 const collectionFields = {
@@ -159,19 +159,17 @@ const readDeleteImpact = async (
 ) => {
   const result = await db.execute(sql`${descendants(ownerId, id)}
     SELECT
-      (SELECT count(*)::int FROM descendants) AS "collectionCount",
+      EXISTS (SELECT 1 FROM descendants) AS "found",
+      greatest((SELECT count(*)::int FROM descendants) - 1, 0) AS "descendantCount",
       (SELECT count(DISTINCT m.item_id)::int FROM membership m
         JOIN descendants d ON m.collection_id = d.id) AS "itemCount"`);
-  const { collectionCount, itemCount } = z
-    .object({
-      collectionCount: z.int().nonnegative(),
-      itemCount: z.int().nonnegative(),
-    })
+  const { found, ...impact } = deleteCollectionImpact
+    .extend({ found: z.boolean() })
     .parse(result[0]);
-  if (collectionCount === 0) {
+  if (!found) {
     throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
   }
-  return { descendantCount: collectionCount - 1, itemCount };
+  return impact;
 };
 
 const updateCollection = async (
@@ -258,16 +256,12 @@ export const collections = {
           const { tx, ownerId } = hierarchy;
           await lockItem(tx, ownerId, input.itemId);
           await requireCollection(hierarchy, input.collectionId);
-          const removed = await tx
-            .delete(membership)
-            .where(
-              and(
-                eq(membership.itemId, input.itemId),
-                eq(membership.collectionId, input.collectionId)
-              )
-            )
-            .returning({ collectionId: membership.collectionId });
-          if (removed.length > 0) {
+          const removed = await removeMembership(
+            tx,
+            input.itemId,
+            input.collectionId
+          );
+          if (removed) {
             await touchItem(tx, ownerId, input.itemId);
           }
           return input;

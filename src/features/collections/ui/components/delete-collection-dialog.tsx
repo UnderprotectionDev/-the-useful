@@ -1,8 +1,10 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { RetryAlert } from "@/components/layout/retry-alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,7 +16,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { membershipQueryKeys } from "@/features/collections/membership-queries";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const DeleteCollectionDialog = ({
@@ -44,11 +47,7 @@ export const DeleteCollectionDialog = ({
       onSuccess: async () => {
         // Cancel pre-delete reads and mark their caches stale without
         // refetching the deleted route. The next route loads fresh data.
-        const keys = [
-          rpcQuery.collections.key(),
-          rpcQuery.items.detail.key(),
-          rpcQuery.items.inbox.key(),
-        ];
+        const keys = [rpcQuery.collections.key(), ...membershipQueryKeys()];
         await Promise.all(
           keys.map(async (queryKey) => {
             await client.cancelQueries({ queryKey });
@@ -77,9 +76,14 @@ export const DeleteCollectionDialog = ({
       }}
     >
       <AlertDialogTrigger
-        className={buttonVariants({ variant: "destructive" })}
+        className={buttonVariants({
+          variant: "ghost",
+          className:
+            "ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive",
+        })}
         disabled={!hydrated}
       >
+        <Trash2 aria-hidden="true" />
         Delete Collection
       </AlertDialogTrigger>
       <AlertDialogContent
@@ -97,17 +101,12 @@ export const DeleteCollectionDialog = ({
         </AlertDialogHeader>
         {impact.isFetching && <output>Loading deletion impact…</output>}
         {impact.isError && (
-          <div className="space-y-2">
-            <p role="alert">Unable to load deletion impact.</p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                void impact.refetch();
-              }}
-            >
-              Retry
-            </Button>
-          </div>
+          <RetryAlert
+            message="Unable to load deletion impact."
+            onRetry={() => {
+              void impact.refetch();
+            }}
+          />
         )}
         {counts && !impact.isError && (
           <div aria-live="polite" className="space-y-1 text-sm">

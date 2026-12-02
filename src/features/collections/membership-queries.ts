@@ -1,0 +1,11 @@
+import { rpcQuery } from "@/lib/orpc/query";
+
+// Queries derived from Membership rows. Refresh them after any write that
+// adds, removes or cascades Memberships; omit itemId to cover every Item.
+export const membershipQueryKeys = (itemId?: string) => [
+  itemId === undefined
+    ? rpcQuery.items.detail.key()
+    : rpcQuery.items.detail.key({ input: { id: itemId } }),
+  rpcQuery.items.inbox.key(),
+  rpcQuery.collections.listItems.key(),
+];

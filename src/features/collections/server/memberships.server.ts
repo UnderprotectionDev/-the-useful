@@ -38,6 +38,24 @@ export const addMemberships = async (
   return memberships.map((entry) => entry.collectionId);
 };
 
+// Remove one Item–Collection pair; reports whether a Membership existed.
+export const removeMembership = async (
+  tx: DatabaseTransaction,
+  itemId: string,
+  collectionId: string
+) => {
+  const removed = await tx
+    .delete(membership)
+    .where(
+      and(
+        eq(membership.itemId, itemId),
+        eq(membership.collectionId, collectionId)
+      )
+    )
+    .returning({ collectionId: membership.collectionId });
+  return removed.length > 0;
+};
+
 // Resolve all current Membership paths from the owner's Collection tree.
 export const membershipReferences = async (
   tx: DatabaseTransaction,

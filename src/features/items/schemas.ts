@@ -213,7 +213,6 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
-    membershipPaths: z.array(z.string()),
     memberships: z.array(membershipReference),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),

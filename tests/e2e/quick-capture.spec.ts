@@ -107,9 +107,24 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     page.getByRole("heading", { name: title, exact: true })
   ).toBeVisible();
   const itemURL = page.url();
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
-  const destination = page.getByLabel("Collection", { exact: true });
+  const membership = page.getByRole("region", {
+    name: "Membership",
+    exact: true,
+  });
+  await expect(membership).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Other properties" })
+  ).toHaveAttribute("aria-expanded", "false");
+  const destination = membership.getByLabel("Collection", { exact: true });
   await expect(destination).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(destination).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const addMembership = async (space: string, name: string) => {
     await destination.selectOption({ label: `${space} / ${name}` });
     await page
@@ -138,7 +153,6 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     await expect(page.getByRole("region", { name: "Content" })).toContainText(
       title
     );
-    await page.getByRole("button", { name: "Other properties" }).press("Enter");
   };
   await openFromCollection(`Design / ${firstName}`, firstURL);
   await openFromCollection(`Engineering / ${secondName}`, secondURL);
@@ -160,7 +174,6 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   };
   await visitCollection("Engineering", secondName);
   await itemLink.press("Enter");
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
   const firstPath = `Design / ${firstName}`;
   const secondPath = `Engineering / ${secondName}`;
   await page
@@ -183,7 +196,6 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await visitCollection("Engineering", secondName);
   await itemLink.press("Enter");
   await expect(page).toHaveURL(itemURL);
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
   await page
     .getByRole("button", {
       name: `Remove from Collection: ${secondPath}`,
@@ -214,7 +226,6 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("link", { name: title, exact: true }).click();
-  await page.getByRole("button", { name: "Other properties" }).click();
   const destination = page.getByLabel("Collection", { exact: true });
   await destination.selectOption({ label: "Design" });
   const addRpc = "**/api/rpc/collections/addMembership";
@@ -236,7 +247,6 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   ).toHaveCount(0);
   await page.unroute(detailRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await page.getByRole("button", { name: "Other properties" }).click();
   await expect(
     page.getByRole("button", { name: "Remove from Collection: Design" })
   ).toBeVisible();
@@ -311,7 +321,6 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   const childURL = await createChild(child);
   const sharedTitle = `Shared after deletion ${suffix}`;
   const sharedURL = await capture(sharedTitle);
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
   await page
     .getByLabel("Collection", { exact: true })
     .selectOption({ label: "Engineering" });
@@ -400,7 +409,6 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await page.getByRole("link", { name: "Engineering", exact: true }).click();
   await page.getByRole("link", { name: sharedTitle, exact: true }).click();
   await expect(page).toHaveURL(sharedURL);
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
   await expect(
     page.getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
@@ -1288,9 +1296,15 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(
     properties.getByText("My context", { exact: true })
   ).toBeVisible();
-  await expect(properties.getByText("Design", { exact: true })).toBeVisible();
+  const membership = page.getByRole("region", {
+    name: "Membership",
+    exact: true,
+  });
   await expect(
-    properties.getByText("Engineering", { exact: true })
+    membership.getByRole("link", { name: "Design", exact: true })
+  ).toBeVisible();
+  await expect(
+    membership.getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
   await expect(
     properties.getByText("Agent / AI explanation", { exact: true })

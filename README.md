@@ -91,3 +91,5 @@ The total compressed client asset budget includes all emitted JS and CSS, not on
 The shared Tiptap editor is loaded only when capture opens; its editing runtime, Suggestion, FileHandler, React node views, ProseMirror highlighting and the compact icon toolbar with tooltips and inline-link popover increase the measured total emitted gzip JS/CSS to approximately 676 KiB (680 KiB budget). Rich formatting extends this with Tiptap text-style, alignment and highlight, typography and color controls, zoom and table operations; the measured total is approximately 682 KiB and the total asset budget is 700 KiB; Detail continues to use the static renderer without loading the editor.
 
 Collection deletion adds an impact preview and confirmation using the existing AlertDialog and Query runtime; the measured total emitted gzip JS/CSS is approximately 701.5 KiB (702 KiB budget).
+
+The Collection and Item Detail layout refinement reuses the Library toolbar, the existing Item/Empty controls, and an always-visible Membership panel. The measured total remains approximately 704 KiB; the gzip budget is 705 KiB.

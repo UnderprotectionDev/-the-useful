@@ -111,6 +111,21 @@ test("owner organizes a collection tree with stable links and validated edits", 
     page.getByRole("heading", { name: "Breadcrumbs" })
   ).toBeVisible();
   const breadcrumbURL = page.url();
+  await expect(
+    page.getByRole("region", { name: "Items", exact: true })
+  ).toContainText("No Items yet");
+  await expect(
+    page.getByRole("region", { name: "Collections", exact: true })
+  ).toContainText("No Collections yet");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  const collectionAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(collectionAccessibility.violations).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const guidance = page.getByRole("region", { name: "Collection guidance" });
   await expect(guidance.getByText("Not set").first()).toBeVisible();
   await guidance

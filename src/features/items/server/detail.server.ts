@@ -42,7 +42,6 @@ export const detail = ownerProcedure
         content: contentDocument.parse(entry.content),
         sources: sources.map(serializeStoredSource),
         memberships,
-        membershipPaths: memberships.map(({ path }) => path),
         createdAt: entry.createdAt.toISOString(),
         // Items captured before this field existed have not been edited yet.
         updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),

@@ -1,10 +1,27 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  FolderOpen,
+  FolderPlus,
+  Pencil,
+  Plus,
+  Move,
+} from "lucide-react";
 import { useState } from "react";
 
+import { PageColumns } from "@/components/layout/page-columns";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { collectionPath } from "@/features/collections/hierarchy";
 import { CollectionGuidanceSection } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionItems } from "@/features/collections/ui/components/collection-items";
@@ -60,6 +77,10 @@ export const CollectionsView = ({
   const [action, setAction] = useState<CollectionAction | null>(null);
   const current = collections.find((entry) => entry.id === collectionId);
   const spaces = collections.filter((entry) => entry.parentId === null);
+  const children = collections.filter(
+    (entry) => entry.parentId === collectionId
+  );
+  const parent = collections.find((entry) => entry.id === current?.parentId);
   if (collectionId !== undefined && !current) {
     return <p role="alert">Collection not found.</p>;
   }
@@ -70,39 +91,64 @@ export const CollectionsView = ({
     setAction(next);
   };
   return (
-    <section className="space-y-5">
+    <section className="space-y-6">
       {current ? (
         <>
-          <Link to="/" className="text-sm underline">
-            Library
-          </Link>
-          <h1 className="text-3xl font-semibold break-words">{current.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {collectionPath(collections, current)}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={!hydrated} onClick={openAction("create")}>
-              New Collection
-            </Button>
+          {parent && (
+            <Link
+              to="/collections/$collectionId"
+              params={{ collectionId: parent.id }}
+              className="inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground hover:text-primary"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+              <span className="wrap-break-word">Back to {parent.name}</span>
+            </Link>
+          )}
+          <PageHeader
+            icon={FolderOpen}
+            title={current.name}
+            description={collectionPath(collections, current)}
+            badge={
+              <Badge variant="outline">
+                {current.parentId === null ? "Space" : "Collection"}
+              </Badge>
+            }
+            actions={
+              <Button
+                size="lg"
+                disabled={!hydrated}
+                onClick={openAction("create")}
+              >
+                <FolderPlus aria-hidden="true" />
+                New Collection
+              </Button>
+            }
+          />
+          <Card className="flex-row flex-wrap items-center gap-2 p-2">
+            <span className="px-2 text-xs font-medium text-muted-foreground">
+              Manage Collection
+            </span>
             <Button
-              variant="outline"
+              variant="ghost"
               disabled={!hydrated}
               onClick={openAction("rename")}
             >
+              <Pencil aria-hidden="true" />
               Rename
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               disabled={!hydrated}
               onClick={openAction("move")}
             >
+              <Move aria-hidden="true" />
               Move
             </Button>
             <DeleteCollectionDialog
               id={current.id}
               path={collectionPath(collections, current)}
             />
-          </div>
+          </Card>
         </>
       ) : (
         <SpacesHeader
@@ -132,18 +178,47 @@ export const CollectionsView = ({
           onClose={closeForm}
         />
       )}
-      {current && <CollectionGuidanceSection id={current.id} />}
-      {current && <CollectionItems collectionId={current.id} />}
-      {current && <h2 className="text-xl font-semibold">Collections</h2>}
       {current ? (
-        <CollectionTree collections={collections} parentId={current.id} />
+        <PageColumns>
+          <div className="min-w-0 space-y-6">
+            <CollectionItems collectionId={current.id} />
+            <section aria-label="Collections" className="space-y-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-semibold tracking-tight">
+                  Collections
+                </h2>
+                <Badge variant="outline" className="tabular-nums">
+                  {children.length} direct
+                </Badge>
+              </div>
+              {children.length > 0 ? (
+                <Card className="p-3">
+                  <CollectionTree
+                    collections={collections}
+                    parentId={current.id}
+                    appearance="card"
+                  />
+                </Card>
+              ) : (
+                <Empty className="border bg-card py-6">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon" className="text-primary">
+                      <FolderOpen aria-hidden="true" />
+                    </EmptyMedia>
+                    <EmptyTitle>No Collections yet</EmptyTitle>
+                    <EmptyDescription>
+                      Use New Collection to organize this space further.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              )}
+            </section>
+          </div>
+          <CollectionGuidanceSection id={current.id} />
+        </PageColumns>
       ) : (
         <SpaceGrid spaces={spaces} collections={collections} />
       )}
-      {current &&
-        !collections.some((entry) => entry.parentId === current.id) && (
-          <p className="text-muted-foreground">No Collections yet.</p>
-        )}
     </section>
   );
 };

@@ -2,12 +2,12 @@ import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { MembershipPanel } from "@/features/collections/public";
 import { containsNodeType } from "@/features/items/content/serialization";
 import type { ItemDetail, Origin } from "@/features/items/schemas";
 
@@ -88,13 +88,7 @@ const UsageAndScope = ({
   </>
 );
 
-export const DetailProperties = ({
-  detail,
-  refreshing,
-}: {
-  detail: ItemDetail;
-  refreshing: boolean;
-}) => {
+export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   const showSources =
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
@@ -104,24 +98,25 @@ export const DetailProperties = ({
   return (
     <>
       {(showSources || showUsage) && (
-        <section
-          aria-label="Relevant properties"
-          className="space-y-4 rounded-lg border p-4"
-        >
-          {showSources && <Sources sources={detail.sources} />}
-          {showUsage && (
-            <dl className="space-y-3">
-              <UsageAndScope usage={detail.usage} scope={detail.scope} />
-            </dl>
-          )}
+        <section aria-label="Relevant properties">
+          <Card>
+            <CardContent className="space-y-4">
+              {showSources && <Sources sources={detail.sources} />}
+              {showUsage && (
+                <dl className="space-y-3">
+                  <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                </dl>
+              )}
+            </CardContent>
+          </Card>
         </section>
       )}
-      <Collapsible className="rounded-lg border">
+      <Collapsible render={<Card className="gap-0 py-0" />}>
         <CollapsibleTrigger
           render={
             <Button
               variant="ghost"
-              className="w-full justify-between px-4 py-5"
+              className="w-full justify-between px-4 py-5 font-medium"
             />
           }
         >
@@ -135,13 +130,6 @@ export const DetailProperties = ({
           >
             {!showSources && <Sources sources={detail.sources} />}
             <dl className="space-y-4">
-              <Property label="Membership">
-                <MembershipPanel
-                  itemId={detail.id}
-                  memberships={detail.memberships}
-                  refreshing={refreshing}
-                />
-              </Property>
               <Property label="Personal notes">
                 {detail.notes || "No personal notes recorded."}
               </Property>

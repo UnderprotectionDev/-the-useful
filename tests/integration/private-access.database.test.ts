@@ -215,7 +215,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         description: "Legacy description",
         itemType: "Reusable Part",
         origin: "agent:Codex",
-        membershipPaths: ["Design"],
+        memberships: [expect.objectContaining({ path: "Design" })],
         createdAt: "2026-11-26T12:00:00.000Z",
         updatedAt: "2026-11-27T13:01:00.000Z",
         sources: [
@@ -616,7 +616,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(detail).toMatchObject({
         id: unfiled.id,
         title: unfiled.title,
-        membershipPaths: [],
+        memberships: [],
       });
       expect(
         libraryClient(otherSession.headers).items.inbox()
@@ -723,7 +723,6 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(after).toEqual({
         ...before,
         updatedAt: after.updatedAt,
-        membershipPaths: ["Design"],
         memberships: [{ collectionId: design.id, path: "Design" }],
       });
       const designItems = await reader.collections.listItems({ id: design.id });
@@ -899,7 +898,6 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const after = await reader.items.detail({ id: shared.id });
       expect(after).toEqual({
         ...before,
-        membershipPaths: ["Design"],
         memberships: [{ collectionId: design.id, path: "Design" }],
       });
       const [attachment] = assetReferences(after.content);
@@ -1687,7 +1685,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
             ],
           },
         },
-        membershipPaths: ["Design", "Design / Detail examples"],
+        memberships: [
+          expect.objectContaining({ path: "Design" }),
+          expect.objectContaining({ path: "Design / Detail examples" }),
+        ],
       });
       for (const source of original.sources) {
         expect(detail.sources).toContainEqual(source);
@@ -1709,7 +1710,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         name: "Renamed examples",
       });
       expect(await reader.detail({ id: original.id })).toMatchObject({
-        membershipPaths: ["Design", "Design / Renamed examples"],
+        memberships: [
+          expect.objectContaining({ path: "Design" }),
+          expect.objectContaining({ path: "Design / Renamed examples" }),
+        ],
       });
       expect(
         await safe(reader.detail({ id: crypto.randomUUID() }))
