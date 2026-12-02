@@ -763,6 +763,143 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(engineeringItems.map(({ id }) => id)).toEqual([sidebar.id]);
     });
 
+    test("derives a separate Recipe and preserves the Reference at both Relationship endpoints", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Derived Recipes"
+      );
+      const reference = await writer.items.capture({
+        title: "Original Reference",
+        itemType: "Reference",
+        content: { kind: "link", url: "http://localhost/derive-reference" },
+        notes: "Original notes",
+        collectionIds: [design.id],
+      });
+      const before = await reader.items.detail({ id: reference.id });
+      const input = {
+        derivedFromItemId: reference.id,
+        title: "Separate Recipe",
+        itemType: "Recipe" as const,
+        content: { kind: "text" as const, text: "New recipe content" },
+        collectionIds: [child.id],
+      };
+      const recipe = await writer.items.capture(input);
+      expect(recipe.id).not.toBe(reference.id);
+      expect(recipe).toMatchObject({
+        title: input.title,
+        itemType: "Recipe",
+        collectionIds: [child.id],
+      });
+      const edge = {
+        type: "derived from" as const,
+        origin: "user" as const,
+        sourceItemId: recipe.id,
+        targetItemId: reference.id,
+      };
+      expect(await reader.items.detail({ id: reference.id })).toEqual({
+        ...before,
+        relationships: [
+          {
+            ...edge,
+            otherItem: {
+              id: recipe.id,
+              title: input.title,
+              itemType: "Recipe",
+            },
+          },
+        ],
+      });
+      expect(await reader.items.detail({ id: recipe.id })).toMatchObject({
+        title: input.title,
+        itemType: "Recipe",
+        content: recipe.content,
+        relationships: [
+          {
+            ...edge,
+            otherItem: {
+              id: reference.id,
+              title: reference.title,
+              itemType: "Reference",
+            },
+          },
+        ],
+      });
+      const recipes = await reader.collections.listItems({ id: child.id });
+      expect(recipes.map(({ id }) => id)).toEqual([recipe.id]);
+    });
+
+    test("derivation rejects inaccessible sources without publishing an Item or retaining staged files", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Rejected derivations"
+      );
+      const reference = await writer.items.capture({
+        title: "Trashed derivation source",
+        itemType: "Reference",
+        content: { kind: "text", text: "Original reference" },
+        collectionIds: [],
+      });
+      const foreignId = crypto.randomUUID();
+      // Lifecycle and another owner's Item are fixture data: neither has a
+      // public creation or lifecycle workflow in this ticket.
+      await fixture.db
+        .update(item)
+        .set({ lifecycle: "trashed" })
+        .where(eq(item.id, reference.id));
+      await fixture.db.insert(item).values({
+        ownerId: fixture.otherId,
+        id: foreignId,
+        title: "Private foreign source",
+        content: reference.content,
+      });
+      const before = await reader.items.detail({ id: reference.id });
+      const keysBefore = await fixture.storedKeys();
+      const input = {
+        derivedFromItemId: reference.id,
+        title: "Rejected Recipe",
+        itemType: "Recipe" as const,
+        content: {
+          kind: "file" as const,
+          file: new File([fixture.original], "recipe.bin"),
+        },
+        collectionIds: [child.id],
+      };
+      const failures = await Promise.all([
+        safe(writer.items.capture(input)),
+        safe(writer.items.capture({ ...input, derivedFromItemId: foreignId })),
+        safe(
+          writer.items.capture({
+            ...input,
+            derivedFromItemId: crypto.randomUUID(),
+          })
+        ),
+        safe(fixture.libraryClient(new Headers()).items.capture(input)),
+        safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.capture(input)
+        ),
+      ]);
+      expect(failures).toMatchObject([
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+      ]);
+      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
+      const inbox = await reader.items.inbox();
+      expect(inbox.some(({ title }) => title === input.title)).toBe(false);
+      expect(await reader.items.detail({ id: reference.id })).toEqual(before);
+      expect(await fixture.storedKeys()).toEqual(keysBefore);
+    });
+
     test("Relationship targets and writes require owner access and valid distinct Item endpoints", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);

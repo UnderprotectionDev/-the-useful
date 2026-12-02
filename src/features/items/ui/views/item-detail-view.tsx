@@ -70,6 +70,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           />
           <RelationshipsPanel
             itemId={detail.id}
+            itemTitle={detail.title}
             relationships={detail.relationships}
             refreshing={isFetching}
           />

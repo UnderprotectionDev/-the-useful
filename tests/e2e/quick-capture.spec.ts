@@ -141,6 +141,76 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   await expect(page).toHaveURL(implementationUrl);
 });
 
+test("owner derives a Recipe from a Reference and can open both Items", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const reference = `Reference ${suffix}`;
+  const recipe = `Recipe ${suffix}`;
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
+  await paste(page, reference);
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByText("Optional properties", { exact: true }).click();
+  await capture.getByLabel("Item type").selectOption("Reference");
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(capture).toHaveCount(0);
+  await page.getByRole("link", { name: reference, exact: true }).press("Enter");
+  await expect(
+    page.getByRole("heading", { name: reference, exact: true })
+  ).toBeVisible();
+  const referenceUrl = page.url();
+  const relationships = page.getByRole("region", { name: "Relationships" });
+  await relationships
+    .getByRole("button", { name: "Derive Item", exact: true })
+    .press("Enter");
+  const derive = page.getByRole("dialog", { name: "Derive Item" });
+  await expect(derive.getByText(reference, { exact: true })).toBeVisible();
+  await expect(derive.getByText("derived from", { exact: true })).toBeVisible();
+  const editor = derive.getByLabel("Content", { exact: true });
+  await expect(editor).toBeFocused();
+  await page.keyboard.insertText(recipe);
+  await derive.getByText("Optional properties", { exact: true }).click();
+  await expect(derive.getByLabel("Item type")).toHaveValue("Recipe");
+  await derive
+    .getByRole("checkbox", { name: "Engineering", exact: true })
+    .check();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await derive
+    .getByRole("button", { name: "Create Item", exact: true })
+    .press("Enter");
+  await expect(derive).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: recipe, exact: true })
+  ).toBeVisible();
+  const recipeUrl = page.url();
+  expect(recipeUrl).not.toBe(referenceUrl);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    recipe
+  );
+  await expect(
+    relationships.getByText("derived from", { exact: true })
+  ).toBeVisible();
+  await relationships
+    .getByRole("link", { name: reference, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(referenceUrl);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    reference
+  );
+  await expect(
+    relationships.getByText("derived from", { exact: true })
+  ).toBeVisible();
+  await page.reload();
+  await relationships
+    .getByRole("link", { name: recipe, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(recipeUrl);
+});
+
 test("owner files an Inbox Item into two Spaces and removes each Membership without losing the Item", async ({
   page,
 }) => {

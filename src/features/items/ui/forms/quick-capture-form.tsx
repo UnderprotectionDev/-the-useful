@@ -5,6 +5,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
@@ -30,7 +31,11 @@ import {
   itemTypes,
   stances,
 } from "@/features/items/schemas";
-import type { CaptureInput, CapturedItem } from "@/features/items/schemas";
+import type {
+  CaptureInput,
+  CapturedItem,
+  ItemDetail,
+} from "@/features/items/schemas";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
 import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
@@ -212,10 +217,12 @@ const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
 
 export const QuickCaptureForm = ({
   defaults,
+  derivedFrom,
   onClose,
   onSaved,
 }: {
   defaults: CaptureDefaults;
+  derivedFrom?: Pick<ItemDetail, "id" | "title">;
   onClose: () => void;
   onSaved: (item: SavedItem) => void;
 }) => {
@@ -234,9 +241,16 @@ export const QuickCaptureForm = ({
   const client = useQueryClient();
   const mutation = useMutation(
     rpcQuery.items.capture.mutationOptions({
-      onSuccess: async ({ id: itemId }) => {
+      onSuccess: async ({ id: itemId }, { derivedFromItemId }) => {
+        const keys: QueryKey[] = membershipQueryKeys(itemId);
+        if (derivedFromItemId !== undefined) {
+          keys.push(
+            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } }),
+            rpcQuery.items.relationshipTargets.key()
+          );
+        }
         await Promise.all(
-          membershipQueryKeys(itemId).map(async (queryKey) => {
+          keys.map(async (queryKey) => {
             await client.invalidateQueries({ queryKey });
           })
         );
@@ -249,12 +263,17 @@ export const QuickCaptureForm = ({
       : null;
   const form = useCaptureForm(
     defaults.metadata,
-    mutation.mutateAsync,
+    async (input) =>
+      await mutation.mutateAsync({
+        ...input,
+        derivedFromItemId: derivedFrom?.id,
+      }),
     onSaved,
     () => editorRef.current?.snapshot()
   );
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
+  const submitLabel = derivedFrom ? "Create Item" : "Save";
   return (
     <Dialog
       open
@@ -270,9 +289,13 @@ export const QuickCaptureForm = ({
         showCloseButton={!isSubmitting}
       >
         <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12">
-          <DialogTitle className="text-lg font-semibold">New Item</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">
+            {derivedFrom ? "Derive Item" : "New Item"}
+          </DialogTitle>
           <DialogDescription>
-            Save anything useful to your Library.
+            {derivedFrom
+              ? "Create a separate Item without changing the original."
+              : "Save anything useful to your Library."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -337,6 +360,15 @@ export const QuickCaptureForm = ({
                 </Suspense>
               </div>
               <aside className="min-w-0 space-y-4 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
+                {derivedFrom && (
+                  <div className="space-y-1 border-b pb-3">
+                    <p className="font-medium">Source Item</p>
+                    <p className="wrap-anywhere">{derivedFrom.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      derived from
+                    </p>
+                  </div>
+                )}
                 <form.Field name="collectionIds">
                   {(field) => (
                     <CaptureDestination
@@ -413,7 +445,7 @@ export const QuickCaptureForm = ({
               type="submit"
               disabled={isSubmitting || !editorReady}
             >
-              {isSubmitting ? "Saving…" : "Save"}
+              {isSubmitting ? "Saving…" : submitLabel}
             </Button>
           </div>
         </form>

@@ -11,13 +11,16 @@ import {
 } from "@/components/ui/card";
 import type { RelationshipReference } from "@/features/items/schemas";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
+import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
 
 export const RelationshipsPanel = ({
   itemId,
+  itemTitle,
   relationships,
   refreshing,
 }: {
   itemId: string;
+  itemTitle: string;
   relationships: RelationshipReference[];
   refreshing: boolean;
 }) => (
@@ -69,6 +72,10 @@ export const RelationshipsPanel = ({
           </ul>
         )}
         <AddRelationshipDialog itemId={itemId} refreshing={refreshing} />
+        <DeriveItemDialog
+          source={{ id: itemId, title: itemTitle }}
+          refreshing={refreshing}
+        />
       </CardContent>
     </Card>
   </section>

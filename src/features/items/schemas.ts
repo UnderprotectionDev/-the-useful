@@ -123,6 +123,7 @@ export const documentCapture = z
   );
 export type DocumentCapture = z.infer<typeof documentCapture>;
 export const captureInput = z.object({
+  derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1, "Enter a title.").max(300),
   content: z.union([documentCapture, captureContent, captureContentArray]),
