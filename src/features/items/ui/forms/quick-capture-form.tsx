@@ -215,6 +215,17 @@ const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
   </details>
 );
 
+const captureCopy = {
+  title: "New Item",
+  description: "Save anything useful to your Library.",
+  submit: "Save",
+};
+const deriveCopy = {
+  title: "Derive Item",
+  description: "Create a separate Item without changing the original.",
+  submit: "Create Item",
+};
+
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
@@ -272,7 +283,7 @@ export const QuickCaptureForm = ({
   );
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
-  const submitLabel = derivedFrom ? "Create Item" : "Save";
+  const copy = derivedFrom ? deriveCopy : captureCopy;
   return (
     <Dialog
       open
@@ -289,13 +300,9 @@ export const QuickCaptureForm = ({
       >
         <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12">
           <DialogTitle className="text-lg font-semibold">
-            {derivedFrom ? "Derive Item" : "New Item"}
+            {copy.title}
           </DialogTitle>
-          <DialogDescription>
-            {derivedFrom
-              ? "Create a separate Item without changing the original."
-              : "Save anything useful to your Library."}
-          </DialogDescription>
+          <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <form
           className="flex min-h-0 flex-1 flex-col"
@@ -444,7 +451,7 @@ export const QuickCaptureForm = ({
               type="submit"
               disabled={isSubmitting || !editorReady}
             >
-              {isSubmitting ? "Saving…" : submitLabel}
+              {isSubmitting ? "Saving…" : copy.submit}
             </Button>
           </div>
         </form>

@@ -61,6 +61,7 @@ export const relationshipReferences = async (
     .where(
       and(
         eq(item.ownerId, ownerId),
+        ne(item.lifecycle, "trashed"),
         or(
           eq(relationship.sourceItemId, itemId),
           eq(relationship.targetItemId, itemId)

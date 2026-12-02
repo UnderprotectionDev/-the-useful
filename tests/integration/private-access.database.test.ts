@@ -761,6 +761,13 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(designItems.map(({ id }) => id)).toEqual([reference.id]);
       expect(engineeringItems.map(({ id }) => id)).toEqual([sidebar.id]);
+      // Lifecycle is fixture data: there is no public Trash workflow yet.
+      await fixture.db
+        .update(item)
+        .set({ lifecycle: "trashed" })
+        .where(eq(item.id, reference.id));
+      const afterTrash = await reader.items.detail({ id: sidebar.id });
+      expect(afterTrash.relationships).toEqual([]);
     });
 
     test("derives a separate Recipe and preserves the Reference at both Relationship endpoints", async () => {

@@ -7,7 +7,7 @@ import { captureDefaults } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 
-const recipeDefaults = (): CaptureDefaults => {
+const deriveDefaults = (): CaptureDefaults => {
   const defaults = captureDefaults("");
   return {
     ...defaults,
@@ -39,7 +39,7 @@ export const DeriveItemDialog = ({
       </Button>
       {open && (
         <QuickCaptureForm
-          defaults={recipeDefaults()}
+          defaults={deriveDefaults()}
           derivedFrom={source}
           onClose={() => {
             setOpen(false);

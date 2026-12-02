@@ -115,15 +115,14 @@ export const AddRelationshipDialog = ({
     (state) => state.values.targetItemId
   );
   const entries = targetOptions(targets.data ?? []);
-  const busy = isSubmitting || mutation.isPending;
-  const disabled = busy || targets.isFetching || targets.isError;
+  const disabled = isSubmitting || targets.isFetching || targets.isError;
   const canSubmit = !disabled && entries.some((entry) => entry.id === targetId);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next, details) => {
-        if (busy) {
+        if (isSubmitting) {
           details.cancel();
           return;
         }
@@ -228,7 +227,7 @@ export const AddRelationshipDialog = ({
                   id={`${id}-type`}
                   className="w-full"
                   value={field.state.value}
-                  disabled={busy}
+                  disabled={isSubmitting}
                   onChange={(event) => {
                     const type = relationshipTypes.find(
                       (entry) => entry === event.target.value
@@ -257,11 +256,13 @@ export const AddRelationshipDialog = ({
             </p>
           )}
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" disabled={busy} />}>
+            <DialogClose
+              render={<Button variant="outline" disabled={isSubmitting} />}
+            >
               Cancel
             </DialogClose>
             <Button type="submit" disabled={!canSubmit}>
-              {busy ? "Adding…" : "Add Relationship"}
+              {isSubmitting ? "Adding…" : "Add Relationship"}
             </Button>
           </DialogFooter>
         </form>
