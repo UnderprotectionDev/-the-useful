@@ -7,6 +7,14 @@ import { captureDefaults } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 
+const recipeDefaults = (): CaptureDefaults => {
+  const defaults = captureDefaults("");
+  return {
+    ...defaults,
+    metadata: { ...defaults.metadata, itemType: "Recipe" },
+  };
+};
+
 export const DeriveItemDialog = ({
   source,
   refreshing,
@@ -16,7 +24,7 @@ export const DeriveItemDialog = ({
 }) => {
   const hydrated = useHydrated();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState<CaptureDefaults | null>(null);
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button
@@ -24,24 +32,20 @@ export const DeriveItemDialog = ({
         className="w-full"
         disabled={!hydrated || refreshing}
         onClick={() => {
-          const defaults = captureDefaults("");
-          setDraft({
-            ...defaults,
-            metadata: { ...defaults.metadata, itemType: "Recipe" },
-          });
+          setOpen(true);
         }}
       >
         Derive Item
       </Button>
-      {draft && (
+      {open && (
         <QuickCaptureForm
-          defaults={draft}
+          defaults={recipeDefaults()}
           derivedFrom={source}
           onClose={() => {
-            setDraft(null);
+            setOpen(false);
           }}
           onSaved={({ id: itemId }) => {
-            setDraft(null);
+            setOpen(false);
             void navigate({ to: "/items/$itemId", params: { itemId } });
           }}
         />

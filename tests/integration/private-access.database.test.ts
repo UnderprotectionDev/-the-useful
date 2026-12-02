@@ -913,6 +913,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const source = await capture("Relationship source");
       const target = await capture("Relationship target");
       const trashed = await capture("Trashed Relationship target");
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Relationship locations"
+      );
+      const located = await writer.items.capture({
+        title: "Relationship target",
+        content: { kind: "text", text: "Located Reference" },
+        collectionIds: [design.id, child.id],
+      });
       const foreignId = crypto.randomUUID();
       // Seed lifecycle and a different owner's Item; no public lifecycle
       // or second-owner creation workflow exists in this ticket.
@@ -938,6 +947,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const targetIds = targets.map(({ id }) => id);
       expect(targetIds).toContain(target.id);
+      expect(targets.find(({ id }) => id === target.id)).toMatchObject({
+        memberships: [],
+      });
+      expect(targets.find(({ id }) => id === located.id)).toMatchObject({
+        memberships: [
+          { collectionId: design.id, path: "Design" },
+          { collectionId: child.id, path: "Design / Relationship locations" },
+        ],
+      });
       expect(targetIds).not.toContain(source.id);
       expect(targetIds).not.toContain(trashed.id);
       expect(targetIds).not.toContain(foreignId);

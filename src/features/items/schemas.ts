@@ -253,3 +253,9 @@ export const itemSummary = itemDetail.pick({
   createdAt: true,
 });
 export type ItemSummary = z.infer<typeof itemSummary>;
+
+// Relationship selection needs location context without expanding general discovery.
+export const relationshipTarget = itemSummary.extend({
+  memberships: z.array(membershipReference),
+});
+export type RelationshipTarget = z.infer<typeof relationshipTarget>;

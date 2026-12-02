@@ -34,7 +34,12 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
   const mutation = useMutation({
     ...mutationOptions,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: rpcQuery.collections.key() });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: rpcQuery.collections.key() }),
+        client.invalidateQueries({
+          queryKey: rpcQuery.items.relationshipTargets.key(),
+        }),
+      ]);
     },
   });
   const form = useForm({

@@ -245,8 +245,7 @@ export const QuickCaptureForm = ({
         const keys: QueryKey[] = membershipQueryKeys(itemId);
         if (derivedFromItemId !== undefined) {
           keys.push(
-            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } }),
-            rpcQuery.items.relationshipTargets.key()
+            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } })
           );
         }
         await Promise.all(

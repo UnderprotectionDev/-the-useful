@@ -31,8 +31,37 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { relationshipInput, relationshipTypes } from "@/features/items/schemas";
-import type { ItemSummary, RelationshipInput } from "@/features/items/schemas";
+import type {
+  RelationshipInput,
+  RelationshipTarget,
+} from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+
+const targetOptions = (targets: RelationshipTarget[]) => {
+  const entries = targets.map((entry) => ({
+    ...entry,
+    label: [
+      entry.title,
+      ...(entry.itemType === null ? [] : [entry.itemType]),
+      entry.memberships.length === 0
+        ? "Inbox"
+        : entry.memberships.map(({ path }) => path).join("; "),
+    ].join(" — "),
+  }));
+  const counts = new Map<string, number>();
+  for (const { label } of entries) {
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return entries.map((entry) => ({
+    ...entry,
+    label:
+      counts.get(entry.label) === 1
+        ? entry.label
+        : `${entry.label} — Item ID: ${entry.id}`,
+  }));
+};
+
+type TargetOption = ReturnType<typeof targetOptions>[number];
 
 export const AddRelationshipDialog = ({
   itemId,
@@ -85,7 +114,7 @@ export const AddRelationshipDialog = ({
     form.store,
     (state) => state.values.targetItemId
   );
-  const entries = targets.data ?? [];
+  const entries = targetOptions(targets.data ?? []);
   const busy = isSubmitting || mutation.isPending;
   const disabled = busy || targets.isFetching || targets.isError;
   const canSubmit = !disabled && entries.some((entry) => entry.id === targetId);
@@ -150,13 +179,13 @@ export const AddRelationshipDialog = ({
             {(field) => (
               <div className="space-y-2">
                 <Label htmlFor={`${id}-target`}>Target Item</Label>
-                <Combobox<ItemSummary>
+                <Combobox<TargetOption>
                   items={entries}
                   value={
                     entries.find((entry) => entry.id === field.state.value) ??
                     null
                   }
-                  itemToStringLabel={(entry) => entry.title}
+                  itemToStringLabel={(entry) => entry.label}
                   itemToStringValue={(entry) => entry.id}
                   isItemEqualToValue={(entry, selected) =>
                     entry.id === selected.id
@@ -176,18 +205,13 @@ export const AddRelationshipDialog = ({
                   <ComboboxContent>
                     <ComboboxEmpty>No matching Items.</ComboboxEmpty>
                     <ComboboxList>
-                      {(entry: ItemSummary) => (
+                      {(entry: TargetOption) => (
                         <ComboboxItem
                           key={entry.id}
                           value={entry}
                           className="wrap-anywhere"
                         >
-                          {entry.title}
-                          {entry.itemType !== null && (
-                            <span className="text-xs text-muted-foreground">
-                              {entry.itemType}
-                            </span>
-                          )}
+                          {entry.label}
                         </ComboboxItem>
                       )}
                     </ComboboxList>
