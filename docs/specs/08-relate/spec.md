@@ -1,6 +1,6 @@
 # Kayıtlar Arasında İlişki Kurma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

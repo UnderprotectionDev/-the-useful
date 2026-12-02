@@ -123,6 +123,7 @@ export const documentCapture = z
   );
 export type DocumentCapture = z.infer<typeof documentCapture>;
 export const captureInput = z.object({
+  derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
   title: z.string().trim().min(1, "Enter a title.").max(300),
   content: z.union([documentCapture, captureContent, captureContentArray]),
@@ -171,6 +172,29 @@ const origin = z.union([
 ]);
 export type Origin = z.infer<typeof origin>;
 
+export const relationshipTypes = [
+  "related to",
+  "derived from",
+  "implements",
+  "alternative to",
+  "supersedes",
+] as const;
+export const relationshipInput = z.object({
+  sourceItemId: z.uuid(),
+  targetItemId: z.uuid(),
+  type: z.enum(relationshipTypes),
+});
+export type RelationshipInput = z.infer<typeof relationshipInput>;
+const relationshipReference = relationshipInput.extend({
+  origin,
+  otherItem: z.object({
+    id: z.uuid(),
+    title: z.string(),
+    itemType: z.enum(itemTypes).nullable(),
+  }),
+});
+export type RelationshipReference = z.infer<typeof relationshipReference>;
+
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -214,6 +238,7 @@ export const itemDetail = capturedItem
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
     memberships: z.array(membershipReference),
+    relationships: z.array(relationshipReference),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   });
@@ -228,3 +253,9 @@ export const itemSummary = itemDetail.pick({
   createdAt: true,
 });
 export type ItemSummary = z.infer<typeof itemSummary>;
+
+// Relationship selection needs location context without expanding general discovery.
+export const relationshipTarget = itemSummary.extend({
+  memberships: z.array(membershipReference),
+});
+export type RelationshipTarget = z.infer<typeof relationshipTarget>;

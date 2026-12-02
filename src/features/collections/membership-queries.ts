@@ -7,5 +7,6 @@ export const membershipQueryKeys = (itemId?: string) => [
     ? rpcQuery.items.detail.key()
     : rpcQuery.items.detail.key({ input: { id: itemId } }),
   rpcQuery.items.inbox.key(),
+  rpcQuery.items.relationshipTargets.key(),
   rpcQuery.collections.listItems.key(),
 ];

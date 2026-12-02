@@ -32,6 +32,7 @@ import {
   normalizeSourceUrl,
 } from "./duplicate-source.server";
 import { readLinkMetadata } from "./link-metadata.server";
+import { insertRelationship } from "./relationship-record.server";
 import {
   serializeStoredSource,
   storedSourceFields,
@@ -123,6 +124,13 @@ const publishCapture = async (
               }))
             )
             .returning(storedSourceFields);
+    if (input.derivedFromItemId !== undefined) {
+      await insertRelationship(tx, ownerId, {
+        sourceItemId: id,
+        targetItemId: input.derivedFromItemId,
+        type: "derived from",
+      });
+    }
     return {
       ...created,
       origin: "user" as const,

@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MembershipPanel } from "@/features/collections/public";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
+import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
@@ -65,6 +66,12 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           <MembershipPanel
             itemId={detail.id}
             memberships={detail.memberships}
+            refreshing={isFetching}
+          />
+          <RelationshipsPanel
+            itemId={detail.id}
+            itemTitle={detail.title}
+            relationships={detail.relationships}
             refreshing={isFetching}
           />
           <DetailProperties detail={detail} />

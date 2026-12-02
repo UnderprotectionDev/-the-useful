@@ -61,6 +61,312 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
+test("ordinary capture refreshes a previously opened Relationship target list", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const source = `Relationship source ${suffix}`;
+  const targetTitle = `New Relationship target ${suffix}`;
+  await paste(page, source);
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${source}` }).click();
+  await expect(page.getByRole("heading", { name: source })).toBeVisible();
+
+  const relationships = page.getByRole("region", { name: "Relationships" });
+  const openTargets = async () => {
+    await relationships
+      .getByRole("button", { name: "Add Relationship" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+    const target = dialog.getByRole("combobox", { name: "Target Item" });
+    await expect(target).toBeEnabled();
+    await target.fill(targetTitle);
+    return dialog;
+  };
+  const first = await openTargets();
+  await expect(
+    page.getByText("No matching Items.", { exact: true })
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await first.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await paste(page, targetTitle);
+  await expect(capture.getByLabel("Title", { exact: true })).toHaveValue(
+    targetTitle
+  );
+  const saveTarget = async () => {
+    const response = page.waitForResponse((entry) =>
+      entry.url().endsWith("/api/rpc/items/capture")
+    );
+    await capture.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(capture).toHaveCount(0);
+    const result = await response;
+    return z
+      .object({ json: z.object({ id: z.uuid() }) })
+      .parse(await result.json()).json.id;
+  };
+  const firstId = await saveTarget();
+  const second = await openTargets();
+  const inboxLabel = `${targetTitle} — Inbox`;
+  await expect(
+    page.getByRole("option", { name: inboxLabel, exact: true })
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await second.getByRole("button", { name: "Cancel", exact: true }).click();
+  await paste(page, targetTitle);
+  const secondId = await saveTarget();
+  const ambiguous = await openTargets();
+  const secondLabel = `${inboxLabel} — Item ID: ${secondId}`;
+  await expect(
+    page.getByRole("option", {
+      name: `${inboxLabel} — Item ID: ${firstId}`,
+      exact: true,
+    })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: secondLabel, exact: true })
+  ).toBeVisible();
+  const target = ambiguous.getByRole("combobox", { name: "Target Item" });
+  await target.fill(secondLabel);
+  await target.press("ArrowDown");
+  await target.press("Enter");
+  await ambiguous
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  await expect(ambiguous).toHaveCount(0);
+  await expect(
+    relationships.getByRole("link", { name: targetTitle, exact: true })
+  ).toHaveAttribute("href", `/items/${secondId}`);
+});
+
+test("owner searches for a Relationship target across Spaces and opens the original Item", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const reference = `Sidebar reference ${suffix}`;
+  const implementation = `Sidebar implementation ${suffix}`;
+  const imageSample = samples.find(({ kind }) => kind === "image");
+  if (!imageSample) {
+    throw new Error("Missing sample image");
+  }
+  const captureIn = async (space: string, title: string, visual = false) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: space, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: space, exact: true })
+    ).toBeVisible();
+    await paste(page, title);
+    const capture = page.getByRole("dialog", { name: "New Item" });
+    await expect(
+      capture.getByRole("checkbox", { name: space, exact: true })
+    ).toBeChecked();
+    if (title === reference) {
+      await capture.getByText("Optional properties", { exact: true }).click();
+      await capture.getByLabel("Item type").selectOption("Reference");
+    }
+    if (visual) {
+      await capture.getByLabel("Choose a file").setInputFiles({
+        name: imageSample.filename,
+        mimeType: imageSample.type,
+        buffer: Buffer.from(imageSample.bytes),
+      });
+      await expect(
+        capture.getByRole("img", { name: "Preview: pixel.png" })
+      ).toBeVisible();
+      await capture.getByLabel("Title", { exact: true }).fill(title);
+    }
+    await capture
+      .getByRole("button", { name: "Save", exact: true })
+      .press("Enter");
+    await expect(capture).toHaveCount(0);
+    await page.getByRole("link", { name: title, exact: true }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toBeVisible();
+    return page.url();
+  };
+  const referenceUrl = await captureIn("Design", reference, true);
+  const content = page.getByRole("region", { name: "Content" });
+  const image = content.getByRole("img", { name: imageSample.filename });
+  await expect(image).toBeVisible();
+  const imageSrc = await image.getAttribute("src");
+  if (imageSrc === null) {
+    throw new Error("Missing original image URL");
+  }
+  const decoyUrl = await captureIn("Product", reference);
+  expect(decoyUrl).not.toBe(referenceUrl);
+  const implementationUrl = await captureIn("Engineering", implementation);
+  const relationships = page.getByRole("region", { name: "Relationships" });
+  await relationships
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  const target = dialog.getByRole("combobox", { name: "Target Item" });
+  await target.fill(`not a matching title ${suffix}`);
+  await expect(
+    page.getByText("No matching Items.", { exact: true })
+  ).toBeVisible();
+  await target.fill(reference);
+  const designLabel = `${reference} — Reference — Design`;
+  const productLabel = `${reference} — Reference — Product`;
+  await expect(
+    page.getByRole("option", { name: designLabel, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: productLabel, exact: true })
+  ).toBeVisible();
+  await target.fill(designLabel);
+  await target.press("ArrowDown");
+  await target.press("Enter");
+  await dialog.getByLabel("Relationship type").selectOption("implements");
+  await dialog
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    relationships.getByText("implements", { exact: true })
+  ).toBeVisible();
+  await expect(
+    relationships.getByRole("link", { name: reference, exact: true })
+  ).toHaveAttribute("href", new URL(referenceUrl).pathname);
+  await page.reload();
+  await expect(
+    relationships.getByRole("link", { name: reference, exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    implementation
+  );
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await relationships
+    .getByRole("link", { name: reference, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(referenceUrl);
+  await expect(content).toContainText(reference);
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("src", imageSrc);
+  await expect
+    .poll(
+      async () =>
+        await image.evaluate(
+          (element) =>
+            element instanceof HTMLImageElement && element.naturalWidth
+        )
+    )
+    .toBe(1);
+  const original = await page.request.get(imageSrc);
+  expect(original.ok()).toBe(true);
+  expect(await original.body()).toEqual(Buffer.from(imageSample.bytes));
+  await expect(
+    relationships.getByText("implements", { exact: true })
+  ).toBeVisible();
+  await relationships
+    .getByRole("link", { name: implementation, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(implementationUrl);
+});
+
+test("owner derives a Recipe from a Reference and can open both Items", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const reference = `Reference ${suffix}`;
+  const recipe = `Recipe ${suffix}`;
+  const sourceUrl = `http://localhost/derive-reference-${suffix}`;
+  await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
+  await paste(page, sourceUrl);
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByLabel("Title", { exact: true }).fill(reference);
+  await capture.getByText("Optional properties", { exact: true }).click();
+  await capture.getByLabel("Item type").selectOption("Reference");
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(capture).toHaveCount(0);
+  await page.getByRole("link", { name: reference, exact: true }).press("Enter");
+  await expect(
+    page.getByRole("heading", { name: reference, exact: true })
+  ).toBeVisible();
+  const referenceUrl = page.url();
+  const sourceLink = page
+    .getByRole("region", { name: "Content" })
+    .getByRole("link", { name: sourceUrl, exact: true });
+  const recordedSource = page
+    .getByRole("region", { name: "Relevant properties" })
+    .getByRole("link", { name: sourceUrl, exact: true });
+  await expect(sourceLink).toHaveAttribute("href", sourceUrl);
+  await expect(recordedSource).toHaveAttribute("href", sourceUrl);
+  const relationships = page.getByRole("region", { name: "Relationships" });
+  await relationships
+    .getByRole("button", { name: "Derive Item", exact: true })
+    .press("Enter");
+  const derive = page.getByRole("dialog", { name: "Derive Item" });
+  await expect(derive.getByText(reference, { exact: true })).toBeVisible();
+  await expect(derive.getByText("derived from", { exact: true })).toBeVisible();
+  const editor = derive.getByLabel("Content", { exact: true });
+  await expect(editor).toBeFocused();
+  await page.keyboard.insertText("Discarded recipe draft");
+  await derive.getByText("Optional properties", { exact: true }).click();
+  await derive.getByLabel("Item type").selectOption("Note");
+  await derive.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(derive).toHaveCount(0);
+  await relationships
+    .getByRole("button", { name: "Derive Item", exact: true })
+    .press("Enter");
+  await expect(editor).toBeFocused();
+  await expect(derive.getByLabel("Title", { exact: true })).toHaveValue("");
+  await expect(editor).not.toContainText("Discarded recipe draft");
+  await page.keyboard.insertText(recipe);
+  await derive.getByText("Optional properties", { exact: true }).click();
+  await expect(derive.getByLabel("Item type")).toHaveValue("Recipe");
+  await derive
+    .getByRole("checkbox", { name: "Engineering", exact: true })
+    .check();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await derive
+    .getByRole("button", { name: "Create Item", exact: true })
+    .press("Enter");
+  await expect(derive).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: recipe, exact: true })
+  ).toBeVisible();
+  const recipeUrl = page.url();
+  expect(recipeUrl).not.toBe(referenceUrl);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    recipe
+  );
+  await expect(
+    relationships.getByText("derived from", { exact: true })
+  ).toBeVisible();
+  await relationships
+    .getByRole("link", { name: reference, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(referenceUrl);
+  await expect(
+    page.getByRole("heading", { name: reference, exact: true })
+  ).toBeVisible();
+  await expect(sourceLink).toHaveAttribute("href", sourceUrl);
+  await expect(recordedSource).toHaveAttribute("href", sourceUrl);
+  await expect(page.getByText("Reference", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Membership" })
+      .getByRole("link", { name: "Design", exact: true })
+  ).toBeVisible();
+  await expect(
+    relationships.getByText("derived from", { exact: true })
+  ).toBeVisible();
+  await page.reload();
+  await relationships
+    .getByRole("link", { name: recipe, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(recipeUrl);
+});
+
 test("owner files an Inbox Item into two Spaces and removes each Membership without losing the Item", async ({
   page,
 }) => {
