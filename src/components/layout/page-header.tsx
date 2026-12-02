@@ -10,7 +10,7 @@ export const PageHeader = ({
 }: {
   icon: LucideIcon;
   title: string;
-  description: string;
+  description?: string;
   badge?: ReactNode;
   actions?: ReactNode;
 }) => (
@@ -21,12 +21,16 @@ export const PageHeader = ({
       </div>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="min-w-0 text-3xl font-semibold tracking-tight wrap-break-word">
+            {title}
+          </h1>
           {badge}
         </div>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          {description}
-        </p>
+        {description !== undefined && description !== "" && (
+          <p className="text-sm wrap-break-word whitespace-pre-wrap text-muted-foreground sm:text-base">
+            {description}
+          </p>
+        )}
       </div>
     </div>
     {actions}

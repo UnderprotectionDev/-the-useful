@@ -15,36 +15,16 @@ import {
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 
-const captureLayouts = {
-  inline: {
-    root: "min-h-[70vh] space-y-4",
-    bar: "flex flex-wrap items-center gap-3",
-    button: "transition-colors",
-    buttonSize: "default",
-    buttonIcon: false,
-    hint: "text-sm text-muted-foreground",
-  },
-  toolbar: {
-    root: "min-h-[70vh] space-y-6",
-    bar: "grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex",
-    button: "col-start-2 row-start-1 sm:order-last",
-    buttonSize: "lg",
-    buttonIcon: true,
-    hint: "col-span-2 row-start-2 text-xs text-muted-foreground sm:ml-auto",
-  },
-} as const;
-
 export const CaptureBoundary = ({
   collectionId,
   toolbar,
   children,
 }: {
   collectionId?: string;
-  toolbar?: ReactNode;
+  toolbar: ReactNode;
   children: ReactNode;
 }) => {
   const hydrated = useHydrated();
-  const layout = captureLayouts[toolbar === undefined ? "inline" : "toolbar"];
   const navigate = useNavigate();
   const [draft, setDraft] = useState<CaptureDefaults | null>(null);
   const dropzone = useDropzone({
@@ -108,7 +88,7 @@ export const CaptureBoundary = ({
     <Toaster>
       <div
         {...dropzone.getRootProps({
-          className: layout.root,
+          className: "min-h-[70vh] space-y-6",
           onDrop: (event) => {
             if (
               isEditing(event.target) ||
@@ -120,20 +100,20 @@ export const CaptureBoundary = ({
           },
         })}
       >
-        <div className={layout.bar}>
+        <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex">
           {toolbar}
           <Button
-            className={layout.button}
-            size={layout.buttonSize}
+            className="col-start-2 row-start-1 transition-colors sm:order-last"
+            size="lg"
             disabled={!hydrated}
             onClick={() => {
               setDraft(captureDefaults("", collectionId));
             }}
           >
-            {layout.buttonIcon && <Plus aria-hidden="true" />}
+            <Plus aria-hidden="true" />
             New Item
           </Button>
-          <span className={layout.hint}>
+          <span className="col-span-2 row-start-2 text-xs text-muted-foreground sm:ml-auto">
             Paste content or drop files anywhere here to capture.
           </span>
         </div>

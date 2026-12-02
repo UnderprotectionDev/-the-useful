@@ -1,3 +1,4 @@
+import { noop } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
 import { collectionParams } from "@/features/collections/params";
@@ -14,7 +15,15 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
     parse: (params) => collectionParams.parse(params),
     stringify: (params) => params,
   },
-  loader: async ({ context }) => {
+  loader: async ({ context, params }) => {
+    // Items stream to the view, which also reports a missing Collection.
+    void context.queryClient
+      .query(
+        rpcQuery.collections.listItems.queryOptions({
+          input: { id: params.collectionId },
+        })
+      )
+      .catch(noop);
     await context.queryClient.query(rpcQuery.collections.list.queryOptions());
   },
   component: CollectionPage,

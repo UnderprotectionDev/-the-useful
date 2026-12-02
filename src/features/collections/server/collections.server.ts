@@ -1,20 +1,33 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { user } from "@/db/schema/auth";
 import { collection, collectionInitialization } from "@/db/schema/collections";
+import { membership } from "@/db/schema/memberships";
 import {
   collectionGuidance,
+  collectionId,
   collectionSummary,
   createCollectionInput,
+  deleteCollectionImpact,
+  deleteCollectionInput,
   getGuidanceInput,
   moveCollectionInput,
+  membershipInput,
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
+import {
+  listActiveItemSummaries,
+  lockItem,
+  touchItem,
+} from "@/features/items/public.server";
+import { itemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
+
+import { addMemberships, removeMembership } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
 const collectionFields = {
@@ -121,19 +134,42 @@ const requirePlacement = async (
   }
 };
 
+const descendants = (ownerId: string, id: string) =>
+  sql`WITH RECURSIVE descendants(id) AS (
+    SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
+    UNION
+    SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
+  )`;
+
 const isSelfOrDescendant = async (
   { tx, ownerId }: Hierarchy,
   id: string,
   candidateId: string
 ) => {
-  const result = await tx.execute<{
-    cycle: boolean;
-  }>(sql`WITH RECURSIVE descendants(id) AS (
-        SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
-        UNION
-        SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
-      ) SELECT EXISTS (SELECT 1 FROM descendants WHERE id = ${candidateId}) AS cycle`);
+  const result = await tx.execute<{ cycle: boolean }>(
+    sql`${descendants(ownerId, id)} SELECT EXISTS (SELECT 1 FROM descendants WHERE id = ${candidateId}) AS cycle`
+  );
   return z.object({ cycle: z.boolean() }).parse(result[0]).cycle;
+};
+
+const readDeleteImpact = async (
+  db: Pick<Transaction, "execute">,
+  ownerId: string,
+  id: string
+) => {
+  const result = await db.execute(sql`${descendants(ownerId, id)}
+    SELECT
+      EXISTS (SELECT 1 FROM descendants) AS "found",
+      greatest((SELECT count(*)::int FROM descendants) - 1, 0) AS "descendantCount",
+      (SELECT count(DISTINCT m.item_id)::int FROM membership m
+        JOIN descendants d ON m.collection_id = d.id) AS "itemCount"`);
+  const { found, ...impact } = deleteCollectionImpact
+    .extend({ found: z.boolean() })
+    .parse(result[0]);
+  if (!found) {
+    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+  }
+  return impact;
 };
 
 const updateCollection = async (
@@ -166,6 +202,93 @@ const readGuidance = async (ownerId: string, id: string) => {
 };
 
 export const collections = {
+  deleteImpact: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(deleteCollectionImpact)
+    .handler(
+      async ({ context, input }) =>
+        await readDeleteImpact(database(), context.owner.id, input.id)
+    ),
+  delete: ownerProcedure
+    .input(deleteCollectionInput)
+    .output(z.object({ id: collectionId }))
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
+          const impact = await readDeleteImpact(tx, ownerId, input.id);
+          if (
+            impact.descendantCount !== input.descendantCount ||
+            impact.itemCount !== input.itemCount
+          ) {
+            throw new ORPCError("CONFLICT", {
+              message:
+                "Deletion impact changed. Review the updated counts and confirm again.",
+            });
+          }
+          // The parent FK is checked at statement end; Membership FKs cascade.
+          await tx.execute(sql`${descendants(ownerId, input.id)}
+            DELETE FROM collection WHERE id IN (SELECT id FROM descendants)`);
+          return { id: input.id };
+        })
+    ),
+  addMembership: ownerProcedure
+    .input(membershipInput)
+    .output(membershipInput)
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
+          await lockItem(tx, ownerId, input.itemId);
+          const added = await addMemberships(tx, ownerId, input.itemId, [
+            input.collectionId,
+          ]);
+          if (added.length > 0) {
+            await touchItem(tx, ownerId, input.itemId);
+          }
+          return input;
+        })
+    ),
+  removeMembership: ownerProcedure
+    .input(membershipInput)
+    .output(membershipInput)
+    .handler(
+      async ({ context, input }) =>
+        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+          const { tx, ownerId } = hierarchy;
+          await lockItem(tx, ownerId, input.itemId);
+          await requireCollection(hierarchy, input.collectionId);
+          const removed = await removeMembership(
+            tx,
+            input.itemId,
+            input.collectionId
+          );
+          if (removed) {
+            await touchItem(tx, ownerId, input.itemId);
+          }
+          return input;
+        })
+    ),
+  listItems: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(itemSummary.array())
+    .handler(async ({ context, input }) => {
+      const ownerId = context.owner.id;
+      return await database().transaction(async (tx) => {
+        await requireCollection({ tx, ownerId }, input.id);
+        return await listActiveItemSummaries(tx, ownerId, (itemId) =>
+          exists(
+            tx
+              .select({ itemId: membership.itemId })
+              .from(membership)
+              .where(
+                and(
+                  eq(membership.collectionId, input.id),
+                  eq(membership.itemId, itemId)
+                )
+              )
+          )
+        );
+      });
+    }),
   getGuidance: ownerProcedure
     .input(getGuidanceInput)
     .output(collectionGuidance)

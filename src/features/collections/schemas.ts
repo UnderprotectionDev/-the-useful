@@ -16,6 +16,14 @@ export const moveCollectionInput = z.object({
   parentId: collectionId.nullable(),
 });
 
+export const deleteCollectionImpact = z.object({
+  descendantCount: z.int().nonnegative(),
+  itemCount: z.int().nonnegative(),
+});
+export const deleteCollectionInput = deleteCollectionImpact.extend({
+  id: collectionId,
+});
+
 export const collectionSummary = z.object({
   id: collectionId,
   name: collectionName,
@@ -39,3 +47,14 @@ export const guidanceFields = [
   { name: "description", label: "Description" },
   { name: "notes", label: "Notes" },
 ] as const;
+
+export const membershipInput = z.object({
+  itemId: z.uuid(),
+  collectionId,
+});
+
+export const membershipReference = z.object({
+  collectionId,
+  path: z.string(),
+});
+export type MembershipReference = z.infer<typeof membershipReference>;

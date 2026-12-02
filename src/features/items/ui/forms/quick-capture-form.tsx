@@ -23,6 +23,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { membershipQueryKeys } from "@/features/collections/public";
 import {
   captureInput,
   documentCapture,
@@ -233,10 +234,12 @@ export const QuickCaptureForm = ({
   const client = useQueryClient();
   const mutation = useMutation(
     rpcQuery.items.capture.mutationOptions({
-      onSuccess: async () => {
-        await client.invalidateQueries({
-          queryKey: rpcQuery.items.inbox.key(),
-        });
+      onSuccess: async ({ id: itemId }) => {
+        await Promise.all(
+          membershipQueryKeys(itemId).map(async (queryKey) => {
+            await client.invalidateQueries({ queryKey });
+          })
+        );
       },
     })
   );

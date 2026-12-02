@@ -47,6 +47,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   │   ├── forms/
 │   │   │   │   └── views/
 │   │   │   ├── params.ts
+│   │   │   ├── procedures.server.ts
 │   │   │   ├── public.ts
 │   │   │   ├── public.server.ts
 │   │   │   └── schemas.ts
@@ -163,7 +164,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 ## Sorumluluklar
 
 - `features/*/server/`: feature'ın domain işlemleri ve oRPC procedure'ları; ince transport girişleri için ortak callable işlemler.
-- `public.ts` ve `public.server.ts`: yalnız başka feature veya ortak transport tarafından kullanılan açık arayüzler; client/server export'ları karıştırılmaz, ihtiyaç olmayan feature'a eklenmez. `schemas.ts` ve `params.ts` ortamdan bağımsızdır.
+- `public.ts` ve `public.server.ts`: yalnız başka feature veya ortak transport tarafından kullanılan açık arayüzler; client/server export'ları karıştırılmaz, ihtiyaç olmayan feature'a eklenmez. `procedures.server.ts`: feature'ın oRPC procedure'larını yalnız ortak transport'a açar; `public.server.ts` diğer feature'lar tarafından import edilirken procedure'ları da export etmek feature döngüsü oluşturuyorsa kullanılır. `schemas.ts` ve `params.ts` ortamdan bağımsızdır.
 - `items/content/`: Tiptap node/schema, ortak serialization ve içerik/renklendirme mantığı. `items/ui/components/content/` salt okunur Tiptap/TanStack Markdown görünümü; `editor/` Tiptap ve CodeMirror düzenleme yüzeyleri.
 - `items` kayıt, kaynak, etiket, ilişki ve durum işlemlerini; `collections` hiyerarşi (Space'ler dahil, [ADR-0001](docs/adr/0001-space-kok-koleksiyondur.md)) ve üyelikleri; `assets` ortak upload, dosya doğrulama ve görsel işleme işlemlerini yönetir. Inbox, Trash, Library ve Settings ilgili feature arayüzlerini kullanır; ortak kayıt mantığı kopyalanmaz.
 - `lib/auth/`: Better Auth yapılandırması ve web client; `lib/orpc/`: isomorphic RPC client ve Query yardımcıları. `server/access/`: owner/ajan erişim politikası. `server/mcp/` ve `server/orpc/`: transport kompozisyonu; feature'lar bu kompozisyon katmanına bağımlı olmaz.

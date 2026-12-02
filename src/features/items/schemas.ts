@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { membershipReference } from "@/features/collections/schemas";
+
 import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
 
@@ -211,7 +213,7 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
-    membershipPaths: z.array(z.string()),
+    memberships: z.array(membershipReference),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   });

@@ -6,24 +6,15 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-import {
-  InboxLink,
-  LibraryTabs,
-  useLibraryTabs,
-} from "@/components/layout/library-navigation";
+import { LibraryTabs } from "@/components/layout/library-navigation";
 import { CaptureBoundary } from "@/features/items/public";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
-  const showTabs = useLibraryTabs();
   return (
-    <CaptureBoundary
-      collectionId={collectionId}
-      toolbar={showTabs ? <LibraryTabs /> : undefined}
-    >
-      {!showTabs && <InboxLink />}
+    <CaptureBoundary collectionId={collectionId} toolbar={<LibraryTabs />}>
       <Outlet />
     </CaptureBoundary>
   );

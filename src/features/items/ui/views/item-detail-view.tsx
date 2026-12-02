@@ -1,39 +1,75 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { FileText } from "lucide-react";
 
+import { PageColumns } from "@/components/layout/page-columns";
+import { PageHeader } from "@/components/layout/page-header";
+import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { MembershipPanel } from "@/features/collections/public";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
-  const { data: detail } = useSuspenseQuery(
+  const {
+    data: detail,
+    isRefetchError,
+    isFetching,
+    refetch,
+  } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
+  if (isRefetchError) {
+    return (
+      <RetryAlert
+        message="Unable to refresh Item."
+        pending={isFetching}
+        onRetry={() => {
+          void refetch();
+        }}
+      >
+        <Link to="/" className="text-sm underline">
+          Back to Library
+        </Link>
+      </RetryAlert>
+    );
+  }
   return (
     <article className="space-y-6">
-      <header className="space-y-3">
-        <Link to="/" className="text-sm underline">
-          Library
-        </Link>
-        <h1 className="text-3xl font-semibold wrap-break-word">
-          {detail.title}
-        </h1>
-        {detail.itemType !== null && (
-          <Badge variant="outline">{detail.itemType}</Badge>
-        )}
-        {detail.description !== null && (
-          <p className="wrap-break-word whitespace-pre-wrap text-muted-foreground">
-            {detail.description}
-          </p>
-        )}
-      </header>
-      <section aria-label="Content" className="space-y-4">
-        <h2 className="text-xl font-semibold">Content</h2>
-        <DetailContent document={detail.content} />
-      </section>
-      <DetailProperties detail={detail} />
+      <PageHeader
+        icon={FileText}
+        title={detail.title}
+        description={detail.description ?? undefined}
+        badge={
+          detail.itemType !== null && (
+            <Badge variant="outline">{detail.itemType}</Badge>
+          )
+        }
+      />
+      <PageColumns>
+        <section aria-label="Content" className="min-w-0 space-y-3">
+          <h2 className="text-xl font-semibold tracking-tight">Content</h2>
+          <Card className="min-w-0">
+            <CardContent>
+              <DetailContent document={detail.content} />
+            </CardContent>
+          </Card>
+        </section>
+        <aside
+          aria-label="Item organization and properties"
+          className="min-w-0 space-y-4"
+        >
+          <MembershipPanel
+            itemId={detail.id}
+            memberships={detail.memberships}
+            refreshing={isFetching}
+          />
+          <DetailProperties detail={detail} />
+        </aside>
+      </PageColumns>
     </article>
   );
 };
@@ -51,7 +87,7 @@ export const ItemDetailError = () => {
         Retry
       </Button>
       <Link to="/" className="ml-3 text-sm underline">
-        Library
+        Back to Library
       </Link>
     </div>
   );

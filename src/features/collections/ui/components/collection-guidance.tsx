@@ -1,96 +1,104 @@
 import { useQuery } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
+import { NotebookPen, Pencil } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { guidanceFields } from "@/features/collections/schemas";
 import type { CollectionGuidance } from "@/features/collections/schemas";
 import { CollectionGuidanceForm } from "@/features/collections/ui/forms/collection-guidance-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
-const GuidanceRead = ({
-  data,
-  onEdit,
-}: {
-  data: CollectionGuidance;
-  onEdit: () => void;
-}) => {
-  const hydrated = useHydrated();
-  return (
-    <>
-      <dl className="space-y-3">
-        {guidanceFields.map(({ name, label }) => (
-          <div key={name} className="space-y-1">
-            <dt className="text-sm font-medium">{label}</dt>
-            <dd className="break-words whitespace-pre-wrap">
-              {data[name] === "" ? (
-                <span className="text-muted-foreground">Not set</span>
-              ) : (
-                data[name]
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <Button variant="outline" disabled={!hydrated} onClick={onEdit}>
-        Edit
-      </Button>
-    </>
-  );
-};
+const GuidanceRead = ({ data }: { data: CollectionGuidance }) => (
+  <dl className="space-y-4">
+    {guidanceFields.map(({ name, label }) => (
+      <div key={name} className="space-y-1">
+        <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+        <dd className="text-sm wrap-anywhere whitespace-pre-wrap">
+          {data[name] === "" ? (
+            <span className="text-muted-foreground">Not set</span>
+          ) : (
+            data[name]
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
 
 export const CollectionGuidanceSection = ({ id }: { id: string }) => {
   const headingId = useId();
+  const hydrated = useHydrated();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [editing, setEditing] = useState<CollectionGuidance | null>(null);
   const { data, isPending, isError, refetch } = useQuery(
     rpcQuery.collections.getGuidance.queryOptions({ input: { id } })
   );
   return (
-    <section
-      aria-labelledby={headingId}
-      className="space-y-4 rounded-lg border p-4"
-    >
-      <h2
-        id={headingId}
-        ref={headingRef}
-        tabIndex={-1}
-        className="font-semibold"
-      >
-        Collection guidance
-      </h2>
-      {editing && (
-        <CollectionGuidanceForm
-          id={id}
-          guidance={editing}
-          onClose={() => {
-            setEditing(null);
-            headingRef.current?.focus();
-          }}
-        />
-      )}
-      {!editing && data && (
-        <GuidanceRead
-          data={data}
-          onEdit={() => {
-            setEditing(data);
-          }}
-        />
-      )}
-      {isPending && <output>Loading guidance…</output>}
-      {!editing && isError && (
-        <>
-          <p role="alert">Unable to load guidance.</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void refetch();
-            }}
-          >
-            Retry
-          </Button>
-        </>
-      )}
+    <section aria-labelledby={headingId} className="min-w-0">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className="flex items-center gap-2 font-semibold"
+            >
+              <NotebookPen
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              Collection guidance
+            </h2>
+          </CardTitle>
+          {!editing && data && (
+            <CardAction>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!hydrated}
+                onClick={() => {
+                  setEditing(data);
+                }}
+              >
+                <Pencil aria-hidden="true" />
+                Edit
+              </Button>
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {editing && (
+            <CollectionGuidanceForm
+              id={id}
+              guidance={editing}
+              onClose={() => {
+                setEditing(null);
+                headingRef.current?.focus();
+              }}
+            />
+          )}
+          {!editing && data && <GuidanceRead data={data} />}
+          {isPending && <output>Loading guidance…</output>}
+          {!editing && isError && (
+            <RetryAlert
+              message="Unable to load guidance."
+              onRetry={() => {
+                void refetch();
+              }}
+            />
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 };

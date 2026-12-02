@@ -2,6 +2,7 @@ import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -97,24 +98,25 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   return (
     <>
       {(showSources || showUsage) && (
-        <section
-          aria-label="Relevant properties"
-          className="space-y-4 rounded-lg border p-4"
-        >
-          {showSources && <Sources sources={detail.sources} />}
-          {showUsage && (
-            <dl className="space-y-3">
-              <UsageAndScope usage={detail.usage} scope={detail.scope} />
-            </dl>
-          )}
+        <section aria-label="Relevant properties">
+          <Card>
+            <CardContent className="space-y-4">
+              {showSources && <Sources sources={detail.sources} />}
+              {showUsage && (
+                <dl className="space-y-3">
+                  <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                </dl>
+              )}
+            </CardContent>
+          </Card>
         </section>
       )}
-      <Collapsible className="rounded-lg border">
+      <Collapsible render={<Card className="gap-0 py-0" />}>
         <CollapsibleTrigger
           render={
             <Button
               variant="ghost"
-              className="w-full justify-between px-4 py-5"
+              className="w-full justify-between px-4 py-5 font-medium"
             />
           }
         >
@@ -128,17 +130,6 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
           >
             {!showSources && <Sources sources={detail.sources} />}
             <dl className="space-y-4">
-              <Property label="Membership">
-                {detail.membershipPaths.length > 0 ? (
-                  <ul className="space-y-1">
-                    {detail.membershipPaths.map((path, index) => (
-                      <li key={index}>{path}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  "No Collection Membership"
-                )}
-              </Property>
               <Property label="Personal notes">
                 {detail.notes || "No personal notes recorded."}
               </Property>

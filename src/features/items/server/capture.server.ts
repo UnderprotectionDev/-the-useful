@@ -6,7 +6,7 @@ import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { withCaptureAssets } from "@/features/assets/public.server";
-import { addInitialMemberships } from "@/features/collections/public.server";
+import { addMemberships } from "@/features/collections/public.server";
 import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { ContentDocument } from "@/features/items/content/schema";
 import {
@@ -95,7 +95,7 @@ const publishCapture = async (
     if (!created) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
-    const collectionIds = await addInitialMemberships(
+    const collectionIds = await addMemberships(
       tx,
       ownerId,
       id,

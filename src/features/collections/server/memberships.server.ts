@@ -6,8 +6,9 @@ import type { DatabaseTransaction } from "@/db/client.server";
 import { collection } from "@/db/schema/collections";
 import { membership } from "@/db/schema/memberships";
 import { collectionPath } from "@/features/collections/hierarchy";
+import type { MembershipReference } from "@/features/collections/schemas";
 
-export const addInitialMemberships = async (
+export const addMemberships = async (
   tx: DatabaseTransaction,
   ownerId: string,
   itemId: string,
@@ -32,12 +33,31 @@ export const addInitialMemberships = async (
   const memberships = await tx
     .insert(membership)
     .values(collectionIds.map((collectionId) => ({ itemId, collectionId })))
+    .onConflictDoNothing()
     .returning({ collectionId: membership.collectionId });
   return memberships.map((entry) => entry.collectionId);
 };
 
+// Remove one Item–Collection pair; reports whether a Membership existed.
+export const removeMembership = async (
+  tx: DatabaseTransaction,
+  itemId: string,
+  collectionId: string
+) => {
+  const removed = await tx
+    .delete(membership)
+    .where(
+      and(
+        eq(membership.itemId, itemId),
+        eq(membership.collectionId, collectionId)
+      )
+    )
+    .returning({ collectionId: membership.collectionId });
+  return removed.length > 0;
+};
+
 // Resolve all current Membership paths from the owner's Collection tree.
-export const membershipPaths = async (
+export const membershipReferences = async (
   tx: DatabaseTransaction,
   ownerId: string,
   itemIds: string[]
@@ -62,16 +82,33 @@ export const membershipPaths = async (
     )
     .orderBy(asc(collection.name), asc(collection.id));
   const collectionById = new Map(collections.map((entry) => [entry.id, entry]));
-  const paths = new Map<string, string[]>();
+  const paths = new Map<string, MembershipReference[]>();
   for (const entry of memberships) {
     const target = collectionById.get(entry.collectionId);
     if (target !== undefined) {
       const path = collectionPath(collections, target);
       const previous = paths.get(entry.itemId) ?? [];
-      paths.set(entry.itemId, [...previous, path]);
+      paths.set(entry.itemId, [
+        ...previous,
+        { collectionId: entry.collectionId, path },
+      ]);
     }
   }
   return paths;
+};
+
+export const membershipPaths = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemIds: string[]
+) => {
+  const references = await membershipReferences(tx, ownerId, itemIds);
+  return new Map(
+    [...references].map(([id, entries]) => [
+      id,
+      entries.map(({ path }) => path),
+    ])
+  );
 };
 
 // Correlated predicate over actual Membership rows, for Item discovery queries.
