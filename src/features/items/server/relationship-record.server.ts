@@ -1,0 +1,70 @@
+import { ORPCError } from "@orpc/server";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+
+import type { DatabaseTransaction } from "@/db/client.server";
+import { item, relationship } from "@/db/schema/items";
+import type { RelationshipInput } from "@/features/items/schemas";
+
+// Accept the caller's transaction so a new Item and its Relationship can
+// be published together. Neither endpoint is updated by this operation.
+export const insertRelationship = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: RelationshipInput
+) => {
+  if (input.sourceItemId === input.targetItemId) {
+    throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });
+  }
+  const endpoints = await tx
+    .select({ id: item.id })
+    .from(item)
+    .where(
+      and(
+        eq(item.ownerId, ownerId),
+        inArray(item.id, [input.sourceItemId, input.targetItemId]),
+        ne(item.lifecycle, "trashed")
+      )
+    )
+    .orderBy(asc(item.id))
+    .for("share");
+  if (endpoints.length !== 2) {
+    throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+  }
+  await tx.insert(relationship).values(input).onConflictDoNothing();
+};
+
+export const relationshipReferences = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemId: string
+) =>
+  await tx
+    .select({
+      sourceItemId: relationship.sourceItemId,
+      targetItemId: relationship.targetItemId,
+      type: relationship.type,
+      origin: relationship.origin,
+      otherItem: {
+        id: item.id,
+        title: item.title,
+        itemType: item.itemType,
+      },
+    })
+    .from(relationship)
+    .innerJoin(
+      item,
+      eq(
+        item.id,
+        sql`CASE WHEN ${relationship.sourceItemId} = ${itemId} THEN ${relationship.targetItemId} ELSE ${relationship.sourceItemId} END`
+      )
+    )
+    .where(
+      and(
+        eq(item.ownerId, ownerId),
+        or(
+          eq(relationship.sourceItemId, itemId),
+          eq(relationship.targetItemId, itemId)
+        )
+      )
+    )
+    .orderBy(asc(item.title), asc(item.id), asc(relationship.type));

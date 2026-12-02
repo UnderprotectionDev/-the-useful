@@ -9,6 +9,7 @@ import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { relationshipReferences } from "./relationship-record.server";
 import {
   serializeStoredSource,
   storedSourceFields,
@@ -37,11 +38,13 @@ export const detail = ownerProcedure
         .where(eq(itemSource.itemId, id));
       const references = await membershipReferences(tx, ownerId, [id]);
       const memberships = references.get(id) ?? [];
+      const relationships = await relationshipReferences(tx, ownerId, id);
       return {
         ...entry,
         content: contentDocument.parse(entry.content),
         sources: sources.map(serializeStoredSource),
         memberships,
+        relationships,
         createdAt: entry.createdAt.toISOString(),
         // Items captured before this field existed have not been edited yet.
         updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),

@@ -93,3 +93,5 @@ The shared Tiptap editor is loaded only when capture opens; its editing runtime,
 Collection deletion adds an impact preview and confirmation using the existing AlertDialog and Query runtime; the measured total emitted gzip JS/CSS is approximately 701.5 KiB (702 KiB budget).
 
 The Collection and Item Detail layout refinement reuses the Library toolbar, the existing Item/Empty controls, and an always-visible Membership panel. The measured total remains approximately 704 KiB; the gzip budget is 705 KiB.
+
+Typed Item Relationships activate the installed shadcn Base UI Combobox for searchable, keyboard-accessible target selection. The measured total emitted gzip JS/CSS is approximately 726 KiB; the budget is 728 KiB.

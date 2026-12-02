@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   customType,
   index,
   jsonb,
@@ -10,7 +12,11 @@ import {
   primaryKey,
 } from "drizzle-orm/pg-core";
 
-import { itemTypes, stances } from "@/features/items/schemas";
+import {
+  itemTypes,
+  relationshipTypes,
+  stances,
+} from "@/features/items/schemas";
 import type {
   ContentDocument,
   LinkMetadata,
@@ -97,5 +103,30 @@ export const itemSource = pgTable(
   },
   (table) => [
     index("item_source_normalized_url_idx").using("hash", table.normalizedUrl),
+  ]
+);
+
+export const relationshipType = pgEnum("relationship_type", relationshipTypes);
+export const relationship = pgTable(
+  "relationship",
+  {
+    sourceItemId: uuid("source_item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    targetItemId: uuid("target_item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    type: relationshipType().notNull(),
+    origin: text().$type<Origin>().notNull().default("user"),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.sourceItemId, table.targetItemId, table.type],
+    }),
+    index("relationship_target_idx").on(table.targetItemId),
+    check(
+      "relationship_distinct_items",
+      sql`${table.sourceItemId} <> ${table.targetItemId}`
+    ),
   ]
 );

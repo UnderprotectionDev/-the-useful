@@ -61,6 +61,86 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
 });
 
+test("owner searches for a Relationship target across Spaces and opens the original Item", async ({
+  page,
+}) => {
+  const suffix = crypto.randomUUID();
+  const reference = `Sidebar reference ${suffix}`;
+  const implementation = `Sidebar implementation ${suffix}`;
+  const captureIn = async (space: string, title: string) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: space, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: space, exact: true })
+    ).toBeVisible();
+    await paste(page, title);
+    const capture = page.getByRole("dialog", { name: "New Item" });
+    await expect(
+      capture.getByRole("checkbox", { name: space, exact: true })
+    ).toBeChecked();
+    await expect(
+      capture.getByRole("button", { name: "Save", exact: true })
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(capture).toHaveCount(0);
+    await page.getByRole("link", { name: title, exact: true }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toBeVisible();
+    return page.url();
+  };
+  const referenceUrl = await captureIn("Design", reference);
+  const implementationUrl = await captureIn("Engineering", implementation);
+  const relationships = page.getByRole("region", { name: "Relationships" });
+  await relationships
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  const target = dialog.getByRole("combobox", { name: "Target Item" });
+  await target.fill(`not a matching title ${suffix}`);
+  await expect(
+    page.getByText("No matching Items.", { exact: true })
+  ).toBeVisible();
+  await target.fill(reference);
+  await expect(page.getByRole("option", { name: reference })).toBeVisible();
+  await target.press("ArrowDown");
+  await target.press("Enter");
+  await dialog.getByLabel("Relationship type").selectOption("implements");
+  await dialog
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    relationships.getByText("implements", { exact: true })
+  ).toBeVisible();
+  await expect(
+    relationships.getByRole("link", { name: reference, exact: true })
+  ).toHaveAttribute("href", new URL(referenceUrl).pathname);
+  await page.reload();
+  await expect(
+    relationships.getByRole("link", { name: reference, exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    implementation
+  );
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await relationships
+    .getByRole("link", { name: reference, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(referenceUrl);
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    reference
+  );
+  await expect(
+    relationships.getByText("implements", { exact: true })
+  ).toBeVisible();
+  await relationships
+    .getByRole("link", { name: implementation, exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(implementationUrl);
+});
+
 test("owner files an Inbox Item into two Spaces and removes each Membership without losing the Item", async ({
   page,
 }) => {
