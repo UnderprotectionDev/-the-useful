@@ -1189,6 +1189,341 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
     );
 
+    test("permanent deletion requires a Trashed Item and removes its references", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Permanent deletion"
+      );
+      const captured = await writer.items.capture({
+        title: "Item to delete permanently",
+        content: {
+          kind: "file",
+          file: new File([fixture.original], "delete.bin"),
+        },
+        collectionIds: [design.id, child.id],
+      });
+      const related = await writer.items.capture({
+        title: "Retained Relationship target",
+        content: { kind: "text", text: "Keep this Item" },
+        collectionIds: [],
+      });
+      await writer.items.addRelationship({
+        sourceItemId: captured.id,
+        targetItemId: related.id,
+        type: "related to",
+      });
+      await writer.items.addRelationship({
+        sourceItemId: related.id,
+        targetItemId: captured.id,
+        type: "related to",
+      });
+      const input = { id: captured.id, confirmed: true as const };
+      expect(await safe(writer.items.deletePermanently(input))).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      await writer.items.archive({ id: captured.id });
+      expect(await safe(writer.items.deletePermanently(input))).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      await writer.items.trash({ id: captured.id });
+      await writer.items.trash({ id: related.id });
+      const before = await reader.items.trashedDetail({ id: captured.id });
+      const anonymous = fixture.libraryClient(new Headers());
+      const other = fixture.libraryClient(fixture.otherSession.headers);
+      expect(
+        await safe(anonymous.items.deletePermanently(input))
+      ).toMatchObject({
+        error: { code: "UNAUTHORIZED" },
+      });
+      expect(await safe(other.items.deletePermanently(input))).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(await reader.items.trashedDetail({ id: captured.id })).toEqual(
+        before
+      );
+      const [attachment] = assetReferences(captured.content);
+      if (!attachment) {
+        throw new Error("Expected attachment");
+      }
+      expect(await writer.items.deletePermanently(input)).toEqual({
+        pending: 0,
+      });
+      expect(
+        await safe(reader.items.trashedDetail({ id: captured.id }))
+      ).toMatchObject({
+        error: { code: "NOT_FOUND" },
+      });
+      const remainingTrash = await reader.items.trashed();
+      expect(remainingTrash.map(({ id }) => id)).not.toContain(captured.id);
+      const relatedDetail = await reader.items.trashedDetail({
+        id: related.id,
+      });
+      expect(relatedDetail.relationships).toEqual([]);
+      expect(
+        await downloadAsset(
+          fixture.fileRequest(second.headers),
+          attachment.assetId
+        )
+      ).toHaveProperty("status", 404);
+      expect(await fixture.storedKeys()).not.toContain(attachment.assetId);
+      // Referential integrity is checked against real PostgreSQL, including
+      // Memberships that are intentionally hidden from normal Trashed lists.
+      const [references] = await fixture.db.execute(sql`
+        SELECT COUNT(*)::int AS count FROM membership WHERE item_id = ${captured.id}
+      `);
+      expect(references).toEqual({ count: 0 });
+    });
+
+    test("permanent deletion retains files referenced by another Item's current or retained Content", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const captured = await writer.items.capture({
+        title: "Item with previously shared files",
+        content: [
+          {
+            kind: "file",
+            file: new File([fixture.original], "exclusive-current.bin"),
+          },
+          {
+            kind: "file",
+            file: new File([fixture.original], "exclusive-retained.bin"),
+          },
+          {
+            kind: "file",
+            file: new File([fixture.original], "shared-current.bin"),
+          },
+          {
+            kind: "file",
+            file: new File([fixture.original], "shared-retained.bin"),
+          },
+        ],
+        collectionIds: [],
+      });
+      const [current, retained, sharedCurrent, sharedRetained] =
+        assetReferences(captured.content);
+      if (!(current && retained && sharedCurrent && sharedRetained)) {
+        throw new Error("Expected four attachments");
+      }
+      const survivor = await writer.items.capture({
+        title: "Item that shares files",
+        content: { kind: "text", text: "Survivor" },
+        collectionIds: [],
+      });
+      // Sharing existing assets has no owner write API in this spec. Seed
+      // valid shared references, then exercise actual owner edit/retention.
+      const documentWith = (names: string[]) => ({
+        ...captured.content,
+        doc: {
+          ...captured.content.doc,
+          content: captured.content.doc.content.filter(
+            (node) =>
+              node.type === "file" && names.includes(node.attrs.filename)
+          ),
+        },
+      });
+      await fixture.db
+        .update(item)
+        .set({
+          content: documentWith(["shared-current.bin", "shared-retained.bin"]),
+        })
+        .where(eq(item.id, survivor.id));
+      await fixture.db.insert(itemAsset).values([
+        { itemId: survivor.id, assetId: sharedCurrent.assetId },
+        { itemId: survivor.id, assetId: sharedRetained.assetId },
+      ]);
+      const original = await reader.items.detail({ id: captured.id });
+      await writer.items.update({
+        id: original.id,
+        revision: original.revision,
+        content: {
+          document: documentWith([
+            "exclusive-current.bin",
+            "shared-current.bin",
+          ]),
+          files: [],
+        },
+      });
+      const shared = await reader.items.detail({ id: survivor.id });
+      await writer.items.update({
+        id: shared.id,
+        revision: shared.revision,
+        content: {
+          document: documentWith(["shared-retained.bin"]),
+          files: [],
+        },
+      });
+      await writer.items.trash({ id: captured.id });
+      const before = await reader.items.detail({ id: survivor.id });
+      expect(
+        await writer.items.deletePermanently({
+          id: captured.id,
+          confirmed: true,
+        })
+      ).toEqual({ pending: 0 });
+      expect(await reader.items.detail({ id: survivor.id })).toEqual(before);
+      const keys = await fixture.storedKeys();
+      await Promise.all(
+        [current, retained].map(async (attachment) => {
+          expect(
+            await downloadAsset(
+              fixture.fileRequest(second.headers),
+              attachment.assetId
+            )
+          ).toHaveProperty("status", 404);
+          expect(keys).not.toContain(attachment.assetId);
+        })
+      );
+      await Promise.all(
+        [sharedCurrent, sharedRetained].map(async (attachment) => {
+          const response = await downloadAsset(
+            fixture.fileRequest(second.headers),
+            attachment.assetId
+          );
+          expect(response.status).toBe(200);
+          expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+            fixture.original
+          );
+        })
+      );
+      // Undo can still reintroduce the shared, retained attachment.
+      await writer.items.update({
+        id: survivor.id,
+        revision: before.revision,
+        content: { document: shared.content, files: [] },
+      });
+      const restored = await reader.items.detail({ id: survivor.id });
+      expect(restored.content).toEqual(shared.content);
+      await writer.items.trash({ id: survivor.id });
+      expect(
+        await writer.items.deletePermanently({
+          id: survivor.id,
+          confirmed: true,
+        })
+      ).toEqual({ pending: 0 });
+      const lastKeys = await fixture.storedKeys();
+      for (const attachment of [sharedCurrent, sharedRetained]) {
+        expect(lastKeys).not.toContain(attachment.assetId);
+      }
+    });
+
+    test("concurrent permanent deletions clean up the last shared file reference", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const otherWriter = fixture.libraryClient(second.headers);
+      const captured = await writer.items.capture({
+        title: "Shared concurrent deletion",
+        content: {
+          kind: "file",
+          file: new File([fixture.original], "concurrent.bin"),
+        },
+        collectionIds: [],
+      });
+      const [attachment] = assetReferences(captured.content);
+      if (!attachment) {
+        throw new Error("Expected attachment");
+      }
+      const shared = await writer.items.capture({
+        title: "Another concurrent deletion",
+        content: { kind: "text", text: "Shared" },
+        collectionIds: [],
+      });
+      await fixture.db
+        .update(item)
+        .set({ content: captured.content })
+        .where(eq(item.id, shared.id));
+      await fixture.db.insert(itemAsset).values({
+        itemId: shared.id,
+        assetId: attachment.assetId,
+      });
+      await writer.items.trash({ id: captured.id });
+      await otherWriter.items.trash({ id: shared.id });
+      expect(
+        await Promise.all([
+          writer.items.deletePermanently({ id: captured.id, confirmed: true }),
+          otherWriter.items.deletePermanently({
+            id: shared.id,
+            confirmed: true,
+          }),
+        ])
+      ).toEqual([{ pending: 0 }, { pending: 0 }]);
+      expect(await fixture.storedKeys()).not.toContain(attachment.assetId);
+      expect(
+        await downloadAsset(
+          fixture.fileRequest(second.headers),
+          attachment.assetId
+        )
+      ).toHaveProperty("status", 404);
+    });
+
+    test("failed storage cleanup remains pending and is retryable after the Item is gone", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const captured = await writer.items.capture({
+        title: "Pending storage deletion",
+        content: {
+          kind: "file",
+          file: new File([fixture.original], "retry.bin"),
+        },
+        collectionIds: [],
+      });
+      const [attachment] = assetReferences(captured.content);
+      if (!attachment) {
+        throw new Error("Expected attachment");
+      }
+      await writer.items.trash({ id: captured.id });
+      const failures = new URL("/__test_fail_delete", serverEnv.S3_ENDPOINT);
+      await fetch(failures, { method: "PUT" });
+      try {
+        expect(
+          await writer.items.deletePermanently({
+            id: captured.id,
+            confirmed: true,
+          })
+        ).toEqual({ pending: 1 });
+        expect(
+          await safe(reader.items.trashedDetail({ id: captured.id }))
+        ).toMatchObject({
+          error: { code: "NOT_FOUND" },
+        });
+        expect(await reader.items.pendingDeletionCleanup()).toEqual({
+          pending: 1,
+        });
+        expect(
+          await downloadAsset(
+            fixture.fileRequest(second.headers),
+            attachment.assetId
+          )
+        ).toHaveProperty("status", 404);
+        expect(await fixture.storedKeys()).toContain(attachment.assetId);
+        const anonymous = fixture.libraryClient(new Headers());
+        const other = fixture.libraryClient(fixture.otherSession.headers);
+        expect(
+          await safe(anonymous.items.pendingDeletionCleanup())
+        ).toMatchObject({
+          error: { code: "UNAUTHORIZED" },
+        });
+        expect(await safe(other.items.retryDeletionCleanup())).toMatchObject({
+          error: { code: "FORBIDDEN" },
+        });
+        expect(await reader.items.retryDeletionCleanup()).toEqual({
+          pending: 1,
+        });
+      } finally {
+        await fetch(failures, { method: "DELETE" });
+      }
+      expect(await reader.items.retryDeletionCleanup()).toEqual({ pending: 0 });
+      expect(await writer.items.pendingDeletionCleanup()).toEqual({
+        pending: 0,
+      });
+      expect(await fixture.storedKeys()).not.toContain(attachment.assetId);
+      expect(await writer.items.retryDeletionCleanup()).toEqual({ pending: 0 });
+    });
+
     test("archiving preserves the Item and removes it from ordinary discovery", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);

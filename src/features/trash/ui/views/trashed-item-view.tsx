@@ -7,7 +7,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { DetailContent, DetailProperties } from "@/features/items/public";
+import {
+  DetailContent,
+  DetailProperties,
+  PermanentDeleteDialog,
+} from "@/features/items/public";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const TrashedItemView = ({ itemId }: { itemId: string }) => {
@@ -43,6 +47,13 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
         icon={Trash2}
         title={detail.title}
         description={detail.description ?? undefined}
+        actions={
+          <PermanentDeleteDialog
+            id={detail.id}
+            title={detail.title}
+            refreshing={isFetching}
+          />
+        }
         badge={
           <>
             <Badge variant="secondary">Trashed</Badge>

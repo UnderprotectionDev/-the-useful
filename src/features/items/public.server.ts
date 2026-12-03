@@ -9,6 +9,11 @@ import {
   unarchive,
 } from "./server/lifecycle.server";
 import {
+  deletePermanently,
+  pendingDeletionCleanup,
+  retryDeletionCleanup,
+} from "./server/permanent-delete.server";
+import {
   addRelationship,
   relationshipTargets,
 } from "./server/relationships.server";
@@ -25,6 +30,9 @@ export const items = {
   trash,
   trashed,
   trashedDetail,
+  deletePermanently,
+  pendingDeletionCleanup,
+  retryDeletionCleanup,
   addRelationship,
   relationshipTargets,
 };

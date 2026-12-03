@@ -2470,3 +2470,66 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
     .click();
   await expect(trashedItem).toBeVisible();
 });
+
+test("owner must separately confirm permanent deletion and can cancel without losing the Trashed Item", async ({
+  page,
+}) => {
+  const title = `Permanent deletion ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Delete permanently" })
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  const entry = page.getByRole("link", { name: title, exact: true });
+  await entry.click();
+  const trashedURL = page.url();
+  const trigger = page.getByRole("button", { name: "Delete permanently" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Delete permanently" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(title);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "Content" }).getByText(title)
+  ).toBeVisible();
+  await trigger.click();
+  await page.route(
+    "**/api/rpc/items/deletePermanently",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to delete Item permanently. Try again."
+  );
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await page.reload();
+  await expect(entry).toHaveCount(0);
+  await page.goto(trashedURL);
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toHaveCount(0);
+});

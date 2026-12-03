@@ -20,6 +20,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { PendingDeletionCleanup } from "@/features/trash/ui/components/pending-deletion-cleanup";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const TrashView = () => {
@@ -52,6 +53,7 @@ export const TrashView = () => {
           }}
         />
       )}
+      <PendingDeletionCleanup />
       {!isRefetchError && items.length === 0 && (
         <Empty className="min-h-64 border bg-card py-12">
           <EmptyHeader>

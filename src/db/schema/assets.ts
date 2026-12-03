@@ -14,3 +14,12 @@ export const asset = pgTable("asset", {
   width: bigint({ mode: "number" }),
   height: bigint({ mode: "number" }),
 });
+
+// Durable work for private storage cleanup after metadata is committed.
+// Asset IDs are generated once and are never reused.
+export const pendingAssetDeletion = pgTable("pending_asset_deletion", {
+  assetId: uuid("asset_id").primaryKey(),
+  ownerId: text("owner_id")
+    .notNull()
+    .references(() => user.id),
+});

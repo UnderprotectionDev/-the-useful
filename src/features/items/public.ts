@@ -3,3 +3,4 @@ export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 
 export { DetailContent } from "./ui/components/content/detail-content";
 export { DetailProperties } from "./ui/components/detail-properties";
+export { PermanentDeleteDialog } from "./ui/components/permanent-delete-dialog";
