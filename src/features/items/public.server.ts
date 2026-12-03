@@ -5,8 +5,10 @@ import {
   addRelationship,
   relationshipTargets,
 } from "./server/relationships.server";
+import { update } from "./server/update.server";
 
 export const items = {
+  update,
   ...captureProcedures,
   detail,
   inbox,

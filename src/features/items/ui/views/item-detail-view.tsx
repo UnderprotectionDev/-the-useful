@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 
 import { PageColumns } from "@/components/layout/page-columns";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,6 +15,12 @@ import { DetailProperties } from "@/features/items/ui/components/detail-properti
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { rpcQuery } from "@/lib/orpc/query";
 
+const EditItemForm = lazy(async () => {
+  const { EditItemForm: Form } =
+    await import("@/features/items/ui/forms/edit-item-form");
+  return { default: Form };
+});
+
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   const {
     data: detail,
@@ -23,6 +30,20 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <Suspense fallback={<p>Loading Item editor…</p>}>
+        <EditItemForm
+          key={itemId}
+          detail={detail}
+          onClose={() => {
+            setEditing(false);
+          }}
+        />
+      </Suspense>
+    );
+  }
   if (isRefetchError) {
     return (
       <RetryAlert
@@ -42,6 +63,15 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     <article className="space-y-6">
       <PageHeader
         icon={FileText}
+        actions={
+          <Button
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            Edit Item
+          </Button>
+        }
         title={detail.title}
         description={detail.description ?? undefined}
         badge={

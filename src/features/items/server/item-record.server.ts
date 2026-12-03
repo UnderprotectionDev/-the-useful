@@ -26,6 +26,6 @@ export const touchItem = async (
 ) => {
   await tx
     .update(item)
-    .set({ updatedAt: sql`now()` })
+    .set({ updatedAt: sql`now()`, revision: sql`${item.revision} + 1` })
     .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)));
 };

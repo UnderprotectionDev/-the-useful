@@ -101,13 +101,15 @@ const SharedEditor = ({
   disabled,
   autoFocus,
   onDerivedTitle,
+  onChange,
   onReady,
   ref,
 }: {
   initial: DocumentCapture;
   disabled: boolean;
   autoFocus?: boolean;
-  onDerivedTitle: (title: string) => void;
+  onDerivedTitle?: (title: string) => void;
+  onChange?: () => void;
   onReady: () => void;
   ref: Ref<SharedEditorHandle>;
 }) => {
@@ -277,12 +279,13 @@ const SharedEditor = ({
     },
     onCreate: onReady,
     onUpdate: ({ editor: target }) => {
+      onChange?.();
       const result = contentDocumentShape.safeParse({
         version: 1,
         doc: target.getJSON(),
       });
       if (result.success) {
-        onDerivedTitle(
+        onDerivedTitle?.(
           result.data.doc.content
             .map(deriveTitle)
             .find((title) => title !== "") ?? ""
