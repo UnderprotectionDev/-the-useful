@@ -1477,6 +1477,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
       await writer.items.trash({ id: captured.id });
       const failures = new URL("/__test_fail_delete", serverEnv.S3_ENDPOINT);
+      failures.searchParams.set("assetId", attachment.assetId);
       await fetch(failures, { method: "PUT" });
       try {
         expect(

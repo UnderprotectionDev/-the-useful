@@ -4,7 +4,7 @@
 // Cloudflare R2.
 const endpoint = new URL(Bun.env.S3_ENDPOINT ?? "http://127.0.0.1:9100");
 let failPut = false;
-let failDelete = false;
+const failedDeletes = new Set<string>();
 const objects = new Map<string, ArrayBuffer>();
 
 const escapeXml = (value: string) =>
@@ -36,7 +36,15 @@ Bun.serve({
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/__test_fail_delete") {
-      failDelete = request.method === "PUT";
+      const assetId = url.searchParams.get("assetId");
+      if (assetId === null) {
+        return new Response("Missing asset ID", { status: 400 });
+      }
+      if (request.method === "PUT") {
+        failedDeletes.add(assetId);
+      } else {
+        failedDeletes.delete(assetId);
+      }
       return new Response(null, { status: 204 });
     }
     const [bucket = "", ...rest] = decodeURIComponent(url.pathname)
@@ -74,7 +82,7 @@ Bun.serve({
         });
       }
       case "DELETE": {
-        if (failDelete) {
+        if (failedDeletes.has(key)) {
           return new Response("Access denied", { status: 403 });
         }
         objects.delete(id);

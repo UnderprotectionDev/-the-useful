@@ -2661,3 +2661,76 @@ test("owner must separately confirm permanent deletion and can cancel without lo
     page.getByRole("heading", { name: title, exact: true })
   ).toHaveCount(0);
 });
+
+test("owner can retry pending file cleanup from Trash after reload", async ({
+  page,
+}) => {
+  const title = `Pending permanent deletion ${crypto.randomUUID()}`;
+  const [sample] = samples;
+  if (!sample) {
+    throw new Error("Missing sample image");
+  }
+  await paste(page, title);
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByLabel("Choose a file").setInputFiles({
+    name: sample.filename,
+    mimeType: sample.type,
+    buffer: Buffer.from(sample.bytes),
+  });
+  await expect(
+    capture.getByRole("img", { name: `Preview: ${sample.filename}` })
+  ).toBeVisible();
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const image = page
+    .getByRole("region", { name: "Content" })
+    .getByRole("img", { name: sample.filename });
+  const src = await image.getAttribute("src");
+  if (src === null) {
+    throw new Error("Missing original image URL");
+  }
+  const assetId = z
+    .uuid()
+    .parse(new URL(src, page.url()).pathname.split("/").at(-1));
+  const failure = new URL("/__test_fail_delete", process.env.S3_ENDPOINT);
+  failure.searchParams.set("assetId", assetId);
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  const entry = page.getByRole("link", { name: title, exact: true });
+  await entry.click();
+  await page.getByRole("button", { name: "Delete permanently" }).click();
+  await fetch(failure, { method: "PUT" });
+  try {
+    await page
+      .getByRole("alertdialog", { name: "Delete permanently" })
+      .getByRole("button", { name: "Delete permanently" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Trash", exact: true })
+    ).toBeVisible();
+    await expect(entry).toHaveCount(0);
+    const warning = page.getByRole("alert").filter({
+      hasText: "some unshared files could not yet be removed from storage",
+    });
+    await expect(warning).toBeVisible();
+    await page.reload();
+    await expect(warning).toBeVisible();
+    const inaccessible = await page.request.get(src);
+    expect(inaccessible.status()).toBe(404);
+  } finally {
+    await fetch(failure, { method: "DELETE" });
+  }
+  await page.getByRole("button", { name: "Retry file cleanup" }).click();
+  await expect(
+    page.getByRole("button", { name: "Retry file cleanup" })
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Retry file cleanup" })
+  ).toHaveCount(0);
+});
