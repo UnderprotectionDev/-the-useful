@@ -6,3 +6,4 @@ export {
   pendingAssetDeletions,
   queueUnreferencedAssets,
 } from "./server/delete-asset.server";
+export { retainedAssetMetadata } from "./server/retained-asset.server";

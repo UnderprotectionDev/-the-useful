@@ -45,6 +45,17 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   await capture.getByLabel("Title", { exact: true }).fill(original);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${original}` }).click();
+  await page.getByRole("button", { name: "Close toast" }).click();
+  await page.getByRole("button", { name: "Other properties" }).click();
+  const updated = page
+    .getByText("Updated", { exact: true })
+    .locator("..")
+    .locator("time");
+  await expect(updated).toBeVisible();
+  const updatedBefore = await updated.textContent();
+  if (updatedBefore === null) {
+    throw new Error("Missing Updated timestamp");
+  }
   await page.getByRole("button", { name: "Edit Item", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByLabel("Title", { exact: true }).fill(`${original} updated`);
@@ -78,6 +89,8 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   ).toHaveText(`${original} revised`);
   await expect(page.getByText("Recipe", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Other properties" }).click();
+  await expect(updated).toHaveText(/\d{1,2}:\d{2}:\d{2}\.\d{3} [AP]M UTC/u);
+  await expect(updated).not.toHaveText(updatedBefore);
   await Promise.all(
     [
       "Edited project",
@@ -151,6 +164,57 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
   );
   expect(await download("second.txt")).toEqual(
     Buffer.from("Yalpha\r\nbeta\ngamma\r\n", "utf-8")
+  );
+});
+
+test("recognized XML source files are editable as text without changing encoding or line endings", async ({
+  page,
+}) => {
+  const title = `XML source ${crypto.randomUUID()}`;
+  const xml = Buffer.from(
+    '<?xml version="1.0" encoding="UTF-8"?>\r\n<project/>\r\n',
+    "utf-8"
+  );
+  await page.getByRole("button", { name: "New Item" }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByLabel("Choose a file").setInputFiles([
+    { name: "pom.xml", mimeType: "application/xml", buffer: xml },
+    {
+      name: "invalid.xml",
+      mimeType: "application/xml",
+      buffer: Buffer.concat([xml, Buffer.from([0])]),
+    },
+    {
+      name: "binary.dat",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from([0, 255, 65]),
+    },
+  ]);
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await page.getByRole("button", { name: "Edit source files" }).click();
+  await expect(page.getByRole("tab", { name: "binary.dat" })).toHaveCount(0);
+  const editor = page.getByRole("textbox", { name: "Source file: pom.xml" });
+  await expect(editor).toBeVisible();
+  await editor.press("ControlOrMeta+End");
+  await editor.pressSequentially("<!-- description -->");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("tab", { name: "invalid.xml" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Unable to load this file as text.",
+    { timeout: 15_000 }
+  );
+  await expect(
+    page.getByRole("textbox", { name: "Source file: invalid.xml" })
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download pom.xml" }).click();
+  const result = await download;
+  expect(await readFile(await result.path())).toEqual(
+    Buffer.concat([xml, Buffer.from("<!-- description -->")])
   );
 });
 

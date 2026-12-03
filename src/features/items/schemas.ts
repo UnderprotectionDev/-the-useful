@@ -295,6 +295,7 @@ export const editDocument = z
       assetReferences(document).map(({ assetId }) => assetId)
     );
     return (
+      refs.size <= captureContentLimit &&
       files.length === new Set(files.map(({ assetId }) => assetId)).size &&
       files.every(({ assetId }) => refs.has(assetId)) &&
       files.reduce((total, { file }) => total + file.size, 0) <=

@@ -1628,7 +1628,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)
   ).toHaveAttribute("datetime", "2026-11-26T12:00:00.000Z");
   await expect(
-    properties.getByText(/Nov 27, 2026.*1:01 PM UTC/u)
+    properties.getByText(/Nov 27, 2026.*1:01:00\.000 PM UTC/u)
   ).toHaveAttribute("datetime", "2026-11-27T13:01:00.000Z");
   // The same route and image URL never disclose private Content without a session.
   const visitor = await request.get(`/items/${saved.id}`);

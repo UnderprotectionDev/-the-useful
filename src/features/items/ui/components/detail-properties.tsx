@@ -19,6 +19,18 @@ const dateFormat = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 
+// Autosave can complete multiple times within the same second.
+const updatedDateFormat = new Intl.DateTimeFormat("en", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+  timeZone: "UTC",
+});
+
 const formatOrigin = (origin: Origin) => {
   if (origin === "user") {
     return "User";
@@ -171,7 +183,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               </Property>
               <Property label="Updated">
                 <time dateTime={detail.updatedAt}>
-                  {dateFormat.format(new Date(detail.updatedAt))} UTC
+                  {updatedDateFormat.format(new Date(detail.updatedAt))} UTC
                 </time>
               </Property>
             </dl>

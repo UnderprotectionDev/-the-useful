@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { decodeOriginalText } from "@/features/assets/public";
 import type { AssetAttributes } from "@/features/items/content/schema";
 
 const encodingOf = (bytes: Uint8Array) => {
@@ -25,10 +26,7 @@ const encodingOf = (bytes: Uint8Array) => {
 
 const decodeFile = (bytes: Uint8Array) => {
   const { encoding, bom } = encodingOf(bytes);
-  const text = new TextDecoder(encoding, {
-    fatal: true,
-    ignoreBOM: true,
-  }).decode(bytes.subarray(bom));
+  const text = decodeOriginalText(bytes.subarray(bom), encoding, true);
   // With an explicit separator CodeMirror won't normalize other newline
   // sequences. Mixed LF/CRLF retains literal CRs and existing lines.
   let separator: "\r\n" | "\r" | "\n" = "\n";
