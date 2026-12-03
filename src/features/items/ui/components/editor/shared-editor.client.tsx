@@ -28,6 +28,7 @@ import {
   LinkBlock,
 } from "@/features/items/content/extensions";
 import { contentDocumentShape } from "@/features/items/content/schema";
+import type { ContentDocument } from "@/features/items/content/schema";
 import {
   assetNodeTypes,
   assetReferences,
@@ -101,13 +102,15 @@ const SharedEditor = ({
   disabled,
   autoFocus,
   onDerivedTitle,
+  onChange,
   onReady,
   ref,
 }: {
   initial: DocumentCapture;
   disabled: boolean;
   autoFocus?: boolean;
-  onDerivedTitle: (title: string) => void;
+  onDerivedTitle?: (title: string) => void;
+  onChange?: (document: ContentDocument | null) => void;
   onReady: () => void;
   ref: Ref<SharedEditorHandle>;
 }) => {
@@ -281,8 +284,9 @@ const SharedEditor = ({
         version: 1,
         doc: target.getJSON(),
       });
+      onChange?.(result.success ? result.data : null);
       if (result.success) {
-        onDerivedTitle(
+        onDerivedTitle?.(
           result.data.doc.content
             .map(deriveTitle)
             .find((title) => title !== "") ?? ""
@@ -294,7 +298,7 @@ const SharedEditor = ({
     editorRef.current = editor;
   }, [editor]);
   useEffect(() => {
-    editor?.setEditable(!disabled);
+    editor?.setEditable(!disabled, false);
   }, [editor, disabled]);
   useImperativeHandle(ref, () => ({
     snapshot: () => {

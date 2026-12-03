@@ -1628,7 +1628,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)
   ).toHaveAttribute("datetime", "2026-11-26T12:00:00.000Z");
   await expect(
-    properties.getByText(/Nov 27, 2026.*1:01 PM UTC/u)
+    properties.getByText(/Nov 27, 2026.*1:01:00\.000 PM UTC/u)
   ).toHaveAttribute("datetime", "2026-11-27T13:01:00.000Z");
   // The same route and image URL never disclose private Content without a session.
   const visitor = await request.get(`/items/${saved.id}`);
@@ -2245,4 +2245,492 @@ test("rich typography, colors, alignment and divider survive save and reload", a
     "rgb(254, 240, 138)"
   );
   await expect(content.locator("hr")).toHaveCount(1);
+});
+
+test("owner unarchives an Item from Archive and finds it in Inbox again", async ({
+  page,
+}) => {
+  const title = `Unarchive note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+  const history = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Archive", exact: true });
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await inbox.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await history.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+
+  const unarchive = page.getByRole("button", {
+    name: "Unarchive",
+    exact: true,
+  });
+  await expect(unarchive).toBeEnabled();
+  await page.route(
+    "**/api/rpc/items/unarchive",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await unarchive.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Unable to unarchive Item. Try again."
+  );
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await unarchive.click();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true })
+  ).toBeEnabled();
+  await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
+  await history.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true })
+  ).toBeEnabled();
+  await expect(
+    page
+      .getByRole("region", { name: "Content", exact: true })
+      .getByText(title, { exact: true })
+  ).toBeVisible();
+});
+
+test("owner archives an Inbox Item and reopens it from Archive", async ({
+  page,
+}) => {
+  const title = `Archived note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const archive = page.getByRole("button", { name: "Archive", exact: true });
+  await archive.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Archive Item" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(archive).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.route(
+    "**/api/rpc/items/archive",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to archive Item. Try again."
+  );
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Archive", exact: true })
+    .click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.reload();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Content", exact: true })
+      .getByText(title, { exact: true })
+  ).toBeVisible();
+});
+
+for (const previous of ["Active", "Archived"] as const) {
+  test(`owner confirms Restore to ${previous} and finds the original Item`, async ({
+    page,
+  }) => {
+    const title = `Restore ${previous} ${crypto.randomUUID()}`;
+    const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+    const archive = page.getByRole("link", { name: "Archive", exact: true });
+    const trash = page.getByRole("link", { name: "Trash", exact: true });
+    const keepMembership = previous === "Archived";
+    const design = page.getByRole("link", { name: "Design", exact: true });
+    await design.click();
+    await expect(
+      page.getByRole("heading", { name: "Design", exact: true })
+    ).toBeVisible();
+    const collectionName = `Restore Collection ${crypto.randomUUID()}`;
+    if (!keepMembership) {
+      await page.getByRole("button", { name: "New Collection" }).click();
+      await page.getByLabel("Name", { exact: true }).fill(collectionName);
+      await page.getByRole("button", { name: "Create", exact: true }).click();
+      await page
+        .getByRole("link", { name: collectionName, exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: collectionName, exact: true })
+      ).toBeVisible();
+    }
+    await paste(page, title);
+    await page
+      .getByRole("dialog", { name: "New Item" })
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+    const link = page.getByRole("link", { name: title, exact: true });
+    await link.click();
+    const originalURL = page.url();
+    if (previous === "Archived") {
+      await page.getByRole("button", { name: "Archive", exact: true }).click();
+      await page
+        .getByRole("alertdialog", { name: "Archive Item" })
+        .getByRole("button", { name: "Archive", exact: true })
+        .click();
+      await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Move to Trash" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Move to Trash" })
+      .getByRole("button", { name: "Move to Trash" })
+      .click();
+    await link.click();
+    const trashURL = page.url();
+    if (!keepMembership) {
+      // Cache the Trashed Item while its Collection still exists, then
+      // remove its last Membership by deleting that Collection.
+      await expect(
+        page.getByText(`Design / ${collectionName}`, { exact: true })
+      ).toBeVisible();
+      await page.getByRole("link", { name: "Library", exact: true }).click();
+      await design.click();
+      await page
+        .getByRole("link", { name: collectionName, exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Delete Collection", exact: true })
+        .click();
+      await page
+        .getByRole("alertdialog", { name: "Delete Collection" })
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Library", exact: true })
+      ).toBeVisible();
+      await trash.click();
+      await link.click();
+      await expect(
+        page.getByText("No Memberships.", { exact: true })
+      ).toBeVisible();
+    }
+    const restore = page.getByRole("button", { name: "Restore", exact: true });
+    await expect(restore).toBeEnabled();
+    await restore.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Restore Item" });
+    await expect(dialog).toContainText(previous);
+    await expect(dialog).toContainText(title);
+    await expect(dialog).toContainText(keepMembership ? "Design" : "Inbox");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(restore).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.route(
+      "**/api/rpc/items/restore",
+      async (route) => {
+        await route.abort();
+      },
+      { times: 1 }
+    );
+    const confirm = dialog.getByRole("button", {
+      name: "Restore",
+      exact: true,
+    });
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Unable to restore Item. Try again."
+    );
+    await confirm.click();
+    await expect(page).toHaveURL(originalURL);
+    await expect(page.getByRole("region", { name: "Content" })).toContainText(
+      title
+    );
+    await trash.click();
+    await expect(link).toHaveCount(0);
+    await (previous === "Archived" ? archive : inbox).click();
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(originalURL);
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Content" })).toContainText(
+      title
+    );
+    await page.goto(trashURL);
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toHaveCount(0);
+  });
+}
+
+test("owner moves an Archived Item to Trash with confirmation and can open it only there", async ({
+  page,
+}) => {
+  const title = `Trash note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const detailURL = page.url();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  const move = page.getByRole("button", { name: "Move to Trash" });
+  await move.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Move to Trash" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(move).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.route(
+    "**/api/rpc/items/trash",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to move Item to Trash. Try again."
+  );
+  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  const link = page.getByRole("link", { name: title, exact: true });
+  await expect(link).toBeVisible();
+  await expect(link.locator("..")).toContainText("Previously Archived");
+  await link.click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Content" }).getByText(title)
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByText("Previously Archived", { exact: true })
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Archive", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page.goto(detailURL);
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toHaveCount(0);
+});
+
+test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in Trash", async ({
+  page,
+}) => {
+  const title = `Active Trash note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  const trashedItem = page.getByRole("link", { name: title, exact: true });
+  await expect(trashedItem.locator("..")).toContainText("Previously Active");
+  await inbox.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Trash", exact: true })
+    .click();
+  await expect(trashedItem).toBeVisible();
+});
+
+test("owner must separately confirm permanent deletion and can cancel without losing the Trashed Item", async ({
+  page,
+}) => {
+  const title = `Permanent deletion ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Delete permanently" })
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  const entry = page.getByRole("link", { name: title, exact: true });
+  await entry.click();
+  const trashedURL = page.url();
+  const trigger = page.getByRole("button", { name: "Delete permanently" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Delete permanently" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(title);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "Content" }).getByText(title)
+  ).toBeVisible();
+  await trigger.click();
+  await page.route(
+    "**/api/rpc/items/deletePermanently",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to delete Item permanently. Try again."
+  );
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await page.reload();
+  await expect(entry).toHaveCount(0);
+  await page.goto(trashedURL);
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toHaveCount(0);
+});
+
+test("owner can retry pending file cleanup from Trash after reload", async ({
+  page,
+}) => {
+  const title = `Pending permanent deletion ${crypto.randomUUID()}`;
+  const [sample] = samples;
+  if (!sample) {
+    throw new Error("Missing sample image");
+  }
+  await paste(page, title);
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByLabel("Choose a file").setInputFiles({
+    name: sample.filename,
+    mimeType: sample.type,
+    buffer: Buffer.from(sample.bytes),
+  });
+  await expect(
+    capture.getByRole("img", { name: `Preview: ${sample.filename}` })
+  ).toBeVisible();
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const image = page
+    .getByRole("region", { name: "Content" })
+    .getByRole("img", { name: sample.filename });
+  const src = await image.getAttribute("src");
+  if (src === null) {
+    throw new Error("Missing original image URL");
+  }
+  const assetId = z
+    .uuid()
+    .parse(new URL(src, page.url()).pathname.split("/").at(-1));
+  const failure = new URL("/__test_fail_delete", process.env.S3_ENDPOINT);
+  failure.searchParams.set("assetId", assetId);
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  const entry = page.getByRole("link", { name: title, exact: true });
+  await entry.click();
+  await page.getByRole("button", { name: "Delete permanently" }).click();
+  await fetch(failure, { method: "PUT" });
+  try {
+    await page
+      .getByRole("alertdialog", { name: "Delete permanently" })
+      .getByRole("button", { name: "Delete permanently" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Trash", exact: true })
+    ).toBeVisible();
+    await expect(entry).toHaveCount(0);
+    const warning = page.getByRole("alert").filter({
+      hasText: "some unshared files could not yet be removed from storage",
+    });
+    await expect(warning).toBeVisible();
+    await page.reload();
+    await expect(warning).toBeVisible();
+    const inaccessible = await page.request.get(src);
+    expect(inaccessible.status()).toBe(404);
+  } finally {
+    await fetch(failure, { method: "DELETE" });
+  }
+  await page.getByRole("button", { name: "Retry file cleanup" }).click();
+  await expect(
+    page.getByRole("button", { name: "Retry file cleanup" })
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Retry file cleanup" })
+  ).toHaveCount(0);
 });

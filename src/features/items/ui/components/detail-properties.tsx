@@ -19,6 +19,18 @@ const dateFormat = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 
+// Autosave can complete multiple times within the same second.
+const updatedDateFormat = new Intl.DateTimeFormat("en", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+  timeZone: "UTC",
+});
+
 const formatOrigin = (origin: Origin) => {
   if (origin === "user") {
     return "User";
@@ -81,10 +93,14 @@ const Sources = ({ sources }: { sources: ItemDetail["sources"] }) => (
 const UsageAndScope = ({
   usage,
   scope,
-}: Pick<ItemDetail, "usage" | "scope">) => (
+  compatibility,
+}: Pick<ItemDetail, "usage" | "scope" | "compatibility">) => (
   <>
     {usage !== null && <Property label="Usage">{usage}</Property>}
     {scope !== null && <Property label="Scope">{scope}</Property>}
+    {compatibility !== null && (
+      <Property label="Compatibility">{compatibility}</Property>
+    )}
   </>
 );
 
@@ -93,7 +109,9 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
   const showUsage =
-    (detail.usage !== null || detail.scope !== null) &&
+    (detail.usage !== null ||
+      detail.scope !== null ||
+      detail.compatibility !== null) &&
     containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
     <>
@@ -104,7 +122,11 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               {showSources && <Sources sources={detail.sources} />}
               {showUsage && (
                 <dl className="space-y-3">
-                  <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                  <UsageAndScope
+                    usage={detail.usage}
+                    scope={detail.scope}
+                    compatibility={detail.compatibility}
+                  />
                 </dl>
               )}
             </CardContent>
@@ -144,7 +166,14 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 </Property>
               )}
               {!showUsage && (
-                <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                <UsageAndScope
+                  usage={detail.usage}
+                  scope={detail.scope}
+                  compatibility={detail.compatibility}
+                />
+              )}
+              {detail.tags.length > 0 && (
+                <Property label="Tags">{detail.tags.join(", ")}</Property>
               )}
               <Property label="Origin">{formatOrigin(detail.origin)}</Property>
               <Property label="Created">
@@ -154,7 +183,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               </Property>
               <Property label="Updated">
                 <time dateTime={detail.updatedAt}>
-                  {dateFormat.format(new Date(detail.updatedAt))} UTC
+                  {updatedDateFormat.format(new Date(detail.updatedAt))} UTC
                 </time>
               </Property>
             </dl>

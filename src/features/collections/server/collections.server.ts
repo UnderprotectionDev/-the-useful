@@ -237,7 +237,7 @@ export const collections = {
     .handler(
       async ({ context, input }) =>
         await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
-          await lockItem(tx, ownerId, input.itemId);
+          await lockItem(tx, ownerId, input.itemId, "library");
           const added = await addMemberships(tx, ownerId, input.itemId, [
             input.collectionId,
           ]);
@@ -254,7 +254,7 @@ export const collections = {
       async ({ context, input }) =>
         await withLockedHierarchy(context.owner.id, async (hierarchy) => {
           const { tx, ownerId } = hierarchy;
-          await lockItem(tx, ownerId, input.itemId);
+          await lockItem(tx, ownerId, input.itemId, "library");
           await requireCollection(hierarchy, input.collectionId);
           const removed = await removeMembership(
             tx,

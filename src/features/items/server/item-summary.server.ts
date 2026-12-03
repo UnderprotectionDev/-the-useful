@@ -4,10 +4,11 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item } from "@/db/schema/items";
 
-export const listActiveItemSummaries = async (
+export const listItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL
+  lifecycle: typeof item.$inferSelect.lifecycle,
+  scope?: (itemId: SQLWrapper) => SQL
 ) => {
   const entries = await db
     .select({
@@ -16,13 +17,14 @@ export const listActiveItemSummaries = async (
       itemType: item.itemType,
       description: item.description,
       createdAt: item.createdAt,
+      previousLifecycle: item.previousLifecycle,
     })
     .from(item)
     .where(
       and(
         eq(item.ownerId, ownerId),
-        eq(item.lifecycle, "active"),
-        scope(item.id)
+        eq(item.lifecycle, lifecycle),
+        scope?.(item.id)
       )
     )
     .orderBy(desc(item.createdAt), desc(item.id));
@@ -31,3 +33,9 @@ export const listActiveItemSummaries = async (
     createdAt: createdAt.toISOString(),
   }));
 };
+
+export const listActiveItemSummaries = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  scope: (itemId: SQLWrapper) => SQL
+) => await listItemSummaries(db, ownerId, "active", scope);

@@ -1,15 +1,40 @@
 import { items as captureProcedures } from "./server/capture.server";
-import { detail } from "./server/detail.server";
+import { detail, trashedDetail } from "./server/detail.server";
 import { inbox } from "./server/inbox.server";
+import {
+  archive,
+  archived,
+  restore,
+  trash,
+  trashed,
+  unarchive,
+} from "./server/lifecycle.server";
+import {
+  deletePermanently,
+  pendingDeletionCleanup,
+  retryDeletionCleanup,
+} from "./server/permanent-delete.server";
 import {
   addRelationship,
   relationshipTargets,
 } from "./server/relationships.server";
+import { update } from "./server/update.server";
 
 export const items = {
+  update,
   ...captureProcedures,
   detail,
   inbox,
+  archive,
+  archived,
+  restore,
+  unarchive,
+  trash,
+  trashed,
+  trashedDetail,
+  deletePermanently,
+  pendingDeletionCleanup,
+  retryDeletionCleanup,
   addRelationship,
   relationshipTargets,
 };

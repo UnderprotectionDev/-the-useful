@@ -64,6 +64,27 @@
       "when": 1796206594151,
       "tag": "0008_relationships",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796283832187,
+      "tag": "0009_trash_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796284309641,
+      "tag": "0010_edit_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796284486443,
+      "tag": "0011_permanent_delete",
+      "breakpoints": true
     }
   ]
 }

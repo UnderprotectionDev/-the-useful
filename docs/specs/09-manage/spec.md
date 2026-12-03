@@ -1,6 +1,6 @@
 # Kayıtları Düzenleme ve Yaşam Döngüsünü Yönetme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

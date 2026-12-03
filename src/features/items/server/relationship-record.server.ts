@@ -5,6 +5,8 @@ import type { DatabaseTransaction } from "@/db/client.server";
 import { item, relationship } from "@/db/schema/items";
 import type { RelationshipInput } from "@/features/items/schemas";
 
+import type { ItemVisibility } from "./item-record.server";
+
 // Accept the caller's transaction so a new Item and its Relationship can
 // be published together. Neither endpoint is updated by this operation.
 export const insertRelationship = async (
@@ -36,7 +38,8 @@ export const insertRelationship = async (
 export const relationshipReferences = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  itemId: string
+  itemId: string,
+  visibility: ItemVisibility
 ) =>
   await tx
     .select({
@@ -61,7 +64,7 @@ export const relationshipReferences = async (
     .where(
       and(
         eq(item.ownerId, ownerId),
-        ne(item.lifecycle, "trashed"),
+        visibility === "library" ? ne(item.lifecycle, "trashed") : undefined,
         or(
           eq(relationship.sourceItemId, itemId),
           eq(relationship.targetItemId, itemId)

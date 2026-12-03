@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 
 import { PageColumns } from "@/components/layout/page-columns";
 import { PageHeader } from "@/components/layout/page-header";
@@ -9,10 +10,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MembershipPanel } from "@/features/collections/public";
+import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
+import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
+import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { rpcQuery } from "@/lib/orpc/query";
+
+const EditItemForm = lazy(async () => {
+  const { EditItemForm: Form } =
+    await import("@/features/items/ui/forms/edit-item-form");
+  return { default: Form };
+});
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   const {
@@ -23,6 +33,20 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <Suspense fallback={<p>Loading Item editor…</p>}>
+        <EditItemForm
+          key={itemId}
+          detail={detail}
+          onClose={() => {
+            setEditing(false);
+          }}
+        />
+      </Suspense>
+    );
+  }
   if (isRefetchError) {
     return (
       <RetryAlert
@@ -45,9 +69,44 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         title={detail.title}
         description={detail.description ?? undefined}
         badge={
-          detail.itemType !== null && (
-            <Badge variant="outline">{detail.itemType}</Badge>
-          )
+          <>
+            {detail.itemType !== null && (
+              <Badge variant="outline">{detail.itemType}</Badge>
+            )}
+            {detail.lifecycle === "archived" && (
+              <Badge variant="secondary">Archived</Badge>
+            )}
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {detail.lifecycle !== "trashed" && (
+              <Button
+                disabled={isFetching}
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                Edit Item
+              </Button>
+            )}
+
+            {detail.lifecycle === "active" && (
+              <ArchiveItemDialog
+                id={detail.id}
+                title={detail.title}
+                refreshing={isFetching}
+              />
+            )}
+            {detail.lifecycle === "archived" && (
+              <UnarchiveItemButton id={detail.id} refreshing={isFetching} />
+            )}
+            <TrashItemDialog
+              id={detail.id}
+              title={detail.title}
+              refreshing={isFetching}
+            />
+          </div>
         }
       />
       <PageColumns>

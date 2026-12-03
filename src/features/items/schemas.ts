@@ -228,12 +228,19 @@ export const itemDetail = capturedItem
     itemType: true,
     sources: true,
     notes: true,
+    lifecycle: true,
+    maturity: true,
+    validity: true,
+    stance: true,
   })
   .extend({
     content: contentDocumentShape,
     origin,
     description: z.string().nullable(),
     usage: z.string().nullable(),
+    compatibility: z.string().nullable(),
+    revision: z.number().int().nonnegative(),
+    tags: z.array(z.string()),
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
@@ -243,6 +250,17 @@ export const itemDetail = capturedItem
     updatedAt: z.iso.datetime(),
   });
 export type ItemDetail = z.infer<typeof itemDetail>;
+
+const previousLifecycle = z.enum(["active", "archived"]);
+export type PreviousLifecycle = z.infer<typeof previousLifecycle>;
+export const previousLifecycleLabels = {
+  active: "Active",
+  archived: "Archived",
+} as const satisfies Record<PreviousLifecycle, string>;
+export const trashedItemDetail = itemDetail.extend({
+  lifecycle: z.literal("trashed"),
+  previousLifecycle,
+});
 
 // Lightweight Item identity and display metadata for discovery.
 export const itemSummary = itemDetail.pick({
@@ -254,8 +272,73 @@ export const itemSummary = itemDetail.pick({
 });
 export type ItemSummary = z.infer<typeof itemSummary>;
 
+export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
+
 // Relationship selection needs location context without expanding general discovery.
 export const relationshipTarget = itemSummary.extend({
   memberships: z.array(membershipReference),
 });
 export type RelationshipTarget = z.infer<typeof relationshipTarget>;
+
+// Update accepts only explicitly targeted Item fields. Content uses the same
+// document and file shape as capture, but existing private asset references
+// do not need to be uploaded again.
+export const editDocument = z
+  .strictObject({
+    document: contentDocumentShape,
+    files: z
+      .array(
+        z.strictObject({
+          assetId: z.uuid(),
+          file: z.file().max(captureFileSizeLimit),
+        })
+      )
+      .max(captureContentLimit),
+  })
+  .refine(({ document, files }) => {
+    const refs = new Set(
+      assetReferences(document).map(({ assetId }) => assetId)
+    );
+    return (
+      refs.size <= captureContentLimit &&
+      files.length === new Set(files.map(({ assetId }) => assetId)).size &&
+      files.every(({ assetId }) => refs.has(assetId)) &&
+      files.reduce((total, { file }) => total + file.size, 0) <=
+        captureTotalFileSizeLimit &&
+      document.doc.content.some(
+        (node) => originalText(node).trim().length > 0
+      ) &&
+      document.doc.content.filter(
+        (node) =>
+          node.type === "horizontalRule" || originalText(node).trim().length > 0
+      ).length <= captureContentLimit
+    );
+  }, "Invalid Content or attachments.");
+
+export const updateItemInput = captureInput
+  .pick({
+    title: true,
+    itemType: true,
+    sources: true,
+    notes: true,
+    tags: true,
+  })
+  .extend({
+    itemType: z.enum(itemTypes).nullable(),
+    description: z.string().max(1_000_000).nullable(),
+    usage: z.string().max(1_000_000).nullable(),
+    scope: z.string().max(1_000_000).nullable(),
+    compatibility: z.string().max(1_000_000).nullable(),
+    content: editDocument,
+  })
+  .partial()
+  .extend({
+    id: z.uuid(),
+    revision: z.number().int().nonnegative(),
+  })
+  .strict();
+export const updatedItem = z.object({
+  revision: z.number().int().nonnegative(),
+  replacements: z.array(z.object({ draftId: z.uuid(), assetId: z.uuid() })),
+  content: contentDocumentShape.optional(),
+});
