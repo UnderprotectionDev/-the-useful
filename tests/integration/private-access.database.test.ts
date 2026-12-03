@@ -582,15 +582,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ]);
       const archived = await capture("Archived without Memberships", []);
       const trashed = await capture("Trashed without Memberships", []);
-      // Lifecycle writes are owned by later tickets.
-      await db
-        .update(item)
-        .set({ lifecycle: "archived" })
-        .where(eq(item.id, archived.id));
-      await db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, trashed.id));
+      await client.items.archive({ id: archived.id });
+      await client.items.trash({ id: trashed.id });
 
       const foreignId = crypto.randomUUID();
       await db.insert(item).values({
@@ -761,11 +754,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(designItems.map(({ id }) => id)).toEqual([reference.id]);
       expect(engineeringItems.map(({ id }) => id)).toEqual([sidebar.id]);
-      // Lifecycle is fixture data: there is no public Trash workflow yet.
-      await fixture.db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, reference.id));
+      await writer.items.trash({ id: reference.id });
       const afterTrash = await reader.items.detail({ id: sidebar.id });
       expect(afterTrash.relationships).toEqual([]);
     });
@@ -853,19 +842,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         collectionIds: [],
       });
       const foreignId = crypto.randomUUID();
-      // Lifecycle and another owner's Item are fixture data: neither has a
-      // public creation or lifecycle workflow in this ticket.
-      await fixture.db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, reference.id));
+      // The other owner's Item is fixture data.
+      await writer.items.trash({ id: reference.id });
       await fixture.db.insert(item).values({
         ownerId: fixture.otherId,
         id: foreignId,
         title: "Private foreign source",
         content: reference.content,
       });
-      const before = await reader.items.detail({ id: reference.id });
+      const before = await reader.items.trashedDetail({ id: reference.id });
       const keysBefore = await fixture.storedKeys();
       const input = {
         derivedFromItemId: reference.id,
@@ -903,7 +888,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
       const inbox = await reader.items.inbox();
       expect(inbox.some(({ title }) => title === input.title)).toBe(false);
-      expect(await reader.items.detail({ id: reference.id })).toEqual(before);
+      expect(await reader.items.trashedDetail({ id: reference.id })).toEqual(
+        before
+      );
       expect(await fixture.storedKeys()).toEqual(keysBefore);
     });
 
@@ -932,10 +919,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const foreignId = crypto.randomUUID();
       // Seed lifecycle and a different owner's Item; no public lifecycle
       // or second-owner creation workflow exists in this ticket.
-      await fixture.db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, trashed.id));
+      await writer.items.trash({ id: trashed.id });
       await fixture.db.insert(item).values({
         id: foreignId,
         ownerId: fixture.otherId,
@@ -1078,6 +1062,131 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         fixture.original
       );
     });
+
+    test.each(["active", "archived"] as const)(
+      "Trash retains the previous %s Lifecycle, Content, Memberships, Relationships and files",
+      async (previousLifecycle) => {
+        const { first, second } = await fixture.sessions();
+        const writer = fixture.libraryClient(first.headers);
+        const reader = fixture.libraryClient(second.headers);
+        const { design, child } = await fixture.captureTargets(
+          first.headers,
+          `Trash lifecycle ${previousLifecycle}`
+        );
+        const related = await writer.items.capture({
+          title: "Trash related Item",
+          content: { kind: "text", text: "Related Content" },
+          collectionIds: [],
+        });
+        const captured = await writer.items.capture({
+          title: `Trash ${previousLifecycle} Item`,
+          content: [
+            { kind: "text", text: "Retain my Content." },
+            { kind: "file", file: new File([fixture.original], "trash.bin") },
+          ],
+          collectionIds: [design.id, child.id],
+          stance: "preference",
+        });
+        await writer.items.addRelationship({
+          sourceItemId: related.id,
+          targetItemId: captured.id,
+          type: "related to",
+        });
+        const input = { id: captured.id };
+        if (previousLifecycle === "archived") {
+          await writer.items.archive(input);
+        }
+        const before = await reader.items.detail(input);
+        expect(await safe(reader.items.trashedDetail(input))).toMatchObject({
+          error: { code: "NOT_FOUND" },
+        });
+        const anonymous = fixture.libraryClient(new Headers());
+        const other = fixture.libraryClient(fixture.otherSession.headers);
+        expect(await safe(anonymous.items.trash(input))).toMatchObject({
+          error: { code: "UNAUTHORIZED" },
+        });
+        expect(await safe(other.items.trash(input))).toMatchObject({
+          error: { code: "FORBIDDEN" },
+        });
+        expect(
+          await safe(writer.items.trash({ id: crypto.randomUUID() }))
+        ).toMatchObject({ error: { code: "NOT_FOUND" } });
+        await writer.items.trash(input);
+        expect(await safe(anonymous.items.trashed())).toMatchObject({
+          error: { code: "UNAUTHORIZED" },
+        });
+        expect(await safe(other.items.trashedDetail(input))).toMatchObject({
+          error: { code: "FORBIDDEN" },
+        });
+        expect(await safe(reader.items.detail(input))).toMatchObject({
+          error: { code: "NOT_FOUND" },
+        });
+        const trashed = await reader.items.trashedDetail(input);
+        expect(trashed).toMatchObject({
+          lifecycle: "trashed",
+          previousLifecycle,
+          content: before.content,
+          memberships: before.memberships,
+          relationships: before.relationships,
+          stance: before.stance,
+          maturity: before.maturity,
+          validity: before.validity,
+        });
+        const trashEntries = await reader.items.trashed();
+        expect(trashEntries.find(({ id }) => id === captured.id)).toMatchObject(
+          {
+            id: captured.id,
+            previousLifecycle,
+          }
+        );
+        expect(await safe(writer.items.trash(input))).toMatchObject({
+          error: { code: "CONFLICT" },
+        });
+        expect(await reader.items.trashedDetail(input)).toEqual(trashed);
+        expect(
+          await safe(
+            writer.collections.removeMembership({
+              itemId: captured.id,
+              collectionId: design.id,
+            })
+          )
+        ).toMatchObject({ error: { code: "NOT_FOUND" } });
+        expect(
+          await safe(
+            writer.collections.addMembership({
+              itemId: captured.id,
+              collectionId: design.id,
+            })
+          )
+        ).toMatchObject({ error: { code: "NOT_FOUND" } });
+        const lists = await Promise.all([
+          reader.items.inbox(),
+          reader.items.archived(),
+          reader.collections.listItems({ id: design.id }),
+          reader.collections.listItems({ id: child.id }),
+        ]);
+        expect(
+          lists.flatMap((entries) => entries.map(({ id }) => id))
+        ).not.toContain(captured.id);
+        const relatedDetail = await reader.items.detail({ id: related.id });
+        expect(relatedDetail.relationships).toEqual([]);
+        const [attachment] = assetReferences(captured.content);
+        if (!attachment) {
+          throw new Error("Expected retained attachment");
+        }
+        const response = await downloadAsset(
+          fixture.fileRequest(second.headers),
+          attachment.assetId
+        );
+        expect(response.status).toBe(200);
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+          fixture.original
+        );
+        await writer.items.trash({ id: related.id });
+        const retained = await reader.items.trashedDetail(input);
+        expect(retained.relationships).toEqual(before.relationships);
+      }
+    );
 
     test("archiving preserves the Item and removes it from ordinary discovery", async () => {
       const { first, second } = await fixture.sessions();
@@ -1803,10 +1912,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         collectionPaths: [],
         sourceUrls: [repeatedInput.content.url],
       });
-      await db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, separate.id));
+      await libraryClient(first.headers).items.trash({ id: separate.id });
       const archivedOnlyWarning = await safe(
         libraryClient(first.headers).items.capture(repeatedInput)
       );
@@ -1824,10 +1930,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           ],
         },
       });
-      await db
-        .update(item)
-        .set({ lifecycle: "trashed" })
-        .where(eq(item.id, originalSource.id));
+      await libraryClient(first.headers).items.trash({ id: originalSource.id });
       const restoredSource = await libraryClient(first.headers).items.capture(
         repeatedInput
       );

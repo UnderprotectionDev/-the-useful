@@ -248,6 +248,12 @@ export const itemDetail = capturedItem
   });
 export type ItemDetail = z.infer<typeof itemDetail>;
 
+const previousLifecycle = z.enum(["active", "archived"]);
+export const trashedItemDetail = itemDetail.extend({
+  lifecycle: z.literal("trashed"),
+  previousLifecycle,
+});
+
 // Lightweight Item identity and display metadata for discovery.
 export const itemSummary = itemDetail.pick({
   id: true,
@@ -257,6 +263,8 @@ export const itemSummary = itemDetail.pick({
   createdAt: true,
 });
 export type ItemSummary = z.infer<typeof itemSummary>;
+
+export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
 
 // Relationship selection needs location context without expanding general discovery.
 export const relationshipTarget = itemSummary.extend({
