@@ -4,6 +4,7 @@ import { inbox } from "./server/inbox.server";
 import {
   archive,
   archived,
+  restore,
   trash,
   trashed,
   unarchive,
@@ -21,6 +22,7 @@ export const items = {
   inbox,
   archive,
   archived,
+  restore,
   unarchive,
   trash,
   trashed,
