@@ -14,6 +14,7 @@ import { DetailContent } from "@/features/items/ui/components/content/detail-con
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
+import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
@@ -64,6 +65,9 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
                 title={detail.title}
                 refreshing={isFetching}
               />
+            )}
+            {detail.lifecycle === "archived" && (
+              <UnarchiveItemButton id={detail.id} refreshing={isFetching} />
             )}
             <TrashItemDialog
               id={detail.id}

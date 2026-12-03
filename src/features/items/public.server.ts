@@ -1,7 +1,13 @@
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
 import { inbox } from "./server/inbox.server";
-import { archive, archived, trash, trashed } from "./server/lifecycle.server";
+import {
+  archive,
+  archived,
+  trash,
+  trashed,
+  unarchive,
+} from "./server/lifecycle.server";
 import {
   addRelationship,
   relationshipTargets,
@@ -13,6 +19,7 @@ export const items = {
   inbox,
   archive,
   archived,
+  unarchive,
   trash,
   trashed,
   trashedDetail,

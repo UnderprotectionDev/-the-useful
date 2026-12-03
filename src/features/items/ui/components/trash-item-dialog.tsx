@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const TrashItemDialog = ({
@@ -30,30 +31,14 @@ export const TrashItemDialog = ({
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const client = useQueryClient();
+  const invalidate = useInvalidateItemLifecycle(id, "trash");
   const navigate = useNavigate();
   const mutation = useMutation(
     rpcQuery.items.trash.mutationOptions({
       onSuccess: async () => {
-        await client.invalidateQueries({
-          queryKey: rpcQuery.items.detail.key(),
-          refetchType: "none",
-        });
-        const keys = [
-          rpcQuery.items.trashed.key(),
-          rpcQuery.items.trashedDetail.key(),
-          rpcQuery.items.inbox.key(),
-          rpcQuery.items.archived.key(),
-          rpcQuery.items.relationshipTargets.key(),
-          rpcQuery.collections.listItems.key(),
-        ];
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
+        await invalidate();
         setOpen(false);
-        await navigate({ to: "/trash" });
+        await navigate({ to: "/trash", replace: true });
       },
     })
   );
