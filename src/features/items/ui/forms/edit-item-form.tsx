@@ -72,6 +72,9 @@ export const EditItemForm = ({
         .map((file) => [file.assetId, file])
     ).values(),
   ];
+  const [activeSourceIds, setActiveSourceIds] = useState(
+    () => new Set(sourceFiles.map(({ assetId }) => assetId))
+  );
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
@@ -192,13 +195,30 @@ export const EditItemForm = ({
               onReady={() => {
                 setReady(true);
               }}
-              onChange={contentChanged}
+              onChange={(document) => {
+                if (document) {
+                  const refs = new Set(
+                    assetReferences(document).map(({ assetId }) => assetId)
+                  );
+                  setActiveSourceIds((previous) =>
+                    previous.size === refs.size &&
+                    [...previous].every((id) => refs.has(id))
+                      ? previous
+                      : refs
+                  );
+                }
+                contentChanged();
+              }}
             />
           </Suspense>
           {sourceFiles.length > 0 &&
             (showSourceFiles ? (
               <Suspense fallback={<p>Loading source file editor…</p>}>
-                <SourceFiles files={sourceFiles} onChange={fileChanged} />
+                <SourceFiles
+                  files={sourceFiles}
+                  activeIds={activeSourceIds}
+                  onChange={fileChanged}
+                />
               </Suspense>
             ) : (
               <Button

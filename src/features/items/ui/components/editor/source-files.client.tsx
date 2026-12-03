@@ -163,9 +163,11 @@ const SourcePanel = ({
 
 const SourceFiles = ({
   files,
+  activeIds,
   onChange,
 }: {
   files: AssetAttributes[];
+  activeIds: ReadonlySet<string>;
   onChange: (id: string, file: File) => void;
 }) => (
   <section aria-label="Source files" className="space-y-3">
@@ -176,14 +178,26 @@ const SourceFiles = ({
         aria-label="Source files"
       >
         {files.map((file) => (
-          <TabsTrigger key={file.assetId} value={file.assetId}>
+          <TabsTrigger
+            key={file.assetId}
+            value={file.assetId}
+            disabled={!activeIds.has(file.assetId)}
+          >
             {file.relativePath ?? file.filename}
           </TabsTrigger>
         ))}
       </TabsList>
       {files.map((file) => (
         <TabsContent value={file.assetId} key={file.assetId} keepMounted>
-          <SourcePanel file={file} onChange={onChange} />
+          {!activeIds.has(file.assetId) && (
+            <output>
+              This file is no longer in Content. Undo the removal to continue
+              editing it.
+            </output>
+          )}
+          <div hidden={!activeIds.has(file.assetId)}>
+            <SourcePanel file={file} onChange={onChange} />
+          </div>
         </TabsContent>
       ))}
     </Tabs>

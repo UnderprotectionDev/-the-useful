@@ -80,7 +80,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     new Map<string, { file: File; attrs: AssetAttributes }>()
   );
   const client = useQueryClient();
-  const queryKeys = membershipQueryKeys(detail.id);
+  const queryKeys = [...membershipQueryKeys(), rpcQuery.items.archived.key()];
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: async () => {

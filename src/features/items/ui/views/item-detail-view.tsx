@@ -65,15 +65,6 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     <article className="space-y-6">
       <PageHeader
         icon={FileText}
-        actions={
-          <Button
-            onClick={() => {
-              setEditing(true);
-            }}
-          >
-            Edit Item
-          </Button>
-        }
         title={detail.title}
         description={detail.description ?? undefined}
         badge={
@@ -87,7 +78,17 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           </>
         }
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
+            {detail.lifecycle !== "trashed" && (
+              <Button
+                disabled={isFetching}
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                Edit Item
+              </Button>
+            )}
             {detail.lifecycle === "active" && (
               <ArchiveItemDialog
                 id={detail.id}
@@ -98,7 +99,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             {detail.lifecycle === "archived" && (
               <UnarchiveItemButton id={detail.id} refreshing={isFetching} />
             )}
-          </>
+          </div>
         }
       />
       <PageColumns>

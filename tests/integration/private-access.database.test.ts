@@ -2618,6 +2618,44 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const restored = await reader.items.detail({ id: original.id });
       expect(restored.content).toEqual(original.content);
       expect(await download(source.assetId)).toEqual(originalBytes);
+      const newId = crypto.randomUUID();
+      const addedBytes = new Uint8Array([65, 10, 66]);
+      await writer.items.update({
+        id: original.id,
+        revision: restored.revision,
+        content: {
+          document: {
+            ...restored.content,
+            doc: {
+              ...restored.content.doc,
+              content: [
+                ...restored.content.doc.content,
+                {
+                  type: "file",
+                  attrs: {
+                    assetId: newId,
+                    filename: "added.txt",
+                    mediaType: "text/plain",
+                    size: addedBytes.length,
+                  },
+                },
+              ],
+            },
+          },
+          files: [
+            { assetId: newId, file: new File([addedBytes], "added.txt") },
+          ],
+        },
+      });
+      const expanded = await reader.items.detail({ id: original.id });
+      const refs = assetReferences(expanded.content);
+      const [originalRef, keepRef, added] = refs;
+      expect([originalRef, keepRef]).toEqual([source, keep]);
+      if (!added) {
+        throw new Error("Missing added attachment");
+      }
+      expect(added.assetId).not.toBe(newId);
+      expect(await download(added.assetId)).toEqual(addedBytes);
     });
   }
 );
