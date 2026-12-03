@@ -1,5 +1,5 @@
 {
-  "id": "3b1c4cbd-588d-43cd-8de2-9078195ddead",
+  "id": "d5fee582-18b2-474f-be5e-85b378f86536",
   "prevId": "b6d26e52-d9d7-40c2-b256-9f92e0ad4b94",
   "version": "7",
   "dialect": "postgresql",
@@ -546,19 +546,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "compatibility": {
-          "name": "compatibility",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "agent_description": {
           "name": "agent_description",
           "type": "text",
@@ -600,6 +587,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'active'"
+        },
+        "previous_lifecycle": {
+          "name": "previous_lifecycle",
+          "type": "item_lifecycle",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
         },
         "maturity": {
           "name": "maturity",
@@ -653,7 +647,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "item_previous_lifecycle": {
+          "name": "item_previous_lifecycle",
+          "value": "CASE WHEN \"item\".\"lifecycle\" = 'trashed'\n    THEN \"item\".\"previous_lifecycle\" IS NOT NULL AND \"item\".\"previous_lifecycle\" IN ('active', 'archived')\n    ELSE \"item\".\"previous_lifecycle\" IS NULL END"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.item_asset": {
@@ -697,55 +696,6 @@
       "compositePrimaryKeys": {
         "item_asset_item_id_asset_id_pk": {
           "name": "item_asset_item_id_asset_id_pk",
-          "columns": ["item_id", "asset_id"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.item_retained_asset": {
-      "name": "item_retained_asset",
-      "schema": "",
-      "columns": {
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asset_id": {
-          "name": "asset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "item_retained_asset_item_id_item_id_fk": {
-          "name": "item_retained_asset_item_id_item_id_fk",
-          "tableFrom": "item_retained_asset",
-          "tableTo": "item",
-          "columnsFrom": ["item_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "item_retained_asset_asset_id_asset_id_fk": {
-          "name": "item_retained_asset_asset_id_asset_id_fk",
-          "tableFrom": "item_retained_asset",
-          "tableTo": "asset",
-          "columnsFrom": ["asset_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "item_retained_asset_item_id_asset_id_pk": {
-          "name": "item_retained_asset_item_id_asset_id_pk",
           "columns": ["item_id", "asset_id"]
         }
       },

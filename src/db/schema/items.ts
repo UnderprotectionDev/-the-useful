@@ -50,33 +50,47 @@ const contentJson = customType<{
   dataType: () => "jsonb",
 });
 
-export const item = pgTable("item", {
-  id: uuid().primaryKey(),
-  ownerId: text("owner_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  title: text().notNull(),
-  content: contentJson().notNull(),
-  notes: text().notNull().default(""),
-  description: text(),
-  usage: text(),
-  scope: text(),
-  compatibility: text(),
-  revision: integer().notNull().default(0),
-  agentDescription: text("agent_description"),
-  agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
-  itemType: itemType("item_type"),
-  stance: stance().notNull().default("unspecified"),
-  tags: text().array().notNull().default([]),
-  lifecycle: lifecycle().notNull().default("active"),
-  maturity: maturity().notNull().default("raw"),
-  validity: validity().notNull().default("unspecified"),
-  origin: text().$type<Origin>().notNull().default("user"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }),
-});
+export const item = pgTable(
+  "item",
+  {
+    id: uuid().primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    content: contentJson().notNull(),
+    notes: text().notNull().default(""),
+    description: text(),
+    usage: text(),
+    scope: text(),
+    compatibility: text(),
+    revision: integer().notNull().default(0),
+    agentDescription: text("agent_description"),
+    agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
+    itemType: itemType("item_type"),
+    stance: stance().notNull().default("unspecified"),
+    tags: text().array().notNull().default([]),
+    lifecycle: lifecycle().notNull().default("active"),
+    previousLifecycle: lifecycle("previous_lifecycle").$type<
+      "active" | "archived"
+    >(),
+    maturity: maturity().notNull().default("raw"),
+    validity: validity().notNull().default("unspecified"),
+    origin: text().$type<Origin>().notNull().default("user"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "item_previous_lifecycle",
+      sql`CASE WHEN ${table.lifecycle} = 'trashed'
+    THEN ${table.previousLifecycle} IS NOT NULL AND ${table.previousLifecycle} IN ('active', 'archived')
+    ELSE ${table.previousLifecycle} IS NULL END`
+    ),
+  ]
+);
 
 export const itemAsset = pgTable(
   "item_asset",

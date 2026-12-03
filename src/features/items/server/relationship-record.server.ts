@@ -36,7 +36,8 @@ export const insertRelationship = async (
 export const relationshipReferences = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  itemId: string
+  itemId: string,
+  visibility: "library" | "trash"
 ) =>
   await tx
     .select({
@@ -61,7 +62,7 @@ export const relationshipReferences = async (
     .where(
       and(
         eq(item.ownerId, ownerId),
-        ne(item.lifecycle, "trashed"),
+        visibility === "library" ? ne(item.lifecycle, "trashed") : undefined,
         or(
           eq(relationship.sourceItemId, itemId),
           eq(relationship.targetItemId, itemId)
