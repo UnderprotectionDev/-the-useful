@@ -10,9 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MembershipPanel } from "@/features/collections/public";
+import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
+import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const EditItemForm = lazy(async () => {
@@ -75,9 +77,28 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         title={detail.title}
         description={detail.description ?? undefined}
         badge={
-          detail.itemType !== null && (
-            <Badge variant="outline">{detail.itemType}</Badge>
-          )
+          <>
+            {detail.itemType !== null && (
+              <Badge variant="outline">{detail.itemType}</Badge>
+            )}
+            {detail.lifecycle === "archived" && (
+              <Badge variant="secondary">Archived</Badge>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {detail.lifecycle === "active" && (
+              <ArchiveItemDialog
+                id={detail.id}
+                title={detail.title}
+                refreshing={isFetching}
+              />
+            )}
+            {detail.lifecycle === "archived" && (
+              <UnarchiveItemButton id={detail.id} refreshing={isFetching} />
+            )}
+          </>
         }
       />
       <PageColumns>

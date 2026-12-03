@@ -228,6 +228,10 @@ export const itemDetail = capturedItem
     itemType: true,
     sources: true,
     notes: true,
+    lifecycle: true,
+    maturity: true,
+    validity: true,
+    stance: true,
   })
   .extend({
     content: contentDocumentShape,

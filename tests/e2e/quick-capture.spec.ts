@@ -2246,3 +2246,125 @@ test("rich typography, colors, alignment and divider survive save and reload", a
   );
   await expect(content.locator("hr")).toHaveCount(1);
 });
+
+test("owner unarchives an Item from Archive and finds it in Inbox again", async ({
+  page,
+}) => {
+  const title = `Unarchive note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+  const history = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Archive", exact: true });
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await inbox.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await history.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+
+  const unarchive = page.getByRole("button", {
+    name: "Unarchive",
+    exact: true,
+  });
+  await expect(unarchive).toBeEnabled();
+  await page.route(
+    "**/api/rpc/items/unarchive",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await unarchive.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Unable to unarchive Item. Try again."
+  );
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await unarchive.click();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true })
+  ).toBeEnabled();
+  await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
+  await history.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true })
+  ).toBeEnabled();
+  await expect(
+    page
+      .getByRole("region", { name: "Content", exact: true })
+      .getByText(title, { exact: true })
+  ).toBeVisible();
+});
+
+test("owner archives an Inbox Item and reopens it from Archive", async ({
+  page,
+}) => {
+  const title = `Archived note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const archive = page.getByRole("button", { name: "Archive", exact: true });
+  await archive.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Archive Item" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(archive).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.route(
+    "**/api/rpc/items/archive",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to archive Item. Try again."
+  );
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Archive", exact: true })
+    .click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.reload();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Content", exact: true })
+      .getByText(title, { exact: true })
+  ).toBeVisible();
+});
