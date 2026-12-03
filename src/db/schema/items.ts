@@ -3,6 +3,7 @@ import {
   check,
   customType,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -62,6 +63,8 @@ export const item = pgTable(
     description: text(),
     usage: text(),
     scope: text(),
+    compatibility: text(),
+    revision: integer().notNull().default(0),
     agentDescription: text("agent_description"),
     agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
     itemType: itemType("item_type"),
@@ -91,6 +94,20 @@ export const item = pgTable(
 
 export const itemAsset = pgTable(
   "item_asset",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => asset.id),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
+);
+// Retain previous attachments for undo/re-add without exposing them in Content.
+// Permanent Item deletion considers both current and retained references.
+export const itemRetainedAsset = pgTable(
+  "item_retained_asset",
   {
     itemId: uuid("item_id")
       .notNull()

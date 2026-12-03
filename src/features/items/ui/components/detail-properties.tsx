@@ -81,10 +81,14 @@ const Sources = ({ sources }: { sources: ItemDetail["sources"] }) => (
 const UsageAndScope = ({
   usage,
   scope,
-}: Pick<ItemDetail, "usage" | "scope">) => (
+  compatibility,
+}: Pick<ItemDetail, "usage" | "scope" | "compatibility">) => (
   <>
     {usage !== null && <Property label="Usage">{usage}</Property>}
     {scope !== null && <Property label="Scope">{scope}</Property>}
+    {compatibility !== null && (
+      <Property label="Compatibility">{compatibility}</Property>
+    )}
   </>
 );
 
@@ -93,7 +97,9 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
   const showUsage =
-    (detail.usage !== null || detail.scope !== null) &&
+    (detail.usage !== null ||
+      detail.scope !== null ||
+      detail.compatibility !== null) &&
     containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
     <>
@@ -104,7 +110,11 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               {showSources && <Sources sources={detail.sources} />}
               {showUsage && (
                 <dl className="space-y-3">
-                  <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                  <UsageAndScope
+                    usage={detail.usage}
+                    scope={detail.scope}
+                    compatibility={detail.compatibility}
+                  />
                 </dl>
               )}
             </CardContent>
@@ -144,7 +154,14 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 </Property>
               )}
               {!showUsage && (
-                <UsageAndScope usage={detail.usage} scope={detail.scope} />
+                <UsageAndScope
+                  usage={detail.usage}
+                  scope={detail.scope}
+                  compatibility={detail.compatibility}
+                />
+              )}
+              {detail.tags.length > 0 && (
+                <Property label="Tags">{detail.tags.join(", ")}</Property>
               )}
               <Property label="Origin">{formatOrigin(detail.origin)}</Property>
               <Property label="Created">

@@ -1041,6 +1041,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(after).toEqual({
         ...before,
         updatedAt: after.updatedAt,
+        revision: before.revision + 1,
         memberships: [{ collectionId: design.id, path: "Design" }],
       });
       const designItems = await reader.collections.listItems({ id: design.id });
@@ -2569,6 +2570,195 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await libraryClient(second.headers).library.open()).toEqual({
         id: ownerId,
       });
+    });
+    test("Item edits advance Revision, preserve Memberships and reject stale owner writes", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Edit targets"
+      );
+      const created = await writer.items.capture({
+        title: "Editable original",
+        content: { kind: "text", text: "Original content" },
+        collectionIds: [design.id, child.id],
+      });
+      const original = await reader.items.detail({ id: created.id });
+      const result = await writer.items.update({
+        id: original.id,
+        revision: original.revision,
+        title: "Edited title",
+        description: "Short description",
+        itemType: "Recipe",
+        notes: "Personal notes",
+        tags: ["updated", "recipe"],
+        usage: "Usage example",
+        scope: "Project scope",
+        compatibility: "Bun",
+        sources: [{ project: "Project", commit: "abc", document: "README" }],
+      });
+      expect(result.revision).toBe(original.revision + 1);
+      const edited = await reader.items.detail({ id: original.id });
+      expect(edited).toMatchObject({
+        title: "Edited title",
+        description: "Short description",
+        itemType: "Recipe",
+        notes: "Personal notes",
+        tags: ["updated", "recipe"],
+        usage: "Usage example",
+        scope: "Project scope",
+        compatibility: "Bun",
+        sources: [{ project: "Project", commit: "abc", document: "README" }],
+        content: original.content,
+        memberships: original.memberships,
+        relationships: original.relationships,
+      });
+      expect(edited.updatedAt >= original.updatedAt).toBe(true);
+      expect(
+        writer.items.update({
+          id: original.id,
+          revision: original.revision,
+          title: "Stale edit",
+        })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(
+        fixture.libraryClient(fixture.otherSession.headers).items.update({
+          id: original.id,
+          revision: result.revision,
+          title: "Not owner",
+        })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(await reader.items.detail({ id: original.id })).toEqual(edited);
+    });
+
+    test("Content edits replace targeted original bytes and preserve other attachments and Relationships", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const originalBytes = new Uint8Array([239, 187, 191, 97, 13, 10]);
+      const created = await writer.items.capture({
+        title: "Editable source files",
+        content: [
+          { kind: "file", file: new File([originalBytes], "source.ts") },
+          { kind: "file", file: new File([fixture.original], "keep.bin") },
+        ],
+        collectionIds: [],
+      });
+      const other = await writer.items.capture({
+        title: "Related record",
+        content: { kind: "text", text: "Related" },
+        collectionIds: [],
+      });
+      await writer.items.addRelationship({
+        sourceItemId: created.id,
+        targetItemId: other.id,
+        type: "related to",
+      });
+      const original = await reader.items.detail({ id: created.id });
+      const [source, keep] = assetReferences(original.content);
+      if (!source || !keep) {
+        throw new Error("Expected source and attachment");
+      }
+      const bytes = new Uint8Array([239, 187, 191, 98, 13, 10]);
+      const update = {
+        id: original.id,
+        revision: original.revision,
+        content: {
+          document: original.content,
+          files: [
+            { assetId: source.assetId, file: new File([bytes], "source.ts") },
+          ],
+        },
+      };
+      const keysBefore = await fixture.storedKeys();
+      const failures = new URL("/__test_fail_put", serverEnv.S3_ENDPOINT);
+      await fetch(failures, { method: "PUT" });
+      try {
+        expect(await safe(writer.items.update(update))).toMatchObject({
+          error: { code: "INTERNAL_SERVER_ERROR" },
+        });
+      } finally {
+        await fetch(failures, { method: "DELETE" });
+      }
+      expect(await reader.items.detail({ id: original.id })).toEqual(original);
+      expect(await fixture.storedKeys()).toEqual(keysBefore);
+      await writer.items.update(update);
+      const edited = await reader.items.detail({ id: original.id });
+      const [replacement, retained] = assetReferences(edited.content);
+      expect(replacement?.assetId).not.toBe(source.assetId);
+      expect(retained).toEqual(keep);
+      expect(edited.relationships).toEqual(original.relationships);
+      expect(edited.memberships).toEqual(original.memberships);
+      const download = async (id: string) => {
+        const response = await downloadAsset(
+          new Request(`http://localhost/api/assets/${id}`, {
+            headers: second.headers,
+          }),
+          id
+        );
+        expect(response.status).toBe(200);
+        return new Uint8Array(await response.arrayBuffer());
+      };
+      if (!replacement) {
+        throw new Error("Missing replacement");
+      }
+      expect(await download(replacement.assetId)).toEqual(bytes);
+      expect(await download(keep.assetId)).toEqual(fixture.original);
+      const related = await reader.items.detail({ id: other.id });
+      expect(
+        writer.items.update({
+          id: other.id,
+          revision: related.revision,
+          content: { document: original.content, files: [] },
+        })
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await writer.items.update({
+        id: original.id,
+        revision: edited.revision,
+        content: { document: original.content, files: [] },
+      });
+      const restored = await reader.items.detail({ id: original.id });
+      expect(restored.content).toEqual(original.content);
+      expect(await download(source.assetId)).toEqual(originalBytes);
+      const newId = crypto.randomUUID();
+      const addedBytes = new Uint8Array([65, 10, 66]);
+      await writer.items.update({
+        id: original.id,
+        revision: restored.revision,
+        content: {
+          document: {
+            ...restored.content,
+            doc: {
+              ...restored.content.doc,
+              content: [
+                ...restored.content.doc.content,
+                {
+                  type: "file",
+                  attrs: {
+                    assetId: newId,
+                    filename: "added.txt",
+                    mediaType: "text/plain",
+                    size: addedBytes.length,
+                  },
+                },
+              ],
+            },
+          },
+          files: [
+            { assetId: newId, file: new File([addedBytes], "added.txt") },
+          ],
+        },
+      });
+      const expanded = await reader.items.detail({ id: original.id });
+      const refs = assetReferences(expanded.content);
+      const [originalRef, keepRef, added] = refs;
+      expect([originalRef, keepRef]).toEqual([source, keep]);
+      if (!added) {
+        throw new Error("Missing added attachment");
+      }
+      expect(added.assetId).not.toBe(newId);
+      expect(await download(added.assetId)).toEqual(addedBytes);
     });
   }
 );

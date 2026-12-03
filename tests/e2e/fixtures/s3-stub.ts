@@ -3,6 +3,7 @@
 // DELETE) and ListObjectsV2 for storage assertions. Real deployments use
 // Cloudflare R2.
 const endpoint = new URL(Bun.env.S3_ENDPOINT ?? "http://127.0.0.1:9100");
+let failPut = false;
 const objects = new Map<string, ArrayBuffer>();
 
 const escapeXml = (value: string) =>
@@ -29,6 +30,10 @@ Bun.serve({
   port: Number(endpoint.port),
   fetch: async (request) => {
     const url = new URL(request.url);
+    if (url.pathname === "/__test_fail_put") {
+      failPut = request.method === "PUT";
+      return new Response(null, { status: 204 });
+    }
     const [bucket = "", ...rest] = decodeURIComponent(url.pathname)
       .slice(1)
       .split("/");
@@ -42,6 +47,9 @@ Bun.serve({
     const id = `${bucket}/${key}`;
     switch (request.method) {
       case "PUT": {
+        if (failPut) {
+          return new Response("Access denied", { status: 403 });
+        }
         objects.set(id, await request.arrayBuffer());
         return new Response(null, { headers: { ETag: '"stub"' } });
       }

@@ -95,3 +95,5 @@ Collection deletion adds an impact preview and confirmation using the existing A
 The Collection and Item Detail layout refinement reuses the Library toolbar, the existing Item/Empty controls, and an always-visible Membership panel. The measured total remains approximately 704 KiB; the gzip budget is 705 KiB.
 
 Typed Item Relationships activate the installed shadcn Base UI Combobox for searchable, keyboard-accessible target selection. The measured total emitted gzip JS/CSS is approximately 726 KiB; the budget is 728 KiB.
+
+Item editing activates the lazy CodeMirror 6 source-file editor, the shared autosave runtime and the shared Content editor on existing Items. The measured total emitted gzip JS/CSS is approximately 835.3 KiB; the budget is 840 KiB. CodeMirror loads only when opening the independent source-file editor.

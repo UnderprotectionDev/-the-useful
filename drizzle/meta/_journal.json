@@ -71,6 +71,13 @@
       "when": 1796283832187,
       "tag": "0009_trash_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796284309641,
+      "tag": "0010_edit_item",
+      "breakpoints": true
     }
   ]
 }
