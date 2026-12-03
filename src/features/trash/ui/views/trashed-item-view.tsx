@@ -7,7 +7,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { DetailContent, DetailProperties } from "@/features/items/public";
+import {
+  DetailContent,
+  DetailProperties,
+  PermanentDeleteDialog,
+} from "@/features/items/public";
 import { RestoreItemDialog } from "@/features/trash/ui/components/restore-item-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -47,6 +51,11 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <RestoreItemDialog detail={detail} refreshing={isFetching} />
+            <PermanentDeleteDialog
+              id={detail.id}
+              title={detail.title}
+              refreshing={isFetching}
+            />
           </div>
         }
         badge={
