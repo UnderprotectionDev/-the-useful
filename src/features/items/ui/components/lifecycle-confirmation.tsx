@@ -18,6 +18,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
 
+// Conflict and missing-Item messages explain why the action no longer applies.
+export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof ORPCError &&
+  (error.code === "CONFLICT" || error.code === "NOT_FOUND")
+    ? error.message
+    : fallback;
+
 interface ConfirmationProps<TData, TError, TInput> {
   action: string;
   title: string;
@@ -91,11 +98,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         {children}
         {mutation.isError && (
           <p role="alert" className="text-sm text-destructive">
-            {mutation.error instanceof ORPCError &&
-            (mutation.error.code === "CONFLICT" ||
-              mutation.error.code === "NOT_FOUND")
-              ? mutation.error.message
-              : failureMessage}
+            {lifecycleErrorMessage(mutation.error, failureMessage)}
           </p>
         )}
         <AlertDialogFooter>

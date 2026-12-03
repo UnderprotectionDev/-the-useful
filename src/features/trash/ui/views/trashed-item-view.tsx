@@ -12,6 +12,7 @@ import {
   DetailProperties,
   PermanentDeleteDialog,
 } from "@/features/items/public";
+import { previousLifecycleLabels } from "@/features/items/schemas";
 import { RestoreItemDialog } from "@/features/trash/ui/components/restore-item-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -62,8 +63,7 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
           <>
             <Badge variant="secondary">Trashed</Badge>
             <Badge variant="outline">
-              Previously{" "}
-              {detail.previousLifecycle === "active" ? "Active" : "Archived"}
+              Previously {previousLifecycleLabels[detail.previousLifecycle]}
             </Badge>
           </>
         }

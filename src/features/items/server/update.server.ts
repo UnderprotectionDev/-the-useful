@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
+import type { DatabaseTransaction } from "@/db/client.server";
 import {
   item,
   itemAsset,
@@ -12,6 +13,7 @@ import {
   retainedAssetMetadata,
   withCaptureAssets,
 } from "@/features/assets/public.server";
+import type { ContentDocument } from "@/features/items/content/schema";
 import {
   assetNodes,
   assetReferences,
@@ -36,6 +38,124 @@ const checkRevision = (
     });
   }
   return entry;
+};
+
+type PreparedAsset = Parameters<
+  Parameters<typeof withCaptureAssets>[2]
+>[0][number];
+
+// Resolve every attachment in the submitted Content to stored metadata, then
+// move removed attachments to the Item's retained files.
+const reconcileContentAssets = async ({
+  tx,
+  ownerId,
+  id,
+  canonical,
+  draft,
+  byDraft,
+  persist,
+}: {
+  tx: DatabaseTransaction;
+  ownerId: string;
+  id: string;
+  canonical: typeof item.$inferSelect;
+  draft: ContentDocument;
+  byDraft: Map<string, PreparedAsset | undefined>;
+  persist: (tx: DatabaseTransaction) => Promise<void>;
+}) => {
+  const existingIds = [
+    ...new Set(assetReferences(draft).map(({ assetId }) => assetId)),
+  ].filter((assetId) => !byDraft.has(assetId));
+  const current = await tx
+    .select({ assetId: itemAsset.assetId })
+    .from(itemAsset)
+    .where(eq(itemAsset.itemId, id));
+  const retained = await tx
+    .select({ assetId: itemRetainedAsset.assetId })
+    .from(itemRetainedAsset)
+    .where(eq(itemRetainedAsset.itemId, id));
+  const allowed = new Set(
+    [...current, ...retained].map(({ assetId }) => assetId)
+  );
+  if (existingIds.some((assetId) => !allowed.has(assetId))) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "An attachment is no longer available.",
+    });
+  }
+  // The existing canonical Content also covers legacy assets whose
+  // metadata predates the current storage inspector.
+  const currentNodes = new Map(
+    assetNodes(canonical.content).map(({ type, attrs }) => [
+      attrs.assetId,
+      { ...attrs, kind: type },
+    ])
+  );
+  const existingMetadata = new Map(
+    await Promise.all(
+      existingIds.map(
+        async (assetId) =>
+          [
+            assetId,
+            currentNodes.get(assetId) ??
+              (await retainedAssetMetadata(tx, ownerId, assetId)),
+          ] as const
+      )
+    )
+  );
+  const document = contentDocument.parse({
+    ...draft,
+    doc: {
+      ...draft.doc,
+      content: draft.doc.content.map((node) =>
+        mapContentAssets(node, (attachment) => {
+          const stored =
+            byDraft.get(attachment.attrs.assetId) ??
+            existingMetadata.get(attachment.attrs.assetId);
+          if (!stored) {
+            throw new ORPCError("BAD_REQUEST", {
+              message: "An attachment is no longer available.",
+            });
+          }
+          return {
+            type: stored.kind,
+            attrs: {
+              ...attachment.attrs,
+              assetId: stored.assetId,
+              filename: stored.filename,
+              mediaType: stored.mediaType,
+              size: stored.size,
+            },
+          };
+        })
+      ),
+    },
+  });
+  await persist(tx);
+  await tx.delete(itemAsset).where(eq(itemAsset.itemId, id));
+  const refs = [
+    ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
+  ];
+  const removed = current.filter(({ assetId }) => !refs.includes(assetId));
+  if (removed.length > 0) {
+    await tx
+      .insert(itemRetainedAsset)
+      .values(removed.map(({ assetId }) => ({ itemId: id, assetId })))
+      .onConflictDoNothing();
+  }
+  if (refs.length > 0) {
+    await tx
+      .delete(itemRetainedAsset)
+      .where(
+        and(
+          eq(itemRetainedAsset.itemId, id),
+          inArray(itemRetainedAsset.assetId, refs)
+        )
+      );
+    await tx
+      .insert(itemAsset)
+      .values(refs.map((assetId) => ({ itemId: id, assetId })));
+  }
+  return document;
 };
 
 export const update = ownerProcedure
@@ -75,107 +195,17 @@ export const update = ownerProcedure
           const byDraft = new Map(
             files.map(({ assetId }, index) => [assetId, prepared[index]])
           );
-          let document: typeof item.$inferSelect.content | undefined;
-          if (draft?.success) {
-            const existingIds = [
-              ...new Set(
-                assetReferences(draft.data).map(({ assetId }) => assetId)
-              ),
-            ].filter((assetId) => !byDraft.has(assetId));
-            const current = await tx
-              .select({ assetId: itemAsset.assetId })
-              .from(itemAsset)
-              .where(eq(itemAsset.itemId, id));
-            const retained = await tx
-              .select({ assetId: itemRetainedAsset.assetId })
-              .from(itemRetainedAsset)
-              .where(eq(itemRetainedAsset.itemId, id));
-            const allowed = new Set(
-              [...current, ...retained].map(({ assetId }) => assetId)
-            );
-            if (existingIds.some((assetId) => !allowed.has(assetId))) {
-              throw new ORPCError("BAD_REQUEST", {
-                message: "An attachment is no longer available.",
-              });
-            }
-            // The existing canonical Content also covers legacy assets whose
-            // metadata predates the current storage inspector.
-            const currentNodes = new Map(
-              assetNodes(canonical.content).map(({ type, attrs }) => [
-                attrs.assetId,
-                { ...attrs, kind: type },
-              ])
-            );
-            const existingMetadata = new Map(
-              await Promise.all(
-                existingIds.map(
-                  async (assetId) =>
-                    [
-                      assetId,
-                      currentNodes.get(assetId) ??
-                        (await retainedAssetMetadata(tx, ownerId, assetId)),
-                    ] as const
-                )
-              )
-            );
-            document = contentDocument.parse({
-              ...draft.data,
-              doc: {
-                ...draft.data.doc,
-                content: draft.data.doc.content.map((node) =>
-                  mapContentAssets(node, (attachment) => {
-                    const stored =
-                      byDraft.get(attachment.attrs.assetId) ??
-                      existingMetadata.get(attachment.attrs.assetId);
-                    if (!stored) {
-                      throw new ORPCError("BAD_REQUEST", {
-                        message: "An attachment is no longer available.",
-                      });
-                    }
-                    return {
-                      type: stored.kind,
-                      attrs: {
-                        ...attachment.attrs,
-                        assetId: stored.assetId,
-                        filename: stored.filename,
-                        mediaType: stored.mediaType,
-                        size: stored.size,
-                      },
-                    };
-                  })
-                ),
-              },
-            });
-            await persist(tx);
-            await tx.delete(itemAsset).where(eq(itemAsset.itemId, id));
-            const refs = [
-              ...new Set(
-                assetReferences(document).map(({ assetId }) => assetId)
-              ),
-            ];
-            const removed = current.filter(
-              ({ assetId }) => !refs.includes(assetId)
-            );
-            if (removed.length > 0) {
-              await tx
-                .insert(itemRetainedAsset)
-                .values(removed.map(({ assetId }) => ({ itemId: id, assetId })))
-                .onConflictDoNothing();
-            }
-            if (refs.length > 0) {
-              await tx
-                .delete(itemRetainedAsset)
-                .where(
-                  and(
-                    eq(itemRetainedAsset.itemId, id),
-                    inArray(itemRetainedAsset.assetId, refs)
-                  )
-                );
-              await tx
-                .insert(itemAsset)
-                .values(refs.map((assetId) => ({ itemId: id, assetId })));
-            }
-          }
+          const document = draft?.success
+            ? await reconcileContentAssets({
+                tx,
+                ownerId,
+                id,
+                canonical,
+                draft: draft.data,
+                byDraft,
+                persist,
+              })
+            : undefined;
           if (sources !== undefined) {
             const previous = await tx
               .select()

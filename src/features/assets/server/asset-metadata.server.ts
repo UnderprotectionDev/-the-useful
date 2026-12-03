@@ -4,15 +4,11 @@ import sharp from "sharp";
 import {
   decodeOriginalText,
   isTextMediaType,
+  textEncodingOf,
 } from "@/features/assets/text-file";
 
 const detectTextEncoding = (bytes: Uint8Array) => {
-  let encoding = "utf-8";
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    encoding = "utf-16le";
-  } else if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-    encoding = "utf-16be";
-  }
+  const { encoding } = textEncodingOf(bytes);
   try {
     decodeOriginalText(bytes, encoding);
     return encoding;

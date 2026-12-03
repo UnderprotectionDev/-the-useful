@@ -22,6 +22,7 @@ import type {
   ContentDocument,
   LinkMetadata,
   Origin,
+  PreviousLifecycle,
 } from "@/features/items/schemas";
 
 import { asset } from "./assets";
@@ -71,9 +72,8 @@ export const item = pgTable(
     stance: stance().notNull().default("unspecified"),
     tags: text().array().notNull().default([]),
     lifecycle: lifecycle().notNull().default("active"),
-    previousLifecycle: lifecycle("previous_lifecycle").$type<
-      "active" | "archived"
-    >(),
+    previousLifecycle:
+      lifecycle("previous_lifecycle").$type<PreviousLifecycle>(),
     maturity: maturity().notNull().default("raw"),
     validity: validity().notNull().default("unspecified"),
     origin: text().$type<Origin>().notNull().default("user"),

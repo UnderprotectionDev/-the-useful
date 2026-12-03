@@ -38,33 +38,29 @@ const defaults = (detail: ItemDetail) => ({
 type Draft = ReturnType<typeof defaults>;
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+const changed = <T>(next: T, previous: T) =>
+  next === previous ? undefined : next;
+const changedOptional = (next: string, previous: string) =>
+  next === previous ? undefined : next || null;
 const patch = (value: Draft, old: Draft) => ({
-  title: value.title === old.title ? undefined : value.title,
-  description:
-    value.description === old.description
-      ? undefined
-      : value.description || null,
-  itemType: value.itemType === old.itemType ? undefined : value.itemType,
-  notes: value.notes === old.notes ? undefined : value.notes,
-  tags: value.tags === old.tags ? undefined : value.tags.split(","),
-  usage: value.usage === old.usage ? undefined : value.usage || null,
-  scope: value.scope === old.scope ? undefined : value.scope || null,
-  compatibility:
-    value.compatibility === old.compatibility
-      ? undefined
-      : value.compatibility || null,
+  title: changed(value.title, old.title),
+  description: changedOptional(value.description, old.description),
+  itemType: changed(value.itemType, old.itemType),
+  notes: changed(value.notes, old.notes),
+  tags: changed(value.tags, old.tags)?.split(","),
+  usage: changedOptional(value.usage, old.usage),
+  scope: changedOptional(value.scope, old.scope),
+  compatibility: changedOptional(value.compatibility, old.compatibility),
   sources: same(value.sources, old.sources)
     ? undefined
     : value.sources.map(({ draftId: _draftId, ...source }) => source),
 });
 
 export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
-  // oxlint-disable-next-line react/hook-use-state -- Immutable edit-session snapshot.
-  const [initial, _setInitial] = useState(() => defaults(detail));
-  // oxlint-disable-next-line react/hook-use-state -- Preserve editor initialization across refetches.
-  const [initialContent, _setInitialContent] = useState(() => ({
-    document: detail.content,
-    files: [],
+  // oxlint-disable-next-line react/hook-use-state -- Immutable edit-session snapshot; refetches must not reset the form or editor.
+  const [{ initial, initialContent }, _setSession] = useState(() => ({
+    initial: defaults(detail),
+    initialContent: { document: detail.content, files: [] },
   }));
   const acknowledged = useRef({
     metadata: initial,
@@ -118,6 +114,13 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       isRunning: state.isRunning,
     })
   );
+  const autosave = (submit: () => Promise<void>) => {
+    if (queue.state.isRunning) {
+      debounce.maybeExecute(() => {
+        queue.addItem(submit);
+      });
+    }
+  };
   const snapshot = (): z.input<typeof editDocument> | null => {
     if (generation.current === acknowledged.current.generation) {
       return null;
@@ -186,13 +189,9 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     onSubmitMeta: { close: false },
     listeners: {
       onChange: ({ formApi }) => {
-        if (queue.state.isRunning) {
-          debounce.maybeExecute(() => {
-            queue.addItem(async () => {
-              await formApi.handleSubmit({ close: false });
-            });
-          });
-        }
+        autosave(async () => {
+          await formApi.handleSubmit({ close: false });
+        });
       },
     },
     onSubmit: async ({ value, formApi, meta }) => {
@@ -238,13 +237,9 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   }, [start, stop]);
   const contentChanged = () => {
     generation.current += 1;
-    if (queue.state.isRunning) {
-      debounce.maybeExecute(() => {
-        queue.addItem(async () => {
-          await form.handleSubmit({ close: false });
-        });
-      });
-    }
+    autosave(async () => {
+      await form.handleSubmit({ close: false });
+    });
   };
   const fileChanged = (assetId: string, file: File) => {
     fileEdits.current.set(assetId, file);

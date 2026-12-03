@@ -1,10 +1,10 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { ArchiveRestore } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
+import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const UnarchiveItemButton = ({
@@ -35,11 +35,10 @@ export const UnarchiveItemButton = ({
       </Button>
       {mutation.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {mutation.error instanceof ORPCError &&
-          (mutation.error.code === "CONFLICT" ||
-            mutation.error.code === "NOT_FOUND")
-            ? mutation.error.message
-            : "Unable to unarchive Item. Try again."}
+          {lifecycleErrorMessage(
+            mutation.error,
+            "Unable to unarchive Item. Try again."
+          )}
         </p>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
@@ -9,6 +9,8 @@ import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail, trashedItemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { visibleIn } from "./item-record.server";
+import type { ItemVisibility } from "./item-record.server";
 import { relationshipReferences } from "./relationship-record.server";
 import {
   serializeStoredSource,
@@ -18,7 +20,7 @@ import {
 const readDetail = async (
   ownerId: string,
   id: string,
-  visibility: "library" | "trash"
+  visibility: ItemVisibility
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -29,13 +31,7 @@ const readDetail = async (
       .select()
       .from(item)
       .where(
-        and(
-          eq(item.id, id),
-          eq(item.ownerId, ownerId),
-          visibility === "trash"
-            ? eq(item.lifecycle, "trashed")
-            : ne(item.lifecycle, "trashed")
-        )
+        and(eq(item.id, id), eq(item.ownerId, ownerId), visibleIn(visibility))
       );
     if (!entry) {
       throw new ORPCError("NOT_FOUND", { message: "Item not found." });

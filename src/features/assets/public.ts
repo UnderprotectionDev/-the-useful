@@ -1,1 +1,5 @@
-export { decodeOriginalText, isTextMediaType } from "./text-file";
+export {
+  decodeOriginalText,
+  isTextMediaType,
+  textEncodingOf,
+} from "./text-file";

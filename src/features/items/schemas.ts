@@ -252,6 +252,11 @@ export const itemDetail = capturedItem
 export type ItemDetail = z.infer<typeof itemDetail>;
 
 const previousLifecycle = z.enum(["active", "archived"]);
+export type PreviousLifecycle = z.infer<typeof previousLifecycle>;
+export const previousLifecycleLabels = {
+  active: "Active",
+  archived: "Archived",
+} as const satisfies Record<PreviousLifecycle, string>;
 export const trashedItemDetail = itemDetail.extend({
   lifecycle: z.literal("trashed"),
   previousLifecycle,

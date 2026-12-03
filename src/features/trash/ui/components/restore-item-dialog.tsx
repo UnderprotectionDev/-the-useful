@@ -6,6 +6,7 @@ import {
   LifecycleConfirmation,
   useInvalidateItemLifecycle,
 } from "@/features/items/public";
+import { previousLifecycleLabels } from "@/features/items/schemas";
 import type { trashedItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -44,9 +45,9 @@ export const RestoreItemDialog = ({
       description={
         <>
           Restore <strong className="wrap-anywhere">{title}</strong> to{" "}
-          {previousLifecycle === "active" ? "Active" : "Archived"}? It will
-          return to {destination}. Content, files and surviving Relationships
-          will be preserved.
+          {previousLifecycleLabels[previousLifecycle]}? It will return to{" "}
+          {destination}. Content, files and surviving Relationships will be
+          preserved.
         </>
       }
     >

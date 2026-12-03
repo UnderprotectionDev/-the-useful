@@ -20,6 +20,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { previousLifecycleLabels } from "@/features/items/schemas";
 import { PendingDeletionCleanup } from "@/features/trash/ui/components/pending-deletion-cleanup";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -94,9 +95,7 @@ export const TrashView = () => {
                     </Link>
                     <Badge variant="outline">
                       Previously{" "}
-                      {entry.previousLifecycle === "active"
-                        ? "Active"
-                        : "Archived"}
+                      {previousLifecycleLabels[entry.previousLifecycle]}
                     </Badge>
                     {entry.itemType !== null && (
                       <Badge variant="secondary">{entry.itemType}</Badge>

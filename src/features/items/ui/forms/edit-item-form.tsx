@@ -46,8 +46,6 @@ export const EditItemForm = ({
   detail: ItemDetail;
   onClose: () => void;
 }) => {
-  // oxlint-disable-next-line react/hook-use-state -- Keep the edit session stable across refetches.
-  const [session, _setSession] = useState(detail);
   const {
     form,
     editor,
@@ -60,7 +58,7 @@ export const EditItemForm = ({
     blocker,
     contentChanged,
     fileChanged,
-  } = useEditItemForm(session, onClose);
+  } = useEditItemForm(detail, onClose);
   const [ready, setReady] = useState(false);
   const [showSourceFiles, setShowSourceFiles] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -68,7 +66,7 @@ export const EditItemForm = ({
   const errors = useSelector(form.store, (state) => state.errors);
   const sourceFiles = [
     ...new Map(
-      assetReferences(session.content)
+      assetReferences(initialContent.document)
         .filter(({ mediaType }) => isTextMediaType(mediaType))
         .map((file) => [file.assetId, file])
     ).values(),
