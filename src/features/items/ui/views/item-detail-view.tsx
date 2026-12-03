@@ -13,6 +13,7 @@ import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-d
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
+import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
@@ -56,13 +57,20 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           </>
         }
         actions={
-          detail.lifecycle === "active" && (
-            <ArchiveItemDialog
+          <div className="flex flex-wrap gap-2">
+            {detail.lifecycle === "active" && (
+              <ArchiveItemDialog
+                id={detail.id}
+                title={detail.title}
+                refreshing={isFetching}
+              />
+            )}
+            <TrashItemDialog
               id={detail.id}
               title={detail.title}
               refreshing={isFetching}
             />
-          )
+          </div>
         }
       />
       <PageColumns>

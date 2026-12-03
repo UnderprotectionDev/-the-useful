@@ -2300,3 +2300,72 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
       .getByText(title, { exact: true })
   ).toBeVisible();
 });
+
+test("owner moves an Archived Item to Trash with confirmation and can open it only there", async ({
+  page,
+}) => {
+  const title = `Trash note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const detailURL = page.url();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  const move = page.getByRole("button", { name: "Move to Trash" });
+  await move.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Move to Trash" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(move).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.route(
+    "**/api/rpc/items/trash",
+    async (route) => {
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Unable to move Item to Trash. Try again."
+  );
+  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  const link = page.getByRole("link", { name: title, exact: true });
+  await expect(link).toBeVisible();
+  await expect(link.locator("..")).toContainText("Previously Archived");
+  await link.click();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Content" }).getByText(title)
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByText("Previously Archived", { exact: true })
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Archive", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page.goto(detailURL);
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toHaveCount(0);
+});

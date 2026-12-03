@@ -17,6 +17,7 @@ export const listItemSummaries = async (
       itemType: item.itemType,
       description: item.description,
       createdAt: item.createdAt,
+      previousLifecycle: item.previousLifecycle,
     })
     .from(item)
     .where(
