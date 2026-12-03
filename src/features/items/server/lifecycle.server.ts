@@ -100,6 +100,39 @@ export const trash = ownerProcedure
     });
   });
 
+export const restore = ownerProcedure
+  .input(z.object({ id: z.uuid() }))
+  .handler(async ({ input: { id }, context }) => {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const ownerId = context.owner.id;
+    await db.transaction(async (tx) => {
+      await lockItem(tx, ownerId, id);
+      const [updated] = await tx
+        .update(item)
+        .set({
+          lifecycle: sql`${item.previousLifecycle}`,
+          previousLifecycle: null,
+        })
+        .where(
+          and(
+            eq(item.id, id),
+            eq(item.ownerId, ownerId),
+            eq(item.lifecycle, "trashed")
+          )
+        )
+        .returning({ id: item.id });
+      if (!updated) {
+        throw new ORPCError("CONFLICT", {
+          message: "Only Trashed Items can be restored.",
+        });
+      }
+      await touchItem(tx, ownerId, id);
+    });
+  });
+
 export const trashed = ownerProcedure
   .output(z.array(trashedItemSummary))
   .handler(async ({ context }) => {

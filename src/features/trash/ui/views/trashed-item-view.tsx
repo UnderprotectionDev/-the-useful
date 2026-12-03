@@ -12,6 +12,7 @@ import {
   DetailProperties,
   PermanentDeleteDialog,
 } from "@/features/items/public";
+import { RestoreItemDialog } from "@/features/trash/ui/components/restore-item-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const TrashedItemView = ({ itemId }: { itemId: string }) => {
@@ -48,11 +49,14 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
         title={detail.title}
         description={detail.description ?? undefined}
         actions={
-          <PermanentDeleteDialog
-            id={detail.id}
-            title={detail.title}
-            refreshing={isFetching}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <RestoreItemDialog detail={detail} refreshing={isFetching} />
+            <PermanentDeleteDialog
+              id={detail.id}
+              title={detail.title}
+              refreshing={isFetching}
+            />
+          </div>
         }
         badge={
           <>

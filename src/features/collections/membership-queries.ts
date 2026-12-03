@@ -6,6 +6,7 @@ export const membershipQueryKeys = (itemId?: string) => [
   itemId === undefined
     ? rpcQuery.items.detail.key()
     : rpcQuery.items.detail.key({ input: { id: itemId } }),
+  ...(itemId === undefined ? [rpcQuery.items.trashedDetail.key()] : []),
   rpcQuery.items.inbox.key(),
   rpcQuery.items.relationshipTargets.key(),
   rpcQuery.collections.listItems.key(),

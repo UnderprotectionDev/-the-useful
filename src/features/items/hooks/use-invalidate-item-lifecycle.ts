@@ -4,11 +4,11 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 export const useInvalidateItemLifecycle = (
   id: string,
-  destination: "trash" | "library" | "deleted" = "library"
+  destination: "trash" | "library" | "restore" | "deleted" = "library"
 ) => {
   const client = useQueryClient();
   return async () => {
-    if (destination !== "library") {
+    if (destination === "trash" || destination === "deleted") {
       // Ordinary detail (including inbound Relationship references) is no longer
       // valid. Do not refetch the detail we are navigating away from.
       await client.invalidateQueries({
@@ -16,9 +16,14 @@ export const useInvalidateItemLifecycle = (
         refetchType: "none",
       });
     }
-    if (destination === "deleted") {
+    if (destination === "restore" || destination === "deleted") {
+      // The Item no longer exists in Trash. Permanent deletion also removes
+      // its Relationship references from every other Trashed Item.
       await client.invalidateQueries({
-        queryKey: rpcQuery.items.trashedDetail.key(),
+        queryKey:
+          destination === "restore"
+            ? rpcQuery.items.trashedDetail.key({ input: { id } })
+            : rpcQuery.items.trashedDetail.key(),
         refetchType: "none",
       });
     }
@@ -26,6 +31,7 @@ export const useInvalidateItemLifecycle = (
       ...(destination === "library"
         ? [rpcQuery.items.detail.key({ input: { id } })]
         : [rpcQuery.items.trashed.key()]),
+      ...(destination === "restore" ? [rpcQuery.items.detail.key()] : []),
       ...(destination === "trash" ? [rpcQuery.items.trashedDetail.key()] : []),
       ...(destination === "deleted"
         ? [
