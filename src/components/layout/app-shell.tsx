@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Layers } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { publicEnv } from "@/env";
@@ -12,7 +11,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => (
           to="/"
           className="flex items-center gap-2 font-semibold tracking-tight"
         >
-          <Layers aria-hidden="true" className="size-5 text-primary" />
+          <img alt="" className="size-10 object-contain" src="/logo.svg" />
           {publicEnv.VITE_APP_NAME}
         </Link>
         <nav aria-label="Main navigation" className="flex gap-5 text-sm">
