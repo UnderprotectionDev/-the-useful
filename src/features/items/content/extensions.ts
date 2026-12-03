@@ -14,7 +14,9 @@ import { StarterKit } from "@tiptap/starter-kit";
 
 import {
   allowedStyle,
+  displayTextColor,
   highlightColors,
+  highlightInk,
   textColors,
   textFonts,
   textSizes,
@@ -31,7 +33,17 @@ const restrictedColor = Color.extend({
         color: {
           ...entry.attributes.color,
           parseHTML: (element: HTMLElement) =>
-            allowedStyle(getStyleProperty(element, "color"), textColors),
+            allowedStyle(
+              element.dataset.color ?? getStyleProperty(element, "color"),
+              textColors
+            ),
+          renderHTML: ({ color }: { color?: string | null }) =>
+            typeof color === "string" && color !== ""
+              ? {
+                  "data-color": color,
+                  style: `color: ${displayTextColor(color)}`,
+                }
+              : {},
         },
       },
     }));
@@ -80,6 +92,13 @@ const restrictedHighlight = Highlight.extend({
               getStyleProperty(element, "background-color"),
             highlightColors
           ),
+        renderHTML: ({ color }: { color?: string | null }) =>
+          typeof color === "string" && color !== ""
+            ? {
+                "data-color": color,
+                style: `background-color: ${color}; color: ${highlightInk}`,
+              }
+            : {},
       },
     };
   },

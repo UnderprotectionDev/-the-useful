@@ -8,24 +8,33 @@ Kaynaklar: [PRD](../../PRD.md), [GLOSSARY](../../../GLOSSARY.md), [TECH-STACK](.
 
 ## DS.0 · Decisions
 
-Paper üzerinde seçilecek kararlar; henüz onaylanmış token değeri yoktur.
+Kanonik Paper kaynağı: [The Useful Parts · Design System](https://app.paper.design/file/01M8EF78P0C03YQ3A55HK4REXC/p-1-0). Uygulama eşlemesi: [src/theme.css](../../../src/theme.css) (`src/styles.css` onu içe aktarır). Storybook (`bun run storybook`) canlı token ve primitive workshop'udur. Paper kanonik tasarım kararlarının kaynağı kalır; uygulamada `/design-system` route'u yoktur.
 
 | Karar | Kapsam | Seçilen değer |
 | --- | --- | --- |
-| Görsel yön | Mood, marka, logo | TBD |
-| Renk rolleri | Background, foreground, surface, muted, border, primary, focus, selected | TBD |
-| Semantik renk | Success, warning, danger, info; bağımsız durumlar | TBD |
-| Tema | Light/Dark kapsamı, varsayılan tema | TBD |
-| Tipografi | UI, okuma, mono; font, boyut, weight, line height | TBD |
-| Spacing | Ölçek, kontrol içi, grup ve bölge aralıkları | TBD |
-| Density | Liste satırı, galeri kartı, kontrol ölçüleri | TBD |
-| Layout | Sidebar, okuma alanı, resizable bölgeler, responsive genişlikler | TBD |
-| Shape | Radius, border, elevation | TBD |
-| Icons | Lucide; boyut ve stroke | TBD |
-| Focus | Görünür klavye odağı, tab order | TBD |
-| Motion | Süre, easing, reduced motion | TBD |
-| Data display | Tarih, saat, dosya boyutu, yollar | TBD |
-| Content rendering | Kod teması, Markdown, görsel aspect ratio ve fit | TBD |
+| Görsel yön | Mood, marka, logo | Graphite + Riso inks; içerik renk getirir, pink eylem, focus ve seçili kontrol durumu. |
+| Renk rolleri | Background, foreground, surface, muted, border, primary, focus, selected | Background `#151515`, sidebar `#0E0E0E`, card `#1E1E1E`, popover `#2F2F2F`, selection `#383838`, highlight `#FFFFFF1A` (menü/popover satırı), foreground `#F0F0F0`, primary `#FF48B0`, link `#FF7AC4`. |
+| Semantik renk | Success, warning, danger, info; bağımsız durumlar | Success `#3DBE77`, warning `#FFB511`, destructive `#F65058`; sembol/metin ile birlikte. |
+| Tema | Light/Dark kapsamı, varsayılan tema | Dark only; OS tema seçiminden bağımsız. |
+| Tipografi | UI, okuma, mono; font, boyut, weight, line height | Google Sans Code 7.001; MONO 0 / 1, wght 300–800; caption 11, label 13, body 15, title 17, h2 28, h1 32, display 52. |
+| Spacing | Ölçek, kontrol içi, grup ve bölge aralıkları | 4px taban; 4/8/12/16/20/24/32/48/64px. |
+| Density | Liste satırı, galeri kartı, kontrol ölçüleri | Kontroller 28/32/40px; sidebar satırı 32px, property 36px, table 40px. |
+| Layout | Sidebar, okuma alanı, resizable bölgeler, responsive genişlikler | Sidebar 240px, rail 56px, reading 720px; sm 640, md 900, lg 1200px. |
+| Shape | Radius, border, elevation | 4/6/8/12/16/999px; yüzen katmanlarda shadow-popover/menu. |
+| Icons | Lucide; boyut ve stroke | Lucide stroke 1.75; kontrol 14/16px, empty 20px. |
+| Focus | Görünür klavye odağı, tab order | 2px primary outline + 2px offset; disabled %45. |
+| Motion | Süre, easing, reduced motion | 120ms/180ms; cubic-bezier(0.2, 0, 0, 1); reduced motion. |
+| Data display | Tarih, saat, dosya boyutu, yollar | İngilizce UI; sayılar, tarihler, keycap ve dosya yolları MONO 1. |
+| Content rendering | Kod teması, Markdown, görsel aspect ratio ve fit | Code yüzeyi `#090909`, syntax renk rolleri ve diff token'ları; mevcut Shiki/Tiptap/preview stack. |
+
+### Paper → code yorumları
+
+- Spacing token adı Paper'da piksel değerini gösterir; Tailwind'de `--spacing: 4px` olduğundan Paper 16px → `p-4` / `gap-4`. Shadcn renklerini değiştirmek için semantic CSS değişkenlerini kullan; JSX'e hex renk kopyalama.
+- Foundations tüm Components/Patterns için önceliklidir: Button, Input, Toggle ve menü satırı radius sm (6px); card/popover radius md (8px); dialog/command radius lg (12px); sheet radius xl (16px); checkbox/keycap radius xs (4px). Pill yalnız badge, avatar ve doğal yuvarlak seçim kontrollerine ayrılır. Kontrol yükseklikleri 28/32/40px; sidebar ve diğer navigasyon seçimi neutral selection + ağırlık. Destructive outline, yalnız açık yıkıcı onayda solid Scarlet. Checkbox, Radio, Switch seçili durumu primary pink; pointer hover 4px yumuşak pink halo, klavye focus'u solid 2px offset ring olarak ayrı kalır. Menü, Select, Combobox ve liste popover'ları 6px iç boşluk, `shadow-menu` kenarı ve `highlight` satır vurgusu kullanır. Dialog/form footer'ında ikincil eylem (Cancel) outline, birincil eylem solid pink; tüm metin alanları aynı `border-raised` çerçeveyi kullanır.
+- Pink (`primary`) yalnız birincil eylem, focus ring, seçili Checkbox/Radio/Switch, slider dolgusu ve link içindir; hover, ikon, avatar ve metin seçimi nötr kalır. Hata mesajı metni `text-foreground`; kırmızı sinyal alanın `destructive` çerçevesi veya ikonu ile verilir (destructive metin popover yüzeyinde 4.5:1'in altında kalır). Zengin metin renkleri saklanan değeri `data-color`'da korur, koyu temada okunur tonla gösterilir; highlight metni sabit `#151515`. Toast katmanı popover'ların üstünde, modal dialog'un altındadır.
+- Patterns yalnız sunumu tarif eder. Örnek veri ve akışlar domain davranışını, ADR'leri, izinleri veya ilgili ticket'ları değiştirmez.
+- Workshop, Paper tuvalindeki 6 Foundations, 17 Components ve 7 Patterns artboard'unu gereksinim bazında eşler; birebir canvas sırası/sahte hover ve focus hücreleri yerine gerçek primitive state'leri. Kapsam matrisi `tests/storybook/design-system.spec.ts` içinde static Storybook index ile doğrulanır. Shared primitive story'leri colocated ve meta'da `component` ile bağlı; `autodocs` her story dosyasına açıklama, props tablosu ve story'lerden oluşan bir Docs sayfası üretir. Foundations MDX ve sentetik client-only patterns `.storybook/` altında. Paper metinleri tasarım referansı; keycap ipuçları, renkli yan şeritler veya ikincil solid pink eylemler eklenmez.
+- Vitest browser play/a11y story başına hata seviyesinde çalışır. Static Storybook üzerinde Playwright gerçek CSS state'leri, tema/font, focus ve responsive/axe screenshot baseline'ları sınar. Üretim/development uygulama E2E'leri ayrıdır.
 
 ## Foundations
 

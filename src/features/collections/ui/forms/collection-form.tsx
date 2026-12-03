@@ -58,7 +58,7 @@ const CollectionFormLayout = ({
   return (
     <form
       aria-label={title}
-      className="max-w-md space-y-4 rounded-lg border p-4"
+      className="max-w-md space-y-4 rounded-md border p-4"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -76,7 +76,7 @@ const CollectionFormLayout = ({
       )}
       {children}
       {error !== undefined && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           {error}
         </p>
       )}
@@ -131,7 +131,7 @@ const FieldShell = ({
         "aria-describedby": errorId,
       })}
       {error !== undefined && (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
+        <p id={errorId} role="alert" className="text-sm text-foreground">
           {error}
         </p>
       )}

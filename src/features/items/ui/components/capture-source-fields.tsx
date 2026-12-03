@@ -16,7 +16,7 @@ export const CaptureSourceFields = ({
   onChange: (next: CaptureDraft["sources"][number]) => void;
   onRemove: () => void;
 }) => (
-  <fieldset className="space-y-2 rounded-lg border p-3">
+  <fieldset className="space-y-2 rounded-md border p-3">
     <legend>Source {index + 1}</legend>
     {(["url", "project", "commit", "document"] as const).map((key) => (
       <div className="space-y-1" key={key}>

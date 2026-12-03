@@ -45,9 +45,12 @@ const PaginationLink = ({
   ...props
 }: PaginationLinkProps) => (
   <Button
-    variant={isActive ? "outline" : "ghost"}
+    variant="ghost"
     size={size}
-    className={cn(className)}
+    className={cn(
+      isActive && "bg-selection font-mono font-semibold",
+      className
+    )}
     nativeButton={false}
     render={
       <a

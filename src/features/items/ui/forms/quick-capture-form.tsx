@@ -406,7 +406,7 @@ export const QuickCaptureForm = ({
           {submissionErrors.length > 0 && (
             <div
               role="alert"
-              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-lg border border-destructive bg-destructive/5 p-3 text-destructive"
+              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-md border border-destructive bg-card p-3 text-foreground"
             >
               <p>Correct the following before saving:</p>
               <ul className="list-disc pl-5">
@@ -429,7 +429,7 @@ export const QuickCaptureForm = ({
           {mutation.isError && !duplicate && (
             <p
               role="alert"
-              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-lg border border-destructive bg-destructive/5 p-3 text-destructive"
+              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-md border border-destructive bg-card p-3 text-foreground"
             >
               Unable to save Item. Try again.
             </p>
@@ -441,6 +441,7 @@ export const QuickCaptureForm = ({
             <Button
               type="button"
               variant="outline"
+              size="lg"
               disabled={isSubmitting}
               onClick={onClose}
             >
@@ -449,6 +450,7 @@ export const QuickCaptureForm = ({
             <Button
               ref={saveRef}
               type="submit"
+              size="lg"
               disabled={isSubmitting || !editorReady}
             >
               {isSubmitting ? "Saving…" : copy.submit}

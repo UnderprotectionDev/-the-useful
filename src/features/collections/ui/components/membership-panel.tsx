@@ -152,7 +152,7 @@ const AddMembershipForm = ({
         )}
       </form.Field>
       {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           {membershipError(
             mutation.error,
             "Unable to add Membership. Try again."
@@ -191,7 +191,7 @@ export const MembershipPanel = ({
             <h2 className="flex items-center gap-2 font-semibold">
               <Layers
                 aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-muted-foreground"
               />
               Membership
             </h2>
@@ -212,12 +212,12 @@ export const MembershipPanel = ({
               {memberships.map(({ collectionId, path }) => (
                 <li
                   key={collectionId}
-                  className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/20 p-2"
+                  className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/20 p-2"
                 >
                   <Link
                     to="/collections/$collectionId"
                     params={{ collectionId }}
-                    className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1 text-sm font-medium text-link underline-offset-4 hover:underline focus-visible:focus-ring"
                   >
                     <Folder
                       aria-hidden="true"
@@ -243,7 +243,7 @@ export const MembershipPanel = ({
               ))}
             </ul>
           ) : (
-            <div className="rounded-lg border border-dashed bg-muted/20 p-3">
+            <div className="rounded-md border border-dashed bg-muted/20 p-3">
               <p className="text-sm font-medium">No Collection Membership</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Add this Item to one or more Collections to organize it.
@@ -251,7 +251,7 @@ export const MembershipPanel = ({
             </div>
           )}
           {mutation.isError && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-foreground">
               {membershipError(
                 mutation.error,
                 "Unable to remove Membership. Try again."

@@ -101,7 +101,7 @@ const RemoveNode = ({ props }: { props: NodeViewProps }) => (
 );
 
 export const CodeNodeView = (props: NodeViewProps) => (
-  <NodeViewWrapper className="space-y-2 rounded-lg border p-3">
+  <NodeViewWrapper className="space-y-2 rounded-md border p-3">
     <div contentEditable={false} className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">Code</span>
@@ -123,7 +123,7 @@ export const CodeNodeView = (props: NodeViewProps) => (
 export const LinkNodeView = (props: NodeViewProps) => (
   <NodeViewWrapper
     contentEditable={false}
-    className="flex items-end gap-2 rounded-lg border p-3"
+    className="flex items-end gap-2 rounded-md border p-3"
   >
     <div className="min-w-0 flex-1">
       <AttributeField props={props} name="url" label="Link URL" />
@@ -144,7 +144,7 @@ export const AssetNodeView = ({
   return (
     <NodeViewWrapper
       contentEditable={false}
-      className="space-y-2 rounded-lg border p-3"
+      className="space-y-2 rounded-md border p-3"
     >
       <div className="flex items-center gap-2">
         <FileIcon aria-hidden="true" className="size-4" />

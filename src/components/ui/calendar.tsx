@@ -6,7 +6,12 @@ import {
   ChevronDownIcon,
 } from "lucide-react";
 import * as React from "react";
-import { DayPicker, getDefaultClassNames } from "react-day-picker";
+import {
+  DayPicker,
+  formatDay,
+  getDefaultClassNames,
+  labelDayButton,
+} from "react-day-picker";
 import type {
   ChevronProps,
   DayButton,
@@ -63,6 +68,7 @@ const Calendar = ({
   buttonVariant = "ghost",
   locale,
   formatters,
+  labels,
   components,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
@@ -74,8 +80,14 @@ const Calendar = ({
     <CalendarLocaleContext.Provider value={locale}>
       <DayPicker
         showOutsideDays={showOutsideDays}
+        weekStartsOn={1}
+        labels={{
+          labelDayButton: (date, modifiers, options, dateLib) =>
+            `${formatDay(date, options, dateLib)}, ${labelDayButton(date, modifiers, options, dateLib)}`,
+          ...labels,
+        }}
         className={cn(
-          "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
+          "group/calendar bg-background p-2 [--cell-radius:var(--radius-sm)] [--cell-size:--spacing(8)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
           String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
           String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
           className
@@ -100,12 +112,12 @@ const Calendar = ({
           ),
           button_previous: cn(
             buttonVariants({ variant: buttonVariant }),
-            "size-(--cell-size) p-0 select-none aria-disabled:opacity-50",
+            "size-(--cell-size) p-0 select-none hover:bg-highlight aria-disabled:opacity-disabled",
             defaultClassNames.button_previous
           ),
           button_next: cn(
             buttonVariants({ variant: buttonVariant }),
-            "size-(--cell-size) p-0 select-none aria-disabled:opacity-50",
+            "size-(--cell-size) p-0 select-none hover:bg-highlight aria-disabled:opacity-disabled",
             defaultClassNames.button_next
           ),
           month_caption: cn(
@@ -150,23 +162,26 @@ const Calendar = ({
             defaultClassNames.week_number
           ),
           day: cn(
-            "group/day relative aspect-square h-full w-full rounded-(--cell-radius) p-0 text-center select-none [&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)",
+            "group/day relative aspect-square h-full w-full rounded-(--cell-radius) p-0 text-center font-mono select-none [&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)",
             props.showWeekNumber === true
               ? "[&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)"
               : "[&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)",
             defaultClassNames.day
           ),
           range_start: cn(
-            "relative isolate z-0 rounded-l-(--cell-radius) bg-muted after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-muted",
+            "relative isolate z-0 rounded-l-(--cell-radius) bg-highlight after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-highlight",
             defaultClassNames.range_start
           ),
-          range_middle: cn("rounded-none", defaultClassNames.range_middle),
+          range_middle: cn(
+            "rounded-none bg-highlight",
+            defaultClassNames.range_middle
+          ),
           range_end: cn(
-            "relative isolate z-0 rounded-r-(--cell-radius) bg-muted after:absolute after:inset-y-0 after:left-0 after:w-4 after:bg-muted",
+            "relative isolate z-0 rounded-r-(--cell-radius) bg-highlight after:absolute after:inset-y-0 after:left-0 after:w-4 after:bg-highlight",
             defaultClassNames.range_end
           ),
           today: cn(
-            "rounded-(--cell-radius) bg-muted text-foreground data-[selected=true]:rounded-none",
+            "rounded-(--cell-radius) text-foreground ring-1 ring-ring data-[selected=true]:rounded-none",
             defaultClassNames.today
           ),
           outside: cn(
@@ -224,7 +239,7 @@ const CalendarDayButton = ({
       data-range-end={modifiers.range_end}
       data-range-middle={modifiers.range_middle}
       className={cn(
-        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70",
+        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 text-label leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 hover:bg-highlight data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-foreground data-[range-end=true]:font-semibold data-[range-end=true]:text-background data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-transparent data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-foreground data-[range-start=true]:font-semibold data-[range-start=true]:text-background data-[selected-single=true]:bg-foreground data-[selected-single=true]:font-semibold data-[selected-single=true]:text-background [&>span]:text-caption [&>span]:opacity-70",
         defaultClassNames.day,
         className
       )}

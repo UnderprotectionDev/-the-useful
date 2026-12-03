@@ -97,7 +97,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         </AlertDialogHeader>
         {children}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-foreground">
             {lifecycleErrorMessage(mutation.error, failureMessage)}
           </p>
         )}

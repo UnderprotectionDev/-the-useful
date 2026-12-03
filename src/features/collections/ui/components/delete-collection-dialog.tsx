@@ -77,9 +77,8 @@ export const DeleteCollectionDialog = ({
     >
       <AlertDialogTrigger
         className={buttonVariants({
-          variant: "ghost",
-          className:
-            "ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive",
+          variant: "destructive",
+          className: "ml-auto",
         })}
         disabled={!hydrated}
       >
@@ -121,7 +120,7 @@ export const DeleteCollectionDialog = ({
           </div>
         )}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-foreground">
             {error instanceof ORPCError &&
             (error.code === "CONFLICT" || error.code === "NOT_FOUND")
               ? error.message
@@ -133,7 +132,7 @@ export const DeleteCollectionDialog = ({
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant="destructive-solid"
             disabled={
               !counts ||
               impact.isFetching ||

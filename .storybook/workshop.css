@@ -1,0 +1,7 @@
+/* Emit the app and story utility superset in Tailwind order, without
+   duplicating theme/base rules from styles.css or its production exclusions. */
+@reference "tailwindcss/theme.css";
+@reference "../src/theme.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../src";
+@source "./";

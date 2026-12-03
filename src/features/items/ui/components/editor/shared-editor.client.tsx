@@ -225,7 +225,7 @@ const SharedEditor = ({
         "aria-label": "Content",
         "aria-multiline": "true",
         class:
-          "content-editor min-h-80 space-y-4 px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring ring-inset",
+          "content-editor min-h-80 space-y-4 px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
       },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;
@@ -332,7 +332,7 @@ const SharedEditor = ({
     <fieldset
       disabled={disabled}
       aria-label="Content editor"
-      className="min-w-0 rounded-lg border bg-background"
+      className="min-w-0 rounded-md border bg-background"
       {...dropzone.getRootProps({ role: "group" })}
     >
       <input {...dropzone.getInputProps({ "aria-label": "Choose a file" })} />
@@ -352,7 +352,7 @@ const SharedEditor = ({
         <EditorContent editor={editor} />
       </div>
       {error && (
-        <p role="alert" className="p-2 text-destructive">
+        <p role="alert" className="p-2 text-foreground">
           {error}
         </p>
       )}

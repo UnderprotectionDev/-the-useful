@@ -11,7 +11,7 @@ const Card = ({
     data-slot="card"
     data-size={size}
     className={cn(
-      "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+      "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-md bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-border [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-md *:[img:last-child]:rounded-b-md",
       className
     )}
     {...props}
@@ -22,7 +22,7 @@ const CardHeader = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="card-header"
     className={cn(
-      "group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
+      "group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-md px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
       className
     )}
     {...props}
@@ -33,7 +33,7 @@ const CardTitle = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="card-title"
     className={cn(
-      "text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
+      "text-title font-semibold group-data-[size=sm]/card:text-sm",
       className
     )}
     {...props}
@@ -74,7 +74,7 @@ const CardFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="card-footer"
     className={cn(
-      "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)",
+      "flex items-center rounded-b-md border-t bg-muted/50 p-(--card-spacing)",
       className
     )}
     {...props}

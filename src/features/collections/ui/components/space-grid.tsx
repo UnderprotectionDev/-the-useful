@@ -35,17 +35,17 @@ const SpaceCard = ({
           <Link
             to="/collections/$collectionId"
             params={{ collectionId: space.id }}
-            className="group flex min-w-0 items-center gap-3 rounded-lg p-1 font-semibold transition-colors outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex min-w-0 items-center gap-3 rounded-lg p-1 font-semibold transition-colors outline-none hover:bg-accent/50 focus-visible:focus-ring"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-foreground">
               <FolderOpen aria-hidden="true" className="size-5" />
             </span>
-            <span className="min-w-0 flex-1 text-base wrap-break-word group-hover:text-primary">
+            <span className="min-w-0 flex-1 text-base wrap-break-word group-hover:text-foreground">
               {space.name}
             </span>
             <ChevronRight
               aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+              className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
             />
           </Link>
           <CardDescription className="px-1">
@@ -78,7 +78,7 @@ export const SpaceGrid = ({
   spaces.length === 0 ? (
     <Empty className="min-h-56 border bg-card py-10">
       <EmptyHeader>
-        <EmptyMedia variant="icon" className="size-12 text-primary">
+        <EmptyMedia variant="icon" className="size-12 text-muted-foreground">
           <Layers aria-hidden="true" className="size-6" />
         </EmptyMedia>
         <EmptyTitle>No Spaces yet</EmptyTitle>

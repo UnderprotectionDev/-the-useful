@@ -59,7 +59,7 @@ const Sources = ({ sources }: { sources: ItemDetail["sources"] }) => (
       <p className="text-sm text-muted-foreground">No Source recorded.</p>
     )}
     {sources.map((source, index) => (
-      <dl key={index} className="space-y-3 rounded-lg border p-3">
+      <dl key={index} className="space-y-3 rounded-md border p-3">
         {source.url !== null && (
           <Property label="URL">
             <ExternalContentLink url={source.url} />

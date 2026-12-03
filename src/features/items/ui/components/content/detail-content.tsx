@@ -12,6 +12,10 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
+import {
+  displayTextColor,
+  highlightInk,
+} from "@/features/items/content/formatting";
 import type {
   ContentDocument,
   ContentMark,
@@ -74,7 +78,7 @@ const StoredImage = ({
   const [failed, setFailed] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   return failed ? (
-    <p role="alert" className="rounded-lg bg-muted p-4 text-sm">
+    <p role="alert" className="rounded-md bg-muted p-4 text-sm">
       Preview unavailable. Download the original image to inspect it.
     </p>
   ) : (
@@ -82,7 +86,7 @@ const StoredImage = ({
       <img
         src={`/api/assets/${assetId}?view=inline`}
         alt={alt ?? filename}
-        className="mx-auto max-h-[75vh] max-w-full rounded-lg object-contain"
+        className="mx-auto max-h-[75vh] max-w-full rounded-xl object-contain"
         onError={() => {
           setFailed(true);
         }}
@@ -117,7 +121,7 @@ const FileContent = ({
 }: {
   node: Extract<ContentNode, { type: "image" | "file" }>;
 }) => (
-  <div className="space-y-3 rounded-lg border p-4">
+  <div className="space-y-3 rounded-md border p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 space-y-1">
         <p className="font-medium wrap-break-word">{node.attrs.filename}</p>
@@ -153,7 +157,7 @@ export const ExternalContentLink = ({ url }: { url: string }) => (
     href={url}
     target="_blank"
     rel="noreferrer"
-    className="inline-flex items-baseline gap-1 wrap-anywhere text-primary underline"
+    className="inline-flex items-baseline gap-1 wrap-anywhere text-link underline"
   >
     {url}
     <ExternalLinkIcon aria-hidden="true" className="size-3 shrink-0" />
@@ -219,7 +223,7 @@ const contentMapping: Parameters<
       }
       const number = blockNumber(node, parent);
       return (
-        <div className="space-y-3 rounded-lg border p-4">
+        <div className="space-y-3 rounded-md border p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium">Text {number}</p>
             <CopyContent
@@ -318,7 +322,7 @@ const contentMapping: Parameters<
       ) : null,
     linkBlock: ({ node }) =>
       node.type === "linkBlock" ? (
-        <div className="space-y-2 rounded-lg border p-4">
+        <div className="space-y-2 rounded-md border p-4">
           <p className="text-sm text-muted-foreground">
             External link · Not stored in Library
           </p>
@@ -338,8 +342,12 @@ const contentMapping: Parameters<
     textStyle: ({ mark, children }): ReactNode =>
       mark.type === "textStyle" ? (
         <span
+          data-color={mark.attrs.color ?? undefined}
           style={{
-            color: mark.attrs.color ?? undefined,
+            color:
+              typeof mark.attrs.color === "string"
+                ? displayTextColor(mark.attrs.color)
+                : undefined,
             fontFamily: mark.attrs.fontFamily ?? undefined,
             fontSize: mark.attrs.fontSize ?? undefined,
           }}
@@ -353,9 +361,10 @@ const contentMapping: Parameters<
       mark.type === "highlight" ? (
         <mark
           className="rounded-sm"
+          data-color={mark.attrs?.color ?? undefined}
           style={{
             backgroundColor: mark.attrs?.color ?? "#fef08a",
-            color: "inherit",
+            color: highlightInk,
           }}
         >
           {children}
@@ -372,7 +381,7 @@ const contentMapping: Parameters<
       mark.type === "link" ? (
         <a
           href={mark.attrs.href}
-          className="text-primary underline"
+          className="text-link underline"
           target="_blank"
           rel="noreferrer"
         >

@@ -98,7 +98,7 @@ export const CollectionsView = ({
             <Link
               to="/collections/$collectionId"
               params={{ collectionId: parent.id }}
-              className="inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground hover:text-primary"
+              className="inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
               <span className="wrap-break-word">Back to {parent.name}</span>
@@ -202,7 +202,10 @@ export const CollectionsView = ({
               ) : (
                 <Empty className="border bg-card py-6">
                   <EmptyHeader>
-                    <EmptyMedia variant="icon" className="text-primary">
+                    <EmptyMedia
+                      variant="icon"
+                      className="text-muted-foreground"
+                    >
                       <FolderOpen aria-hidden="true" />
                     </EmptyMedia>
                     <EmptyTitle>No Collections yet</EmptyTitle>

@@ -33,7 +33,7 @@ export const PendingDeletionCleanup = () => {
     return null;
   }
   return (
-    <div className="space-y-2 rounded-lg border p-4">
+    <div className="space-y-2 rounded-md border p-4">
       <p role="alert">
         Items were permanently deleted, but some unshared files could not yet be
         removed from storage. Retry file cleanup to finish deletion.
@@ -48,7 +48,7 @@ export const PendingDeletionCleanup = () => {
         {retry.isPending ? "Removing files…" : "Retry file cleanup"}
       </Button>
       {retry.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           Unable to complete file cleanup. Try again.
         </p>
       )}

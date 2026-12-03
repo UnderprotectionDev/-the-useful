@@ -101,7 +101,7 @@ const SourceEditor = ({
         {initial.bom.length > 0 ? "with BOM" : ""} ·{" "}
         {endings[initial.separator]}
       </p>
-      <div ref={host} className="min-w-0 rounded-lg border bg-background" />
+      <div ref={host} className="min-w-0 rounded-md border bg-background" />
     </div>
   );
 };

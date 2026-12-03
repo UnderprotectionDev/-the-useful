@@ -282,6 +282,8 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByRole("form", { name: "Move" })
     .getByRole("button", { name: "Move" })
     .click();
+  // The form previews the same path until it closes after a successful move.
+  await expect(page.getByRole("form", { name: "Move" })).toHaveCount(0);
   await expect(
     page.getByText(`Engineering / ${space} renamed`, { exact: true })
   ).toBeVisible();

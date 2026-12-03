@@ -116,8 +116,8 @@ export const EditItemForm = ({
         </div>
       </header>
       {failed && (
-        <div className="space-y-2 rounded-lg border border-destructive p-3">
-          <p role="alert" className="text-destructive">
+        <div className="space-y-2 rounded-md border border-destructive p-3">
+          <p role="alert" className="text-foreground">
             {conflict
               ? "Item changed in another session. Your changes have not been saved."
               : "Unable to save Item. Your edits are still here."}
@@ -135,12 +135,12 @@ export const EditItemForm = ({
         </div>
       )}
       {errors.length > 0 && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           Check the title, Source information and Content before saving.
         </p>
       )}
       {blocker.status === "blocked" && (
-        <div className="space-y-2 rounded-lg border p-3">
+        <div className="space-y-2 rounded-md border p-3">
           <p role="alert">
             Item has unsaved changes. Stay to finish saving or leave and discard
             unpublished edits.

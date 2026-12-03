@@ -34,7 +34,7 @@ export const UnarchiveItemButton = ({
         {mutation.isPending ? "Unarchiving…" : "Unarchive"}
       </Button>
       {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           {lifecycleErrorMessage(
             mutation.error,
             "Unable to unarchive Item. Try again."

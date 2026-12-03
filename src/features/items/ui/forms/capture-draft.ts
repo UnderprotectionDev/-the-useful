@@ -51,9 +51,12 @@ export const captureDefaults = (
 
 const dialogSelector =
   "[role='dialog']:not([data-slot='toast']), [role='alertdialog'], dialog[open]";
+const closingDialogSelector =
+  "[role='dialog'][data-closed], [role='dialog'][data-ending-style], [role='alertdialog'][data-closed], [role='alertdialog'][data-ending-style]";
 
 export const isEditing = (target: EventTarget | null) =>
   target instanceof Element &&
+  target.closest(closingDialogSelector) === null &&
   Boolean(
     target.closest(
       `input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], ${dialogSelector}, form`
@@ -61,4 +64,6 @@ export const isEditing = (target: EventTarget | null) =>
   );
 
 export const hasActiveDialog = () =>
-  document.querySelector(dialogSelector) !== null;
+  [...document.querySelectorAll(dialogSelector)].some(
+    (dialog) => !dialog.matches(closingDialogSelector)
+  );

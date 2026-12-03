@@ -31,7 +31,7 @@ export const RelationshipsPanel = ({
           <h2 className="flex items-center gap-2 font-semibold">
             <Link2
               aria-hidden="true"
-              className="size-4 shrink-0 text-primary"
+              className="size-4 shrink-0 text-muted-foreground"
             />
             Relationships
           </h2>
@@ -51,7 +51,7 @@ export const RelationshipsPanel = ({
               ({ sourceItemId, targetItemId, type, otherItem }) => (
                 <li
                   key={`${sourceItemId}:${targetItemId}:${type}`}
-                  className="space-y-1 rounded-lg border bg-muted/20 p-3"
+                  className="space-y-1 rounded-md border bg-muted/20 p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant="secondary">{type}</Badge>
@@ -62,7 +62,7 @@ export const RelationshipsPanel = ({
                   <Link
                     to="/items/$itemId"
                     params={{ itemId: otherItem.id }}
-                    className="block rounded-sm text-sm font-medium wrap-anywhere text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    className="block rounded-sm text-sm font-medium wrap-anywhere text-link underline-offset-4 hover:underline focus-visible:focus-ring"
                   >
                     {otherItem.title}
                   </Link>

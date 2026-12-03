@@ -1,57 +1,74 @@
 @import "tailwindcss";
+@import "./theme.css";
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+/* Development workshop sources are compiled separately by Storybook. */
+@source not "./**/*.stories.tsx";
+@source not "./**/*.stories.ts";
+@source not "./**/*.mdx";
+@source not "../.storybook";
+@source not "../tests/storybook";
+@source not "../storybook-static";
+
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("/fonts/google-sans-code.ttf") format("truetype");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
 }
 
-:root {
-  --background: oklch(0.985 0.004 85);
-  --foreground: oklch(0.22 0.02 55);
-  --card: oklch(1 0 0);
-  --card-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: oklch(0.38 0.075 157);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.015 85);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--secondary);
-  --muted-foreground: oklch(0.45 0.025 55);
-  --accent: oklch(0.93 0.025 157);
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(0.48 0.18 25);
-  --border: oklch(0.86 0.012 85);
-  --input: var(--border);
-  --ring: var(--primary);
-  --radius: 0.625rem;
+@font-face {
+  font-family: "Google Sans Code";
+  src: url("/fonts/google-sans-code-italic.ttf") format("truetype");
+  font-weight: 300 800;
+  font-style: italic;
+  font-display: swap;
 }
 
 @layer base {
   * {
     @apply border-border;
+    /* Resting outline already carries the focus geometry, so transition-all /
+       transition-colors only flip outline-style and never animate a thick
+       currentColor outline into the pink ring. */
+    outline-width: 2px;
+    outline-offset: 2px;
+    outline-color: var(--focus-ring);
+    scroll-margin-top: 56px;
+  }
+  html {
+    scroll-padding-top: 56px;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-body text-foreground antialiased;
+  }
+  ::selection {
+    background: var(--text-selection);
+    color: var(--foreground);
+  }
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    @apply focus-ring;
+  }
+  :where(code, pre, kbd) {
+    @apply font-mono;
+  }
+  .lucide {
+    stroke-width: 1.75;
+  }
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid Highlight;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -62,7 +79,6 @@
 .content-editor h1,
 .content-editor h2,
 .content-editor h3 {
-  font-size: 1.25rem;
   font-weight: 600;
 }
 .content-editor ul {
@@ -101,7 +117,7 @@
 }
 .content-editor a {
   text-decoration: underline;
-  color: var(--primary);
+  color: var(--link);
 }
 .content-editor :not(pre) > code {
   background: var(--muted);
@@ -116,27 +132,12 @@
   pointer-events: none;
 }
 .content-editor .shiki {
-  color: var(--shiki-light);
-}
-.dark .content-editor .shiki {
   color: var(--shiki-dark);
 }
 .content-editor .ProseMirror-selectednode {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus-ring);
 }
 
-.content-editor h1 {
-  font-size: 2rem;
-  line-height: 1.2;
-}
-.content-editor h2 {
-  font-size: 1.625rem;
-  line-height: 1.3;
-}
-.content-editor h3 {
-  font-size: 1.375rem;
-  line-height: 1.4;
-}
 .content-editor h4 {
   font-size: 1.125rem;
   font-weight: 600;
@@ -163,4 +164,99 @@
 .content-editor blockquote {
   border-left-width: 3px;
   color: var(--muted-foreground);
+}
+
+/* Keep the shared rich text editor on the same reading and code scales. */
+.content-editor pre {
+  background: var(--code);
+  color: var(--code-foreground);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  font-size: var(--text-mono);
+  line-height: var(--leading-mono);
+}
+
+.content-editor h1 {
+  font-size: var(--text-h1);
+  line-height: var(--leading-h1);
+  letter-spacing: var(--tracking-h1);
+}
+
+.content-editor h2 {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+}
+
+.content-editor h3 {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+}
+
+@layer components {
+  :where(
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    [data-slot="tooltip-content"]
+  ) {
+    transition: scale var(--duration-base) var(--ease-out);
+    &[data-starting-style],
+    &[data-ending-style] {
+      scale: 0.98;
+    }
+    &[data-ending-style] {
+      transition-duration: var(--duration-fast);
+    }
+  }
+
+  :where([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
+    transition: opacity var(--duration-base) var(--ease-out);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+    &[data-ending-style] {
+      transition-duration: var(--duration-fast);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-starting-style],
+  [data-ending-style] {
+    scale: 1 !important;
+  }
+}
+
+/* Floating portals are rooted at body; those opened from a modal must sit above
+   its scrim and popup while ordinary popovers retain the Paper layer of 50. */
+body:has(
+  [data-slot="dialog-content"][data-open],
+  [data-slot="alert-dialog-content"][data-open],
+  [data-slot="sheet-content"][data-open],
+  [data-slot="drawer-popup"][data-open]
+) {
+  --floating-layer: 75;
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight !important;
+  }
+  /* Forced-colors removes shadows, so the slider thumb needs a real outline. */
+  [data-slot="slider-thumb"]:has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }

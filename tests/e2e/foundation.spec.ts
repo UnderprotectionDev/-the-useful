@@ -146,3 +146,11 @@ for (const path of ["/", "/status?view=details"]) {
     expect(violations).toEqual([]);
   });
 }
+
+test("design system workshop is not an app route", async ({ page }) => {
+  const response = await page.goto("/design-system");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("link", { name: "Design system" })).toHaveCount(
+    0
+  );
+});

@@ -1,7 +1,7 @@
 import * as React from "react";
 
-const MOBILE_BREAKPOINT = 768;
-const mobileQuery = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
+const MOBILE_BREAKPOINT = 900;
+const mobileQuery = `(width < ${MOBILE_BREAKPOINT}px)`;
 
 const subscribe = (onChange: () => void) => {
   const mql = window.matchMedia(mobileQuery);

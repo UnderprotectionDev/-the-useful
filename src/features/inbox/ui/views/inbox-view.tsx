@@ -63,7 +63,7 @@ const InboxItemRow = ({
     >
       <ItemMedia
         variant="icon"
-        className="size-10 rounded-lg border bg-muted/40 text-muted-foreground transition-colors group-hover:border-primary/20 group-hover:bg-accent group-hover:text-primary"
+        className="size-10 rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:border-border-raised group-hover:bg-accent group-hover:text-foreground"
       >
         <Icon aria-hidden="true" className="size-4.5" />
       </ItemMedia>
@@ -71,7 +71,7 @@ const InboxItemRow = ({
         <div className="min-w-0 flex-1 space-y-1.5">
           <ItemTitle className="line-clamp-none w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
             <Link
-              className="min-w-0 wrap-break-word outline-none group-hover:text-primary after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
               params={{ itemId: id }}
               to="/items/$itemId"
             >
@@ -95,7 +95,7 @@ const InboxItemRow = ({
       <ItemActions>
         <ChevronRight
           aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
         />
       </ItemActions>
     </Item>
@@ -135,7 +135,7 @@ const InboxLoadError = ({
 }) => (
   <section className="space-y-6">
     <InboxHeading />
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border bg-card p-5">
       <div className="flex min-w-0 items-start gap-3" role="alert">
         <CircleAlert
           aria-hidden="true"
@@ -178,7 +178,10 @@ export const InboxView = () => {
       {items.length === 0 ? (
         <Empty className="min-h-64 border bg-card py-12">
           <EmptyHeader>
-            <EmptyMedia variant="icon" className="size-14 text-primary">
+            <EmptyMedia
+              variant="icon"
+              className="size-14 text-muted-foreground"
+            >
               <Inbox aria-hidden="true" className="size-6" />
             </EmptyMedia>
             <EmptyTitle>Inbox is empty</EmptyTitle>
@@ -189,7 +192,7 @@ export const InboxView = () => {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+        <div className="overflow-hidden rounded-md border bg-card shadow-xs">
           <div className="flex items-center justify-between gap-2 border-b bg-muted/35 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:px-5">
             <span>Item</span>
             <span className="inline-flex items-center gap-1.5">
@@ -214,7 +217,7 @@ export const InboxLoading = () => (
     <output className="sr-only">Loading Inbox…</output>
     <div
       aria-hidden="true"
-      className="space-y-3 rounded-xl border bg-card p-4 sm:p-5"
+      className="space-y-3 rounded-md border bg-card p-4 sm:p-5"
     >
       <Skeleton className="h-5 w-24 motion-reduce:animate-none" />
       <Skeleton className="h-14 w-full motion-reduce:animate-none" />

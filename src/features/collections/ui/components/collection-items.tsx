@@ -56,7 +56,10 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
       {!isRefetchError && items.length === 0 && (
         <Empty className="border bg-card py-8">
           <EmptyHeader>
-            <EmptyMedia variant="icon" className="size-12 text-primary">
+            <EmptyMedia
+              variant="icon"
+              className="size-12 text-muted-foreground"
+            >
               <FileText aria-hidden="true" className="size-6" />
             </EmptyMedia>
             <EmptyTitle>No Items yet</EmptyTitle>
@@ -78,14 +81,14 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
               >
                 <ItemMedia
                   variant="icon"
-                  className="size-10 shrink-0 rounded-lg bg-accent text-primary"
+                  className="size-10 shrink-0 rounded-lg bg-accent text-foreground"
                 >
                   <FileText aria-hidden="true" />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
                   <ItemTitle className="line-clamp-none flex-wrap gap-2">
                     <Link
-                      className="min-w-0 wrap-break-word outline-none group-hover:text-primary after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                      className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
                       params={{ itemId: entry.id }}
                       to="/items/$itemId"
                     >
@@ -103,7 +106,7 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
                 </ItemContent>
                 <ChevronRight
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground group-hover:text-primary"
+                  className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
                 />
               </Item>
             ))}

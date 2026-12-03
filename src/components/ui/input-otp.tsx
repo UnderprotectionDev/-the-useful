@@ -14,7 +14,7 @@ const InputOTP = ({
   <OTPInput
     data-slot="input-otp"
     containerClassName={cn(
-      "cn-input-otp flex items-center has-disabled:opacity-50",
+      "cn-input-otp flex items-center gap-2 has-disabled:opacity-disabled",
       containerClassName
     )}
     spellCheck={false}
@@ -30,7 +30,7 @@ const InputOTPGroup = ({
   <div
     data-slot="input-otp-group"
     className={cn(
-      "flex items-center rounded-lg has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40",
+      "flex items-center gap-1 rounded-sm has-aria-invalid:border-destructive",
       className
     )}
     {...props}
@@ -52,7 +52,7 @@ const InputOTPSlot = ({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "relative flex size-8 items-center justify-center border-y border-r border-input text-sm transition-all outline-none first:rounded-l-lg first:border-l last:rounded-r-lg aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:ring-3 data-[active=true]:ring-ring/50 data-[active=true]:aria-invalid:border-destructive data-[active=true]:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:data-[active=true]:aria-invalid:ring-destructive/40",
+        "relative flex h-10 w-8 items-center justify-center rounded-sm border border-border-raised bg-background font-mono text-label transition-all outline-none hover:border-border-strong focus-visible:border-border-strong aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-border-strong data-[active=true]:focus-ring data-[active=true]:aria-invalid:border-destructive",
         className
       )}
       {...props}

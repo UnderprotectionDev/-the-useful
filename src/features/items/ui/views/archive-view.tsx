@@ -55,7 +55,7 @@ export const ArchiveView = () => {
       {!isRefetchError && items.length === 0 && (
         <Empty className="min-h-64 border bg-card py-12">
           <EmptyHeader>
-            <EmptyMedia variant="icon" className="text-primary">
+            <EmptyMedia variant="icon" className="text-muted-foreground">
               <Archive aria-hidden="true" />
             </EmptyMedia>
             <EmptyTitle>Archive is empty</EmptyTitle>
@@ -77,7 +77,7 @@ export const ArchiveView = () => {
               >
                 <ItemMedia
                   variant="icon"
-                  className="size-10 bg-accent text-primary"
+                  className="size-10 bg-accent text-foreground"
                 >
                   <FileText aria-hidden="true" />
                 </ItemMedia>
@@ -86,7 +86,7 @@ export const ArchiveView = () => {
                     <Link
                       to="/items/$itemId"
                       params={{ itemId: entry.id }}
-                      className="min-w-0 wrap-break-word outline-none group-hover:text-primary after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                      className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
                     >
                       {entry.title}
                     </Link>

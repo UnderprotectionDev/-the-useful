@@ -42,7 +42,7 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
   }
   return (
     <article className="space-y-6">
-      <Link to="/trash" className="text-sm text-primary underline">
+      <Link to="/trash" className="text-sm text-link underline">
         Back to Trash
       </Link>
       <PageHeader

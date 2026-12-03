@@ -26,7 +26,7 @@ const Menubar = ({ className, ...props }: MenubarPrimitive.Props) => (
   <MenubarPrimitive
     data-slot="menubar"
     className={cn(
-      "flex h-8 items-center gap-0.5 rounded-lg border p-[3px]",
+      "flex h-8 items-center gap-0.5 rounded-md border p-[3px]",
       className
     )}
     {...props}
@@ -58,7 +58,7 @@ const MenubarTrigger = ({
   <DropdownMenuTrigger
     data-slot="menubar-trigger"
     className={cn(
-      "flex items-center rounded-sm px-1.5 py-[2px] text-sm font-medium outline-hidden select-none hover:bg-muted aria-expanded:bg-muted",
+      "flex items-center rounded-sm px-2.5 py-1 text-label text-foreground outline-hidden select-none hover:bg-accent focus-visible:focus-ring aria-expanded:bg-selection",
       className
     )}
     {...props}
@@ -78,7 +78,7 @@ const MenubarContent = ({
     alignOffset={alignOffset}
     sideOffset={sideOffset}
     className={cn(
-      "data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 min-w-36 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100",
+      "data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 min-w-36 rounded-md bg-popover p-1.5 text-popover-foreground shadow-menu duration-(--duration-fast)",
       className
     )}
     {...props}
@@ -96,7 +96,7 @@ const MenubarItem = ({
     data-inset={inset}
     data-variant={variant}
     className={cn(
-      "group/menubar-item gap-1.5 rounded-md px-1.5 py-1 text-sm focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:opacity-50 data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive!",
+      "group/menubar-item min-h-8 gap-2 rounded-sm px-3 text-label focus:bg-highlight focus:text-accent-foreground data-disabled:opacity-disabled data-inset:pl-7 data-[variant=destructive]:text-foreground data-[variant=destructive]:focus:bg-destructive-ghost-hover data-[variant=destructive]:focus:text-foreground [&_svg:not([class*='size-'])]:size-4 focus:**:[.text-subtle-foreground]:text-muted-foreground data-[variant=destructive]:*:[svg]:text-destructive!",
       className
     )}
     {...props}
@@ -116,7 +116,7 @@ const MenubarCheckboxItem = ({
     data-slot="menubar-checkbox-item"
     data-inset={inset}
     className={cn(
-      "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+      "relative flex min-h-8 cursor-default items-center gap-2 rounded-sm pr-3 pl-7 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-disabled data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 focus:**:[.text-subtle-foreground]:text-muted-foreground",
       className
     )}
     checked={checked}
@@ -149,7 +149,7 @@ const MenubarRadioItem = ({
     data-slot="menubar-radio-item"
     data-inset={inset}
     className={cn(
-      "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+      "relative flex min-h-8 cursor-default items-center gap-2 rounded-sm pr-3 pl-7 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-disabled data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:**:[.text-subtle-foreground]:text-muted-foreground",
       className
     )}
     {...props}
@@ -173,7 +173,10 @@ const MenubarLabel = ({
   <DropdownMenuLabel
     data-slot="menubar-label"
     data-inset={inset}
-    className={cn("px-1.5 py-1 text-sm font-medium data-inset:pl-7", className)}
+    className={cn(
+      "px-3 pt-1.5 pb-1 text-caption text-subtle-foreground data-inset:pl-7",
+      className
+    )}
     {...props}
   />
 );
@@ -184,7 +187,7 @@ const MenubarSeparator = ({
 }: React.ComponentProps<typeof DropdownMenuSeparator>) => (
   <DropdownMenuSeparator
     data-slot="menubar-separator"
-    className={cn("-mx-1 my-1 h-px bg-border", className)}
+    className={cn("-mx-1.5 my-1 h-px bg-border-raised", className)}
     {...props}
   />
 );
@@ -196,7 +199,7 @@ const MenubarShortcut = ({
   <DropdownMenuShortcut
     data-slot="menubar-shortcut"
     className={cn(
-      "ml-auto text-xs tracking-widest text-muted-foreground group-focus/menubar-item:text-accent-foreground",
+      "ml-auto font-mono text-mono-sm text-subtle-foreground group-focus/menubar-item:text-muted-foreground",
       className
     )}
     {...props}
@@ -220,7 +223,7 @@ const MenubarSubTrigger = ({
     data-slot="menubar-sub-trigger"
     data-inset={inset}
     className={cn(
-      "gap-1.5 rounded-md px-1.5 py-1 text-sm focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-open:bg-accent data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4",
+      "min-h-8 gap-2 rounded-sm px-3 text-label focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-highlight data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4",
       className
     )}
     {...props}
@@ -234,7 +237,7 @@ const MenubarSubContent = ({
   <DropdownMenuSubContent
     data-slot="menubar-sub-content"
     className={cn(
-      "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 min-w-32 rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-100",
+      "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 min-w-32 rounded-md bg-popover p-1.5 text-popover-foreground shadow-menu duration-(--duration-fast)",
       className
     )}
     {...props}
