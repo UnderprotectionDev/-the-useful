@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createHighlighterCore } from "shiki/core";
+import { createCssVariablesTheme, createHighlighterCore } from "shiki/core";
 import type { GrammarState, HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
@@ -37,8 +37,11 @@ let highlighter: Promise<HighlighterCore> | undefined;
 const getHighlighter = async () => {
   highlighter ??= createHighlighterCore({
     themes: [
-      import("shiki/themes/github-light-high-contrast.mjs"),
-      import("shiki/themes/github-dark-high-contrast.mjs"),
+      createCssVariablesTheme({
+        name: "useful-parts",
+        variablePrefix: "--syntax-theme-",
+        fontStyle: false,
+      }),
     ],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
@@ -65,8 +68,7 @@ const getLanguage = (language: string) => {
 };
 
 export const shikiThemes = {
-  light: "github-light-high-contrast",
-  dark: "github-dark-high-contrast",
+  dark: "useful-parts",
 } as const;
 
 // Loads the shared Shiki instance with a language's grammar, or returns null
@@ -124,7 +126,7 @@ export const loadHighlighter = async (language: string) => {
               key={index}
               // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Shiki returns CSS declarations keyed by property name.
               style={token.htmlStyle as React.CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
+              className="text-(--shiki-dark)"
             >
               {token.content}
             </span>

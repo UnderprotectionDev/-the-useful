@@ -16,7 +16,8 @@
     "tests/**/*.{ts,tsx}",
     "scripts/**/*.ts",
     "*.ts",
-    "src/**/*.css"
+    "src/**/*.css",
+    ".storybook/**/*.{ts,tsx,mdx,css}"
   ],
   "ignoreDependencies": ["shadcn"]
 }

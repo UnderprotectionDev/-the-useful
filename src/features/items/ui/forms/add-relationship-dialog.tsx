@@ -248,7 +248,7 @@ export const AddRelationshipDialog = ({
             )}
           </form.Field>
           {mutation.isError && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-foreground">
               {mutation.error instanceof ORPCError &&
               mutation.error.code === "NOT_FOUND"
                 ? mutation.error.message
@@ -257,11 +257,13 @@ export const AddRelationshipDialog = ({
           )}
           <DialogFooter>
             <DialogClose
-              render={<Button variant="outline" disabled={isSubmitting} />}
+              render={
+                <Button variant="outline" size="lg" disabled={isSubmitting} />
+              }
             >
               Cancel
             </DialogClose>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button type="submit" size="lg" disabled={!canSubmit}>
               {isSubmitting ? "Adding…" : "Add Relationship"}
             </Button>
           </DialogFooter>

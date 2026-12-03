@@ -14,7 +14,7 @@
     "knip": "knip",
     "test": "bun test src scripts tests/integration",
     "test:e2e": "playwright test",
-    "verify": "bun run check && bun run typecheck && bun run knip && bun run test:coverage && bun run build && bun run quality:bundle && bun run test:e2e && bun run test:e2e:dev",
+    "verify": "bun run check && bun run typecheck && bun run knip && bun run test:coverage && bun run build && bun run quality:bundle && bun run test:e2e && bun run test:e2e:dev && bun run build-storybook && bun run test:storybook && bun run test:storybook:browser",
     "hooks": "git config core.hooksPath .githooks",
     "intent": "intent",
     "test:e2e:dev": "E2E_MODE=development playwright test",
@@ -24,7 +24,11 @@
     "quality:bundle": "bun scripts/check-bundle.ts",
     "report:check": "bun scripts/check-report.ts",
     "db:check": "drizzle-kit check && drizzle-kit generate",
-    "db:lint": "squawk --pg-version 18 --assume-in-transaction"
+    "db:lint": "squawk --pg-version 18 --assume-in-transaction",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "test:storybook": "vitest run --config vitest.storybook.config.ts",
+    "test:storybook:browser": "playwright test --config playwright.storybook.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -92,6 +96,10 @@
     "@playwright/test": "1.65.1",
     "@rolldown/plugin-babel": "0.3.1",
     "@shadcn/lint": "0.2.5",
+    "@storybook/addon-a11y": "11.0.1",
+    "@storybook/addon-docs": "11.0.1",
+    "@storybook/addon-vitest": "11.0.1",
+    "@storybook/react-vite": "11.0.1",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/devtools-vite": "0.8.7",
     "@tanstack/intent": "0.5.6",
@@ -107,6 +115,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "@vitest/browser-playwright": "5.1.2",
     "babel-plugin-react-compiler": "1.0.0",
     "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
@@ -119,12 +128,16 @@
     "oxlint": "1.95.0",
     "oxlint-plugin-react-doctor": "0.9.23",
     "oxlint-tsgolint": "7.0.2008",
+    "playwright": "1.65.1",
+    "react-docgen": "8.0.4",
     "shadcn": "4.23.1",
     "squawk-cli": "2.74.0",
+    "storybook": "11.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "ultracite": "8.3.1",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   },
   "engines": {
     "bun": "1.4.5"

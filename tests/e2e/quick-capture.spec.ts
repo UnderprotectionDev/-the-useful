@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 
 test.beforeEach(async ({ page, context, baseURL }) => {
@@ -31,8 +31,38 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  // Enabled once the page hydrates; a cold dev server compiling modules for
+  // parallel workers can take longer than the default 5s.
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+    timeout: 20_000,
+  });
 });
+
+// Tiptap's focus command refocuses the editor on the next animation frame.
+// Let that settle before moving focus elsewhere, or a slow frame steals it
+// back: typed text lands in Content, or an opening popover dismisses itself.
+const settleEditorFocus = async (page: Page) => {
+  await page.evaluate(
+    async () =>
+      // oxlint-disable-next-line promise/avoid-new -- requestAnimationFrame has no promise API.
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(resolve);
+        });
+      })
+  );
+};
+
+const fillTitleAfterEditor = async (
+  page: Page,
+  dialog: Locator,
+  title: string
+) => {
+  await settleEditorFocus(page);
+  const input = dialog.getByLabel("Title", { exact: true });
+  await input.fill(title);
+  await expect(input).toHaveValue(title);
+};
 
 const paste = async (page: Page, value: string) => {
   await page.evaluate(async (text) => {
@@ -1274,6 +1304,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await paste(page, "Original mixed text");
   await dialog.getByLabel("Content", { exact: true }).click();
   await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
   await dialog
     .getByRole("button", { name: "Code block", exact: true })
     .press("Enter");
@@ -1290,6 +1321,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     "Formatted mixed paragraph"
   );
   await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
   await dialog
     .getByRole("button", { name: "Link block", exact: true })
     .press("Enter");
@@ -1883,7 +1915,7 @@ test("shared editor creates and reorders rich text with keyboard commands and re
   await expect(editor.locator("blockquote")).toHaveText(
     "Pointer selected quote"
   );
-  await dialog.getByLabel("Title", { exact: true }).fill("Rich editor test");
+  await fillTitleAfterEditor(page, dialog, "Rich editor test");
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -2067,9 +2099,7 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   await expect(editor.locator("table tr").first().locator("th,td")).toHaveCount(
     4
   );
-  await dialog
-    .getByLabel("Title", { exact: true })
-    .fill("Toolbar Content test");
+  await fillTitleAfterEditor(page, dialog, "Toolbar Content test");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page
@@ -2187,12 +2217,14 @@ test("rich typography, colors, alignment and divider survive save and reload", a
   await toolbar.getByLabel("Font family").selectOption("serif");
   await toolbar.getByLabel("Font size").selectOption("24px");
   await toolbar.getByRole("button", { name: "Underline", exact: true }).click();
+  await settleEditorFocus(page);
   await toolbar
     .getByRole("button", { name: "Text color", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Text color: Blue", exact: true })
     .click();
+  await settleEditorFocus(page);
   await toolbar.getByRole("button", { name: "Highlight", exact: true }).click();
   await page
     .getByRole("button", { name: "Highlight: Yellow", exact: true })
@@ -2204,6 +2236,13 @@ test("rich typography, colors, alignment and divider survive save and reload", a
     "background-color",
     "rgb(254, 240, 138)"
   );
+  // The stored value stays portable; the dark theme shows a lighter ink and
+  // dark text on the pastel highlight.
+  await expect(editor.locator('h1 span[data-color="#1d4ed8"]')).toHaveCSS(
+    "color",
+    "rgb(96, 165, 250)"
+  );
+  await expect(editor.locator("mark")).toHaveCSS("color", "rgb(21, 21, 21)");
   await toolbar.getByRole("button", { name: "Zoom in", exact: true }).click();
   await expect(toolbar.getByRole("button", { name: /Reset zoom/u })).toHaveText(
     "125%"
@@ -2214,9 +2253,7 @@ test("rich typography, colors, alignment and divider survive save and reload", a
     .click();
   await toolbar.getByRole("button", { name: "Divider", exact: true }).click();
   await expect(editor.locator("hr")).toHaveCount(1);
-  await dialog
-    .getByLabel("Title", { exact: true })
-    .fill("Rich typography demo");
+  await fillTitleAfterEditor(page, dialog, "Rich typography demo");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page
@@ -2233,7 +2270,7 @@ test("rich typography, colors, alignment and divider survive save and reload", a
   );
   await expect(content.locator("h1 span[style]")).toHaveCSS(
     "color",
-    "rgb(29, 78, 216)"
+    "rgb(96, 165, 250)"
   );
   await expect(content.locator("h1 span[style]")).toHaveCSS(
     "font-size",
@@ -2244,6 +2281,7 @@ test("rich typography, colors, alignment and divider survive save and reload", a
     "background-color",
     "rgb(254, 240, 138)"
   );
+  await expect(content.locator("mark")).toHaveCSS("color", "rgb(21, 21, 21)");
   await expect(content.locator("hr")).toHaveCount(1);
 });
 

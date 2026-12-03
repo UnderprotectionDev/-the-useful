@@ -41,6 +41,27 @@ export const highlightColors = [
   "#bfdbfe",
   "#ddd6fe",
 ] as const;
+
+// Stored colors stay portable; the dark theme displays a lighter ink for each
+// so text keeps at least 4.5:1 on the background. Highlights keep their pastel
+// fill with dark ink.
+const textColorDisplay: Record<string, string> = {
+  "#374151": "#9ca3af",
+  "#b91c1c": "#f87171",
+  "#9a3412": "#fb923c",
+  "#854d0e": "#facc15",
+  "#166534": "#4ade80",
+  "#1d4ed8": "#60a5fa",
+  "#6d28d9": "#a78bfa",
+};
+export const displayTextColor = (value: string): string =>
+  textColorDisplay[value] ?? value;
+export const identityColor = (value: string) => value;
+// A literal value, so copied HTML keeps readable highlight text elsewhere.
+// Coloured text inside a highlight also takes this ink: the light display
+// colours would not read on the pastel fill.
+export const highlightInk = "#151515";
+
 export const textAlignments = ["left", "center", "right", "justify"] as const;
 
 export const allowedStyle = <T extends string>(

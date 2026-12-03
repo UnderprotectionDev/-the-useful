@@ -26,6 +26,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // Link blocks are atoms, so Tiptap's textblock commands cannot convert them.
 const convertLink = (editor: Editor, type: "paragraph" | "codeBlock") => {
@@ -166,7 +167,7 @@ const Menu = ({
   command: (item: BlockAction) => void;
 }) => (
   <div
-    className="max-h-64 w-48 overflow-auto rounded-lg border bg-popover p-1 shadow-lg"
+    className="max-h-64 w-48 overflow-auto rounded-md bg-popover p-1.5 shadow-menu"
     role="menu"
     aria-label="Insert block"
   >
@@ -176,8 +177,11 @@ const Menu = ({
         type="button"
         role="menuitem"
         aria-current={index === selected}
-        variant={index === selected ? "secondary" : "ghost"}
-        className="flex w-full justify-start gap-2"
+        variant="ghost"
+        className={cn(
+          "flex min-h-8 w-full justify-start gap-2 rounded-sm px-3 text-label hover:bg-highlight",
+          index === selected && "bg-highlight"
+        )}
         onMouseDown={(event) => {
           event.preventDefault();
         }}

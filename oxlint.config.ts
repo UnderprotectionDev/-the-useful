@@ -39,6 +39,7 @@ export default defineConfig({
     ...core.ignorePatterns,
     "**/test-results",
     "**/playwright-report",
+    "**/storybook-static",
   ],
   rules: {
     ...Object.fromEntries(

@@ -30,7 +30,7 @@ export const CaptureImagePreview = ({
       Preview unavailable. You can still save the original file.
     </output>
   ) : (
-    <div className="flex min-h-24 items-center justify-center overflow-hidden rounded-lg border bg-muted/40 p-2">
+    <div className="flex min-h-24 items-center justify-center overflow-hidden rounded-md border bg-muted/40 p-2">
       <img
         ref={imageRef}
         alt={alt || `Preview: ${file.name}`}

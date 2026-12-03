@@ -42,7 +42,7 @@ export const LibraryView = () => {
       {failed && (
         <p
           role="alert"
-          className="rounded-lg border border-destructive/25 bg-card p-3 text-sm text-destructive"
+          className="rounded-md border border-destructive/25 bg-card p-3 text-sm text-foreground"
         >
           Unable to sign out. Try again.
         </p>

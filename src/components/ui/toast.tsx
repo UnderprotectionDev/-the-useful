@@ -24,6 +24,8 @@ const ToastPortal = ({ ...props }: ToastPrimitive.Portal.Props) => (
   <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
 );
 
+// Toasts sit above popovers (50) but below modal scrims and popups (70), so a
+// toast never covers the footer of a dialog opened while it is showing.
 const ToastViewport = ({
   className,
   ...props
@@ -31,7 +33,7 @@ const ToastViewport = ({
   <ToastPrimitive.Viewport
     data-slot="toast-viewport"
     className={cn(
-      "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+      "pointer-events-none fixed inset-x-4 bottom-4 z-60 mx-auto w-auto max-w-[360px] outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
       className
     )}
     {...props}
@@ -42,12 +44,12 @@ const Toast = ({ className, ...props }: ToastPrimitive.Root.Props) => (
   <ToastPrimitive.Root
     data-slot="toast"
     className={cn(
-      "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+      "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-md bg-popover text-popover-foreground shadow-menu will-change-transform outline-none select-none focus-visible:focus-ring",
       "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-      "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
+      "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_180ms_var(--ease-out),opacity_120ms,height_180ms]",
       "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
       "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
-      "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
+      "data-limited:invisible data-starting-style:[transform:translateY(150%)]",
       "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
       "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
       "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
@@ -70,7 +72,7 @@ const ToastContent = ({
   <ToastPrimitive.Content
     data-slot="toast-content"
     className={cn(
-      "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+      "flex h-full items-center gap-3 overflow-hidden p-4 data-behind:invisible data-expanded:visible",
       className
     )}
     {...props}
@@ -136,7 +138,7 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
   let icon: React.ReactNode = null;
 
   if (type === "success") {
-    icon = <CircleCheckIcon aria-hidden="true" />;
+    icon = <CircleCheckIcon className="text-success" aria-hidden="true" />;
   }
 
   if (type === "info") {
@@ -144,7 +146,7 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
   }
 
   if (type === "warning") {
-    icon = <TriangleAlertIcon aria-hidden="true" />;
+    icon = <TriangleAlertIcon className="text-warning" aria-hidden="true" />;
   }
 
   if (type === "error") {

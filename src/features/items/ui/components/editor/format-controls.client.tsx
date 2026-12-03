@@ -23,7 +23,9 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   allowedStyle,
+  displayTextColor,
   highlightColors,
+  identityColor,
   textAlignments,
   textColors,
   textFonts,
@@ -63,7 +65,9 @@ const ColorPicker = ({
   active,
   disabled,
   apply,
+  swatch = identityColor,
 }: {
+  swatch?: (color: string) => string;
   label: string;
   icon: LucideIcon;
   colors: readonly string[];
@@ -96,7 +100,9 @@ const ColorPicker = ({
           <Icon aria-hidden="true" className="size-4" />
           <span
             className="h-0.5 w-4 rounded-full bg-current"
-            style={{ backgroundColor: active ?? undefined }}
+            style={{
+              backgroundColor: active === null ? undefined : swatch(active),
+            }}
           />
         </span>
         <ChevronDownIcon aria-hidden="true" className="size-3" />
@@ -128,7 +134,7 @@ const ColorPicker = ({
             >
               <span
                 className="flex size-4 items-center justify-center rounded-sm"
-                style={{ backgroundColor: color }}
+                style={{ backgroundColor: swatch(color) }}
               >
                 {active === color && (
                   <CheckIcon
@@ -289,6 +295,7 @@ export const FormatControls = ({
           icon={PaletteIcon}
           colors={textColors}
           names={colorNames}
+          swatch={displayTextColor}
           active={state.color}
           disabled={disabled || state.code}
           apply={(value) => {

@@ -5,6 +5,12 @@ import { publicEnv } from "@/env";
 
 export const AppShell = ({ children }: { children: ReactNode }) => (
   <div className="min-h-screen">
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:absolute focus:z-90 focus:bg-popover focus:p-3"
+    >
+      Skip to content
+    </a>
     <header className="border-b">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-5">
         <Link
@@ -18,19 +24,25 @@ export const AppShell = ({ children }: { children: ReactNode }) => (
           <Link
             to="/"
             activeOptions={{ exact: true }}
-            activeProps={{ className: "font-semibold text-primary" }}
+            activeProps={{
+              className: "font-semibold text-foreground underline",
+            }}
           >
             Home
           </Link>
           <Link
             to="/status"
-            activeProps={{ className: "font-semibold text-primary" }}
+            activeProps={{
+              className: "font-semibold text-foreground underline",
+            }}
           >
             Status
           </Link>
         </nav>
       </div>
     </header>
-    <main className="mx-auto max-w-5xl px-6 py-14">{children}</main>
+    <main id="main-content" className="mx-auto max-w-5xl px-6 py-14">
+      {children}
+    </main>
   </div>
 );

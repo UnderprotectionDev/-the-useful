@@ -64,7 +64,7 @@ export const CollectionGuidanceForm = ({
                   <p
                     id={`${fieldId}-error`}
                     role="alert"
-                    className="text-sm text-destructive"
+                    className="text-sm text-foreground"
                   >
                     {error}
                   </p>
@@ -78,14 +78,14 @@ export const CollectionGuidanceForm = ({
         {failed ? "Save failed" : saveStatus}
       </output>
       {failed && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-foreground">
           {conflict
             ? "Guidance changed in another session. Your edits have not been saved."
             : "Unable to save. Your edits are still here."}
         </p>
       )}
       {blocker.status === "blocked" && (
-        <div className="space-y-2 rounded-lg border p-3">
+        <div className="space-y-2 rounded-md border p-3">
           <p role="alert">
             Guidance has unsaved changes. Stay to finish saving, or leave when
             saving has stopped.

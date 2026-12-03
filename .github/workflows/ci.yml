@@ -44,6 +44,9 @@ jobs:
       - run: bunx --no-install playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e
       - run: bun run test:e2e:dev
+      - run: bun run build-storybook
+      - run: bun run test:storybook
+      - run: bun run test:storybook:browser
       - name: Check clean working tree
         run: |
           git status --porcelain

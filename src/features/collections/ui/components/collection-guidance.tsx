@@ -55,7 +55,7 @@ export const CollectionGuidanceSection = ({ id }: { id: string }) => {
             >
               <NotebookPen
                 aria-hidden="true"
-                className="size-4 shrink-0 text-primary"
+                className="size-4 shrink-0 text-muted-foreground"
               />
               Collection guidance
             </h2>

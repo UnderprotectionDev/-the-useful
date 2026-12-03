@@ -10,6 +10,7 @@ export default defineConfig({
     "structure.md",
     "test-results/**",
     "playwright-report/**",
+    "storybook-static/**",
   ],
   sortTailwindcss: {
     ...ultracite.sortTailwindcss,

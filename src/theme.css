@@ -1,0 +1,331 @@
+/* Design tokens, theme roles and custom utilities. styles.css imports this
+   for the app; the Storybook workshop references it directly so the
+   workshop does not inherit the app sheet's @source exclusions. */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Paper · DS Foundations. Expose shadcn semantic roles as Tailwind utilities.
+   Paper spacing names are pixel values; Tailwind's numeric utilities use 4px units. */
+@theme inline static {
+  --spacing: 4px;
+  --color-background: var(--background);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-accent: var(--accent);
+  --color-popover: var(--popover);
+  --color-selection: var(--selection);
+  --color-highlight: var(--highlight);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-code: var(--code);
+  --color-foreground: var(--foreground);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-text-selection: var(--text-selection);
+  --color-divider: var(--divider);
+  --color-border: var(--border);
+  --color-border-raised: var(--border-raised);
+  --color-border-badge: var(--border-badge);
+  --color-input: var(--input);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-focus-ring: var(--focus-ring);
+  --color-scrim: var(--scrim);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-link: var(--link);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-pressed: var(--destructive-pressed);
+  --color-destructive-border: var(--destructive-border);
+  --color-destructive-ghost-hover: var(--destructive-ghost-hover);
+  --color-destructive-ghost-pressed: var(--destructive-ghost-pressed);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-line-number: var(--code-line-number);
+  --color-syntax-comment: var(--syntax-comment);
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-function: var(--syntax-function);
+  --color-syntax-literal: var(--syntax-literal);
+  --color-diff-added: var(--diff-added);
+  --color-diff-removed: var(--diff-removed);
+  --color-space-orchid: var(--space-orchid);
+  --color-space-cornflower: var(--space-cornflower);
+  --color-space-yellow: var(--space-yellow);
+  --color-space-mint: var(--space-mint);
+  --color-space-moss: var(--space-moss);
+  --color-space-apricot: var(--space-apricot);
+  --color-space-sky: var(--space-sky);
+  --color-space-periwinkle: var(--space-periwinkle);
+  --color-space-foreground: var(--space-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-space-rose: var(--space-rose);
+  --color-space-seafoam: var(--space-seafoam);
+  --color-space-azure: var(--space-azure);
+  --color-space-iris: var(--space-iris);
+  --color-space-peony: var(--space-peony);
+  --color-space-teal: var(--space-teal);
+  --color-space-tangerine: var(--space-tangerine);
+  --font-sans: "Google Sans Code", ui-sans-serif, sans-serif;
+  --font-mono: "Google Sans Code", ui-monospace, monospace;
+  --text-caption: 11px;
+  --text-mono-sm: 11px;
+  --text-label: 13px;
+  --text-body-sm: 13px;
+  --text-mono: 13px;
+  --text-body: 15px;
+  --text-title: 17px;
+  --text-h2: 28px;
+  --text-h1: 32px;
+  --text-display: 52px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-heavy: 800;
+  --tracking-h1: -0.035em;
+  --tracking-display: -0.03em;
+  --tracking-h2: -0.015em;
+  --tracking-title: -0.005em;
+  --tracking-mono-sm: 0.01em;
+  --tracking-caption: 0.02em;
+  --leading-caption: 14px;
+  --leading-mono-sm: 14px;
+  --leading-label: 18px;
+  --leading-body-sm: 19px;
+  --leading-mono: 21px;
+  --leading-body: 22px;
+  --leading-title: 22px;
+  --leading-h2: 34px;
+  --leading-h1: 40px;
+  --leading-display: 56px;
+  --opacity-disabled: 45%;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 900px;
+  --breakpoint-lg: 1200px;
+  --container-reading: 720px;
+  --container-sidebar: 240px;
+  --container-control-sm: 28px;
+  --container-control-md: 32px;
+  --container-row-sidebar: 32px;
+  --container-row-property: 36px;
+  --container-control-lg: 40px;
+  --container-row-table: 40px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: var(--radius);
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  --text-caption--line-height: var(--leading-caption);
+  --text-caption--letter-spacing: var(--tracking-caption);
+  --text-mono-sm--line-height: var(--leading-mono-sm);
+  --text-mono-sm--letter-spacing: var(--tracking-mono-sm);
+  --text-label--line-height: var(--leading-label);
+  --text-body-sm--line-height: var(--leading-body-sm);
+  --text-mono--line-height: var(--leading-mono);
+  --text-body--line-height: var(--leading-body);
+  --text-title--line-height: var(--leading-title);
+  --text-title--letter-spacing: var(--tracking-title);
+  --text-h2--line-height: var(--leading-h2);
+  --text-h2--letter-spacing: var(--tracking-h2);
+  --text-h1--line-height: var(--leading-h1);
+  --text-h1--letter-spacing: var(--tracking-h1);
+  --text-display--line-height: var(--leading-display);
+  --text-display--letter-spacing: var(--tracking-display);
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+  --text-xs: var(--text-caption);
+  --text-xs--line-height: var(--leading-caption);
+  --text-sm: var(--text-label);
+  --text-sm--line-height: var(--leading-label);
+  --text-base: var(--text-body);
+  --text-base--line-height: var(--leading-body);
+  --text-lg: var(--text-title);
+  --text-lg--line-height: var(--leading-title);
+  --shadow-popover: inset 0 0 0 1px var(--border-raised), 0 16px 40px #00000066;
+  --shadow-menu: inset 0 0 0 1px var(--input), 0 12px 32px #0000008c;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: var(--ease-out);
+}
+
+:root {
+  color-scheme: dark;
+  font-variation-settings: "MONO" 0;
+  /* Shiki owns scope classification; Paper owns every displayed ink. */
+  --syntax-theme-foreground: var(--code-foreground);
+  --syntax-theme-background: var(--code);
+  --syntax-theme-token-comment: var(--syntax-comment);
+  --syntax-theme-token-string: var(--syntax-string);
+  --syntax-theme-token-string-expression: var(--syntax-string);
+  --syntax-theme-token-keyword: var(--syntax-keyword);
+  --syntax-theme-token-function: var(--syntax-function);
+  --syntax-theme-token-constant: var(--syntax-literal);
+  --syntax-theme-token-parameter: var(--code-foreground);
+  --syntax-theme-token-punctuation: var(--code-foreground);
+  --syntax-theme-token-link: var(--link);
+  --syntax-theme-token-inserted: var(--success);
+  --syntax-theme-token-deleted: var(--destructive);
+  --syntax-theme-token-changed: var(--warning);
+  --syntax-theme-ansi-black: var(--code-line-number);
+  --syntax-theme-ansi-red: var(--destructive);
+  --syntax-theme-ansi-green: var(--success);
+  --syntax-theme-ansi-yellow: var(--warning);
+  --syntax-theme-ansi-blue: var(--syntax-keyword);
+  --syntax-theme-ansi-magenta: var(--space-orchid);
+  --syntax-theme-ansi-cyan: var(--syntax-string);
+  --syntax-theme-ansi-white: var(--code-foreground);
+  --syntax-theme-ansi-bright-black: var(--syntax-comment);
+  --syntax-theme-ansi-bright-red: var(--destructive-hover);
+  --syntax-theme-ansi-bright-green: var(--success);
+  --syntax-theme-ansi-bright-yellow: var(--syntax-function);
+  --syntax-theme-ansi-bright-blue: var(--space-sky);
+  --syntax-theme-ansi-bright-magenta: var(--space-orchid);
+  --syntax-theme-ansi-bright-cyan: var(--space-mint);
+  --syntax-theme-ansi-bright-white: var(--foreground);
+  --floating-layer: 50;
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --background: #151515;
+  --sidebar: #0e0e0e;
+  --card: #1e1e1e;
+  --accent: #262626;
+  --popover: #2f2f2f;
+  --selection: #383838;
+  /* Hover and highlighted-row fill: 10 % white composited over whatever
+     surface sits below (background, card, popover), so a menu row, calendar
+     day or ghost control always lifts above its own surface. Translucent by
+     design; never use it as a resting fill. Muted text keeps AA on it,
+     subtle text does not, so highlighted rows lift secondary text to muted. */
+  --highlight: #ffffff1a;
+  /* Secondary buttons rest on a lifted fill so they read on cards too. */
+  --secondary: var(--accent);
+  --muted: var(--card);
+  --code: #090909;
+  --foreground: #f0f0f0;
+  --sidebar-foreground: #d2d2d2;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --muted-foreground: #c7c7c7;
+  --subtle-foreground: #a3a3a3;
+  --text-selection: #494949;
+  --divider: #ffffff14;
+  --border: #ffffff1f;
+  --border-raised: #ffffff2e;
+  --border-badge: #646464;
+  --input: #858585;
+  --border-strong: var(--input);
+  --ring: #a5a5a5;
+  --focus-ring: var(--primary);
+  --scrim: #0000008c;
+  --primary: #ff48b0;
+  --primary-foreground: #1a0610;
+  --primary-hover: #ff62bb;
+  --primary-pressed: #e842a0;
+  --link: #ff7ac4;
+  --destructive: #f65058;
+  --destructive-foreground: #1a0606;
+  --destructive-hover: #fd6064;
+  --destructive-pressed: #e7424c;
+  --destructive-border: #f65058bf;
+  --destructive-ghost-hover: #382221;
+  --destructive-ghost-pressed: #422423;
+  --warning: #ffb511;
+  --warning-foreground: #1a1206;
+  --success: #3dbe77;
+  --success-foreground: #06140c;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--selection);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--divider);
+  --sidebar-ring: var(--ring);
+  --code-foreground: #dbd8d9;
+  --code-line-number: #929292;
+  --syntax-comment: #9e9c9b;
+  --syntax-keyword: #7db6ec;
+  --syntax-string: #82d8d5;
+  --syntax-function: var(--space-yellow);
+  --syntax-literal: #f6a04d;
+  --diff-added: #0f2e1b;
+  --diff-removed: #3d1b18;
+  --space-orchid: #cd8ee6;
+  --space-cornflower: #659ff4;
+  --space-yellow: #f1e16b;
+  --space-mint: #4cd7c8;
+  --space-moss: #97c25b;
+  --space-apricot: #fea668;
+  --space-sky: #87dffe;
+  --space-periwinkle: #d3cefd;
+  --space-foreground: #141414;
+  --chart-1: var(--space-cornflower);
+  --chart-2: var(--space-orchid);
+  --chart-3: var(--space-yellow);
+  --chart-4: var(--space-mint);
+  --chart-5: var(--foreground);
+  --space-rose: #fa89a3;
+  --space-seafoam: #93f1a8;
+  --space-azure: #2fc5fa;
+  --space-iris: #a6b2f7;
+  --space-peony: #fea8f6;
+  --space-teal: #1db4b3;
+  --space-tangerine: #f28058;
+  --radius: 12px;
+}
+
+@utility font-sans {
+  font-family: var(--font-sans);
+  font-variation-settings: "MONO" 0;
+}
+
+@utility font-mono {
+  font-family: var(--font-mono);
+  font-variation-settings: "MONO" 1;
+  font-variant-ligatures: none;
+}
+
+@utility focus-ring {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Pointer hover on selection controls: a soft pink halo without offset, so
+   it never reads as the solid, offset keyboard focus ring. */
+@utility hover-halo {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+/* Paper focus for controls drawn over other fills (slider thumb on its
+   track): the 2 px gap is painted, not transparent. Paper paints it card;
+   another surface sets --focus-ring-gap to its own fill. */
+@utility focus-ring-gap {
+  outline-style: none;
+  box-shadow:
+    0 0 0 2px var(--focus-ring-gap, var(--card)),
+    0 0 0 4px var(--focus-ring);
+}

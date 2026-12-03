@@ -25,7 +25,7 @@ const Devtools = createIsomorphicFn()
   )();
 
 const RootDocument = ({ children }: { children: ReactNode }) => (
-  <html lang="en">
+  <html lang="en" className="dark">
     <head>
       <HeadContent />
     </head>
@@ -58,7 +58,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     notFoundComponent: () => (
       <div>
         <h1 className="text-3xl font-semibold">Page not found</h1>
-        <Link to="/" className="text-primary underline">
+        <Link to="/" className="text-link underline">
           Return home
         </Link>
       </div>

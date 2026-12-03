@@ -18,5 +18,12 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "tests", "scripts", "*.ts"]
+  "include": [
+    "src",
+    "tests",
+    "scripts",
+    "*.ts",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.tsx"
+  ]
 }

@@ -30,7 +30,7 @@ export const StatusView = ({
         <Link
           to="/status"
           search={{ view: "summary" }}
-          activeProps={{ className: "text-primary font-semibold underline" }}
+          activeProps={{ className: "text-link font-semibold underline" }}
           activeOptions={{ includeSearch: true, exact: true }}
         >
           Summary
@@ -38,15 +38,15 @@ export const StatusView = ({
         <Link
           to="/status"
           search={{ view: "details" }}
-          activeProps={{ className: "text-primary font-semibold underline" }}
+          activeProps={{ className: "text-link font-semibold underline" }}
           activeOptions={{ includeSearch: true, exact: true }}
         >
           Details
         </Link>
       </div>
-      <div className="space-y-4 rounded-lg border bg-card p-6 text-card-foreground">
+      <div className="space-y-4 rounded-md border bg-card p-6 text-card-foreground">
         <p
-          className="flex items-center gap-2 font-medium text-primary"
+          className="flex items-center gap-2 font-medium text-success"
           aria-live="polite"
         >
           <CircleCheck aria-hidden="true" className="size-5" /> API{" "}

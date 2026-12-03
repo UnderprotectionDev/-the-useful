@@ -23,7 +23,20 @@ bunx --no-install playwright install --only-shell chromium
 bun run verify
 ```
 
-`verify` runs type-aware lint, formatting checks, strict TypeScript, Knip, Bun unit/integration tests, Nitro production build and Playwright against both production and development servers. Use `bun run fix` for lint/format fixes or `bun run format` for formatting alone. The pre-commit hook runs check and typecheck without changing or staging files.
+`verify` runs type-aware lint, formatting checks, strict TypeScript, Knip, Bun unit/integration tests, Nitro production build and Playwright against both production and development servers, then builds Storybook and runs its Vitest browser interaction/accessibility and static Playwright regression suites. Use `bun run fix` for lint/format fixes or `bun run format` for formatting alone. The pre-commit hook runs check and typecheck without changing or staging files.
+
+### Design system workshop
+
+Run `bun run storybook` and open http://127.0.0.1:6006. Storybook is the executable workshop for shared primitives and client-only compositions. [Paper remains canonical](docs/design/pages/design-system.md); Foundations MDX reads the live CSS theme, and colocated stories demonstrate real control states with fictional content. The app has no `/design-system` route. Workshop sources and their extra Tailwind utilities are excluded from the app bundle. The locally hosted Google Sans Code variable font is licensed under OFL.
+
+```sh
+bun run storybook
+bun run test:storybook
+bun run build-storybook
+bun run test:storybook:browser
+```
+
+Storybook requires Node 24 for its development CLI and Chromium for both test layers. The static build is written to the ignored `storybook-static/` directory. Screenshot baselines are local, platform-specific and checked in; review intended visual changes before using `bun run test:storybook:browser --update-snapshots`. App unit/integration and E2E tests retain their existing owners.
 
 ## Production
 

@@ -50,7 +50,7 @@ export const DuplicateSourceWarning = ({
           {matches.map((match) => (
             <li
               key={match.id}
-              className="space-y-2 rounded-lg border p-3 text-sm"
+              className="space-y-2 rounded-md border p-3 text-sm"
             >
               <p className="font-medium break-words">{match.title}</p>
               <dl className="space-y-1">
