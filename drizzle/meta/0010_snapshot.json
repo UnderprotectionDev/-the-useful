@@ -554,7 +554,7 @@
         },
         "revision": {
           "name": "revision",
-          "type": "integer",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true,
           "default": 0
