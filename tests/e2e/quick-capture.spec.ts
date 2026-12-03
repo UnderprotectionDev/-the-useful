@@ -2437,3 +2437,36 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
     page.getByRole("heading", { name: title, exact: true })
   ).toHaveCount(0);
 });
+
+test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in Trash", async ({
+  page,
+}) => {
+  const title = `Active Trash note ${crypto.randomUUID()}`;
+  await paste(page, title);
+  await page
+    .getByRole("dialog", { name: "New Item" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+  await inbox.click();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Trash", exact: true })
+  ).toBeVisible();
+  const trashedItem = page.getByRole("link", { name: title, exact: true });
+  await expect(trashedItem.locator("..")).toContainText("Previously Active");
+  await inbox.click();
+  await expect(
+    page.getByRole("link", { name: title, exact: true })
+  ).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Trash", exact: true })
+    .click();
+  await expect(trashedItem).toBeVisible();
+});

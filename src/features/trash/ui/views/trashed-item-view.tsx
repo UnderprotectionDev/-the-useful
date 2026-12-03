@@ -85,7 +85,7 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
               <h2 className="text-lg font-semibold">Relationships</h2>
               {detail.relationships.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  No visible Relationships.
+                  No Relationships.
                 </p>
               ) : (
                 <ul className="space-y-2 text-sm wrap-anywhere">

@@ -1182,6 +1182,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(new Uint8Array(await response.arrayBuffer())).toEqual(
           fixture.original
         );
+        await writer.items.trash({ id: related.id });
+        const retained = await reader.items.trashedDetail(input);
+        expect(retained.relationships).toEqual(before.relationships);
       }
     );
 

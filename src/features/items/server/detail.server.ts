@@ -15,7 +15,11 @@ import {
   storedSourceFields,
 } from "./stored-source.server";
 
-const readDetail = async (ownerId: string, id: string, trashed: boolean) => {
+const readDetail = async (
+  ownerId: string,
+  id: string,
+  visibility: "library" | "trash"
+) => {
   const db = getDatabase();
   if (!db) {
     throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -28,7 +32,7 @@ const readDetail = async (ownerId: string, id: string, trashed: boolean) => {
         and(
           eq(item.id, id),
           eq(item.ownerId, ownerId),
-          trashed
+          visibility === "trash"
             ? eq(item.lifecycle, "trashed")
             : ne(item.lifecycle, "trashed")
         )
@@ -42,7 +46,12 @@ const readDetail = async (ownerId: string, id: string, trashed: boolean) => {
       .where(eq(itemSource.itemId, id));
     const references = await membershipReferences(tx, ownerId, [id]);
     const memberships = references.get(id) ?? [];
-    const relationships = await relationshipReferences(tx, ownerId, id);
+    const relationships = await relationshipReferences(
+      tx,
+      ownerId,
+      id,
+      visibility
+    );
     return {
       ...entry,
       content: contentDocument.parse(entry.content),
@@ -60,12 +69,12 @@ export const detail = ownerProcedure
   .output(itemDetail)
   .handler(
     async ({ input: { id }, context }) =>
-      await readDetail(context.owner.id, id, false)
+      await readDetail(context.owner.id, id, "library")
   );
 
 export const trashedDetail = ownerProcedure
   .input(z.object({ id: z.uuid() }))
   .output(trashedItemDetail)
   .handler(async ({ input: { id }, context }) =>
-    trashedItemDetail.parse(await readDetail(context.owner.id, id, true))
+    trashedItemDetail.parse(await readDetail(context.owner.id, id, "trash"))
   );
