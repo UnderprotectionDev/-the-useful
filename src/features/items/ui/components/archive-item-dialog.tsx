@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { Archive } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const ArchiveItemDialog = ({
@@ -30,22 +31,11 @@ export const ArchiveItemDialog = ({
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const client = useQueryClient();
+  const invalidateLifecycle = useInvalidateItemLifecycle(id);
   const mutation = useMutation(
     rpcQuery.items.archive.mutationOptions({
       onSuccess: async () => {
-        const keys = [
-          rpcQuery.items.detail.key({ input: { id } }),
-          rpcQuery.items.inbox.key(),
-          rpcQuery.items.archived.key(),
-          rpcQuery.items.relationshipTargets.key(),
-          rpcQuery.collections.listItems.key(),
-        ];
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
+        await invalidateLifecycle();
         setOpen(false);
       },
     })

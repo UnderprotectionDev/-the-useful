@@ -1197,6 +1197,138 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       );
     });
 
+    test("unarchiving a filed Item restores ordinary discovery and preserves its context", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Unarchive lifecycle"
+      );
+      const captured = await writer.items.capture({
+        title: "Reusable historical guidance",
+        content: [
+          { kind: "text", text: "Restore the original Content." },
+          { kind: "file", file: new File([fixture.original], "retained.bin") },
+        ],
+        collectionIds: [design.id, child.id],
+        stance: "preference",
+        tags: ["historical"],
+      });
+      const related = await writer.items.capture({
+        title: "Unarchive relationship target",
+        content: { kind: "text", text: "Related Content" },
+        collectionIds: [],
+      });
+      await writer.items.addRelationship({
+        sourceItemId: related.id,
+        targetItemId: captured.id,
+        type: "related to",
+      });
+      // Assessment writes are not implemented yet; seed non-default axes.
+      await fixture.db
+        .update(item)
+        .set({ maturity: "reviewed", validity: "verified" })
+        .where(eq(item.id, captured.id));
+      const input = { id: captured.id };
+      await writer.items.archive(input);
+      const archived = await reader.items.detail(input);
+      await writer.items.unarchive(input);
+      expect(await reader.items.detail(input)).toMatchObject({
+        id: captured.id,
+        lifecycle: "active",
+        maturity: "reviewed",
+        validity: "verified",
+        stance: "preference",
+        content: archived.content,
+        memberships: archived.memberships,
+        relationships: archived.relationships,
+      });
+      const lists = await Promise.all(
+        [design.id, child.id].map(
+          async (id) => await reader.collections.listItems({ id })
+        )
+      );
+      for (const entries of lists) {
+        expect(entries.map((entry) => entry.id)).toContain(captured.id);
+      }
+      const inbox = await reader.items.inbox();
+      expect(inbox.map(({ id }) => id)).not.toContain(captured.id);
+      const history = await reader.items.archived();
+      expect(history.map(({ id }) => id)).not.toContain(captured.id);
+      const targets = await reader.items.relationshipTargets({
+        sourceItemId: related.id,
+      });
+      expect(targets.map(({ id }) => id)).toContain(captured.id);
+      const [attachment] = assetReferences(captured.content);
+      if (!attachment) {
+        throw new Error("Expected retained attachment");
+      }
+      const response = await downloadAsset(
+        fixture.fileRequest(second.headers),
+        attachment.assetId
+      );
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+        fixture.original
+      );
+    });
+
+    test("only the owner can unarchive an Item into Inbox after its last Membership is removed", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Unarchive into Inbox"
+      );
+      const captured = await writer.items.capture({
+        title: "Unfiled historical Item",
+        content: { kind: "text", text: "Keep this Content" },
+        collectionIds: [child.id],
+      });
+      const input = { id: captured.id };
+      expect(await safe(writer.items.unarchive(input))).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      await writer.items.archive(input);
+      await writer.collections.removeMembership({
+        itemId: captured.id,
+        collectionId: child.id,
+      });
+      const archived = await reader.items.detail(input);
+      expect(archived.memberships).toEqual([]);
+      const beforeInbox = await reader.items.inbox();
+      expect(beforeInbox.map(({ id }) => id)).not.toContain(captured.id);
+      expect(
+        await safe(fixture.libraryClient(new Headers()).items.unarchive(input))
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.unarchive(input)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(writer.items.unarchive({ id: crypto.randomUUID() }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await reader.items.detail(input)).toEqual(archived);
+      await writer.items.unarchive(input);
+      const restored = await reader.items.detail(input);
+      expect(restored).toMatchObject({
+        lifecycle: "active",
+        memberships: [],
+        content: archived.content,
+      });
+      const afterInbox = await reader.items.inbox();
+      expect(afterInbox.map(({ id }) => id)).toContain(captured.id);
+      expect(await safe(writer.items.unarchive(input))).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      expect(await reader.items.detail(input)).toEqual(restored);
+    });
+
     test("removing the last Membership returns only Active Items to Inbox", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
