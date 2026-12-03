@@ -8,6 +8,7 @@ import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { DetailContent, DetailProperties } from "@/features/items/public";
+import { RestoreItemDialog } from "@/features/trash/ui/components/restore-item-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const TrashedItemView = ({ itemId }: { itemId: string }) => {
@@ -43,6 +44,11 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
         icon={Trash2}
         title={detail.title}
         description={detail.description ?? undefined}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <RestoreItemDialog detail={detail} refreshing={isFetching} />
+          </div>
+        }
         badge={
           <>
             <Badge variant="secondary">Trashed</Badge>

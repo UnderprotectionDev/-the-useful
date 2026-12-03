@@ -4,7 +4,7 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 export const useInvalidateItemLifecycle = (
   id: string,
-  destination: "trash" | "library" = "library"
+  destination: "trash" | "library" | "restore" = "library"
 ) => {
   const client = useQueryClient();
   return async () => {
@@ -16,10 +16,21 @@ export const useInvalidateItemLifecycle = (
         refetchType: "none",
       });
     }
+    if (destination === "restore") {
+      // The restored Item is no longer visible from Trash.
+      await client.invalidateQueries({
+        queryKey: rpcQuery.items.trashedDetail.key({ input: { id } }),
+        refetchType: "none",
+      });
+    }
+    const libraryKeys =
+      destination === "restore"
+        ? [rpcQuery.items.trashed.key(), rpcQuery.items.detail.key()]
+        : [rpcQuery.items.detail.key({ input: { id } })];
     const keys = [
       ...(destination === "trash"
         ? [rpcQuery.items.trashed.key(), rpcQuery.items.trashedDetail.key()]
-        : [rpcQuery.items.detail.key({ input: { id } })]),
+        : libraryKeys),
       rpcQuery.items.inbox.key(),
       rpcQuery.items.archived.key(),
       rpcQuery.items.relationshipTargets.key(),
