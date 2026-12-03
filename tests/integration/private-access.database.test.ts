@@ -18,6 +18,7 @@ import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
+import type { ContentDocument } from "@/features/items/schemas";
 import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
@@ -3123,6 +3124,207 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         })
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
       expect(await reader.items.detail({ id: original.id })).toEqual(edited);
+    });
+
+    test("Content edits preserve canonical attachment metadata when editing or reintroducing references", async () => {
+      const { first } = await fixture.sessions();
+      const { items } = fixture.libraryClient(first.headers);
+      const created = await items.capture({
+        title: "Canonical attachments",
+        content: [
+          { kind: "file", file: new File([fixture.original], "original.bin") },
+          { kind: "image", file: new File([legacyImageBytes], "original.png") },
+        ],
+        collectionIds: [],
+      });
+      const [file, image] = assetReferences(created.content);
+      if (!file || !image) {
+        throw new Error("Expected two attachments");
+      }
+      const initial = await items.detail({ id: created.id });
+      // Remove the image, as in an edit that can subsequently be undone.
+      const removed = await items.update({
+        id: created.id,
+        revision: initial.revision,
+        content: {
+          document: {
+            version: 1,
+            doc: { type: "doc", content: [{ type: "file", attrs: file }] },
+          },
+          files: [],
+        },
+      });
+      const result = await items.update({
+        id: created.id,
+        revision: removed.revision,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "image",
+                  attrs: {
+                    ...file,
+                    filename: "draft.bin",
+                    mediaType: "application/octet-stream",
+                    size: 0,
+                    relativePath: "new/original.bin",
+                    alt: "File description",
+                  },
+                },
+                {
+                  type: "blockquote",
+                  content: [
+                    {
+                      type: "file",
+                      attrs: {
+                        ...image,
+                        filename: "draft.png",
+                        mediaType: "application/octet-stream",
+                        size: 0,
+                        relativePath: "new/original.png",
+                        alt: "Image description",
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      const expected: ContentDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "file",
+              attrs: {
+                ...file,
+                relativePath: "new/original.bin",
+                alt: "File description",
+              },
+            },
+            {
+              type: "blockquote",
+              content: [
+                {
+                  type: "image",
+                  attrs: {
+                    ...image,
+                    relativePath: "new/original.png",
+                    alt: "Image description",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      };
+      expect(result.content).toEqual(expected);
+      const actual = await items.detail({ id: created.id });
+      expect(actual.content).toEqual(expected);
+    });
+
+    test("Content edits count distinct nested current, retained and uploaded attachments toward the shared limit", async () => {
+      const { first } = await fixture.sessions();
+      const { items } = fixture.libraryClient(first.headers);
+      const created = await items.capture({
+        title: "Attachment limit",
+        collectionIds: [],
+        content: Array.from({ length: 20 }, (_, index) => ({
+          kind: "file",
+          file: new File(["a"], `file-${index}.txt`),
+        })),
+      });
+      const before = await items.detail({ id: created.id });
+      const removed = await items.update({
+        id: created.id,
+        revision: before.revision,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "blockquote",
+                  content: before.content.doc.content.slice(1),
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      const draftId = crypto.randomUUID();
+      const file = new File(["b"], "new.txt");
+      const keys = await fixture.storedKeys();
+      expect(
+        await safe(
+          items.update({
+            id: created.id,
+            revision: removed.revision,
+            content: {
+              document: {
+                version: 1,
+                doc: {
+                  type: "doc",
+                  content: [
+                    {
+                      type: "blockquote",
+                      content: [
+                        ...before.content.doc.content,
+                        {
+                          type: "file",
+                          attrs: {
+                            assetId: draftId,
+                            filename: file.name,
+                            mediaType: "text/plain",
+                            size: file.size,
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+              files: [{ assetId: draftId, file }],
+            },
+          })
+        )
+      ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      expect(await fixture.storedKeys()).toEqual(keys);
+      const unchanged = await items.detail({ id: created.id });
+      expect(unchanged.revision).toBe(removed.revision);
+      // A repeated reference does not create a twenty-first distinct file.
+      const restored = await items.update({
+        id: created.id,
+        revision: removed.revision,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "blockquote",
+                  content: [
+                    ...before.content.doc.content,
+                    ...before.content.doc.content.slice(0, 1),
+                  ],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      expect(restored.revision).toBe(removed.revision + 1);
     });
 
     test("Content edits replace targeted original bytes and preserve other attachments and Relationships", async () => {

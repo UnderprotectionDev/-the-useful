@@ -30,10 +30,12 @@ export const originalText = (node: ContentNode): string => {
   return childrenOf(node).map(originalText).join(separator);
 };
 
-const collectAssets = (node: ContentNode): AssetAttributes[] =>
-  isAssetNode(node) ? [node.attrs] : childrenOf(node).flatMap(collectAssets);
-export const assetReferences = (document: ContentDocument) =>
+const collectAssets = (node: ContentNode): AssetNode[] =>
+  isAssetNode(node) ? [node] : childrenOf(node).flatMap(collectAssets);
+export const assetNodes = (document: ContentDocument) =>
   document.doc.content.flatMap(collectAssets);
+export const assetReferences = (document: ContentDocument): AssetAttributes[] =>
+  assetNodes(document).map(({ attrs }) => attrs);
 
 export const containsNodeType = (
   node: ContentNode,

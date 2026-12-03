@@ -8,8 +8,12 @@ import {
   itemRetainedAsset,
   itemSource,
 } from "@/db/schema/items";
-import { withCaptureAssets } from "@/features/assets/public.server";
 import {
+  retainedAssetMetadata,
+  withCaptureAssets,
+} from "@/features/assets/public.server";
+import {
+  assetNodes,
   assetReferences,
   mapContentAssets,
 } from "@/features/items/content/serialization";
@@ -31,6 +35,7 @@ const checkRevision = (
       message: "Item changed in another session. Reload before editing again.",
     });
   }
+  return entry;
 };
 
 export const update = ownerProcedure
@@ -66,7 +71,7 @@ export const update = ownerProcedure
             .from(item)
             .where(predicate)
             .for("update");
-          checkRevision(entry, revision);
+          const canonical = checkRevision(entry, revision);
           const byDraft = new Map(
             files.map(({ assetId }, index) => [assetId, prepared[index]])
           );
@@ -93,15 +98,39 @@ export const update = ownerProcedure
                 message: "An attachment is no longer available.",
               });
             }
+            // The existing canonical Content also covers legacy assets whose
+            // metadata predates the current storage inspector.
+            const currentNodes = new Map(
+              assetNodes(canonical.content).map(({ type, attrs }) => [
+                attrs.assetId,
+                { ...attrs, kind: type },
+              ])
+            );
+            const existingMetadata = new Map(
+              await Promise.all(
+                existingIds.map(
+                  async (assetId) =>
+                    [
+                      assetId,
+                      currentNodes.get(assetId) ??
+                        (await retainedAssetMetadata(tx, ownerId, assetId)),
+                    ] as const
+                )
+              )
+            );
             document = contentDocument.parse({
               ...draft.data,
               doc: {
                 ...draft.data.doc,
                 content: draft.data.doc.content.map((node) =>
                   mapContentAssets(node, (attachment) => {
-                    const stored = byDraft.get(attachment.attrs.assetId);
+                    const stored =
+                      byDraft.get(attachment.attrs.assetId) ??
+                      existingMetadata.get(attachment.attrs.assetId);
                     if (!stored) {
-                      return attachment;
+                      throw new ORPCError("BAD_REQUEST", {
+                        message: "An attachment is no longer available.",
+                      });
                     }
                     return {
                       type: stored.kind,

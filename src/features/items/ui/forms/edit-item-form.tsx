@@ -11,6 +11,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { isTextMediaType } from "@/features/assets/public";
 import { assetReferences } from "@/features/items/content/serialization";
 import { useEditItemForm } from "@/features/items/hooks/use-edit-item-form";
 import { itemTypes } from "@/features/items/schemas";
@@ -68,7 +69,7 @@ export const EditItemForm = ({
   const sourceFiles = [
     ...new Map(
       assetReferences(session.content)
-        .filter(({ mediaType }) => mediaType === "text/plain")
+        .filter(({ mediaType }) => isTextMediaType(mediaType))
         .map((file) => [file.assetId, file])
     ).values(),
   ];
