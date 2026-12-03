@@ -10,35 +10,52 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 import { lockItem, touchItem } from "./item-record.server";
 import { listItemSummaries } from "./item-summary.server";
 
-export const archive = ownerProcedure
-  .input(z.object({ id: z.uuid() }))
-  .handler(async ({ input: { id }, context }) => {
-    const db = getDatabase();
-    if (!db) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR");
-    }
-    const ownerId = context.owner.id;
-    await db.transaction(async (tx) => {
-      await lockItem(tx, ownerId, id);
-      const [updated] = await tx
-        .update(item)
-        .set({ lifecycle: "archived" })
-        .where(
-          and(
-            eq(item.id, id),
-            eq(item.ownerId, ownerId),
-            eq(item.lifecycle, "active")
-          )
-        )
-        .returning({ id: item.id });
-      if (!updated) {
-        throw new ORPCError("CONFLICT", {
-          message: "Only Active Items can be archived.",
-        });
+const archiveTransition = (
+  from: "active" | "archived",
+  to: "active" | "archived",
+  conflictMessage: string
+) =>
+  ownerProcedure
+    .input(z.object({ id: z.uuid() }))
+    .handler(async ({ input: { id }, context }) => {
+      const db = getDatabase();
+      if (!db) {
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
       }
-      await touchItem(tx, ownerId, id);
+      const ownerId = context.owner.id;
+      await db.transaction(async (tx) => {
+        await lockItem(tx, ownerId, id);
+        const [updated] = await tx
+          .update(item)
+          .set({ lifecycle: to })
+          .where(
+            and(
+              eq(item.id, id),
+              eq(item.ownerId, ownerId),
+              eq(item.lifecycle, from)
+            )
+          )
+          .returning({ id: item.id });
+        if (!updated) {
+          throw new ORPCError("CONFLICT", {
+            message: conflictMessage,
+          });
+        }
+        await touchItem(tx, ownerId, id);
+      });
     });
-  });
+
+export const archive = archiveTransition(
+  "active",
+  "archived",
+  "Only Active Items can be archived."
+);
+
+export const unarchive = archiveTransition(
+  "archived",
+  "active",
+  "Only Archived Items can be unarchived."
+);
 
 export const archived = ownerProcedure
   .output(z.array(itemSummary))
