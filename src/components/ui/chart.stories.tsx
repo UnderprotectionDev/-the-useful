@@ -16,12 +16,13 @@ import { ChartContainer } from "@/components/ui/chart";
 import type { ChartConfig } from "@/components/ui/chart";
 import { cn } from "@/lib/utils";
 
-const partsByKind = [
-  { kind: "Code", count: 91, fill: "var(--chart-1)" },
-  { kind: "Screens", count: 64, fill: "var(--chart-2)" },
-  { kind: "Docs", count: 38, fill: "var(--chart-3)" },
-  { kind: "Principles", count: 33, fill: "var(--chart-4)" },
-  { kind: "Skills", count: 22, fill: "var(--chart-5)" },
+// Chart inks are Space inks, so a categorical chart is always split by Space.
+const itemsBySpace = [
+  { space: "Engineering", count: 91, fill: "var(--chart-1)" },
+  { space: "Design", count: 64, fill: "var(--chart-2)" },
+  { space: "Product", count: 38, fill: "var(--chart-3)" },
+  { space: "AI & Workflows", count: 33, fill: "var(--chart-4)" },
+  { space: "Other", count: 22, fill: "var(--chart-5)" },
 ];
 
 const itemsPerWeek = [
@@ -35,8 +36,8 @@ const itemsPerWeek = [
   { week: "Nov 30", count: 24 },
 ];
 
-const partsConfig = {
-  count: { label: "Parts" },
+const spacesConfig = {
+  count: { label: "Items" },
 } satisfies ChartConfig;
 
 const weeksConfig = {
@@ -44,10 +45,10 @@ const weeksConfig = {
 } satisfies ChartConfig;
 
 const barShape = (props: BarShapeProps) => (
-  <Rectangle {...props} fill={partsByKind[props.index]?.fill} />
+  <Rectangle {...props} fill={itemsBySpace[props.index]?.fill} />
 );
 
-const KindTick = ({
+const SpaceTick = ({
   y,
   payload,
 }: {
@@ -120,18 +121,18 @@ const ChartCardHeader = ({ title, meta }: { title: string; meta: string }) => (
   </div>
 );
 
-const PartsByKindChart = () => (
+const ItemsBySpaceChart = () => (
   <figure
     className={chartCard}
-    aria-label="Items by type: Code 91, Screens 64, Docs 38, Principles 33, Skills 22"
+    aria-label="Items by Space: Engineering 91, Design 64, Product 38, AI & Workflows 33, Other 22"
   >
-    <ChartCardHeader title="Items by type" meta="248 total" />
+    <ChartCardHeader title="Items by Space" meta="248 total" />
     <ChartContainer
-      config={partsConfig}
+      config={spacesConfig}
       className="aspect-auto h-[170px] w-full"
     >
       <BarChart
-        data={partsByKind}
+        data={itemsBySpace}
         layout="vertical"
         margin={{ top: 0, right: 32, bottom: 0, left: 0 }}
         barCategoryGap={7}
@@ -139,11 +140,11 @@ const PartsByKindChart = () => (
         <XAxis type="number" hide domain={[0, "dataMax"]} />
         <YAxis
           type="category"
-          dataKey="kind"
-          width={96}
+          dataKey="space"
+          width={112}
           axisLine={false}
           tickLine={false}
-          tick={<KindTick />}
+          tick={<SpaceTick />}
         />
         <Bar
           dataKey="count"
@@ -162,8 +163,8 @@ const PartsByKindChart = () => (
       </BarChart>
     </ChartContainer>
     <p className="text-caption text-subtle-foreground">
-      Bars start at zero and are sorted by value. Each kind keeps its chart
-      colour on every screen.
+      Bars start at zero and are sorted by value. Each Space keeps its ink on
+      every screen.
     </p>
   </figure>
 );
@@ -227,5 +228,5 @@ const ItemsPerWeekChart = () => (
 const meta = { title: "Components/Chart" } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Parts: Story = { render: () => <PartsByKindChart /> };
+export const Parts: Story = { render: () => <ItemsBySpaceChart /> };
 export const Weekly: Story = { render: () => <ItemsPerWeekChart /> };

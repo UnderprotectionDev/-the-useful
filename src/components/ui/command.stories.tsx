@@ -17,13 +17,13 @@ import { cn } from "@/lib/utils";
 const paletteItems = [
   {
     name: "review-pr",
-    meta: "Skill · AI & Workflows / Skills",
+    meta: "Reusable Part · AI & Workflows / Skills",
     icon: Sparkle,
     swatch: "bg-space-mint",
   },
   {
     name: "Code review checklist",
-    meta: "Checklist · Engineering / Code review",
+    meta: "Recipe · Engineering / Code review",
     icon: Code,
     swatch: "bg-space-cornflower",
   },
@@ -134,7 +134,7 @@ const InlineCommandPalette = () => {
           >
             <Check className="text-muted-foreground" />
             <span className="flex-1">Unreviewed agent items</span>
-            <span className="rounded-full bg-accent px-1.5 text-foreground">
+            <span className="rounded-full bg-warning px-1.5 font-mono text-mono-sm font-semibold text-warning-foreground">
               3
             </span>
           </CommandItem>

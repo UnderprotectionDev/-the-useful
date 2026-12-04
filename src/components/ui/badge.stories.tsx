@@ -56,3 +56,35 @@ export const Types: Story = {
     </div>
   ),
 };
+// Stance is an outline pill; Rule is the only one with a foreground border.
+export const Stances: Story = {
+  render: () => (
+    <div className="flex flex-wrap gap-2">
+      {["Unspecified", "Inspiration", "Preference", "Alternative", "Avoid"].map(
+        (stance) => (
+          <Badge key={stance}>{stance}</Badge>
+        )
+      )}
+      <Badge className="border-foreground">Rule</Badge>
+    </div>
+  ),
+};
+// Amber only on counts that need the owner; every other count stays grey.
+export const Counts: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-6 text-label">
+      <span className="flex items-center gap-2">
+        Needs reverification
+        <span className="rounded-full bg-warning px-1.5 font-mono text-mono-sm font-semibold text-warning-foreground">
+          3
+        </span>
+      </span>
+      <span className="flex items-center gap-2">
+        Inbox
+        <span className="font-mono text-mono-sm text-subtle-foreground">
+          12
+        </span>
+      </span>
+    </div>
+  ),
+};

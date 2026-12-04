@@ -11,7 +11,9 @@ const meta = {
       description: "Status tone shown by the icon colour.",
       control: false,
       table: {
-        type: { summary: '"default" | "warning" | "success" | "destructive"' },
+        type: {
+          summary: '"default" | "info" | "warning" | "success" | "destructive"',
+        },
         defaultValue: { summary: '"default"' },
       },
     },
@@ -48,7 +50,7 @@ export const Error: Story = {
 };
 export const Information: Story = {
   render: () => (
-    <Alert>
+    <Alert variant="info">
       <Info />
       <AlertTitle>Saved as Raw</AlertTitle>
       <AlertDescription>Review this Item when ready.</AlertDescription>

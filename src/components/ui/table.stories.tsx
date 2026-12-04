@@ -106,7 +106,7 @@ const StaticTable = () => (
               <span className="flex items-center gap-2 text-body-sm">
                 <span
                   aria-hidden="true"
-                  className={cn("size-1.5 shrink-0 rounded-full", row.dot)}
+                  className={cn("size-2 shrink-0 rounded-[2px]", row.dot)}
                 />
                 {row.name}
               </span>
@@ -549,16 +549,15 @@ const DataTable = () => {
                 >
                   {row.title}
                 </TableCell>
-                <TableCell className="hidden px-0 @[560px]:table-cell">
-                  <Badge>{row.type}</Badge>
+                <TableCell className="hidden px-0 text-body-sm text-muted-foreground @[560px]:table-cell">
+                  {row.type}
                 </TableCell>
-                <TableCell
-                  className={cn(
-                    "hidden px-0 text-body-sm @[760px]:table-cell",
-                    row.stance === "Rule" && "font-semibold"
-                  )}
-                >
-                  {row.stance}
+                <TableCell className="hidden px-0 @[760px]:table-cell">
+                  <Badge
+                    className={cn(row.stance === "Rule" && "border-foreground")}
+                  >
+                    {row.stance}
+                  </Badge>
                 </TableCell>
                 <TableCell className="hidden px-0 @[900px]:table-cell">
                   <ValidityCell validity={row.validity} />

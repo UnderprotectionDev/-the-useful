@@ -24,6 +24,7 @@ const roles = [
   "success",
   "warning",
   "destructive",
+  "info",
   "space-orchid",
   "space-cornflower",
   "space-mint",
@@ -65,7 +66,7 @@ const ColorRoles = () => (
         Failed
       </span>
       <span className="flex items-center gap-2">
-        <Info />
+        <Info className="text-info" />
         Information
       </span>
     </div>

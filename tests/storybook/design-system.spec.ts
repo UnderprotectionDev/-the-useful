@@ -62,6 +62,8 @@ const paperCoverage = {
     "components-badge--states",
     "components-avatar--owner-and-agents",
     "components-badge--types",
+    "components-badge--stances",
+    "components-badge--counts",
   ],
   "C08 Navigation": [
     "components-tabs--line",
@@ -105,6 +107,7 @@ const paperCoverage = {
   ],
   "C16 Feedback": [
     "components-alert--success",
+    "components-alert--information",
     "components-progress--syncing",
     "components-skeleton--loading",
     "components-spinner--loading",
@@ -185,6 +188,8 @@ const colors = {
   "--warning-foreground": "#1a1206",
   "--success": "#3dbe77",
   "--success-foreground": "#06140c",
+  "--info": "#6cb4ff",
+  "--info-foreground": "#06101a",
   "--sidebar-primary": "#ff48b0",
   "--sidebar-primary-foreground": "#1a0610",
   "--sidebar-accent": "#383838",
