@@ -42,12 +42,15 @@ export const States: Story = {
     </div>
   ),
 };
+// Item type is metadata, not status: plain muted text, never a Badge.
 export const Types: Story = {
   render: () => (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-x-4 gap-y-2">
       {["Reference", "Recipe", "Reusable Part", "Principle", "Note"].map(
         (type) => (
-          <Badge key={type}>{type}</Badge>
+          <span key={type} className="text-label text-muted-foreground">
+            {type}
+          </span>
         )
       )}
     </div>

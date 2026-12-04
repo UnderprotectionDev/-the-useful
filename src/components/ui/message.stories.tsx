@@ -12,7 +12,7 @@ export const Note: Story = {
   render: () => (
     <Message>
       <MessageHeader>Codex</MessageHeader>
-      <MessageContent>Proposed an update to the Library.</MessageContent>
+      <MessageContent>Revised its own Raw Item search_items.</MessageContent>
     </Message>
   ),
 };

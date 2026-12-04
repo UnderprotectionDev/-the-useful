@@ -50,7 +50,7 @@ const CaptureDialog = () => (
         <DialogClose render={<Button variant="outline" size="lg" />}>
           Cancel
         </DialogClose>
-        <DialogClose render={<Button size="lg" />}>Capture</DialogClose>
+        <DialogClose render={<Button size="lg" />}>Save Item</DialogClose>
       </div>
     </DialogContent>
   </Dialog>

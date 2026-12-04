@@ -27,8 +27,17 @@ export const Invalid: Story = {
     />
   ),
 };
+export const ReadOnly: Story = {
+  render: () => (
+    <Input aria-label="Source URL" readOnly defaultValue="ui.shadcn.com" />
+  ),
+};
 export const Disabled: Story = {
   render: () => (
-    <Input aria-label="Source URL" disabled defaultValue="Read only" />
+    <Input
+      aria-label="Search your library"
+      disabled
+      placeholder="Search your library"
+    />
   ),
 };

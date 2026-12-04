@@ -153,12 +153,6 @@ const CollectionCombobox = () => {
           showTrigger={false}
           placeholder="Find a Collection"
           aria-label="Find a Collection"
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && filtered.length === 0 && canCreate) {
-              event.preventDefault();
-              create();
-            }
-          }}
           className="h-9! rounded-none! border-0! border-b! border-border! bg-transparent! px-0.5 caret-primary"
         >
           <InputGroupAddon align="inline-start">
@@ -170,7 +164,7 @@ const CollectionCombobox = () => {
             No Collection matches
           </span>
           <span className="text-label text-subtle-foreground">
-            Press Enter to create it.
+            Check the spelling or create a new one.
           </span>
         </ComboboxEmpty>
         <ComboboxList>
@@ -191,7 +185,7 @@ const CollectionCombobox = () => {
             </ComboboxGroup>
           ) : null}
         </ComboboxList>
-        {canCreate && filtered.length > 0 ? (
+        {canCreate ? (
           <>
             <ComboboxSeparator />
             <button

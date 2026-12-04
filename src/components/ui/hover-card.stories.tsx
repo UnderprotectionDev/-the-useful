@@ -12,7 +12,7 @@ export const Principle: Story = {
   render: () => (
     <HoverCard>
       <HoverCardTrigger href="#principle" className="text-link">
-        Agents propose. A person accepts.
+        Agents add. You review.
       </HoverCardTrigger>
       <HoverCardContent>
         <p className="font-semibold">One owner per decision</p>

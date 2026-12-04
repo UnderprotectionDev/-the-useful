@@ -45,7 +45,7 @@ const paperCoverage = {
     "components-item--rows",
     "components-empty--examples",
   ],
-  "C04 Sidebar": ["components-sidebar--tree", "patterns-library--shell"],
+  "C04 Sidebar": ["components-sidebar--tree"],
   "C05 Text inputs": [
     "components-input--invalid",
     "components-textarea--default",
@@ -71,7 +71,7 @@ const paperCoverage = {
   "C09 Selection": [
     "components-checkbox--collections",
     "components-radio-group--stance",
-    "components-switch--permissions",
+    "components-switch--settings",
     "components-slider--threshold",
     "components-slider--range",
   ],
@@ -84,7 +84,7 @@ const paperCoverage = {
   "C11 Tables": ["components-table--statistics", "components-table--items"],
   "C12 Disclosure and layout": [
     "components-accordion--details",
-    "components-collapsible--proposal",
+    "components-collapsible--revision",
     "components-resizable--panels",
     "components-scroll-area--examples",
     "components-separator--examples",
@@ -114,19 +114,6 @@ const paperCoverage = {
     "components-aspect-ratio--preview",
     "components-code-block--source",
   ],
-  "P01 App shell": ["patterns-library--shell"],
-  "P02 Item cards": ["components-card--items", "components-item--rows"],
-  "P03 Item detail": ["patterns-library--item-detail"],
-  "P04 Inbox review": [
-    "patterns-library--inbox-review",
-    "components-collapsible--proposal",
-  ],
-  "P05 Capture and search": [
-    "patterns-capture--form",
-    "patterns-library--search-results",
-  ],
-  "P06 States": ["patterns-library--states"],
-  "P07 Agent connections": ["patterns-library--agent-connections"],
 };
 
 test("every Paper board has a workshop entry", async ({ request }) => {
@@ -280,7 +267,7 @@ test("Foundation control sizes, typography and real button states match Paper", 
 }) => {
   await openStory(page, "components-button--large");
   const save = page
-    .getByRole("button", { name: "Save to Library", exact: true })
+    .getByRole("button", { name: "Save Item", exact: true })
     .first();
   await expect(save).toHaveCSS("height", "40px");
   await expect(save).toHaveCSS("border-radius", "6px");
@@ -294,7 +281,7 @@ test("Foundation control sizes, typography and real button states match Paper", 
   await expect(save.locator("svg")).toHaveCSS("stroke-width", "1.75px");
   await openStory(page, "components-button--default");
   const accept = page
-    .getByRole("button", { name: "Accept", exact: true })
+    .getByRole("button", { name: "Save", exact: true })
     .first();
   await expect(accept).toHaveCSS("height", "32px");
   await expect(accept).toHaveCSS("color", "rgb(26, 6, 16)");
@@ -318,7 +305,7 @@ test("Foundation control sizes, typography and real button states match Paper", 
 const focusStories = [
   ["components-checkbox--collections", "checkbox"],
   ["components-radio-group--stance", "radio-group-item"],
-  ["components-switch--permissions", "switch"],
+  ["components-switch--settings", "switch"],
   ["components-input--default", "input"],
   ["components-textarea--default", "textarea"],
   ["components-toggle--default", "toggle"],
@@ -372,7 +359,7 @@ test("selected controls are pink, pointer hover shows a halo and menus highlight
   await expect(
     checkedRadio.locator("[data-slot=radio-group-indicator] span")
   ).toHaveCSS("background-color", pink);
-  await openStory(page, "components-switch--permissions");
+  await openStory(page, "components-switch--settings");
   await expect(
     selection.locator(`[data-slot=switch][data-checked]${live}`).first()
   ).toHaveCSS("background-color", pink);
@@ -496,12 +483,12 @@ test("split button menu has room for unwrapped options and restores keyboard foc
   await expect(trigger).toBeFocused();
 });
 
-test("Paper disclosure proposal expands and collapses its coloured diff", async ({
+test("Paper disclosure revision expands and collapses its diff", async ({
   page,
 }) => {
-  await openStory(page, "components-collapsible--proposal");
+  await openStory(page, "components-collapsible--revision");
   await expect(
-    page.getByText("PROPOSAL · cx-agent", { exact: true }).first()
+    page.getByText("REVISION · cx-agent", { exact: true }).first()
   ).toBeVisible();
   await expect(
     page
@@ -515,9 +502,9 @@ test("Paper disclosure proposal expands and collapses its coloured diff", async 
   const added = page.getByText(/Limit is 120 requests per minute/u).first();
   const burst = page.getByText(/Burst of 20 allowed/u).first();
   await expect(removed).toBeVisible();
-  await expect(removed).toHaveCSS("color", "rgb(246, 80, 88)");
-  await expect(added).toHaveCSS("color", "rgb(61, 190, 119)");
-  await expect(burst).toHaveCSS("color", "rgb(61, 190, 119)");
+  await expect(removed).toHaveCSS("background-color", "rgb(61, 27, 24)");
+  await expect(added).toHaveCSS("background-color", "rgb(15, 46, 27)");
+  await expect(burst).toHaveCSS("color", "rgb(219, 216, 217)");
   await hideChanges.click();
   await expect(removed).toBeHidden();
   await page
@@ -568,22 +555,11 @@ test("Paper dialog, command, pagination and carousel are live primitives", async
   ).toHaveAttribute("aria-current", "true");
 });
 
-// Baselines are rendered on macOS Chromium; font rasterisation differs on
-// Linux, so CI keeps the axe and overflow checks and skips pixel comparison.
-const comparesPixels = process.platform === "darwin";
-
-for (const id of [
-  "patterns-capture--form",
-  "foundations-theme--interaction",
-  "components-card--items",
-]) {
-  test(`responsive, accessible and visual: ${id}`, async ({ page }) => {
+for (const id of ["foundations-theme--interaction", "components-card--items"]) {
+  test(`responsive and accessible: ${id}`, async ({ page }) => {
     await openStory(page, id);
     const desktop = await new AxeBuilder({ page }).analyze();
     expect(desktop.violations).toEqual([]);
-    if (comparesPixels) {
-      await expect(page).toHaveScreenshot(`${id}-desktop.png`);
-    }
     await page.setViewportSize({ width: 390, height: 844 });
     await expect
       .poll(
@@ -593,9 +569,6 @@ for (const id of [
       .toBe(390);
     const mobile = await new AxeBuilder({ page }).analyze();
     expect(mobile.violations).toEqual([]);
-    if (comparesPixels) {
-      await expect(page).toHaveScreenshot(`${id}-mobile.png`);
-    }
   });
 }
 

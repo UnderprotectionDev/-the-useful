@@ -180,7 +180,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 - `lib/auth/`: Better Auth yapılandırması ve web client; `lib/orpc/`: isomorphic RPC client ve Query yardımcıları. `server/access/`: owner/ajan erişim politikası. `server/mcp/` ve `server/orpc/`: transport kompozisyonu; feature'lar bu kompozisyon katmanına bağımlı olmaz.
 - `server/http/`: merkezi dış HTTP erişim politikası. `server/storage/`: private Cloudflare R2 (S3-compatible) object storage. `start.ts`: global request middleware; Pino/ALS context. `__root.tsx`: ortak uygulama shell ve CSS; `router.tsx`: SSR QueryClient entegrasyonu. Route'lar domain mantığı içermez.
 - `components/ui/` shadcn/Base UI primitive'leri, feature bağımlılığı yoktur. Shared layout feature internallerini import etmez. `@/` alias ve Oxlint sınır kuralları kullanılır.
-- Shared primitive story'leri ilgili bileşenin yanında `src/components/ui/*.stories.tsx`; yalnız shared primitive kompozisyonları `.storybook/patterns/`, live token MDX ve örnekleri `.storybook/foundations/`. Feature story gerekirse feature-local; workshop app import graph ve Tailwind scan dışında.
+- Shared primitive story'leri ilgili bileşenin yanında `src/components/ui/*.stories.tsx`; live token MDX ve örnekleri `.storybook/foundations/`. Feature story gerekirse feature-local; workshop app import graph ve Tailwind scan dışında.
 - Storybook Vitest browser play/a11y kontrolü; static build Playwright, axe ve local screenshot baselines `tests/storybook/`.
 - Unit testler ilgili modülün yanında `*.test.ts(x)`; ortak PostgreSQL, MCP ve storage entegrasyonları `tests/integration/`, kullanıcı akışları `tests/e2e/`. `public/` sadece uygulama statik dosyaları içindir; kullanıcı medyası ve gerçek `.env` dosyaları Git dışında tutulur.
 

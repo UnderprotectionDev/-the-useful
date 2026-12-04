@@ -127,13 +127,13 @@ const InlineCommandPalette = () => {
             <span className="flex-1">Capture to Inbox…</span>
           </CommandItem>
           <CommandItem
-            value="Review agent proposals"
+            value="Unreviewed agent items"
             onSelect={() => {
-              run("Opened agent proposals");
+              run("Opened unreviewed agent items");
             }}
           >
             <Check className="text-muted-foreground" />
-            <span className="flex-1">Review agent proposals</span>
+            <span className="flex-1">Unreviewed agent items</span>
             <span className="rounded-full bg-accent px-1.5 text-foreground">
               3
             </span>

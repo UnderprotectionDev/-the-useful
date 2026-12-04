@@ -16,8 +16,8 @@ export const Steps: Story = {
         <TraceDescription>Completed</TraceDescription>
       </TraceLine>
       <TraceLine>
-        <TraceTitle>Review proposal</TraceTitle>
-        <TraceDescription>Waiting for owner</TraceDescription>
+        <TraceTitle>Saved as Raw</TraceTitle>
+        <TraceDescription>Not reviewed yet</TraceDescription>
       </TraceLine>
     </Trace>
   ),

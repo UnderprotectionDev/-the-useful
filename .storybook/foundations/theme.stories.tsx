@@ -113,7 +113,7 @@ export const Spacing: Story = {
           Small
         </Button>
         <Button variant="outline">Default</Button>
-        <Button size="lg">Save to Library</Button>
+        <Button size="lg">Save Item</Button>
       </div>
       <div className="flex flex-wrap gap-3">
         {[
@@ -143,7 +143,7 @@ export const Motion: Story = {
         Hover or press to see the live transition. Reduced motion is respected
         by the base stylesheet.
       </p>
-      <Button className="w-fit">Accept</Button>
+      <Button className="w-fit">Save Item</Button>
       <div className="flex items-center gap-3">
         <Check />
         <TriangleAlert />

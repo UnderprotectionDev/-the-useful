@@ -36,7 +36,7 @@ bun run build-storybook
 bun run test:storybook:browser
 ```
 
-Storybook requires Node 24 for its development CLI and Chromium for both test layers. The static build is written to the ignored `storybook-static/` directory. Screenshot baselines are local, platform-specific and checked in; review intended visual changes before using `bun run test:storybook:browser --update-snapshots`. App unit/integration and E2E tests retain their existing owners.
+Storybook requires Node 24 for its development CLI and Chromium for both test layers. The static build is written to the ignored `storybook-static/` directory. App unit/integration and E2E tests retain their existing owners.
 
 ## Production
 

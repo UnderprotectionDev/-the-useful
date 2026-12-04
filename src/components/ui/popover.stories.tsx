@@ -5,6 +5,15 @@ import { Label } from "./label";
 import { Popover, PopoverTrigger, PopoverContent } from "./popover";
 import { RadioGroup, RadioGroupItem } from "./radio-group";
 
+const stances = [
+  "Unspecified",
+  "Inspiration",
+  "Preference",
+  "Rule",
+  "Alternative",
+  "Avoid",
+];
+
 const meta = {
   title: "Components/Popover",
   component: Popover,
@@ -21,15 +30,13 @@ export const Stance: Story = {
         <p className="text-label font-semibold">
           How agents should treat this Item
         </p>
-        <RadioGroup aria-label="Stance" defaultValue="rule">
-          <div className="flex items-center gap-2">
-            <RadioGroupItem value="rule" id="rule" />
-            <Label htmlFor="rule">Rule</Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <RadioGroupItem value="avoid" id="avoid" />
-            <Label htmlFor="avoid">Avoid</Label>
-          </div>
+        <RadioGroup aria-label="Stance" defaultValue="Rule">
+          {stances.map((stance) => (
+            <div key={stance} className="flex items-center gap-2">
+              <RadioGroupItem value={stance} id={`stance-${stance}`} />
+              <Label htmlFor={`stance-${stance}`}>{stance}</Label>
+            </div>
+          ))}
         </RadioGroup>
       </PopoverContent>
     </Popover>

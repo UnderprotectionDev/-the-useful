@@ -15,7 +15,7 @@ interface DiffLine {
   text: string;
 }
 
-const ProposalCard = ({
+const RevisionCard = ({
   title,
   changes,
   summary,
@@ -34,7 +34,7 @@ const ProposalCard = ({
       className="flex w-full max-w-[420px] min-w-0 flex-col gap-2 self-start rounded-md border bg-card p-4"
     >
       <p className="font-mono text-mono-sm text-subtle-foreground">
-        PROPOSAL · cx-agent
+        REVISION · cx-agent
       </p>
       <p className="text-body font-medium">{title}</p>
       <CollapsibleTrigger className="flex h-7 w-fit items-center gap-1.5 rounded-sm text-label text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring aria-expanded:text-foreground">
@@ -50,13 +50,13 @@ const ProposalCard = ({
           </span>
         ) : null}
       </CollapsibleTrigger>
-      <CollapsibleContent className="rounded-md border bg-background py-2">
+      <CollapsibleContent className="overflow-hidden rounded-md border bg-code py-1">
         {changes.map((line) => (
           <p
             key={line.text}
             className={cn(
-              "px-3 font-mono text-mono wrap-anywhere",
-              line.kind === "added" ? "text-success" : "text-destructive"
+              "px-3 font-mono text-mono wrap-anywhere text-code-foreground",
+              line.kind === "added" ? "bg-diff-added" : "bg-diff-removed"
             )}
           >
             <span className="sr-only">
@@ -78,7 +78,7 @@ const changeCount = (changes: DiffLine[]) => {
 
 const CollapsibleDemo = () => (
   <div className="grid items-start gap-6 xl:grid-cols-2">
-    <ProposalCard
+    <RevisionCard
       defaultOpen
       title="Update rate-limit caveat on search_items"
       summary="Show changes"
@@ -88,14 +88,14 @@ const CollapsibleDemo = () => (
         { kind: "added", text: "Burst of 20 allowed." },
       ]}
     />
-    <ProposalCard
-      title="Tag 4 Items as AI & Workflows"
+    <RevisionCard
+      title="Relate 4 Items to search_items"
       summary="Show 4 changes"
       changes={[
-        { kind: "added", text: "Research skill → AI & Workflows" },
-        { kind: "added", text: "Prompt: summarise PR → AI & Workflows" },
-        { kind: "added", text: "search_items → AI & Workflows" },
-        { kind: "added", text: "Feature brief → AI & Workflows" },
+        { kind: "added", text: "Research skill → search_items" },
+        { kind: "added", text: "Prompt: summarise PR → search_items" },
+        { kind: "added", text: "Rate-limit notes → search_items" },
+        { kind: "added", text: "Feature brief → search_items" },
       ]}
     />
   </div>
@@ -107,10 +107,10 @@ const meta = {
 } satisfies Meta<typeof Collapsible>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Proposal: Story = { render: () => <CollapsibleDemo /> };
+export const Revision: Story = { render: () => <CollapsibleDemo /> };
 
 export const Collapsed: Story = {
-  ...Proposal,
+  ...Revision,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole("button", { name: /Hide changes/u })

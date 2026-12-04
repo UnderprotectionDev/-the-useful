@@ -4,7 +4,7 @@ Cantiara yaklaşımı: her alan ayrı Paper sayfası; ortak parçalar tek kanoni
 
 ## Çizim sırası
 
-1. [Design System](pages/design-system.md): Foundations → Components → Patterns.
+1. [Design System](pages/design-system.md): Foundations → Components.
 2. [Shared Shell](pages/00-shared-shell.md) ve [Shared Dialogs & States](pages/17-shared-dialogs-and-states.md).
 3. Library & Browse, Capture, Item Detail; ardından diğer alanlar.
 
@@ -12,7 +12,7 @@ Cantiara yaklaşımı: her alan ayrı Paper sayfası; ortak parçalar tek kanoni
 
 | Alan | Ekran grubu | Artboard |
 | --- | ---: | ---: |
-| [Design System](pages/design-system.md) | Foundations / Components / Patterns | TBD |
+| [Design System](pages/design-system.md) | Foundations / Components | TBD |
 | [00 · Shared Shell](pages/00-shared-shell.md) | 3 | 4 |
 | [01 · Account](pages/01-account.md) | 2 | 3 |
 | [02 · Collections](pages/02-collections.md) | 4 | 8 |
@@ -36,7 +36,7 @@ Toplam 58 ekran grubu, 106 önerilen artboard (DS hariç).
 
 ## Kurallar
 
-- DS · Foundations, DS · Components, DS · Patterns ayrı Paper sayfalarıdır. Alanlar büyüdükçe ayrı Paper dosyalarına ayrılabilir. Token kaynağı Foundations; diğer dosyalara aynı tema aktarılır.
+- DS · Foundations ve DS · Components ayrı Paper sayfalarıdır; ortak desenler 00 ve 17'de çizilir. Alanlar büyüdükçe ayrı Paper dosyalarına ayrılabilir. Token kaynağı Foundations; diğer dosyalara aynı tema aktarılır.
 - Kabuk 00, ortak durumlar 17 ve bileşenler DS’de tek yerde çizilir; feature ekranları onları tekrar kullanır.
 - Artboard adı: `NN.M · Screen · Variant · Width`. 1440 önerilen desktop genişliği; Narrow genişliği DS.0 kararından sonra belirlenir. Yalnız yerleşim veya içerik anlamlı değişirse ayrı artboard.
 - Numaralar kalıcıdır, kaldırılan numara yeniden kullanılmaz; checkbox çizim tamamlanınca işaretlenir.

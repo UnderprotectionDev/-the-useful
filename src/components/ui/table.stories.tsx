@@ -114,12 +114,7 @@ const StaticTable = () => (
             <TableCell className="pr-0 pl-2 font-mono text-mono-sm">
               <span className="block text-right">{row.items}</span>
             </TableCell>
-            <TableCell
-              className={cn(
-                "pr-0 pl-2 text-right font-mono text-mono-sm",
-                row.raw === 5 ? "text-warning" : "text-muted-foreground"
-              )}
-            >
+            <TableCell className="pr-0 pl-2 text-right font-mono text-mono-sm text-muted-foreground">
               {row.raw}
             </TableCell>
             <TableCell className="pr-4 pl-2 text-right font-mono text-mono-sm text-muted-foreground">
@@ -355,7 +350,6 @@ const ariaSort = (sort: Sort | null, key: SortKey) => {
 };
 
 const DataTable = () => {
-  const [rows, setRows] = useState(initialRows);
   const [selected, setSelected] = useState<string[]>([
     "optimistic",
     "never-log",
@@ -372,7 +366,7 @@ const DataTable = () => {
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const filtered = rows.filter(
+    const filtered = initialRows.filter(
       (row) =>
         (needle === "" || row.title.toLowerCase().includes(needle)) &&
         (types.length === 0 || types.includes(row.type)) &&
@@ -390,7 +384,7 @@ const DataTable = () => {
           : a.updatedAt.localeCompare(b.updatedAt);
       return result * factor;
     });
-  }, [rows, query, types, validities, sort]);
+  }, [query, types, validities, sort]);
 
   const visibleIds = visible.map((row) => row.id);
   const selectedVisible = visibleIds.filter((id) => selected.includes(id));
@@ -410,15 +404,6 @@ const DataTable = () => {
       }
       return current.direction === "asc" ? { key, direction: "desc" } : null;
     });
-  };
-
-  const markVerified = () => {
-    setRows((current) =>
-      current.map((row) =>
-        selected.includes(row.id) ? { ...row, validity: "Verified" } : row
-      )
-    );
-    setSelected([]);
   };
 
   return (
@@ -481,14 +466,6 @@ const DataTable = () => {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={toolbarButton}
-              onClick={markVerified}
-            >
-              Mark verified
-            </Button>
           </div>
         ) : null}
       </div>
@@ -507,7 +484,6 @@ const DataTable = () => {
                       : current.filter((id) => !visibleIds.includes(id))
                   );
                 }}
-                className="not-data-checked:not-data-indeterminate:border-border-raised"
               />
             </TableHead>
             <TableHead aria-sort={ariaSort(sort, "title")} className="px-0">
@@ -563,7 +539,6 @@ const DataTable = () => {
                           : current.filter((id) => id !== row.id)
                       );
                     }}
-                    className="not-data-checked:border-border-raised"
                   />
                 </TableCell>
                 <TableCell

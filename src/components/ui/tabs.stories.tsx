@@ -4,7 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 const lineTrigger =
-  "flex-none rounded-xs px-0 pb-2 font-normal text-muted-foreground group-data-[variant=line]/tabs-list:h-auto hover:text-foreground hover:after:bg-border-raised hover:after:opacity-100 data-active:font-semibold data-active:after:bg-foreground after:rounded-[2px]";
+  "flex-none rounded-xs px-0 pb-2 font-normal text-muted-foreground group-data-[variant=line]/tabs-list:h-auto hover:text-foreground data-active:font-semibold data-active:after:bg-foreground after:rounded-[2px]";
 
 const LineTabsLive = () => (
   <Tabs defaultValue="files">
@@ -43,18 +43,21 @@ const segmentTrigger =
 
 const SegmentedTabs = () => (
   <div className="flex flex-wrap items-center gap-4">
-    <Tabs defaultValue="proposals">
-      <TabsList aria-label="Filter Inbox" className={segmentList}>
-        <TabsTrigger value="proposals" className={segmentTrigger}>
-          Proposals
+    <Tabs defaultValue="all-agents">
+      <TabsList
+        aria-label="Filter unreviewed agent items"
+        className={segmentList}
+      >
+        <TabsTrigger value="all-agents" className={segmentTrigger}>
+          All agents
           <span className="font-mono text-mono-sm font-normal text-subtle-foreground in-data-active:text-muted-foreground">
             3
           </span>
         </TabsTrigger>
-        <TabsTrigger value="captures" className={segmentTrigger}>
-          Captures
+        <TabsTrigger value="codex" className={segmentTrigger}>
+          Codex
           <span className="font-mono text-mono-sm font-normal text-subtle-foreground in-data-active:text-muted-foreground">
-            0
+            2
           </span>
         </TabsTrigger>
       </TabsList>

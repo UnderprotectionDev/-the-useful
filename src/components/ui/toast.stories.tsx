@@ -20,6 +20,8 @@ export const Undo: Story = {
       onClick={() => {
         const id = toast.add({
           title: "Moved 2 Items to Trash",
+          // Undo toasts stay 8s; plain confirmations use the 4s default.
+          timeout: 8000,
           actionProps: {
             children: "Undo",
             onClick: () => {
@@ -31,6 +33,18 @@ export const Undo: Story = {
       }}
     >
       Show undo toast
+    </Button>
+  ),
+};
+export const Confirmation: Story = {
+  render: () => (
+    <Button
+      variant="outline"
+      onClick={() => {
+        toast.add({ title: "Marked as reviewed", timeout: 4000 });
+      }}
+    >
+      Show confirmation
     </Button>
   ),
 };

@@ -9,7 +9,7 @@ const Textarea = ({
   <textarea
     data-slot="textarea"
     className={cn(
-      "flex field-sizing-content min-h-16 w-full rounded-sm border border-border-strong bg-background px-3 py-2 text-label transition-colors outline-none placeholder:text-muted-foreground hover:border-ring focus-visible:border-border-strong focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-background disabled:opacity-disabled aria-invalid:border-destructive",
+      "flex field-sizing-content min-h-16 w-full rounded-sm border border-border-strong bg-background px-3 py-2 text-label transition-colors outline-none placeholder:text-muted-foreground read-only:border-border-raised read-only:bg-card hover:border-ring read-only:hover:border-border-raised focus-visible:border-border-strong focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-background disabled:opacity-disabled aria-invalid:border-destructive",
       className
     )}
     {...props}

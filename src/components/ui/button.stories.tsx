@@ -52,7 +52,7 @@ const meta = {
       },
     },
   },
-  args: { children: "Accept" },
+  args: { children: "Save" },
 } satisfies Meta<typeof Button>;
 
 export default meta;
@@ -60,7 +60,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Accept" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
   },
 };
 
@@ -70,7 +70,7 @@ export const Large: Story = {
     children: (
       <>
         <SaveIcon />
-        Save to Library
+        Save Item
       </>
     ),
   },

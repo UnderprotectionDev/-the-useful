@@ -37,7 +37,7 @@ const TrashAlertDialog = () => {
             }}
           >
             <Trash />
-            Move to Trash
+            Delete permanently
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -45,10 +45,10 @@ const TrashAlertDialog = () => {
   );
 };
 
-const trashTitle = "Move 2 Items to Trash?";
+const trashTitle = "Delete 2 Items permanently?";
 
 const trashDescription =
-  "review-pr and AGENTS.md starter leave the Library. Agents lose access now. You can restore them from Trash for 30 days.";
+  "review-pr and AGENTS.md starter will be permanently deleted from Trash. This cannot be undone.";
 
 const TrashAlertBody = ({
   Title = "p",

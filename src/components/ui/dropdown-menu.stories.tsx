@@ -1,16 +1,40 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Copy, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  Eye,
+  FolderOpen,
+  Link2,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { expect, screen } from "storybook/test";
 
 import { Button } from "./button";
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
 } from "./dropdown-menu";
 
+const stances = [
+  "Unspecified",
+  "Inspiration",
+  "Preference",
+  "Rule",
+  "Alternative",
+  "Avoid",
+];
+
+// Same action set as the Item Context Menu; the destructive item goes last.
 const meta = {
   title: "Components/Dropdown Menu",
   component: DropdownMenu,
@@ -23,12 +47,51 @@ export const Actions: Story = {
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         More actions
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent className="w-[240px]">
+        <DropdownMenuItem>
+          <Eye />
+          Open
+        </DropdownMenuItem>
         <DropdownMenuItem>
           <Copy />
           Copy for agent
         </DropdownMenuItem>
-        <DropdownMenuItem>Download files</DropdownMenuItem>
+        <DropdownMenuItem>
+          <Download />
+          Download files
+        </DropdownMenuItem>
+        <DropdownMenuItem>
+          <Link2 />
+          Copy link
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <FolderOpen />
+            Manage memberships
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuCheckboxItem defaultChecked>
+              Skills
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>Prompts</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>Code review</DropdownMenuCheckboxItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Pencil />
+            Edit Stance
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup defaultValue="Rule">
+              {stances.map((stance) => (
+                <DropdownMenuRadioItem key={stance} value={stance}>
+                  {stance}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive">
           <Trash2 />

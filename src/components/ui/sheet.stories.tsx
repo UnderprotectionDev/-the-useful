@@ -36,7 +36,7 @@ const inspectorRows: { label: string; value: ReactNode }[] = [
   },
   {
     label: "Origin",
-    value: <span className="text-body-sm">You · edited by Codex r2</span>,
+    value: <span className="text-body-sm">Codex · created and revised r2</span>,
   },
   {
     label: "Last verified",

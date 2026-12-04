@@ -24,9 +24,9 @@ const ContextPanel = ({
 
 const switchSettings = [
   {
-    id: "agent-read",
-    label: "Agent can read this Space",
-    hint: "Expose items to MCP clients you have paired.",
+    id: "previews",
+    label: "Show previews on cards",
+    hint: "Load image and code previews in the gallery.",
     on: true,
     disabled: false,
   },
@@ -85,4 +85,4 @@ const meta = {
 } satisfies Meta<typeof Switch>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Permissions: Story = { render: () => <SwitchInContext /> };
+export const Settings: Story = { render: () => <SwitchInContext /> };
