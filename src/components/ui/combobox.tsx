@@ -224,7 +224,7 @@ const ComboboxChips = ({
   <ComboboxPrimitive.Chips
     data-slot="combobox-chips"
     className={cn(
-      "flex min-h-8 flex-wrap items-center gap-1 rounded-sm border border-border-raised bg-background bg-clip-padding px-2.5 py-1 text-sm transition-colors hover:border-border-strong has-aria-invalid:border-destructive has-data-[slot=combobox-chip]:px-1 has-[:focus-visible]:border-border-strong has-[:focus-visible]:focus-ring",
+      "flex min-h-8 flex-wrap items-center gap-1 rounded-sm border border-border-strong bg-background bg-clip-padding px-2.5 py-1 text-sm transition-colors hover:border-ring has-aria-invalid:border-destructive has-data-[slot=combobox-chip]:px-1 has-[:focus-visible]:border-border-strong has-[:focus-visible]:focus-ring",
       className
     )}
     {...props}

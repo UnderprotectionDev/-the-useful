@@ -52,7 +52,7 @@ const InputOTPSlot = ({
       data-slot="input-otp-slot"
       data-active={isActive}
       className={cn(
-        "relative flex h-10 w-8 items-center justify-center rounded-sm border border-border-raised bg-background font-mono text-label transition-all outline-none hover:border-border-strong focus-visible:border-border-strong aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-border-strong data-[active=true]:focus-ring data-[active=true]:aria-invalid:border-destructive",
+        "relative flex h-10 w-8 items-center justify-center rounded-sm border border-border-strong bg-background font-mono text-label transition-all outline-none hover:border-ring focus-visible:border-border-strong aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-border-strong data-[active=true]:focus-ring data-[active=true]:aria-invalid:border-destructive",
         className
       )}
       {...props}

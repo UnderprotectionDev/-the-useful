@@ -69,7 +69,7 @@ const OtpExamples = () => {
             ))}
           </InputOTPGroup>
         </InputOTP>
-        <p id="ds-otp-error" className="text-label text-destructive">
+        <p id="ds-otp-error" className="text-label text-foreground">
           That code expired. Request a new one.
         </p>
       </div>

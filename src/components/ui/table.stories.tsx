@@ -255,7 +255,7 @@ interface Sort {
 const TOTAL = 248;
 
 const toolbarButton =
-  "h-7 px-2.5 text-label font-medium bg-transparent inset-ring-1 inset-ring-border-raised hover:bg-accent";
+  "h-7 px-2.5 text-label font-medium bg-transparent inset-ring-1 inset-ring-input hover:bg-highlight";
 
 const FilterMenu = <T extends string>({
   label,
@@ -677,7 +677,7 @@ const DataTable = () => {
             onClick={() => {
               setPage((current) => current - 1);
             }}
-            className="rounded-md inset-ring-1 inset-ring-border-raised disabled:opacity-40 disabled:inset-ring-border"
+            className="inset-ring-1 inset-ring-input"
           >
             <ChevronLeft className="size-3" />
           </Button>
@@ -689,7 +689,7 @@ const DataTable = () => {
             onClick={() => {
               setPage((current) => current + 1);
             }}
-            className="rounded-md inset-ring-1 inset-ring-border-raised disabled:opacity-40 disabled:inset-ring-border"
+            className="inset-ring-1 inset-ring-input"
           >
             <ChevronRight className="size-3" />
           </Button>

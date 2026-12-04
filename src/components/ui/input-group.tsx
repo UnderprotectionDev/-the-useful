@@ -15,7 +15,7 @@ const InputGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A generic group container; fieldset would add native form semantics and layout defaults.
     role="group"
     className={cn(
-      "group/input-group relative flex h-8 w-full min-w-0 items-center rounded-sm border border-border-raised bg-background transition-colors outline-none hover:border-border-strong focus-visible:border-border-strong in-data-[slot=combobox-content]:outline-none! has-disabled:bg-background has-disabled:opacity-disabled has-[[data-slot=input-group-control]:focus-visible]:border-border-strong has-[[data-slot=input-group-control]:focus-visible]:focus-ring has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+      "group/input-group relative flex h-8 w-full min-w-0 items-center rounded-sm border border-border-strong bg-background transition-colors outline-none hover:border-ring focus-visible:border-border-strong in-data-[slot=combobox-content]:outline-none! has-disabled:bg-background has-disabled:opacity-disabled has-[[data-slot=input-group-control]:focus-visible]:border-border-strong has-[[data-slot=input-group-control]:focus-visible]:focus-ring has-[[data-slot][aria-invalid=true]]:border-destructive has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
       className
     )}
     {...props}
@@ -122,7 +122,7 @@ const InputGroupInput = ({
   <Input
     data-slot="input-group-control"
     className={cn(
-      "flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent aria-invalid:ring-0",
+      "flex-1 rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 aria-invalid:ring-0",
       className
     )}
     {...props}
@@ -136,7 +136,7 @@ const InputGroupTextarea = ({
   <Textarea
     data-slot="input-group-control"
     className={cn(
-      "flex-1 resize-none rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent aria-invalid:ring-0",
+      "flex-1 resize-none rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 aria-invalid:ring-0",
       className
     )}
     {...props}

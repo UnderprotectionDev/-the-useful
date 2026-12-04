@@ -240,6 +240,8 @@
   --border-badge: #646464;
   --input: #858585;
   --border-strong: var(--input);
+  /* Selection ring (selected cards) and hover lift on control edges.
+     Never keyboard focus: that is --focus-ring. */
   --ring: #a5a5a5;
   --focus-ring: var(--primary);
   --scrim: #0000008c;
@@ -247,7 +249,9 @@
   --primary-foreground: #1a0610;
   --primary-hover: #ff62bb;
   --primary-pressed: #e842a0;
+  /* 7.68:1 on background, 5.63 on popover, 4.93 on selection. */
   --link: #ff7ac4;
+  /* Outline and icon only: 5.40:1 on background, 3.96:1 on popover. */
   --destructive: #f65058;
   --destructive-foreground: #1a0606;
   --destructive-hover: #fd6064;
@@ -264,7 +268,7 @@
   --sidebar-accent: var(--selection);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--divider);
-  --sidebar-ring: var(--ring);
+  --sidebar-ring: var(--focus-ring);
   --code-foreground: #dbd8d9;
   --code-line-number: #929292;
   --syntax-comment: #9e9c9b;

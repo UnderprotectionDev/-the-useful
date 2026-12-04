@@ -21,7 +21,7 @@ const SeparatorDemo = () => (
       <StateLabel className="text-mono-sm font-normal tracking-mono-sm normal-case">
         HORIZONTAL · divider
       </StateLabel>
-      <p className="text-label">All parts</p>
+      <p className="text-label">All Items</p>
       <Separator />
       <p className="text-label">Trash</p>
     </div>
@@ -36,7 +36,7 @@ const SeparatorDemo = () => (
           className="h-4 bg-border data-[orientation=vertical]:self-center"
         />
         <span className="font-mono text-mono-sm text-subtle-foreground">
-          27 parts
+          27 Items
         </span>
         <Separator
           orientation="vertical"

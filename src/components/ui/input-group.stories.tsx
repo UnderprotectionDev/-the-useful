@@ -36,7 +36,7 @@ const InputGroupExamples = () => (
         />
         <InputGroupAddon align="inline-end">
           <InputGroupText className="font-mono text-mono-sm text-subtle-foreground">
-            248 parts
+            248 Items
           </InputGroupText>
         </InputGroupAddon>
       </InputGroup>

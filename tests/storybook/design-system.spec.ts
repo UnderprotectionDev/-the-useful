@@ -203,7 +203,7 @@ const colors = {
   "--sidebar-accent": "#383838",
   "--sidebar-accent-foreground": "#f0f0f0",
   "--sidebar-border": "#ffffff14",
-  "--sidebar-ring": "#a5a5a5",
+  "--sidebar-ring": "#ff48b0",
   "--code-foreground": "#dbd8d9",
   "--code-line-number": "#929292",
   "--syntax-comment": "#9e9c9b",
@@ -404,8 +404,8 @@ test("selected controls are pink, pointer hover shows a halo and menus highlight
   await expect(dialog).toBeVisible();
   // Rest the pointer off the fields so their resting frame is measured.
   await page.mouse.move(0, 0);
-  const raised = "rgba(255, 255, 255, 0.18)";
-  await expect(dialog.locator("textarea")).toHaveCSS("border-color", raised);
+  const strong = "rgb(133, 133, 133)";
+  await expect(dialog.locator("textarea")).toHaveCSS("border-color", strong);
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(cancel).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect
@@ -417,7 +417,7 @@ test("selected controls are pink, pointer hover shows a halo and menus highlight
   await openStory(page, "components-textarea--default");
   await expect(page.locator("textarea").first()).toHaveCSS(
     "border-color",
-    raised
+    strong
   );
 
   await openStory(page, "components-button-group--split");
@@ -442,7 +442,7 @@ test("slider has Paper thumb and track dimensions and pink hover/focus ring", as
   const thumb = slider.locator('[data-slot="slider-thumb"]').first();
   const track = slider.locator('[data-slot="slider-track"]');
   await expect(track).toHaveCSS("height", "4px");
-  await expect(track).toHaveCSS("background-color", "rgb(56, 56, 56)");
+  await expect(track).toHaveCSS("background-color", "rgb(133, 133, 133)");
   await expect(slider.locator('[data-slot="slider-range"]')).toHaveCSS(
     "background-color",
     "rgb(255, 72, 176)"
@@ -553,7 +553,7 @@ test("Paper dialog, command, pagination and carousel are live primitives", async
     command.getByRole("option", { name: /review-pr/u })
   ).toBeHidden();
   await openStory(page, "components-pagination--pages");
-  const pages = page.getByRole("navigation", { name: "All parts pages" });
+  const pages = page.getByRole("navigation", { name: "All Items pages" });
   await pages.getByRole("button", { name: "Next", exact: true }).click();
   await expect(pages.locator('[aria-current="page"]')).toHaveText("2");
   await openStory(page, "components-carousel--screenshots");

@@ -52,7 +52,7 @@ const ScreenshotCarousel = () => {
                   className={cn(
                     "flex flex-col justify-between rounded-md border p-3.5 transition-colors",
                     selected
-                      ? "border-border-raised bg-accent ring-2 ring-ring ring-inset"
+                      ? "border-transparent bg-selection ring-2 ring-ring ring-inset"
                       : "border-border/60 bg-accent/60"
                   )}
                 >
@@ -76,7 +76,7 @@ const ScreenshotCarousel = () => {
           <CarouselPrevious
             size="icon"
             tabIndex={-1}
-            className="static inset-auto my-0 shrink-0 bg-transparent inset-ring-border-raised"
+            className="static inset-auto my-0 shrink-0 bg-transparent"
           />
           <div className="flex justify-center">
             {screenshots.map((name, index) => (
@@ -102,7 +102,7 @@ const ScreenshotCarousel = () => {
           <CarouselNext
             size="icon"
             tabIndex={-1}
-            className="static inset-auto my-0 shrink-0 bg-transparent inset-ring-border-raised"
+            className="static inset-auto my-0 shrink-0 bg-transparent"
           />
         </div>
       </Carousel>

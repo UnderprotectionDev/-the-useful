@@ -42,7 +42,7 @@ const PaginationLive = () => {
       >
         Showing {first}–{last} of {TOTAL}
       </p>
-      <Pagination aria-label="All parts pages" className="mx-0 w-auto">
+      <Pagination aria-label="All Items pages" className="mx-0 w-auto">
         <PaginationContent className="gap-1">
           <PaginationItem>
             <Button

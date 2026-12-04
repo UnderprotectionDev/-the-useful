@@ -58,10 +58,7 @@ const FieldExamples = () => (
             className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-destructive"
           />
         </div>
-        <FieldError
-          id="ds-source-error"
-          className="text-label text-destructive"
-        >
+        <FieldError id="ds-source-error" className="text-label text-foreground">
           Enter a full URL starting with https://
         </FieldError>
       </Field>

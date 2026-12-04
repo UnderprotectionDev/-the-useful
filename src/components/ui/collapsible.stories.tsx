@@ -89,7 +89,7 @@ const CollapsibleDemo = () => (
       ]}
     />
     <ProposalCard
-      title="Tag 4 parts as AI & Workflows"
+      title="Tag 4 Items as AI & Workflows"
       summary="Show 4 changes"
       changes={[
         { kind: "added", text: "Research skill → AI & Workflows" },

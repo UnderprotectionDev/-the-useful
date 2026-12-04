@@ -123,9 +123,9 @@ const ChartCardHeader = ({ title, meta }: { title: string; meta: string }) => (
 const PartsByKindChart = () => (
   <figure
     className={chartCard}
-    aria-label="Parts by kind: Code 91, Screens 64, Docs 38, Principles 33, Skills 22"
+    aria-label="Items by type: Code 91, Screens 64, Docs 38, Principles 33, Skills 22"
   >
-    <ChartCardHeader title="Parts by kind" meta="248 total" />
+    <ChartCardHeader title="Items by type" meta="248 total" />
     <ChartContainer
       config={partsConfig}
       className="aspect-auto h-[170px] w-full"

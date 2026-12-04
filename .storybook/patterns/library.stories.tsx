@@ -54,7 +54,7 @@ export const Shell: Story = {
           aria-label="Library"
           className="flex flex-col gap-2 rounded-md bg-sidebar p-3"
         >
-          <Input aria-label="Find a part" placeholder="Find a part" />
+          <Input aria-label="Search Items" placeholder="Search Items" />
           <Button variant="ghost" className="justify-start">
             Inbox
           </Button>

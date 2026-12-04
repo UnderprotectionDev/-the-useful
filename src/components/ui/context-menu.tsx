@@ -133,7 +133,6 @@ const ContextMenuSubContent = ({
 }: React.ComponentProps<typeof ContextMenuContent>) => (
   <ContextMenuContent
     data-slot="context-menu-sub-content"
-    className="shadow-lg"
     side="right"
     {...props}
   />

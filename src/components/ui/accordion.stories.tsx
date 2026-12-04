@@ -47,7 +47,7 @@ const AccordionDemo = () => (
     </AccordionItem>
     <AccordionItem value="related" className="border-b border-divider">
       <AccordionTrigger className={accordionTrigger}>
-        Related parts
+        Related Items
       </AccordionTrigger>
       <AccordionContent className="pb-[18px]">
         <ul className="flex flex-col gap-1.5 text-body-sm text-muted-foreground">

@@ -137,7 +137,7 @@ const CollectionCombobox = () => {
     >
       <ComboboxTrigger
         aria-label="Collection to link"
-        className="flex h-8 w-70 max-w-full items-center gap-2 rounded-sm border border-border-raised bg-background pr-2 pl-3 text-left text-label outline-none hover:border-border-strong focus-visible:focus-ring data-popup-open:border-border-strong"
+        className="flex h-8 w-70 max-w-full items-center gap-2 rounded-sm border border-border-strong bg-background pr-2 pl-3 text-left text-label outline-none hover:border-ring focus-visible:focus-ring data-popup-open:border-ring"
       >
         {value ? <Dot className={value.dot} /> : null}
         <span className="min-w-0 flex-1 truncate">

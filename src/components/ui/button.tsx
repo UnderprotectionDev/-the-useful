@@ -18,7 +18,7 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent active:bg-selection aria-expanded:bg-selection",
         destructive:
           "text-foreground inset-ring-1 inset-ring-destructive-border hover:bg-destructive-ghost-hover hover:inset-ring-destructive active:bg-destructive-ghost-pressed active:inset-ring-destructive [&_svg]:text-destructive",
-        link: "text-link underline underline-offset-4 hover:bg-accent active:text-muted-foreground",
+        link: "text-link underline underline-offset-3 hover:bg-accent active:text-muted-foreground",
         "destructive-solid":
           "bg-destructive font-semibold text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressed",
       },
