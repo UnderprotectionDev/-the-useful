@@ -59,7 +59,7 @@ const ResizableDemo = () => {
                   onClick={() => {
                     setSelected(index);
                   }}
-                  className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-label outline-none hover:bg-accent focus-visible:focus-ring aria-current:bg-selection aria-current:font-semibold"
+                  className="flex h-8 w-full items-center justify-between gap-2 rounded-md px-2.5 text-left text-label outline-none hover:bg-highlight focus-visible:focus-ring aria-current:bg-selection aria-current:font-semibold"
                 >
                   <span className="truncate">{item.title}</span>
                   <span className="shrink-0 font-mono text-mono-sm text-subtle-foreground">

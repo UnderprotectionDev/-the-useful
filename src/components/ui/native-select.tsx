@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronsUpDownIcon } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ const NativeSelect = ({
       className="h-8 w-full min-w-0 appearance-none rounded-sm border border-border-strong bg-background py-1 pr-8 pl-3 text-sm transition-colors outline-none select-none placeholder:text-muted-foreground hover:border-ring focus-visible:border-border-strong focus-visible:focus-ring disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-destructive data-[size=sm]:h-7 data-[size=sm]:py-0.5"
       {...props}
     />
-    <ChevronDownIcon
+    <ChevronsUpDownIcon
       className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground select-none"
       aria-hidden="true"
       data-slot="native-select-icon"

@@ -58,7 +58,7 @@ const MenubarTrigger = ({
   <DropdownMenuTrigger
     data-slot="menubar-trigger"
     className={cn(
-      "flex items-center rounded-sm px-2.5 py-1 text-label text-foreground outline-hidden select-none hover:bg-accent focus-visible:focus-ring aria-expanded:bg-selection",
+      "flex items-center rounded-sm px-2.5 py-1 text-label text-foreground outline-hidden select-none hover:bg-highlight focus-visible:focus-ring aria-expanded:bg-pressed",
       className
     )}
     {...props}
@@ -223,7 +223,7 @@ const MenubarSubTrigger = ({
     data-slot="menubar-sub-trigger"
     data-inset={inset}
     className={cn(
-      "min-h-8 gap-2 rounded-sm px-3 text-label focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-highlight data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4",
+      "min-h-8 gap-2 rounded-sm px-3 text-label focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-pressed data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4",
       className
     )}
     {...props}

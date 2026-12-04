@@ -5,7 +5,15 @@ import * as Theme from "./theme.stories";
 
 # Interaction
 
-Use the keyboard focus outline, pointer hover halo, outline Cancel, and one solid primary per surface. Destructive actions use an outline with a trash icon until confirmation. Move to Trash shows an Undo toast instead of a dialog; only permanent deletion asks for confirmation in an Alert Dialog.
+Use the keyboard focus outline, outline Cancel, and one solid primary per surface. Surfaces step through three translucent whites: `secondary` at rest, `highlight` on hover, `pressed` while pressed or open. `accent` is an opaque fill for skeletons and placeholders, never a hover. The one pink hover is the soft halo on Checkbox, Radio, Switch and the Slider thumb; it has no offset, so it never reads as the keyboard focus ring. Destructive actions use an outline with a trash icon until confirmation. Move to Trash shows an Undo toast instead of a dialog; only permanent deletion asks for confirmation in an Alert Dialog.
+
+## Principles
+
+- A selected Space alone has a solid Space-ink pill. Other Spaces have a square and a name; navigation selection is neutral.
+- Pink means the next action, not decorative text or headings. Links use the lifted link ink.
+- Status is a neutral surface with an icon or dot and meaningful words. Amber counts identify items needing the owner.
+- Selected Checkbox, Radio and Switch use pink; the current navigation row never does.
+- Permanent deletion alone uses solid destructive red after confirmation.
 
 <Canvas of={Theme.Interaction} />
 

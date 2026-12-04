@@ -30,7 +30,7 @@ const TraceLine = ({
     data-slot="trace-line"
     data-status={status}
     className={cn(
-      "data-[status=running]:*:data-[slot=trace-title]:shimmer flex w-fit max-w-full min-w-0 items-center gap-2 text-sm text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-destructive data-[status=error]:in-[a:hover,button:hover]:text-destructive data-[status=pending]:opacity-60",
+      "data-[status=running]:*:data-[slot=trace-title]:shimmer flex w-fit max-w-full min-w-0 items-center gap-2 text-sm text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-foreground data-[status=pending]:opacity-60 data-[status=error]:[&_svg]:text-destructive",
       className
     )}
     {...props}
@@ -96,7 +96,7 @@ const TraceCollapsibleTrigger = ({
   <CollapsibleTrigger
     data-slot="trace-collapsible-trigger"
     className={cn(
-      "group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:focus-ring has-[[data-status=error]]:text-destructive",
+      "group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:focus-ring has-[[data-status=error]]:text-foreground",
       className
     )}
     {...props}

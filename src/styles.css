@@ -240,12 +240,19 @@
 }
 
 /* Floating portals are rooted at body; those opened from a modal must sit above
-   its scrim and popup while ordinary popovers retain the Paper layer of 50. */
+   its scrim and popup while ordinary popovers retain the Paper layer of 50.
+   Sheet and drawer popovers sit at 62, under toasts (65); dialog popovers at
+   75 (dialog 70). The dialog rule comes last so a dialog over a sheet wins. */
 body:has(
-  [data-slot="dialog-content"][data-open],
-  [data-slot="alert-dialog-content"][data-open],
   [data-slot="sheet-content"][data-open],
   [data-slot="drawer-popup"][data-open]
+) {
+  --floating-layer: 62;
+}
+
+body:has(
+  [data-slot="dialog-content"][data-open],
+  [data-slot="alert-dialog-content"][data-open]
 ) {
   --floating-layer: 75;
 }

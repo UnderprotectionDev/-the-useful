@@ -37,8 +37,11 @@ export const ArchiveView = () => {
         description="Historical Items kept out of ordinary discovery."
         badge={
           !isRefetchError && (
-            <Badge variant="outline">
-              {items.length} {items.length === 1 ? "Item" : "Items"}
+            <Badge className="gap-1.5">
+              <span className="font-mono text-mono-sm text-subtle-foreground">
+                {items.length}
+              </span>
+              {items.length === 1 ? "Item" : "Items"}
             </Badge>
           )
         }
@@ -73,7 +76,7 @@ export const ArchiveView = () => {
               <Item
                 key={entry.id}
                 render={<li />}
-                className="group relative min-w-0 flex-nowrap rounded-none border-0 p-4 focus-within:bg-accent/50 hover:bg-accent/50"
+                className="group relative min-w-0 flex-nowrap rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
               >
                 <ItemMedia
                   variant="icon"
@@ -91,7 +94,9 @@ export const ArchiveView = () => {
                       {entry.title}
                     </Link>
                     {entry.itemType !== null && (
-                      <Badge variant="secondary">{entry.itemType}</Badge>
+                      <span className="text-label text-muted-foreground">
+                        {entry.itemType}
+                      </span>
                     )}
                   </ItemTitle>
                   {entry.description !== null && entry.description !== "" && (

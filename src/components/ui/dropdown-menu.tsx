@@ -107,7 +107,7 @@ const DropdownMenuSubTrigger = ({
     data-slot="dropdown-menu-sub-trigger"
     data-inset={inset}
     className={cn(
-      "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-3 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-highlight data-open:text-accent-foreground data-popup-open:bg-highlight data-popup-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:**:[.text-subtle-foreground]:text-muted-foreground",
+      "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-3 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-pressed data-open:text-accent-foreground data-popup-open:bg-pressed data-popup-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:**:[.text-subtle-foreground]:text-muted-foreground",
       className
     )}
     {...props}

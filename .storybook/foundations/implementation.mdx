@@ -1,0 +1,37 @@
+import { Meta, Canvas } from "@storybook/addon-docs/blocks";
+import * as Theme from "./theme.stories";
+
+<Meta title="Foundations/Implementation" />
+
+# Implementation
+
+Paper is the visual reference. `src/theme.css` defines the semantic Tailwind v4 roles and type metrics; the workshop and app share these values.
+
+- Spacing 2 / 6 / 10 / 16 → `gap-0.5` / `gap-1.5` / `gap-2.5` / `gap-4`.
+- `--color-*` → `bg-card`, `text-muted-foreground` and other semantic utilities.
+- MONO 0 / 1 → `font-sans` / `font-mono`.
+- Radius xs / sm / md / lg / xl → 4 / 6 / 8 / 12 / 16px.
+- Type scale → `text-label`, `text-body-sm`, `text-title` and other semantic utilities.
+
+## Interaction states
+
+Use the real controls below with pointer and keyboard. Focus is a 2px pink outline with a 2px offset, and disabled controls are 45% opaque. A pending action retains its ink and replaces its icon with a spinner.
+
+<Canvas of={Theme.Interaction} />
+
+## Accessibility
+
+Focus follows reading order and returns to the trigger when a dialog closes. Name icon-only controls, keep targets at least 24px, reserve space under sticky bars, and preserve focus in forced colors. Never communicate a state with color alone. Reduced motion removes transforms.
+
+Navigation Menu uses Base UI's focus sentinels to bridge the portaled links and their trigger. [ACT rule 6cfa84, passed example 4](https://www.w3.org/WAI/standards-guidelines/act/rules/6cfa84/) permits sentinels that immediately redirect focus. The Navigation Menu story excludes only empty, hidden Base UI focus sentinels from the axe scan; the browser test checks the raw axe findings and verifies the entire forward and reverse keyboard order at both narrow and desktop widths. No real controls are excluded and no accessibility rule is disabled.
+
+## Responsive and layers
+
+- **Base:** Library sheet, 1 gallery column, bottom inspector sheet.
+- **640px:** Library sheet, 2 gallery columns, right inspector sheet.
+- **900px:** Atlas on demand, 3 gallery columns, right inspector sheet.
+- **1200px:** Atlas on demand, 4 gallery columns, docked inspector.
+
+Layer order: base 0, sticky 10, floating 50, sheet/drawer 60, sheet popover 62, toast 65, dialog 70, dialog popover 75, tooltip 90.
+
+[Canonical Paper design system](https://app.paper.design/file/01M8EF78P0C03YQ3A55HK4REXC/p-1-0)

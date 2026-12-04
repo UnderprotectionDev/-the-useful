@@ -20,8 +20,8 @@ export const Undo: Story = {
       onClick={() => {
         const id = toast.add({
           title: "Moved 2 Items to Trash",
-          // Undo toasts stay 8s; plain confirmations use the 4s default.
-          timeout: 8000,
+          type: "trash",
+          // Toasts with an action stay 8s; plain confirmations use the 4s default.
           actionProps: {
             children: "Undo",
             onClick: () => {
@@ -41,7 +41,12 @@ export const Confirmation: Story = {
     <Button
       variant="outline"
       onClick={() => {
-        toast.add({ title: "Marked as reviewed", timeout: 4000 });
+        toast.add({
+          title: "Marked as reviewed",
+          description:
+            "review-pr is now Reviewed. Agents can no longer revise it.",
+          type: "success",
+        });
       }}
     >
       Show confirmation
@@ -56,6 +61,7 @@ export const Error: Story = {
         toast.add({
           title: "Could not fetch source",
           description: "The Item is saved without a preview.",
+          // Errors persist until dismissed.
           type: "error",
         });
       }}
@@ -86,5 +92,22 @@ export const OverDialog: Story = {
         </div>
       </DialogContent>
     </Dialog>
+  ),
+};
+
+export const Copied: Story = {
+  render: () => (
+    <Button
+      variant="outline"
+      onClick={() => {
+        toast.add({
+          title: "Copied review-pr for agent",
+          type: "copy",
+          description: "3.2 KB",
+        });
+      }}
+    >
+      Copy for agent
+    </Button>
   ),
 };

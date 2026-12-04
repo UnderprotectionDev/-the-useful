@@ -62,7 +62,7 @@ const TrashAlertBody = ({
       <Trash className="size-4 text-destructive" />
     </div>
     <div className="flex min-w-0 flex-col gap-1.5">
-      <Title className="text-title font-bold">{trashTitle}</Title>
+      <Title className="text-title font-semibold">{trashTitle}</Title>
       <Description className="text-body-sm text-pretty text-muted-foreground">
         {trashDescription}
       </Description>

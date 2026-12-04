@@ -466,6 +466,15 @@ const DataTable = () => {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSelected([]);
+              }}
+            >
+              Mark as reviewed
+            </Button>
           </div>
         ) : null}
       </div>
@@ -554,7 +563,10 @@ const DataTable = () => {
                 </TableCell>
                 <TableCell className="hidden px-0 @[760px]:table-cell">
                   <Badge
-                    className={cn(row.stance === "Rule" && "border-foreground")}
+                    className={cn(
+                      row.stance === "Rule" && "border-foreground font-bold",
+                      row.stance === "Unspecified" && "text-subtle-foreground"
+                    )}
                   >
                     {row.stance}
                   </Badge>

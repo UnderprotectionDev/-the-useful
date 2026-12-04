@@ -69,9 +69,9 @@ const ItemSheet = () => (
     <SheetContent className="gap-0 data-[side=right]:w-[380px] data-[side=right]:max-w-[90vw] data-[side=right]:sm:max-w-[380px]">
       <div className="flex flex-col gap-1 px-5 pt-5 pb-4">
         <SheetDescription className="font-mono text-mono-sm text-subtle-foreground">
-          SKILL · AI &amp; Workflows
+          REUSABLE PART · AI &amp; Workflows
         </SheetDescription>
-        <SheetTitle className="text-title font-bold">review-pr</SheetTitle>
+        <SheetTitle>review-pr</SheetTitle>
       </div>
       <InspectorRows />
     </SheetContent>

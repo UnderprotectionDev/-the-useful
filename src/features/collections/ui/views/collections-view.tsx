@@ -49,10 +49,10 @@ const SpacesHeader = ({
   <div className="flex flex-wrap items-center justify-between gap-3">
     <div className="space-y-1">
       <div className="flex items-center gap-2.5">
-        <h2 className="text-xl font-semibold tracking-tight">Spaces</h2>
-        <Badge variant="outline" className="tabular-nums">
+        <h2 className="text-title font-semibold">Spaces</h2>
+        <span className="font-mono text-mono-sm text-subtle-foreground">
           {count}
-        </Badge>
+        </span>
       </div>
       <p className="text-sm text-muted-foreground">
         Your top-level Collections.
@@ -109,7 +109,7 @@ export const CollectionsView = ({
             title={current.name}
             description={collectionPath(collections, current)}
             badge={
-              <Badge variant="outline">
+              <Badge>
                 {current.parentId === null ? "Space" : "Collection"}
               </Badge>
             }
@@ -184,11 +184,12 @@ export const CollectionsView = ({
             <CollectionItems collectionId={current.id} />
             <section aria-label="Collections" className="space-y-3">
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-semibold tracking-tight">
-                  Collections
-                </h2>
-                <Badge variant="outline" className="tabular-nums">
-                  {children.length} direct
+                <h2 className="text-title font-semibold">Collections</h2>
+                <Badge className="gap-1.5">
+                  <span className="font-mono text-mono-sm text-subtle-foreground">
+                    {children.length}
+                  </span>
+                  direct
                 </Badge>
               </div>
               {children.length > 0 ? (

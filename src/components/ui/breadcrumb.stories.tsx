@@ -39,7 +39,7 @@ const CollapsedBreadcrumb = () => (
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label="Show 3 hidden Collections"
-            className="flex h-5 w-7 items-center justify-center rounded-xs bg-accent outline-none hover:bg-selection focus-visible:focus-ring aria-expanded:bg-selection"
+            className="flex h-5 w-7 items-center justify-center rounded-xs bg-accent outline-none hover:bg-highlight focus-visible:focus-ring aria-expanded:bg-pressed"
           >
             <MoreHorizontal className="size-[13px]" aria-hidden="true" />
           </DropdownMenuTrigger>

@@ -71,10 +71,33 @@ export const Actions: Story = {
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuCheckboxItem defaultChecked>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-mint"
+              />
               Skills
             </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem>Prompts</DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem>Code review</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-mint"
+              />
+              Prompts
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-cornflower"
+              />
+              Code review
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-orchid"
+              />
+              Type
+            </DropdownMenuCheckboxItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSub>

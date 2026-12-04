@@ -59,11 +59,11 @@ const InboxItemRow = ({
   return (
     <Item
       render={<li />}
-      className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 px-4 py-3.5 focus-within:bg-accent/50 hover:bg-accent/50 sm:gap-4 sm:px-5"
+      className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 px-4 py-3.5 focus-within:bg-highlight hover:bg-highlight sm:gap-4 sm:px-5"
     >
       <ItemMedia
         variant="icon"
-        className="size-10 rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:border-border-raised group-hover:bg-accent group-hover:text-foreground"
+        className="size-10 rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:border-border-raised group-hover:text-foreground"
       >
         <Icon aria-hidden="true" className="size-4.5" />
       </ItemMedia>
@@ -71,13 +71,17 @@ const InboxItemRow = ({
         <div className="min-w-0 flex-1 space-y-1.5">
           <ItemTitle className="line-clamp-none w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
             <Link
-              className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
+              className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:inset-1.5 focus-visible:after:rounded-sm focus-visible:after:focus-ring"
               params={{ itemId: id }}
               to="/items/$itemId"
             >
               {title}
             </Link>
-            {itemType !== null && <Badge variant="secondary">{itemType}</Badge>}
+            {itemType !== null && (
+              <span className="text-label text-muted-foreground">
+                {itemType}
+              </span>
+            )}
           </ItemTitle>
           {description !== null && description !== "" && (
             <ItemDescription className="wrap-break-word whitespace-pre-wrap">
@@ -86,7 +90,7 @@ const InboxItemRow = ({
           )}
         </div>
         <time
-          className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:w-28 sm:text-right"
+          className="shrink-0 font-mono text-mono-sm whitespace-nowrap text-muted-foreground sm:w-28 sm:text-right"
           dateTime={createdAt}
         >
           {dateFormat.format(new Date(createdAt))}
@@ -109,8 +113,11 @@ const InboxHeading = ({ count }: { count?: number }) => (
     description="Items saved without a Collection, ready to organize when you are."
     badge={
       count !== undefined && (
-        <Badge variant="outline" className="h-6 px-2.5 tabular-nums">
-          {count} {count === 1 ? "Item" : "Items"}
+        <Badge className="gap-1.5">
+          <span className="font-mono text-mono-sm text-subtle-foreground">
+            {count}
+          </span>
+          {count === 1 ? "Item" : "Items"}
         </Badge>
       )
     }

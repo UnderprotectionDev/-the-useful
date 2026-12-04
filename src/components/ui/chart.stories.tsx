@@ -41,7 +41,7 @@ const spacesConfig = {
 } satisfies ChartConfig;
 
 const weeksConfig = {
-  count: { label: "Items added", color: "var(--chart-1)" },
+  count: { label: "Items added", color: "var(--chart-5)" },
 } satisfies ChartConfig;
 
 const barShape = (props: BarShapeProps) => (
@@ -105,7 +105,7 @@ const LastDot = ({
       cx={cx}
       cy={cy}
       r={4}
-      fill="var(--chart-1)"
+      fill="var(--chart-5)"
       stroke="var(--card)"
       strokeWidth={2}
     />
@@ -205,10 +205,10 @@ const ItemsPerWeekChart = () => (
         <Area
           type="linear"
           dataKey="count"
-          stroke="var(--chart-1)"
+          stroke="var(--chart-5)"
           strokeWidth={2}
-          fill="var(--chart-1)"
-          fillOpacity={0.14}
+          fill="var(--chart-5)"
+          fillOpacity={0.08}
           dot={<LastDot />}
           activeDot={false}
           isAnimationActive={false}

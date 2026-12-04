@@ -26,7 +26,15 @@ const preview: Preview = {
   ],
   parameters: {
     a11y: { test: "error" },
-    docs: { theme: themes.dark },
+    docs: {
+      theme: {
+        ...themes.dark,
+        appContentBg: "var(--background)",
+        appPreviewBg: "var(--background)",
+        fontBase: "var(--font-sans)",
+        fontCode: "var(--font-mono)",
+      },
+    },
     backgrounds: { disable: true },
     layout: "padded",
   },

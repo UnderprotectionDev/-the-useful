@@ -5,12 +5,12 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const toggleVariants = cva(
-  "group/toggle inline-flex items-center justify-center gap-1.5 rounded-sm text-label font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-disabled aria-invalid:border-destructive aria-pressed:bg-selection aria-pressed:text-foreground data-pressed:bg-selection data-pressed:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle inline-flex items-center justify-center gap-1.5 rounded-sm text-label font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-disabled aria-invalid:border-destructive aria-pressed:bg-pressed aria-pressed:text-foreground data-pressed:bg-pressed data-pressed:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border border-input bg-transparent hover:bg-accent",
+        outline: "border border-input bg-transparent hover:bg-highlight",
       },
       size: {
         default:

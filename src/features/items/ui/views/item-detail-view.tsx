@@ -71,7 +71,9 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         badge={
           <>
             {detail.itemType !== null && (
-              <Badge variant="outline">{detail.itemType}</Badge>
+              <span className="text-label text-muted-foreground">
+                {detail.itemType}
+              </span>
             )}
             {detail.lifecycle === "archived" && (
               <Badge variant="secondary">Archived</Badge>
@@ -111,7 +113,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       />
       <PageColumns>
         <section aria-label="Content" className="min-w-0 space-y-3">
-          <h2 className="text-xl font-semibold tracking-tight">Content</h2>
+          <h2 className="text-title font-semibold">Content</h2>
           <Card className="min-w-0">
             <CardContent>
               <DetailContent document={detail.content} />

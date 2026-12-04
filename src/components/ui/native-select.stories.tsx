@@ -16,7 +16,7 @@ export const Sort: Story = {
   render: () => (
     <NativeSelect aria-label="Sort Items" defaultValue="recent">
       <NativeSelectOptGroup label="Sort">
-        <NativeSelectOption value="recent">Recently added</NativeSelectOption>
+        <NativeSelectOption value="recent">Newest first</NativeSelectOption>
         <NativeSelectOption value="title">Title</NativeSelectOption>
       </NativeSelectOptGroup>
     </NativeSelect>
@@ -24,8 +24,8 @@ export const Sort: Story = {
 };
 export const Disabled: Story = {
   render: () => (
-    <NativeSelect aria-label="Collection" disabled>
-      <NativeSelectOption>Engineering / UI</NativeSelectOption>
+    <NativeSelect aria-label="Sort Items" disabled>
+      <NativeSelectOption>Newest first</NativeSelectOption>
     </NativeSelect>
   ),
 };

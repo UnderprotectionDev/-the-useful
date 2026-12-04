@@ -33,8 +33,9 @@ const AccordionDemo = () => (
       <AccordionTrigger className={accordionTrigger}>
         <span className="flex items-center gap-2">
           Caveats
-          <span className="font-mono text-mono-sm text-warning">
-            2 need reverification
+          <span className="text-label text-muted-foreground">
+            <span className="font-mono text-mono-sm text-warning">2</span> need
+            reverification
           </span>
         </span>
       </AccordionTrigger>

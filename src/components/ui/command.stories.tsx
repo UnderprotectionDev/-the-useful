@@ -38,19 +38,19 @@ const paletteItems = [
 const paletteSpaces = [
   {
     name: "AI & Workflows",
-    className: "bg-space-mint data-[selected=false]:bg-space-mint",
+    swatch: "bg-space-mint",
   },
   {
     name: "Engineering",
-    className: "bg-space-cornflower data-[selected=false]:bg-space-cornflower",
+    swatch: "bg-space-cornflower",
   },
   {
     name: "Design",
-    className: "bg-space-orchid data-[selected=false]:bg-space-orchid",
+    swatch: "bg-space-orchid",
   },
   {
     name: "Product",
-    className: "bg-space-yellow data-[selected=false]:bg-space-yellow",
+    swatch: "bg-space-yellow",
   },
 ];
 
@@ -134,7 +134,7 @@ const InlineCommandPalette = () => {
           >
             <Check className="text-muted-foreground" />
             <span className="flex-1">Unreviewed agent items</span>
-            <span className="rounded-full bg-warning px-1.5 font-mono text-mono-sm font-semibold text-warning-foreground">
+            <span className="inline-flex h-[18px] min-w-5 items-center justify-center rounded-full bg-warning px-1.5 font-mono text-mono-sm font-semibold text-warning-foreground">
               3
             </span>
           </CommandItem>
@@ -151,11 +151,12 @@ const InlineCommandPalette = () => {
               onSelect={() => {
                 run(`Opened ${space.name}`);
               }}
-              className={cn(
-                "min-h-7 rounded-sm px-2.5 py-0 text-label font-medium text-space-foreground data-selected:text-space-foreground data-[selected=true]:ring-2 data-[selected=true]:ring-foreground [&>svg:last-child]:hidden",
-                space.className
-              )}
+              className="min-h-7 gap-2 px-2.5 py-0 font-medium [&>svg:last-child]:hidden"
             >
+              <span
+                aria-hidden="true"
+                className={cn("size-2.5 shrink-0 rounded-[2px]", space.swatch)}
+              />
               {space.name}
             </CommandItem>
           ))}

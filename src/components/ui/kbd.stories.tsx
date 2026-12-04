@@ -10,8 +10,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Key: Story = {
   render: () => (
-    <p>
-      Keyboard reference: <Kbd>Escape</Kbd>
+    <p className="text-body-sm text-muted-foreground">
+      Keyboard reference: press <Kbd>Esc</Kbd> to close a dialog without saving.
     </p>
   ),
 };

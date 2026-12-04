@@ -65,7 +65,7 @@ const ProgressValue = ({
 }: ProgressPrimitive.Value.Props) => (
   <ProgressPrimitive.Value
     className={cn(
-      "ml-auto text-sm text-muted-foreground tabular-nums",
+      "ml-auto font-mono text-mono-sm text-subtle-foreground",
       className
     )}
     data-slot="progress-value"

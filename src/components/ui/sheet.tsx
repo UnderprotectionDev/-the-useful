@@ -95,7 +95,7 @@ const SheetFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
 const SheetTitle = ({ className, ...props }: SheetPrimitive.Title.Props) => (
   <SheetPrimitive.Title
     data-slot="sheet-title"
-    className={cn("text-base font-medium text-foreground", className)}
+    className={cn("text-title font-semibold text-foreground", className)}
     {...props}
   />
 );

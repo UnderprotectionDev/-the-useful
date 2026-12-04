@@ -62,7 +62,7 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
         badge={
           <>
             <Badge variant="secondary">Trashed</Badge>
-            <Badge variant="outline">
+            <Badge>
               Previously {previousLifecycleLabels[detail.previousLifecycle]}
             </Badge>
           </>
@@ -70,7 +70,7 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
       />
       <PageColumns>
         <section aria-label="Content" className="min-w-0 space-y-3">
-          <h2 className="text-xl font-semibold tracking-tight">Content</h2>
+          <h2 className="text-title font-semibold">Content</h2>
           <Card className="min-w-0">
             <CardContent>
               <DetailContent document={detail.content} />
@@ -107,7 +107,9 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
                   {detail.relationships.map(
                     ({ sourceItemId, targetItemId, type, otherItem }) => (
                       <li key={`${sourceItemId}:${targetItemId}:${type}`}>
-                        <Badge variant="secondary">{type}</Badge>{" "}
+                        <span className="text-label text-muted-foreground">
+                          {type}
+                        </span>{" "}
                         {otherItem.title}
                       </li>
                     )

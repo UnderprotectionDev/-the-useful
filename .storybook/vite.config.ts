@@ -50,6 +50,7 @@ export default defineConfig({
       "class-variance-authority",
       "clsx",
       "cmdk",
+      "date-fns",
       "embla-carousel-react",
       "input-otp",
       "lucide-react",

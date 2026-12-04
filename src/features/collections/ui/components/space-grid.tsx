@@ -35,7 +35,7 @@ const SpaceCard = ({
           <Link
             to="/collections/$collectionId"
             params={{ collectionId: space.id }}
-            className="group flex min-w-0 items-center gap-3 rounded-lg p-1 font-semibold transition-colors outline-none hover:bg-accent/50 focus-visible:focus-ring"
+            className="group flex min-w-0 items-center gap-3 rounded-lg p-1 font-semibold transition-colors outline-none hover:bg-highlight focus-visible:focus-ring"
           >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-foreground">
               <FolderOpen aria-hidden="true" className="size-5" />

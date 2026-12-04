@@ -14,7 +14,7 @@ import {
 const quietOutline = "bg-transparent";
 
 const selectableCard =
-  "flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card px-2 pt-2 pb-4 text-left transition-colors duration-(--duration-fast) outline-none hover:bg-accent focus-visible:focus-ring aria-pressed:border-transparent aria-pressed:bg-selection aria-pressed:ring-2 aria-pressed:ring-ring";
+  "flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card px-2 pt-2 pb-4 text-left transition-colors duration-(--duration-fast) outline-none hover:bg-highlight focus-visible:focus-ring aria-pressed:border-transparent aria-pressed:bg-selection aria-pressed:ring-2 aria-pressed:ring-ring";
 
 const CardRow = () => {
   const [selected, setSelected] = useState<"skill" | "dialog">("dialog");

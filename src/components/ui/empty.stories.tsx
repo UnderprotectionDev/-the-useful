@@ -24,9 +24,7 @@ const EmptyStates = () => (
           >
             <Inbox />
           </EmptyMedia>
-          <EmptyTitle className="text-title font-semibold tracking-normal">
-            Inbox is clear
-          </EmptyTitle>
+          <EmptyTitle>Inbox is clear</EmptyTitle>
           <EmptyDescription className="max-w-70 text-body-sm">
             Items without a Collection show up here until you file them.
           </EmptyDescription>
@@ -39,9 +37,7 @@ const EmptyStates = () => (
       </Empty>
       <Empty className="h-60 flex-none gap-2.5 rounded-md border border-dashed border-border-raised p-4">
         <EmptyHeader className="gap-2.5">
-          <EmptyTitle className="text-title font-semibold tracking-normal">
-            No Items match “toast undo”
-          </EmptyTitle>
+          <EmptyTitle>No Items match “toast undo”</EmptyTitle>
           <EmptyDescription className="max-w-75 text-body-sm">
             Archived Items are hidden. Search them too, or clear the Engineering
             filter.

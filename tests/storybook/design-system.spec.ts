@@ -24,6 +24,7 @@ const paperCoverage = {
     "foundations-theme--interaction",
   ],
   "F06 Implementation": [
+    "foundations-implementation--docs",
     "foundations-theme--colors",
     "foundations-theme--interaction",
   ],
@@ -33,22 +34,33 @@ const paperCoverage = {
     "components-button--destructive",
     "components-button-group--split",
     "components-toggle-group--density",
+    "components-toggle-group--format",
+    "components-toggle-group--disabled",
   ],
   "C02 Dialogs": [
     "components-dialog--opened",
     "components-alert-dialog--opened",
     "components-sheet--opened",
     "components-drawer--copy-options",
+    "components-drawer--opened",
   ],
   "C03 Cards and items": [
     "components-card--items",
     "components-item--rows",
     "components-empty--examples",
   ],
-  "C04 Sidebar": ["components-sidebar--tree"],
+  "C04 Sidebar": [
+    "components-sidebar--tree",
+    "components-sidebar--expanded",
+    "components-sidebar--rail",
+  ],
   "C05 Text inputs": [
     "components-input--invalid",
     "components-textarea--default",
+    "components-textarea--with-count",
+    "components-label--variations",
+    "components-dialog--capture-form",
+    "components-dialog--capture-form-opened",
     "components-input-otp--pairing",
     "components-input-group--examples",
     "components-field--validation",
@@ -57,10 +69,15 @@ const paperCoverage = {
     "components-popover--stance",
     "components-hover-card--principle",
     "components-tooltip--icon",
+    "components-tooltip--hovered",
+    "components-popover--opened",
+    "components-hover-card--previewed",
   ],
   "C07 Badges and avatars": [
     "components-badge--states",
     "components-avatar--owner-and-agents",
+    "components-avatar--sizes",
+    "components-badge--origins",
     "components-badge--types",
     "components-badge--stances",
     "components-badge--counts",
@@ -82,6 +99,7 @@ const paperCoverage = {
     "components-context-menu--actions",
     "components-menubar--file",
     "components-navigation-menu--documentation",
+    "components-navigation-menu--opened",
   ],
   "C11 Tables": ["components-table--statistics", "components-table--items"],
   "C12 Disclosure and layout": [
@@ -94,7 +112,11 @@ const paperCoverage = {
   "C13 Select and combobox": [
     "components-native-select--sort",
     "components-select--open",
+    "components-select--placeholder",
+    "components-select--invalid",
     "components-combobox--collections",
+    "components-combobox--filtering",
+    "components-combobox--no-matches",
   ],
   "C14 Command and toast": [
     "components-command--filtered",
@@ -104,17 +126,23 @@ const paperCoverage = {
     "components-chart--parts",
     "components-chart--weekly",
     "components-calendar--date-range",
+    "components-calendar--date-picker",
+    "components-calendar--month",
   ],
   "C16 Feedback": [
     "components-alert--success",
     "components-alert--information",
     "components-progress--syncing",
+    "components-progress--importing",
+    "components-progress--verification",
+    "components-skeleton--list-and-detail",
     "components-skeleton--loading",
     "components-spinner--loading",
   ],
   "C17 Media and typography": [
     "components-carousel--next-slide",
     "components-aspect-ratio--preview",
+    "foundations-theme--content-typography",
     "components-code-block--source",
   ],
 };
@@ -151,7 +179,8 @@ const colors = {
   "--popover": "#2f2f2f",
   "--selection": "#383838",
   "--highlight": "#ffffff1a",
-  "--secondary": "#262626",
+  "--pressed": "#ffffff26",
+  "--secondary": "#ffffff0f",
   "--muted": "#1e1e1e",
   "--code": "#090909",
   "--foreground": "#f0f0f0",
@@ -189,7 +218,6 @@ const colors = {
   "--success": "#3dbe77",
   "--success-foreground": "#06140c",
   "--info": "#6cb4ff",
-  "--info-foreground": "#06101a",
   "--sidebar-primary": "#ff48b0",
   "--sidebar-primary-foreground": "#1a0610",
   "--sidebar-accent": "#383838",
@@ -426,7 +454,7 @@ test("selected controls are pink, pointer hover shows a halo and menus highlight
   await page.keyboard.press("Escape");
 });
 
-test("slider has Paper thumb and track dimensions and pink hover/focus ring", async ({
+test("slider has Paper thumb and track dimensions, a hover halo and a distinct focus ring", async ({
   page,
 }) => {
   await openStory(page, "components-slider--threshold");
@@ -444,7 +472,13 @@ test("slider has Paper thumb and track dimensions and pink hover/focus ring", as
   const paperRing =
     "rgb(30, 30, 30) 0px 0px 0px 2px, rgb(255, 72, 176) 0px 0px 0px 4px";
   await thumb.hover();
-  await expect(thumb).toHaveCSS("box-shadow", paperRing);
+  // Pointer hover is the soft halo, never the offset keyboard ring.
+  await expect
+    .poll(
+      async () => await thumb.evaluate((e) => getComputedStyle(e).boxShadow)
+    )
+    .toContain("0px 0px 0px 4px");
+  await expect(thumb).not.toHaveCSS("box-shadow", paperRing);
   await page.mouse.move(0, 0);
   const input = slider.getByRole("slider").first();
   await page.keyboard.press("Tab");
@@ -587,7 +621,7 @@ test("static Select portal inherits the dark theme and real menu geometry", asyn
   await expect(popup).toBeVisible();
   await expect(popup).toHaveCSS("background-color", "rgb(47, 47, 47)");
   await expect(popup).toHaveCSS("padding-top", "6px");
-  const option = popup.getByRole("option", { name: "Design" });
+  const option = popup.getByRole("option", { name: "Type" });
   await expect(option).toHaveCSS("height", "32px");
   // Opens below the trigger, start-aligned and at least as wide; selected
   // rows are medium weight so the check is not the only signal.
@@ -598,14 +632,14 @@ test("static Select portal inherits the dark theme and real menu geometry", asyn
     (triggerBox?.y ?? 0) + (triggerBox?.height ?? 0)
   );
   expect(popupBox?.width).toBeGreaterThanOrEqual(triggerBox?.width ?? 0);
-  await expect(popup.getByRole("option", { name: "Engineering" })).toHaveCSS(
+  await expect(popup.getByRole("option", { name: "UI" })).toHaveCSS(
     "font-weight",
     "500"
   );
   await expect(option).toHaveCSS("font-weight", "400");
   await option.click();
   await expect(trigger.locator('[data-slot="select-value"]')).toHaveText(
-    "Design"
+    "Design / Type"
   );
   await expect(trigger).toBeFocused();
 });
@@ -679,4 +713,248 @@ test("toasts stay below an open dialog so its actions remain clickable", async (
   expect(await zIndex(viewport)).toBeLessThan(await zIndex(dialog));
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("popovers opened from a sheet stay below toasts", async ({ page }) => {
+  await openStory(page, "components-sheet--inspector");
+  const layer = async () =>
+    await page.evaluate(() =>
+      getComputedStyle(document.body)
+        .getPropertyValue("--floating-layer")
+        .trim()
+    );
+  expect(await layer()).toBe("50");
+  await page.getByRole("button", { name: "Open sheet" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(Number(await layer())).toBeGreaterThan(60);
+  expect(Number(await layer())).toBeLessThan(65);
+});
+
+test("pending primary remains fully inked while disabled is dimmed", async ({
+  page,
+}) => {
+  await openStory(page, "components-button--pending");
+  const pending = page.getByRole("button", { name: "Saving…" });
+  await expect(pending).toBeDisabled();
+  await expect(pending).toHaveCSS("opacity", "1");
+  await expect(pending).toHaveCSS("background-color", "rgb(255, 72, 176)");
+  await openStory(page, "components-button--disabled");
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCSS(
+    "opacity",
+    "0.45"
+  );
+});
+
+test("all Paper Space inks are visible in the Foundations workshop", async ({
+  page,
+}) => {
+  await openStory(page, "foundations-theme--colors");
+  await Promise.all(
+    Object.keys(colors)
+      .filter((role) => role.startsWith("--space-"))
+      .map(async (name) => {
+        await expect(page.getByText(name, { exact: true })).toBeVisible();
+      })
+  );
+});
+
+test("slider value is derived from real keyboard changes", async ({ page }) => {
+  await openStory(page, "components-slider--threshold");
+  await expect(page.getByText("0.72", { exact: true })).toBeVisible();
+  const thumb = page.getByRole("slider");
+  await thumb.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("0.73", { exact: true })).toBeVisible();
+});
+
+test("date picker sets the formatted value and calendar distinguishes today and selection", async ({
+  page,
+}) => {
+  await openStory(page, "components-calendar--date-picker");
+  await page.getByRole("button", { name: /Reverify by Pick a date/u }).click();
+  const day = page.locator('[data-day="2026-12-04"] button');
+  await day.click();
+  await expect(
+    page.getByRole("button", { name: /Reverify by Dec 4, 2026/u })
+  ).toBeVisible();
+  await openStory(page, "components-calendar--month");
+  await expect(page.locator('[data-selected-single="true"]')).toHaveCSS(
+    "background-color",
+    "rgb(240, 240, 240)"
+  );
+});
+
+test("open Collection combobox and custom date range are accessible", async ({
+  page,
+}) => {
+  await openStory(page, "components-combobox--collections");
+  await page.getByRole("combobox", { name: "Collection to link" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Choose a Collection" })
+  ).toBeVisible();
+  const collection = await new AxeBuilder({ page }).analyze();
+  expect(collection.violations).toEqual([]);
+  await openStory(page, "components-calendar--date-range");
+  await page.getByRole("button", { name: /Added · range/u }).click();
+  await page.getByRole("button", { name: "Custom range…" }).click();
+  await expect(
+    page.getByRole("button", { name: "Apply range" })
+  ).toBeDisabled();
+  await page.locator('[data-day="2026-12-04"] button').click();
+  await page.locator('[data-day="2026-12-10"] button').click();
+  await page.getByRole("button", { name: "Apply range" }).click();
+  await expect(
+    page.getByRole("button", { name: /Added · range Dec 4 – Dec 10/u })
+  ).toBeVisible();
+});
+
+test("creating a Collection in Combobox closes it and restores keyboard focus", async ({
+  page,
+}) => {
+  await openStory(page, "components-combobox--collections");
+  const trigger = page.getByRole("combobox", { name: "Collection to link" });
+  await trigger.click();
+  await page
+    .getByRole("combobox", { name: "Find a Collection" })
+    .fill("kubernetes");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Create “kubernetes” in Design" })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Choose a Collection" })
+  ).toBeHidden();
+  await expect(trigger).toHaveText("Design / kubernetes");
+  await expect(trigger).toBeFocused();
+});
+
+test("readonly input group keeps its Paper surface on hover and exposes the copy action", async ({
+  page,
+}) => {
+  await openStory(page, "components-input--read-only");
+  const field = page.locator('[data-slot="input-group"]');
+  await expect(field).toHaveCSS("background-color", "rgb(30, 30, 30)");
+  const border = await field.evaluate(
+    (element) => getComputedStyle(element).borderTopColor
+  );
+  await field.hover();
+  await expect(field).toHaveCSS("border-top-color", border);
+  await expect(
+    page.getByRole("button", { name: "Copy source URL" })
+  ).toBeEnabled();
+});
+
+test("textarea grows to eight lines and scrolls instead of stretching the form", async ({
+  page,
+}) => {
+  await openStory(page, "components-textarea--with-count");
+  const note = page.getByRole("textbox", { name: "Why it matters" });
+  await note.fill(
+    Array.from({ length: 12 }, () => "A line of notes").join("\n")
+  );
+  await expect(note).toHaveCSS("height", "162px");
+  expect(
+    await note.evaluate(
+      (element) => element.scrollHeight > element.clientHeight
+    )
+  ).toBe(true);
+});
+
+const navigationSentinel =
+  'span[data-base-ui-focus-guard][aria-hidden="true"][tabindex="0"]:empty';
+
+for (const width of [390, 1280]) {
+  test(`navigation menu preserves both tab directions and accessible open state at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openStory(page, "components-navigation-menu--documentation");
+    const docs = page.getByRole("button", { name: "Docs", exact: true });
+    const mcp = page.getByRole("button", { name: "MCP", exact: true });
+    const gettingStarted = page.getByRole("link", { name: /Getting started/u });
+    const spaces = page.getByRole("link", { name: /Spaces & Collections/u });
+    const stance = page.getByRole("link", { name: /Stance & Maturity/u });
+    const permissions = page.getByRole("link", { name: /Agent permissions/u });
+
+    await docs.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(gettingStarted).toBeFocused();
+    await expect(gettingStarted).toHaveCSS(
+      "outline-color",
+      "rgb(255, 72, 176)"
+    );
+    await page.keyboard.press("Tab");
+    await expect(spaces).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(stance).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(permissions).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(mcp).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(permissions).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(stance).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(spaces).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(gettingStarted).toBeFocused();
+
+    // ACT 6cfa84, passed example 4: focus sentinels that immediately
+    // redirect focus are not a violation. Keep the raw scan, and accept
+    // only this rule on the exact empty Base UI elements verified above.
+    const accessibility = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    const unexpected = await Promise.all(
+      accessibility.violations.flatMap(({ id, nodes }) =>
+        nodes.map(async ({ target, html }) => {
+          const [selector] = target;
+          if (
+            id === "aria-hidden-focus" &&
+            target.length === 1 &&
+            typeof selector === "string"
+          ) {
+            const node = page.locator(selector);
+            if (
+              (await node.count()) === 1 &&
+              (await node.evaluate(
+                (element, expected) => element.matches(expected),
+                navigationSentinel
+              ))
+            ) {
+              return null;
+            }
+          }
+          return { id, target, html };
+        })
+      )
+    );
+    expect(unexpected.filter((violation) => violation !== null)).toEqual([]);
+
+    await page.keyboard.press("Shift+Tab");
+    await expect(docs).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(gettingStarted).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(docs).toBeFocused();
+    await expect(gettingStarted).toBeHidden();
+  });
+}
+
+test("copied toast displays size as trailing mono metadata", async ({
+  page,
+}) => {
+  await openStory(page, "components-toast--copied");
+  await page.getByRole("button", { name: "Copy for agent" }).click();
+  const toast = page.locator('[data-slot="toast"]');
+  const title = toast.locator('[data-slot="toast-title"]');
+  const size = toast.locator('[data-slot="toast-description"]');
+  await expect(size).toHaveText("3.2 KB");
+  await expect(size).toHaveCSS("font-variation-settings", '"MONO" 1');
+  const titleBox = await title.boundingBox();
+  const sizeBox = await size.boundingBox();
+  expect(sizeBox?.x).toBeGreaterThan(titleBox?.x ?? 0);
 });

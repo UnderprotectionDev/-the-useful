@@ -17,28 +17,28 @@ Kanonik Paper kaynağı: [The Useful Parts · Design System](https://app.paper.d
 | Semantik renk | Success, warning, danger, info; bağımsız durumlar | Success `#3DBE77`, warning `#FFB511`, destructive `#F65058`, info `#6CB4FF` (yalnız ikon/nokta); sembol/metin ile birlikte. |
 | Tema | Light/Dark kapsamı, varsayılan tema | Dark only; OS tema seçiminden bağımsız. |
 | Tipografi | UI, okuma, mono; font, boyut, weight, line height | Google Sans Code 7.001; MONO 0 / 1, wght 300–800; caption 11, label 13, body 15, title 17, h2 28, h1 32, display 52. |
-| Spacing | Ölçek, kontrol içi, grup ve bölge aralıkları | 4px taban; 4/8/12/16/20/24/32/48/64px. |
+| Spacing | Ölçek, kontrol içi, grup ve bölge aralıkları | 4px taban; 2/4/6/8/10/12/16/20/24/32/48/64px. 2 yığılı metin satırları arasında; 6 menü/liste popover iç boşluğu ve küçük kontrollerde ikon aralığı; 10 küçük kontrollerin yatay iç boşluğu. |
 | Density | Liste satırı, galeri kartı, kontrol ölçüleri | Kontroller 28/32/40px; sidebar satırı 32px, property 36px, table 40px. |
 | Layout | Sidebar, okuma alanı, resizable bölgeler, responsive genişlikler | Sidebar 240px, rail 56px, reading 720px; sm 640, md 900, lg 1200px. |
 | Shape | Radius, border, elevation | 4/6/8/12/16/999px; yüzen katmanlarda shadow-popover/menu. |
 | Icons | Lucide; boyut ve stroke | Lucide stroke 1.75; kontrol 14/16px, empty 20px. |
 | Focus | Görünür klavye odağı, tab order | 2px `focus-ring` (primary) + 2px boşluk; boyalı yüzeyde boşluk `focus-ring-gap` ile yüzey renginde. Gri `ring` yalnız seçim ve hover içindir. Disabled %45. |
 | Motion | Süre, easing, reduced motion | 120ms/180ms; cubic-bezier(0.2, 0, 0, 1); reduced motion. |
-| Data display | Tarih, saat, dosya boyutu, yollar | İngilizce UI; sayılar, tarihler, keycap ve dosya yolları MONO 1. |
+| Data display | Tarih, saat, dosya boyutu, yollar | İngilizce UI; sayılar, tarihler ve dosya yolları MONO 1. |
 | Content rendering | Kod teması, Markdown, görsel aspect ratio ve fit | Code yüzeyi `#090909`, syntax renk rolleri ve diff token'ları; mevcut Shiki/Tiptap/preview stack. |
 
 ### Paper → code yorumları
 
 - Spacing token adı Paper'da piksel değerini gösterir; Tailwind'de `--spacing: 4px` olduğundan Paper 16px → `p-4` / `gap-4`. Shadcn renklerini değiştirmek için semantic CSS değişkenlerini kullan; JSX'e hex renk kopyalama.
-- Foundations tüm Components/Patterns için önceliklidir: Button, Input, Toggle ve menü satırı radius sm (6px); card/popover radius md (8px); dialog/command radius lg (12px); sheet radius xl (16px); checkbox/keycap radius xs (4px). Pill yalnız badge, avatar ve doğal yuvarlak seçim kontrollerine ayrılır. Kontrol yükseklikleri 28/32/40px; sidebar ve diğer navigasyon seçimi neutral selection + ağırlık. Destructive outline, yalnız açık yıkıcı onayda solid Scarlet. Checkbox, Radio, Switch seçili durumu primary pink; pointer hover 4px yumuşak pink halo, klavye focus'u solid 2px offset ring olarak ayrı kalır. Menü, Select, Combobox ve liste popover'ları 6px iç boşluk, `shadow-menu` kenarı ve `highlight` satır vurgusu kullanır. Dialog/form footer'ında ikincil eylem (Cancel) outline, birincil eylem solid pink; tüm metin alanları aynı `border-strong` çerçeveyi, hover'da `ring` kenarını kullanır. Kapalı Switch ve Slider rayı `input` (≥3:1). Card ve Dialog iç boşluğu 20px, başlık `title` 600.
-- Pink (`primary`) yalnız birincil eylem, focus ring, seçili Checkbox/Radio/Switch, slider dolgusu ve link içindir; hover, ikon, avatar ve metin seçimi nötr kalır. Hata mesajı metni `text-foreground`; kırmızı sinyal alanın `destructive` çerçevesi veya ikonu ile verilir (destructive metin popover yüzeyinde 4.5:1'in altında kalır). Zengin metin renkleri saklanan değeri `data-color`'da korur, koyu temada okunur tonla gösterilir; highlight metni sabit `#151515`. Toast katmanı popover'ların üstünde, modal dialog'un altındadır.
+- Foundations tüm Components/Patterns için önceliklidir: Button, Input, Toggle ve menü satırı radius sm (6px); card/popover radius md (8px); dialog/command radius lg (12px); sheet radius xl (16px); checkbox radius xs (4px). Pill yalnız badge, avatar ve doğal yuvarlak seçim kontrollerine ayrılır. Kontrol yükseklikleri 28/32/40px; sidebar ve diğer navigasyon seçimi neutral selection + ağırlık. Destructive outline, yalnız açık yıkıcı onayda solid Scarlet. Checkbox, Radio, Switch seçili durumu primary pink; Checkbox, Radio, Switch ve Slider thumb'ında pointer hover 4px yumuşak pink halo (nötr hover kuralının tek istisnası), klavye focus'u solid 2px offset ring olarak ayrı kalır. Tüm hover'lar (ghost, link, toggle, liste/tablo satırı, sidebar, menubar) `highlight` kullanır; pressed ve açık durum bir kademe üstteki `pressed`, secondary dinlenme bir kademe alttaki `secondary`. Üçü de yarı saydam beyazdır, böylece rest → hover → pressed her yüzeyde açılır. Menü, Select, Combobox ve liste popover'ları 6px iç boşluk, `shadow-menu` kenarı ve `highlight` satır vurgusu kullanır. Dialog/form footer'ında ikincil eylem (Cancel) outline, birincil eylem solid pink; tüm metin alanları aynı `border-strong` çerçeveyi, hover'da `ring` kenarını kullanır. Kapalı Switch ve Slider rayı `input` (≥3:1). Card ve Dialog iç boşluğu 20px, başlık `title` 600.
+- Pink (`primary`) yalnız birincil eylem, focus ring, seçili Checkbox/Radio/Switch, slider dolgusu ve link içindir; hover, ikon, avatar ve metin seçimi nötr kalır. Hata mesajı metni `text-foreground`; kırmızı sinyal alanın `destructive` çerçevesi veya ikonu ile verilir (destructive metin popover yüzeyinde 4.5:1'in altında kalır). Zengin metin renkleri saklanan değeri `data-color`'da korur, koyu temada okunur tonla gösterilir; highlight metni sabit `#151515`. Katmanlar: popover 50, sheet/drawer 60, sheet içinden açılan popover 62, toast 65, dialog 70, dialog içinden açılan popover 75. Toast böylece sıradan ve sheet popover'larının üstünde, modal dialog'un altındadır. Kırmızı yalnız çerçeve ve ikondadır; diff'te silinen satırın "−" işareti ikon sayılır.
 - Ürün çerçevesi Atlas + Tabs'tir; kalıcı sidebar yoktur. shadcn Sidebar yalnız Atlas paneli ve dar Library sheet'i içinde kullanılır. Space sekmesi küçük ink kare + ad; seçili Space ad ve sayıyı taşıyan dolu ink pill olur, seçim yüzeyi nötr kalır.
-- Durum panelleri nötr yüzey + küçük ink nokta kullanır; dolu ink yalnız sayı rozetlerindedir. Amber yalnız sahibin ilgisini bekleyen sayılarda (Needs reverification, Unreviewed agent items); Inbox dahil diğer sayılar subtle gri. Item türü Badge değil, düz muted metindir; Stance outline pill'dir, Rule `foreground` çerçeveyle ayrışır. Alert'ler aynı kutuyu kullanır, info/warning/destructive yalnız ikon rengiyle ayrılır. Grafik ink'leri Space ink'leridir; kategorik grafik Space'e göre bölünür.
+- Durum panelleri nötr yüzey + küçük ink nokta kullanır; dolu ink yalnız sayı rozetlerindedir. Amber yalnız sahibin ilgisini bekleyen şeylerdedir: Needs reverification ve Unreviewed agent items sayıları ile Needs reverification / warning ikonu. Bunların dışında amber kullanılmaz; Inbox dahil diğer sayılar subtle gri. Item türü Badge değil, düz muted metindir; Stance outline pill'dir (varsayılan Badge), Rule `foreground` çerçeve ve kalın metinle ayrışır, Unspecified `subtle-foreground` metindir. Alert'ler aynı kutuyu kullanır, info/warning/destructive yalnız ikon rengiyle ayrılır. Grafik ink'leri Space ink'leridir; kategorik grafik Space'e göre bölünür.
 - Ajanlar Item'ı doğrudan Raw kaydeder; onay kuyruğu yoktur. İnceleme görünümü "Unreviewed agent items", tek dolu eylemi "Mark as reviewed". Revizyon farkı kanonik diff görünümündedir: `code` yüzeyi, `code-foreground` metin, `diff-added`/`diff-removed` satır zemini, Previous/Current etiketleri.
-- Dropdown ve Context Menu aynı Item eylem setini paylaşır: Open, Copy for agent, Download files, Copy link, Manage memberships ›, Edit Stance ›, ayırıcı, Move to Trash. Menülerde kısayol harfi gösterilmez. Move to Trash 8 sn'lik Undo toast'u ile geri alınır (düz onay toast'ları 4 sn); Alert Dialog yalnız kalıcı silme içindir.
+- Dropdown ve Context Menu aynı Item eylem setini paylaşır: Open, Copy for agent, Download files, Copy link, Manage memberships ›, Edit Stance ›, ayırıcı, Move to Trash. Menülerde kısayol harfi gösterilmez. Move to Trash 8 sn'lik Undo toast'u ile geri alınır (aksiyonu olan her toast 8 sn, düz onay toast'ları 4 sn, hata toast'ları kapatılana kadar kalır); Alert Dialog yalnız kalıcı silme içindir.
 - Input ve Textarea read-only durumu `card` zemini ve `border-raised` çerçeve kullanır, hover'da değişmez; disabled alan placeholder'ı gösterir. Line Tabs hover'da yalnız metin rengini değiştirir, alt çizgi yalnız seçili sekmededir.
 - Patterns yalnız sunumu tarif eder. Örnek veri ve akışlar domain davranışını, ADR'leri, izinleri veya ilgili ticket'ları değiştirmez.
-- Workshop, Paper tuvalindeki 6 Foundations ve 17 Components artboard'unu gereksinim bazında eşler; birebir canvas sırası/sahte hover ve focus hücreleri yerine gerçek primitive state'leri. Kapsam matrisi `tests/storybook/design-system.spec.ts` içinde static Storybook index ile doğrulanır. Shared primitive story'leri colocated ve meta'da `component` ile bağlı; `autodocs` her story dosyasına açıklama, props tablosu ve story'lerden oluşan bir Docs sayfası üretir. Foundations MDX `.storybook/` altında; Storybook'ta Patterns bölümü yoktur. Paper metinleri tasarım referansı; keycap ipuçları, renkli yan şeritler veya ikincil solid pink eylemler eklenmez.
+- Workshop, Paper tuvalindeki 6 Foundations ve 17 Components artboard'unu gereksinim bazında eşler; birebir canvas sırası/sahte hover ve focus hücreleri yerine gerçek primitive state'leri. Kapsam matrisi `tests/storybook/design-system.spec.ts` içinde static Storybook index ile doğrulanır. Shared primitive story'leri colocated ve meta'da `component` ile bağlı; `autodocs` her story dosyasına açıklama, props tablosu ve story'lerden oluşan bir Docs sayfası üretir. Foundations MDX `.storybook/` altında; Storybook'ta Patterns bölümü yoktur. Paper metinleri tasarım referansı; keycap ipuçları, renkli yan şeritler veya ikincil solid pink eylemler eklenmez. Kbd primitive'i yalnız yardım metnindeki klavye referansı içindir; satır, menü veya kontrol yanında ipucu olarak gösterilmez.
 - Vitest browser play/a11y story başına hata seviyesinde çalışır. Static Storybook üzerinde Playwright gerçek CSS state'leri, tema/font, focus ve responsive/axe screenshot baseline'ları sınar. Üretim/development uygulama E2E'leri ayrıdır.
 
 ## Foundations
@@ -51,7 +51,7 @@ Kanonik Paper kaynağı: [The Useful Parts · Design System](https://app.paper.d
 
 ### DS.2 · Typography
 
-- [ ] Page title, section heading, body, label, caption, code/mono, shortcut.
+- [ ] Page title, section heading, body, label, caption, code/mono.
 - [ ] Uzun başlık, çok dilli içerik, URL ve dosya yolu; UI İngilizce.
 
 ### DS.3 · Spacing, density & layout
@@ -74,13 +74,13 @@ shadcn/ui + Base UI primitive’leri ve Lucide ile eşleştirilebilir; burada AP
 
 - [ ] Button (primary, secondary, subtle, destructive, icon), Input, Textarea, Select, Combobox, Checkbox, Radio, Switch.
 - [ ] Default, hover, focus, active/selected, disabled, invalid, pending.
-- [ ] Label, help text, validation, keyboard shortcut.
+- [ ] Label, help text, validation.
 
 ### DS.6 · Navigation & layers
 
 - [ ] Sidebar item/tree node, breadcrumb, tabs, separator, menu, popover, tooltip, dialog, resizable separator.
 - [ ] Expanded/collapsed, active path, nested tree, keyboard focus, long path.
-- [ ] Command input, result row, action hint.
+- [ ] Command input, result row.
 
 ### DS.7 · Feedback & data
 

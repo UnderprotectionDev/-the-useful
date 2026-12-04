@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
+  Code,
   Copy,
   Download,
   Eye,
@@ -9,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { Badge } from "./badge";
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -42,8 +44,23 @@ type Story = StoryObj<typeof meta>;
 export const Actions: Story = {
   render: () => (
     <ContextMenu>
-      <ContextMenuTrigger className="grid h-32 max-w-sm place-items-center rounded-md border">
-        Right click Item
+      <ContextMenuTrigger className="flex w-72 max-w-full flex-col gap-2 rounded-md border bg-card p-4 hover:bg-highlight">
+        <span className="flex items-center gap-2 font-mono text-mono-sm text-subtle-foreground">
+          <span className="flex size-5 items-center justify-center rounded-xs bg-space-cornflower text-space-foreground">
+            <Code className="size-3.5" />
+          </span>{" "}
+          RECIPE · Engineering
+        </span>
+        <span className="text-title font-semibold">
+          Optimistic list reorder
+        </span>
+        <span className="text-body-sm text-muted-foreground">
+          Swap rows locally, roll back if the mutation fails.
+        </span>
+        <span className="flex gap-2">
+          <Badge>Preference</Badge>
+          <Badge className="font-mono">reorder.tsx</Badge>
+        </span>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-[240px]">
         <ContextMenuItem>
@@ -69,10 +86,33 @@ export const Actions: Story = {
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuCheckboxItem defaultChecked>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-mint"
+              />
               Skills
             </ContextMenuCheckboxItem>
-            <ContextMenuCheckboxItem>Prompts</ContextMenuCheckboxItem>
-            <ContextMenuCheckboxItem>Code review</ContextMenuCheckboxItem>
+            <ContextMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-mint"
+              />
+              Prompts
+            </ContextMenuCheckboxItem>
+            <ContextMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-cornflower"
+              />
+              Code review
+            </ContextMenuCheckboxItem>
+            <ContextMenuCheckboxItem>
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-space-orchid"
+              />
+              Type
+            </ContextMenuCheckboxItem>
           </ContextMenuSubContent>
         </ContextMenuSub>
         <ContextMenuSub>

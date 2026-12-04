@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Link2 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardAction,
@@ -37,9 +36,12 @@ export const RelationshipsPanel = ({
           </h2>
         </CardTitle>
         <CardAction>
-          <Badge variant="outline" className="tabular-nums" aria-live="polite">
+          <span
+            className="font-mono text-mono-sm text-subtle-foreground"
+            aria-live="polite"
+          >
             {relationships.length}
-          </Badge>
+          </span>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -54,7 +56,9 @@ export const RelationshipsPanel = ({
                   className="space-y-1 rounded-md border bg-muted/20 p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <Badge variant="secondary">{type}</Badge>
+                    <span className="text-label text-muted-foreground">
+                      {type}
+                    </span>
                     <span>
                       {itemId === sourceItemId ? "Outgoing" : "Incoming"}
                     </span>

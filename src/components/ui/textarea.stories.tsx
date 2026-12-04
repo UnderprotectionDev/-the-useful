@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 
+import { Label } from "./label";
 import { Textarea } from "./textarea";
 
 const meta = {
@@ -39,3 +41,31 @@ export const Disabled: Story = {
     />
   ),
 };
+
+const NoteExample = () => {
+  const [note, setNote] = useState(
+    "Use the data-slot pattern for every wrapper. Keep variants in cva, not in className strings."
+  );
+  return (
+    <div className="flex max-w-[600px] flex-col gap-2">
+      <Label htmlFor="why-note">Why it matters</Label>
+      <Textarea
+        id="why-note"
+        aria-describedby="why-hint"
+        className="min-h-24"
+        value={note}
+        maxLength={500}
+        onChange={(event) => {
+          setNote(event.target.value);
+        }}
+      />
+      <div className="flex justify-between gap-2 text-body-sm text-muted-foreground">
+        <p id="why-hint">Why you kept this. Agents read it first.</p>
+        <span className="shrink-0 font-mono text-mono-sm text-subtle-foreground">
+          {note.length} / 500
+        </span>
+      </div>
+    </div>
+  );
+};
+export const WithCount: Story = { render: () => <NoteExample /> };

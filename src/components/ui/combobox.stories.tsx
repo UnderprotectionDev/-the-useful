@@ -1,7 +1,9 @@
+import type { ComboboxRootActions } from "@base-ui/react/combobox";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { expect, screen } from "storybook/test";
 
 import {
   Combobox,
@@ -93,6 +95,7 @@ const comboSeed: ComboCollection[] = [
 const comboLabel = (item: ComboCollection) => `${item.path} / ${item.label}`;
 
 const CollectionCombobox = () => {
+  const actions = useRef<ComboboxRootActions>(null);
   const [items, setItems] = useState(comboSeed);
   const [value, setValue] = useState<ComboCollection | null>(
     comboSeed[0] ?? null
@@ -116,9 +119,11 @@ const CollectionCombobox = () => {
     setItems((current) => [...current, next]);
     setValue(next);
     setQuery("");
+    actions.current?.close();
   };
   return (
     <Combobox
+      actionsRef={actions}
       items={items}
       filteredItems={filtered}
       filter={null}
@@ -148,7 +153,10 @@ const CollectionCombobox = () => {
           </ComboboxValue>
         </span>
       </ComboboxTrigger>
-      <ComboboxContent className="w-70 min-w-0">
+      <ComboboxContent
+        aria-label="Choose a Collection"
+        className="w-70 min-w-0"
+      >
         <ComboboxInput
           showTrigger={false}
           placeholder="Find a Collection"
@@ -191,7 +199,7 @@ const CollectionCombobox = () => {
             <button
               type="button"
               onClick={create}
-              className="flex h-8 w-full items-center gap-2 rounded-sm px-3 text-left text-label text-muted-foreground outline-none hover:bg-highlight hover:text-foreground focus-visible:bg-highlight focus-visible:text-foreground"
+              className="flex h-8 w-full items-center gap-2 rounded-sm px-3 text-left text-label text-muted-foreground outline-none hover:bg-highlight hover:text-foreground focus-visible:bg-highlight focus-visible:text-foreground focus-visible:focus-ring"
             >
               <Plus aria-hidden="true" className="size-3.5" />
               Create “{query.trim()}” in Design
@@ -210,3 +218,34 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Collections: Story = { render: () => <CollectionCombobox /> };
+
+export const Filtering: Story = {
+  ...Collections,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Collection to link" })
+    );
+    await userEvent.type(
+      await screen.findByRole("combobox", { name: "Find a Collection" }),
+      "ty"
+    );
+    await expect(
+      await screen.findByRole("option", { name: /Typescale tokens/u })
+    ).toBeVisible();
+  },
+};
+export const NoMatches: Story = {
+  ...Collections,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Collection to link" })
+    );
+    await userEvent.type(
+      await screen.findByRole("combobox", { name: "Find a Collection" }),
+      "kubernetes"
+    );
+    await expect(
+      await screen.findByText("No Collection matches")
+    ).toBeVisible();
+  },
+};

@@ -7,7 +7,7 @@ import * as Theme from "./theme.stories";
 
 Use semantic roles from theme.css. Pink is reserved for primary action, focus, selected controls, slider fill, and links; state colors always accompany meaning.
 
-Status panels sit on a neutral surface with a small ink dot; filled ink is only for count badges. Amber marks only counts that need the owner (Needs reverification, unreviewed agent Items); every other count stays subtle grey. Item type is plain muted text, never a Badge. Stance is an outline pill; Rule takes a `foreground` border. Info blue (`--info`) is for icons and dots only. Chart inks are Space inks, so categorical charts split by Space.
+Status panels sit on a neutral surface with a small ink dot; filled ink is only for count badges. Amber marks only what needs the owner: the Needs reverification and unreviewed agent Item counts, and the Needs reverification / warning icon. Every other count stays subtle grey. Item type is plain muted text, never a Badge. Stance is an outline pill (the default Badge); Rule takes a `foreground` border and bold text, and Unspecified uses `subtle-foreground` text. Info blue (`--info`) is for icons and dots only. Chart inks are Space inks, so categorical charts split by Space.
 
 <Canvas of={Theme.Colors} />
 

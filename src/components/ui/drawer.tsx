@@ -182,7 +182,7 @@ const DrawerFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
 const DrawerTitle = ({ className, ...props }: DrawerPrimitive.Title.Props) => (
   <DrawerPrimitive.Title
     data-slot="drawer-title"
-    className={cn("text-base font-medium text-foreground", className)}
+    className={cn("text-title font-semibold text-foreground", className)}
     {...props}
   />
 );

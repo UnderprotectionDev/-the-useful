@@ -118,7 +118,7 @@ const ContextMenuSubTrigger = ({
     data-slot="context-menu-sub-trigger"
     data-inset={inset}
     className={cn(
-      "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-3 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-highlight data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+      "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-3 text-label outline-hidden select-none focus:bg-highlight focus:text-accent-foreground data-inset:pl-7 data-open:bg-pressed data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
       className
     )}
     {...props}

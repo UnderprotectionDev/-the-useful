@@ -15,12 +15,12 @@ export const PageHeader = ({
   actions?: ReactNode;
 }) => (
   <header className="flex flex-wrap items-start justify-between gap-4">
-    <div className="flex min-w-0 items-start gap-3.5">
+    <div className="flex min-w-0 items-start gap-3">
       <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent text-foreground">
         <Icon aria-hidden="true" className="size-6" />
       </div>
       <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 text-h1 font-bold wrap-break-word">{title}</h1>
           {badge}
         </div>

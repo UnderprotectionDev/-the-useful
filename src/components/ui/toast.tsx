@@ -3,6 +3,8 @@
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import {
   XIcon,
+  CopyIcon,
+  Trash2Icon,
   CircleCheckIcon,
   InfoIcon,
   TriangleAlertIcon,
@@ -16,6 +18,47 @@ import { cn } from "@/lib/utils";
 
 const toast = ToastPrimitive.createToastManager();
 
+const ACTION_TIMEOUT = 8000;
+
+// Lifetimes by kind, whichever API created or updated the toast: errors stay
+// until dismissed, toasts with an action (Undo, Open Item) stay 8s, and plain
+// confirmations use the Toaster's 4s default. The lifetime is derived again
+// whenever a toast changes kind; an explicit timeout from the caller is kept.
+const lifetimeFor = (item: ToastPrimitive.Root.ToastObject) => {
+  if (item.type === "error") {
+    return 0;
+  }
+  return item.actionProps ? ACTION_TIMEOUT : undefined;
+};
+
+const ToastLifetimes = () => {
+  const { toasts, update } = ToastPrimitive.useToastManager();
+  const assigned = React.useRef(new Map<string, number | undefined>());
+  React.useEffect(() => {
+    const owned = assigned.current;
+    for (const id of owned.keys()) {
+      if (!toasts.some((item) => item.id === id)) {
+        owned.delete(id);
+      }
+    }
+    for (const item of toasts) {
+      if (item.transitionStatus === "ending") {
+        continue;
+      }
+      const lifetime = lifetimeFor(item);
+      const ours =
+        item.type === "error" ||
+        item.timeout === undefined ||
+        (owned.has(item.id) && owned.get(item.id) === item.timeout);
+      if (ours && item.timeout !== lifetime) {
+        owned.set(item.id, lifetime);
+        update(item.id, { timeout: lifetime });
+      }
+    }
+  }, [toasts, update]);
+  return null;
+};
+
 const ToastProvider = ({ ...props }: ToastPrimitive.Provider.Props) => (
   <ToastPrimitive.Provider {...props} />
 );
@@ -24,8 +67,8 @@ const ToastPortal = ({ ...props }: ToastPrimitive.Portal.Props) => (
   <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
 );
 
-// Toasts sit above popovers (50) but below modal scrims and popups (70), so a
-// toast never covers the footer of a dialog opened while it is showing.
+// Toasts sit above popovers (50) and sheets or drawers (60) but below dialog
+// scrims and popups (70), so a toast never covers a dialog's footer.
 const ToastViewport = ({
   className,
   ...props
@@ -33,7 +76,7 @@ const ToastViewport = ({
   <ToastPrimitive.Viewport
     data-slot="toast-viewport"
     className={cn(
-      "pointer-events-none fixed inset-x-4 bottom-4 z-60 mx-auto w-auto max-w-[360px] outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+      "pointer-events-none fixed inset-x-4 bottom-4 z-65 mx-auto w-auto max-w-[360px] outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
       className
     )}
     {...props}
@@ -72,7 +115,7 @@ const ToastContent = ({
   <ToastPrimitive.Content
     data-slot="toast-content"
     className={cn(
-      "flex h-full items-center gap-3 overflow-hidden p-4 data-behind:invisible data-expanded:visible",
+      "flex h-full items-center gap-2.5 overflow-hidden px-4 py-2.5 data-behind:invisible data-expanded:visible",
       className
     )}
     {...props}
@@ -82,7 +125,7 @@ const ToastContent = ({
 const ToastTitle = ({ className, ...props }: ToastPrimitive.Title.Props) => (
   <ToastPrimitive.Title
     data-slot="toast-title"
-    className={cn("text-sm font-medium", className)}
+    className={cn("text-label font-normal", className)}
     {...props}
   />
 );
@@ -93,7 +136,7 @@ const ToastDescription = ({
 }: ToastPrimitive.Description.Props) => (
   <ToastPrimitive.Description
     data-slot="toast-description"
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-body-sm text-muted-foreground", className)}
     {...props}
   />
 );
@@ -142,7 +185,7 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
   }
 
   if (type === "info") {
-    icon = <InfoIcon aria-hidden="true" />;
+    icon = <InfoIcon className="text-info" aria-hidden="true" />;
   }
 
   if (type === "warning") {
@@ -151,6 +194,14 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
 
   if (type === "error") {
     icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
+  }
+
+  if (type === "copy") {
+    icon = <CopyIcon className="text-subtle-foreground" aria-hidden="true" />;
+  }
+
+  if (type === "trash") {
+    icon = <Trash2Icon className="text-subtle-foreground" aria-hidden="true" />;
   }
 
   if (type === "loading") {
@@ -176,12 +227,27 @@ const ToastList = () => {
 
   return toasts.map((toastItem) => (
     <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
+      <ToastContent
+        className={
+          Boolean(toastItem.description) && toastItem.type !== "copy"
+            ? "items-start"
+            : undefined
+        }
+      >
         <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <ToastTitle
+            className={
+              Boolean(toastItem.description) && toastItem.type !== "copy"
+                ? "font-semibold"
+                : undefined
+            }
+          />
+          {toastItem.type !== "copy" && <ToastDescription />}
         </div>
+        {toastItem.type === "copy" && (
+          <ToastDescription className="shrink-0 font-mono text-mono-sm text-subtle-foreground" />
+        )}
         <ToastAction />
         <ToastClose />
       </ToastContent>
@@ -192,10 +258,12 @@ const ToastList = () => {
 const Toaster = ({
   children,
   toastManager = toast,
+  timeout = 4000,
   ...props
 }: ToastPrimitive.Provider.Props) => (
-  <ToastProvider toastManager={toastManager} {...props}>
+  <ToastProvider toastManager={toastManager} timeout={timeout} {...props}>
     {children}
+    <ToastLifetimes />
     <ToastPortal>
       <ToastViewport>
         <ToastList />

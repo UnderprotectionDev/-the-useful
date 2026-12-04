@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { expect, screen } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -66,9 +67,7 @@ const CopyDrawer = () => {
             <div className="h-1 w-10 rounded-full bg-border-badge" />
           </div>
           <div className="flex flex-col gap-1">
-            <DrawerTitle className="text-title font-bold">
-              Copy for agent
-            </DrawerTitle>
+            <DrawerTitle>Copy for agent</DrawerTitle>
             <DrawerDescription className="text-body-sm text-balance">
               Choose what the agent receives with review-pr.
             </DrawerDescription>
@@ -105,3 +104,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const CopyOptions: Story = { render: () => <CopyDrawer /> };
+
+export const Opened: Story = {
+  ...CopyOptions,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Open drawer" }));
+    await expect(
+      await screen.findByRole("dialog", { name: "Copy for agent" })
+    ).toBeVisible();
+  },
+};

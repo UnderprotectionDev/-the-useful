@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, FileText } from "lucide-react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Empty,
@@ -33,11 +32,11 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
   return (
     <section aria-label="Items" className="space-y-3">
       <div className="flex items-center gap-2">
-        <h2 className="text-xl font-semibold tracking-tight">Items</h2>
+        <h2 className="text-title font-semibold">Items</h2>
         {!isRefetchError && (
-          <Badge variant="outline" className="tabular-nums">
+          <span className="font-mono text-mono-sm text-subtle-foreground">
             {items.length}
-          </Badge>
+          </span>
         )}
       </div>
       {isRefetchError ? (
@@ -77,7 +76,7 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
               <Item
                 key={entry.id}
                 render={<li />}
-                className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-accent/50 hover:bg-accent/50"
+                className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
               >
                 <ItemMedia
                   variant="icon"
@@ -95,7 +94,9 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
                       {entry.title}
                     </Link>
                     {entry.itemType !== null && (
-                      <Badge variant="secondary">{entry.itemType}</Badge>
+                      <span className="text-label text-muted-foreground">
+                        {entry.itemType}
+                      </span>
                     )}
                   </ItemTitle>
                   {entry.description !== null && entry.description !== "" && (

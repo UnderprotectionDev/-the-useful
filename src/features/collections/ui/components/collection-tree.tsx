@@ -11,7 +11,7 @@ const treeAppearances = {
   },
   card: {
     list: "min-w-0 space-y-1 border-l pl-2",
-    link: "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
+    link: "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring",
     icon: true,
   },
 } as const;

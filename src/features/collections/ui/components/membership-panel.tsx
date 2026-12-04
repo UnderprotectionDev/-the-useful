@@ -10,7 +10,6 @@ import { Folder, FolderPlus, Layers, X } from "lucide-react";
 import { useId } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -197,13 +196,12 @@ export const MembershipPanel = ({
             </h2>
           </CardTitle>
           <CardAction>
-            <Badge
-              variant="outline"
-              className="tabular-nums"
+            <span
+              className="font-mono text-mono-sm text-subtle-foreground"
               aria-live="polite"
             >
               {memberships.length}
-            </Badge>
+            </span>
           </CardAction>
         </CardHeader>
         <CardContent className="space-y-4">

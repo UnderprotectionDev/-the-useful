@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Eye, LayoutGrid, List } from "lucide-react";
+import { Bold, Code, Eye, Italic, LayoutGrid, Link, List } from "lucide-react";
 import { useState } from "react";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -109,3 +109,46 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Density: Story = { render: () => <SegmentedGroup /> };
 export const View: Story = { render: () => <ViewToggleGroup /> };
+
+export const Format: Story = {
+  render: () => (
+    <ToggleGroup
+      aria-label="Formatting"
+      multiple
+      defaultValue={["bold", "code"]}
+      spacing={0.5}
+      className={groupTrack}
+    >
+      <ToggleGroupItem value="bold" aria-label="Bold">
+        <Bold />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="italic" aria-label="Italic">
+        <Italic />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="code" aria-label="Code">
+        <Code />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="link" aria-label="Link">
+        <Link />
+      </ToggleGroupItem>
+    </ToggleGroup>
+  ),
+};
+export const Disabled: Story = {
+  render: () => (
+    <ToggleGroup
+      aria-label="Disabled view"
+      disabled
+      defaultValue={["grid"]}
+      spacing={0.5}
+      className={groupTrack}
+    >
+      <ToggleGroupItem value="grid" aria-label="Grid">
+        <LayoutGrid />
+      </ToggleGroupItem>
+      <ToggleGroupItem value="list" aria-label="List">
+        <List />
+      </ToggleGroupItem>
+    </ToggleGroup>
+  ),
+};

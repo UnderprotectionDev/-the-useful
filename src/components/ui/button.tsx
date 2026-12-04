@@ -5,20 +5,20 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-sm text-label font-medium whitespace-nowrap transition-colors duration-(--duration-fast) ease-out outline-none select-none focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-disabled aria-invalid:inset-ring-1 aria-invalid:inset-ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-sm text-label font-medium whitespace-nowrap transition-colors duration-(--duration-fast) ease-out outline-none select-none focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-disabled disabled:aria-busy:opacity-100 aria-invalid:inset-ring-1 aria-invalid:inset-ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           "bg-primary font-semibold text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed",
         outline:
-          "bg-transparent inset-ring-1 inset-ring-input hover:bg-highlight active:bg-selection aria-expanded:bg-selection",
+          "bg-transparent inset-ring-1 inset-ring-input hover:bg-highlight active:bg-pressed aria-expanded:bg-pressed",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-highlight active:bg-selection aria-expanded:bg-selection",
-        ghost: "hover:bg-accent active:bg-selection aria-expanded:bg-selection",
+          "bg-secondary text-secondary-foreground hover:bg-highlight active:bg-pressed aria-expanded:bg-pressed",
+        ghost: "hover:bg-highlight active:bg-pressed aria-expanded:bg-pressed",
         destructive:
           "text-foreground inset-ring-1 inset-ring-destructive-border hover:bg-destructive-ghost-hover hover:inset-ring-destructive active:bg-destructive-ghost-pressed active:inset-ring-destructive [&_svg]:text-destructive",
-        link: "text-link underline underline-offset-3 hover:bg-accent active:text-muted-foreground",
+        link: "text-link underline underline-offset-3 hover:bg-highlight active:text-muted-foreground",
         "destructive-solid":
           "bg-destructive font-semibold text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressed",
       },

@@ -15,7 +15,7 @@ const codeBlockVariants = cva(
       variant: {
         default:
           "border border-border-raised text-code-foreground has-[>[data-slot=code-block-content]:focus-visible]:border-ring",
-        destructive: "border border-destructive/30 text-destructive",
+        destructive: "border border-destructive-border text-code-foreground",
       },
     },
     defaultVariants: {
@@ -47,7 +47,7 @@ const CodeBlockHeader = ({
   <div
     data-slot="code-block-header"
     className={cn(
-      "flex min-w-0 shrink-0 items-center gap-2 px-3 pt-3 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5 group-data-[variant=destructive]/code-block:text-destructive *:has-[>[data-slot=code-block-title]]:min-w-0",
+      "flex min-w-0 shrink-0 items-center gap-2 px-3 pt-3 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5 *:has-[>[data-slot=code-block-title]]:min-w-0 group-data-[variant=destructive]/code-block:[&_svg]:text-destructive",
       className
     )}
     {...props}
@@ -61,7 +61,7 @@ const CodeBlockTitle = ({
   <div
     data-slot="code-block-title"
     className={cn(
-      "min-w-0 truncate font-sans text-sm font-medium text-foreground group-data-[size=sm]/code-block:text-xs group-data-[variant=destructive]/code-block:text-destructive [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5",
+      "min-w-0 truncate font-sans text-sm font-medium text-foreground group-data-[size=sm]/code-block:text-xs [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5 group-data-[variant=destructive]/code-block:*:[svg]:text-destructive",
       className
     )}
     {...props}

@@ -45,7 +45,7 @@ const Slider = ({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
-            className="relative block size-4 shrink-0 rounded-full bg-foreground shadow-[0_0_0_1px_var(--color-border-strong)] select-none after:absolute after:-inset-2 hover:focus-ring-gap has-focus-visible:focus-ring-gap data-disabled:pointer-events-none data-dragging:focus-ring-gap"
+            className="relative block size-4 shrink-0 rounded-full bg-foreground shadow-[0_0_0_1px_var(--color-border-strong)] select-none after:absolute after:-inset-2 hover:hover-halo has-focus-visible:focus-ring-gap data-disabled:pointer-events-none data-dragging:hover-halo"
           />
         ))}
       </SliderPrimitive.Control>

@@ -15,6 +15,7 @@
   --color-popover: var(--popover);
   --color-selection: var(--selection);
   --color-highlight: var(--highlight);
+  --color-pressed: var(--pressed);
   --color-secondary: var(--secondary);
   --color-muted: var(--muted);
   --color-code: var(--code);
@@ -53,7 +54,6 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-info: var(--info);
-  --color-info-foreground: var(--info-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -223,8 +223,12 @@
      design; never use it as a resting fill. Muted text keeps AA on it,
      subtle text does not, so highlighted rows lift secondary text to muted. */
   --highlight: #ffffff1a;
-  /* Secondary buttons rest on a lifted fill so they read on cards too. */
-  --secondary: var(--accent);
+  /* Pressed and expanded fill: one translucent step above --highlight, so
+     rest → hover → pressed always lightens, on any surface. */
+  --pressed: #ffffff26;
+  /* Secondary rest: a translucent step below --highlight, so it never sinks
+     below a popover or dialog surface. */
+  --secondary: #ffffff0f;
   --muted: var(--card);
   --code: #090909;
   --foreground: #f0f0f0;
@@ -267,7 +271,6 @@
   --success-foreground: #06140c;
   /* Icon or dot only, never body text or fills behind text. */
   --info: #6cb4ff;
-  --info-foreground: #06101a;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: var(--selection);

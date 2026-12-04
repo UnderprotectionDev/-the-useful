@@ -22,7 +22,7 @@ const itemRows = [
       <Badge>
         <span
           aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-warning"
+          className="size-1.5 shrink-0 rounded-full bg-subtle-foreground"
         />
         Codex · Raw
       </Badge>
@@ -70,7 +70,7 @@ const ItemList = () => {
             onClick={() => {
               setSelected(row.id);
             }}
-            className="flex-nowrap gap-3.5 border-0 px-3 py-2.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid aria-pressed:bg-selection"
+            className="flex-nowrap gap-3.5 border-0 px-3 py-2.5 text-left hover:bg-highlight focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring focus-visible:outline-solid aria-pressed:bg-selection"
           >
             <ItemMedia
               className={cn(
