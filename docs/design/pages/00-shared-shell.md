@@ -8,25 +8,33 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 | 00.2 · Collection tree | 10 Space: Design, Engineering, Product, AI & Workflows, Gaming, Writing, Research, Music, Reading, Personal |
 | 00.3 · Account navigation | Sign out, Agent connections, Settings, Unreviewed agent items |
 
-**Kabuk yönü: Atlas + Tabs.** Kalıcı sidebar yok. Üst çubukta Library düğmesi, Search, All Items, Inbox, Unreviewed agent items, Trash, New Item ve hesap durur. Library düğmesi Atlas'ı açar: solda aranabilir Space listesi (10+ Space için), sağda üzerine gelinen Space'in Collection ağacı. Üst çubuğun altındaki sekme şeridi çalışma setini tutar; sekmeler sabitlenebilir ve Space rengini taşır. Dar ekranda alt çubukta Tabs ve Library vardır; ikisi de alttan açılan sayfa olarak gelir. Artboard adları `Atlas+Tabs` ekiyle ayrılır.
+**Kabuk: Rail + Tabs.** Solda 60px rail durur; üstten alta Search, All Items, Inbox, Review, New Item, altta Trash ve hesap bulunur. Inbox ve Review sayıları yalnız rail rozetlerindedir; Review rozeti yalnız Unreviewed agent items sayısı 0'dan büyükken görünür. New Item tek pembe öğedir; üzerine gelince ya da odaklanınca kaydedeceği yeri gösterir ("Saves to Research / Examples / Mobile apps"). Collection dışında hedef Inbox'tır.
 
-**10 Space.** Library yaklaşık 10 Space'e bölünür. Renkler DS'teki 15 Space mürekkebinden gelir (DS · Foundations › Space inks); 10 Space'in her biri ayrı mürekkep taşır. Atama DS ile aynıdır: Design orchid, Engineering cornflower, Product yellow, AI & Workflows mint, Research moss, Writing apricot, Reading sky, Personal periwinkle, Gaming rose, Music seafoam. Atlas listesi her Space'in Item sayısını gösterir; "See all 10" Spaces sayfasını açar. Spaces sayfası her Space için kart gösterir: ikon, ad, Item ve Collection sayısı, son güncelleme ve üç Collection. Dar ekranda Library sayfası Space'leri iki sütunlu karolarla gösterir, böylece 10 Space kaydırmadan görünür.
+Üst satırda Home düğmesi, pin'ler, açık sayfa sekmeleri ve "N open" menüsü durur. Pin'ler 32px Space renginde harf kareleridir; yalnız seçili pin adıyla genişler. Açık sayfa sekmeleri ad ve yol alt yazısı taşır, × ile kapanır. "N open" Pinned, Not pinned ve Recently closed bölümlerini tam yolla listeler. Home'da seçili sekme yoktur.
+
+İçerik başlığındaki breadcrumb gezilebilir. Bir segment o ataya gider, oku o düzeyin kardeş Collection'larını açar. İlk segment Space değiştiricidir; yazmak listeyi bütün Library'deki Collection'lara çevirir ve aynı adlı Collection'ları tam yolla ayırır ("Navigation in Design / Patterns", "Navigation in Engineering / UI"). Home'da breadcrumb yoktur; gezinme Space kartları, pin'ler ve aramayla başlar.
+
+Sayfa dili `00.1 · Library shell · Collection · 1440` ve `00.1 · Library shell · Sub-Collection · 1440` ekranlarıdır: breadcrumb, 28px başlık ve sayı, "N Collections in X" satırı ve New Collection, kompakt Collection kartları (64px, 62×48 küçük resim, ad, sayı), ardından Item kartları (önizleme, başlık, "tür · kaynak"). Seçim beyaz halkayla gösterilir; renkli şerit yok.
+
+**Çizilen ekranlar.** Paper'daki "00 · Shared Shell" sayfasında `00.1 · Library shell · Home · 1440` … `00.3 · Account navigation · Menu open · 1440` üç satırda durur: 00.1 (7), 00.2 (7), 00.3 (1). Yalnız 1440 masaüstü çizildi; dar ekran henüz çizilmedi.
+
+**10 Space.** Library 10 Space'e bölünür. Renkler DS'teki 15 Space mürekkebinden gelir (DS · Foundations › Space inks); 10 Space'in her biri ayrı mürekkep taşır. Atama DS ile aynıdır: Design orchid, Engineering cornflower, Product yellow, AI & Workflows mint, Research moss, Writing apricot, Reading sky, Personal periwinkle, Gaming rose, Music seafoam. Home her Space için kompakt kart gösterir (alfabetik, 5×2): ad, Collection ve Item sayısı. Space değiştirici her Space'in Item sayısını gösterir.
 
 ## 00.1 · Library shell
 
 **Artboard’lar**
 
-- [ ] `00.1 · Library shell · Default · Atlas+Tabs · 1440`
-- [ ] `00.1 · Library shell · Spaces · Atlas+Tabs · 1440`
-- [ ] `00.1 · Library shell · Item peek · Atlas+Tabs · 1440`
-- [ ] `00.1 · Library shell · Narrow · Atlas+Tabs · 390`
-- [ ] `00.1 · Library shell · Narrow · Navigation open · Atlas+Tabs · 390`
-- [ ] `00.1 · Library shell · Narrow · Navigation open · Space · Atlas+Tabs · 390`
-- [ ] `00.1 · Library shell · Narrow · Tabs open · Atlas+Tabs · 390`
+- [x] `00.1 · Library shell · Home · 1440`: Library kökü; 10 Space kartı, Inbox'taki Item'lar, Space'lere son eklenenler
+- [x] `00.1 · Library shell · Collection · 1440`: Examples; alt Collection'lar ve kendi Item'ları
+- [x] `00.1 · Library shell · Sub-Collection · 1440`: Mobile apps; uzayan yol, seçili pin
+- [x] `00.1 · Library shell · Item opened · 1440`: Collection üstünde Item modalı, üyelikler tek listede
+- [x] `00.1 · Library shell · Item as page · 1440`: tam sayfa Item, "1 of 58 in Mobile apps"
+- [x] `00.1 · Library shell · Many open · 1440`: "6 open" menüsü ve "already open" bildirimi
+- [x] `00.1 · Library shell · New Item target · 1440`: "Saves to" ipucu
 
 ### İçerik ve eylemler
 
-Library, All Items, Inbox, Trash, Search, New Item; Space ağacı, aktif Collection yolu; klavye ile gezinme ve odak iadesi.
+Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırda Home, pin'ler, açık sayfalar ve "N open"; aktif Collection yolu; klavye ile gezinme ve odak iadesi. Search ve Trash'in kendi ekranları [09 · Search](09-search.md) ve [08 · Archive & Trash](08-lifecycle.md) sayfalarındadır.
 
 ### Durumlar
 
@@ -39,12 +47,17 @@ Library, All Items, Inbox, Trash, Search, New Item; Space ağacı, aktif Collect
 
 **Artboard’lar**
 
-- [ ] `00.2 · Collection tree · Expanded · Atlas open · 1440`
-- [ ] `00.2 · Collection tree · Space scope · Atlas+Tabs · 1440`
+- [x] `00.2 · Collection tree · Siblings · 1440`: segment oku kardeş Collection'ları açar
+- [x] `00.2 · Collection tree · Space switch · 1440`: ilk segment Space değiştirici
+- [x] `00.2 · Collection tree · Jump to Collection · 1440`: Library genelinde Collection araması, tam yol
+- [x] `00.2 · Collection tree · Collection menu · 1440`: Open in new tab, New Collection inside, Rename, Move to, Move to Trash
+- [x] `00.2 · Collection tree · Multi-select · 1440`: Move to, Add to Collection, Tag, Move to Trash
+- [x] `00.2 · Collection tree · Drag to move · 1440`: yol, alt Collection ve pin'ler bırakma hedefi
+- [x] `00.2 · Collection tree · Item menu · 1440`: Move to ve Add to Collection üyelik seçicisi
 
 ### İçerik ve eylemler
 
-10 Space; iç içe Collection, Create, Rename, Move; aynı adlı farklı Collection için tam yol. Atlas Space'i seçer ve o Space'in Collection ağacını gösterir; Collection menüsünde Open in new tab, New Collection inside, Rename ve Move to bulunur. Daha derin Collection'lar içerik alanındaki COLLECTIONS bölümünden açılır.
+10 Space; iç içe Collection (6 düzeye kadar), Create, Rename, Move; aynı adlı farklı Collection için tam yol. Gezinme Collection sayfasındaki alt Collection kartları ve breadcrumb'la yapılır: segment oku kardeşleri, ilk segment Space'leri açar; derin yolda ortadaki segmentler … menüsüne katlanır. Collection menüsünde Open, Open in new tab, Pin as tab, New Collection inside, Rename, Move to, Copy link, Move to Trash ve tam yol bulunur. Breadcrumb araması Collection'ları bütün Space'lerde tam yolla bulur; son satır aramayı Item'lara devreder.
 
 ### Durumlar
 
@@ -57,11 +70,11 @@ Library, All Items, Inbox, Trash, Search, New Item; Space ağacı, aktif Collect
 
 **Artboard’lar**
 
-- [ ] `00.3 · Account navigation · Menu open · Atlas+Tabs · 1440`
+- [x] `00.3 · Account navigation · Menu open · 1440`: Unreviewed agent items, Agent connections, Settings, Sign out
 
 ### İçerik ve eylemler
 
-Sign out, Agent connections, Settings, Unreviewed agent items; her giriş ilgili ticket fazında eklenir.
+Sign out, Agent connections, Settings, Unreviewed agent items; her giriş ilgili ticket fazında eklenir. Menü rail'in altındaki avatardan açılır; üstte Library özeti durur. Export Settings'in içindedir. Unreviewed agent items sayısı 0 iken "All reviewed" gösterir; rail'deki Review girişi bu durumda gizlidir.
 
 ### Durumlar
 

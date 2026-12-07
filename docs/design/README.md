@@ -13,7 +13,7 @@ Cantiara yaklaşımı: her alan ayrı Paper sayfası; ortak parçalar tek kanoni
 | Alan | Ekran grubu | Artboard |
 | --- | ---: | ---: |
 | [Design System](pages/design-system.md) | Foundations / Components | TBD |
-| [00 · Shared Shell](pages/00-shared-shell.md) | 3 | 4 |
+| [00 · Shared Shell](pages/00-shared-shell.md) | 3 | 15 |
 | [01 · Account](pages/01-account.md) | 2 | 3 |
 | [02 · Collections](pages/02-collections.md) | 4 | 8 |
 | [03 · Library & Browse](pages/03-library-browse.md) | 4 | 7 |
@@ -32,7 +32,7 @@ Cantiara yaklaşımı: her alan ayrı Paper sayfası; ortak parçalar tek kanoni
 | [16 · Settings & Export](pages/16-settings-and-export.md) | 2 | 3 |
 | [17 · Shared Dialogs & States](pages/17-shared-dialogs-and-states.md) | 4 | 9 |
 
-Toplam 58 ekran grubu, 106 önerilen artboard (DS hariç).
+Toplam 58 ekran grubu, 117 önerilen artboard (DS hariç).
 
 ## Kurallar
 
