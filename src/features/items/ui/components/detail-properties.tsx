@@ -14,6 +14,7 @@ import { stanceLabels } from "@/features/items/schemas";
 import type { ItemDetail, Origin } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
+import { MaturityControl } from "./maturity-control";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -145,7 +146,13 @@ const StanceDetails = ({
   </section>
 );
 
-export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
+export const DetailProperties = ({
+  detail,
+  refreshing = false,
+}: {
+  detail: ItemDetail;
+  refreshing?: boolean;
+}) => {
   const showSources =
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
@@ -158,6 +165,11 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   return (
     <>
       <StanceDetails stance={detail.stance} scope={detail.scope} />
+      <MaturityControl
+        key={detail.id}
+        detail={detail}
+        refreshing={refreshing}
+      />
       {(showSources || showUsage) && (
         <section aria-label="Relevant properties">
           <Card>

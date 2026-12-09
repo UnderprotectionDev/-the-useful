@@ -334,6 +334,7 @@ export const updateItemInput = captureInput
   })
   .extend({
     itemType: z.enum(itemTypes).nullable(),
+    maturity: capturedItem.shape.maturity,
     description: z.string().max(1_000_000).nullable(),
     usage: z.string().max(1_000_000).nullable(),
     scope: z.string().max(1_000_000).nullable(),

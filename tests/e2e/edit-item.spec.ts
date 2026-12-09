@@ -196,6 +196,103 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
   expect(accessibility.violations).toEqual([]);
 });
 
+test("owner marks an Item Reviewed and Raw again with the keyboard", async ({
+  page,
+}) => {
+  const title = `Maturity example ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "New Item" }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture
+    .getByRole("textbox", { name: "Content", exact: true })
+    .fill("Review this example.");
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+
+  const maturity = page.getByRole("region", { name: "Maturity", exact: true });
+  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  const markReviewed = maturity.getByRole("button", {
+    name: "Mark as reviewed",
+  });
+  await expect(markReviewed).toBeEnabled();
+  await markReviewed.focus();
+  await page.keyboard.press("Enter");
+  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  const markRaw = maturity.getByRole("button", { name: "Mark as raw" });
+  await expect(markRaw).toBeEnabled();
+  await markRaw.focus();
+  await page.keyboard.press("Space");
+  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Content", exact: true })
+  ).toContainText("Review this example.");
+});
+
+test("a concurrent Maturity change is refreshed before another review action", async ({
+  page,
+  context,
+}) => {
+  const title = `Concurrent review ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "New Item" }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture
+    .getByRole("textbox", { name: "Content", exact: true })
+    .fill(title);
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+
+  const maturity = page.getByRole("region", { name: "Maturity", exact: true });
+  const second = await context.newPage();
+  await second.goto(page.url());
+  const secondMaturity = second.getByRole("region", {
+    name: "Maturity",
+    exact: true,
+  });
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  await page.route(
+    "**/api/rpc/items/update",
+    async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await maturity.getByRole("button", { name: "Mark as reviewed" }).click();
+  try {
+    await started.promise;
+    await expect(
+      maturity.getByRole("button", { name: "Saving…" })
+    ).toBeDisabled();
+    await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+    await secondMaturity
+      .getByRole("button", { name: "Mark as reviewed" })
+      .click();
+    await expect(
+      secondMaturity.getByText("Reviewed", { exact: true })
+    ).toBeVisible();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(maturity.getByRole("alert")).toContainText(
+    "Item changed in another session."
+  );
+  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  await maturity.getByRole("button", { name: "Mark as raw" }).click();
+  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await expect(maturity.getByRole("alert")).toHaveCount(0);
+  await second.close();
+});
+
 test("source file tabs autosave bytes with BOM and line endings and preserve undo across tabs", async ({
   page,
 }) => {

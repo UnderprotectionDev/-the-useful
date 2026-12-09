@@ -3138,7 +3138,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const original = await reader.items.detail({ id: created.id });
       expect(original.stance).toBe("unspecified");
-      // Later phases own Maturity and Validity writes; seed their non-default values.
+      // Seed non-default values on the independent Maturity and Validity axes.
       await fixture.db
         .update(item)
         .set({ maturity: "reviewed", validity: "verified" })
@@ -3258,6 +3258,106 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(await reader.items.detail({ id: derived.id })).toMatchObject({
         stance: "unspecified",
+      });
+    });
+
+    test("Maturity round trips independently of Lifecycle and Validity", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const created = await writer.items.capture({
+        title: "Reviewable Item",
+        itemType: "Recipe",
+        stance: "preference",
+        content: { kind: "text", text: "Review this technical recipe." },
+        collectionIds: [],
+      });
+      expect(created.maturity).toBe("raw");
+      expect(await reader.items.detail({ id: created.id })).toMatchObject({
+        maturity: "raw",
+        lifecycle: "active",
+        validity: "unspecified",
+      });
+      await writer.items.archive({ id: created.id });
+      // Validity writes belong to the next phase; seed a non-default value.
+      await fixture.db
+        .update(item)
+        .set({ validity: "verified" })
+        .where(eq(item.id, created.id));
+      const original = await reader.items.detail({ id: created.id });
+      const reviewed = await writer.items.update({
+        id: created.id,
+        revision: original.revision,
+        maturity: "reviewed",
+      });
+      expect(reviewed.revision).toBe(original.revision + 1);
+      const reviewedDetail = await reader.items.detail({ id: created.id });
+      expect(reviewedDetail).toEqual({
+        ...original,
+        maturity: "reviewed",
+        revision: reviewed.revision,
+        updatedAt: reviewedDetail.updatedAt,
+      });
+      const raw = await writer.items.update({
+        id: created.id,
+        revision: reviewed.revision,
+        maturity: "raw",
+      });
+      expect(raw.revision).toBe(reviewed.revision + 1);
+      const rawDetail = await reader.items.detail({ id: created.id });
+      expect(rawDetail).toEqual({
+        ...original,
+        revision: raw.revision,
+        updatedAt: rawDetail.updatedAt,
+      });
+      expect(rawDetail).toMatchObject({
+        lifecycle: "archived",
+        validity: "verified",
+        maturity: "raw",
+      });
+    });
+
+    test("Maturity writes reject stale revisions, non-owners and Trashed Items", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const created = await writer.items.capture({
+        title: "Protected review",
+        content: { kind: "text", text: "Do not overwrite a newer review." },
+        collectionIds: [],
+      });
+      const { id, revision } = await reader.items.detail({ id: created.id });
+      await writer.items.update({ id, revision, maturity: "reviewed" });
+      const reviewed = await reader.items.detail({ id });
+      expect(
+        await safe(reader.items.update({ id, revision, maturity: "raw" }))
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(
+        await safe(
+          fixture.libraryClient(fixture.otherSession.headers).items.update({
+            id,
+            revision: reviewed.revision,
+            maturity: "raw",
+          })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(await reader.items.detail({ id })).toEqual(reviewed);
+      await writer.items.trash({ id });
+      const trashed = await reader.items.trashedDetail({ id });
+      expect(
+        await safe(
+          writer.items.update({
+            id,
+            revision: trashed.revision,
+            maturity: "raw",
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await reader.items.trashedDetail({ id })).toEqual(trashed);
+      await writer.items.restore({ id });
+      expect(await reader.items.detail({ id })).toMatchObject({
+        maturity: "reviewed",
+        lifecycle: "active",
       });
     });
 
