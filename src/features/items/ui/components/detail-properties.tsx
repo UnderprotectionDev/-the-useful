@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -105,6 +106,42 @@ const UsageAndScope = ({
   </>
 );
 
+const StanceDetails = ({
+  stance,
+  scope,
+}: Pick<ItemDetail, "stance" | "scope">) => (
+  <section aria-label="Stance">
+    <Card>
+      <CardContent>
+        <dl className="space-y-3">
+          <Property label="Stance">
+            {stance === "unspecified" ? (
+              <span className="text-subtle-foreground">
+                {stanceLabels[stance]}
+              </span>
+            ) : (
+              <Badge
+                className={
+                  stance === "rule" ? "border-foreground font-bold" : ""
+                }
+              >
+                {stanceLabels[stance]}
+              </Badge>
+            )}
+          </Property>
+          {stance === "rule" && (
+            <Property label="Rule scope">
+              {scope !== null && scope.trim() !== ""
+                ? scope
+                : "No scope recorded."}
+            </Property>
+          )}
+        </dl>
+      </CardContent>
+    </Card>
+  </section>
+);
+
 export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   const showSources =
     detail.sources.length > 0 &&
@@ -117,22 +154,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
     containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
     <>
-      <section aria-label="Stance">
-        <Card>
-          <CardContent>
-            <dl className="space-y-3">
-              <Property label="Stance">{stanceLabels[detail.stance]}</Property>
-              {detail.stance === "rule" && (
-                <Property label="Rule scope">
-                  {detail.scope !== null && detail.scope.trim() !== ""
-                    ? detail.scope
-                    : "No scope recorded."}
-                </Property>
-              )}
-            </dl>
-          </CardContent>
-        </Card>
-      </section>
+      <StanceDetails stance={detail.stance} scope={detail.scope} />
       {(showSources || showUsage) && (
         <section aria-label="Relevant properties">
           <Card>

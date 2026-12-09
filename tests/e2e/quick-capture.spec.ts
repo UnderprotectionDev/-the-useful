@@ -948,8 +948,9 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   await expect(dialog).toHaveCount(1);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  // The newest toast is first; older stacked toasts are hidden.
   await expect(
-    page.getByText("Item saved", { exact: true }).last()
+    page.getByText("Item saved", { exact: true }).first()
   ).toBeVisible();
 
   const guidance = page.getByRole("region", { name: "Collection guidance" });
@@ -1750,7 +1751,7 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
   await choose("Create separate Item");
   await expect(dialog).toHaveCount(0);
   await expect(
-    page.getByText("Item saved", { exact: true }).last()
+    page.getByText("Item saved", { exact: true }).first()
   ).toBeVisible();
 });
 
