@@ -3,6 +3,9 @@ name: Fallow
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
   pull_request:
 
 permissions:
@@ -21,5 +24,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
       - run: bun run quality:duplicates >> "$GITHUB_STEP_SUMMARY"
+      - name: Review changed code
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bunx --no-install fallow review --brief --changed-since "$BASE_SHA" --format github-summary >> "$GITHUB_STEP_SUMMARY"
+      - name: Source health
+        if: success() || failure()
+        run: bunx --no-install fallow health src --report-only --format github-summary >> "$GITHUB_STEP_SUMMARY"
+      - name: CSS health
+        if: success() || failure()
+        run: bunx --no-install fallow health src --css --report-only --format github-summary >> "$GITHUB_STEP_SUMMARY"
+
+  mutation:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - run: bunx --no-install fallow mutation src/features/collections/hierarchy.ts --max-mutants 15 --time-budget 90s --format github-summary >> "$GITHUB_STEP_SUMMARY"

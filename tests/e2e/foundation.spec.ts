@@ -54,6 +54,24 @@ test("hydration reuses SSR query data, navigation and refresh use typed RPC", as
   const initial = await page.goto("/status?view=details");
   const initialId = await initial?.headerValue("x-request-id");
   await expect(page.getByTestId("request-id")).toHaveText(initialId ?? "");
+  if (process.env.E2E_MODE !== "development") {
+    const resources = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .filter(
+          (entry): entry is PerformanceResourceTiming =>
+            entry instanceof PerformanceResourceTiming &&
+            new URL(entry.name).origin === location.origin &&
+            /\.(?:js|css)$/u.test(new URL(entry.name).pathname)
+        )
+        .map((entry) => entry.transferSize)
+    );
+    expect(resources.length).toBeGreaterThan(0);
+    console.info("Cold status page JS/CSS", {
+      requests: resources.length,
+      bytes: resources.reduce((sum, size) => sum + size, 0),
+    });
+  }
   const refresh = page.getByRole("button", { name: "Refresh status" });
   await expect(refresh).toBeEnabled();
   expect(rpcRequests).toHaveLength(0);

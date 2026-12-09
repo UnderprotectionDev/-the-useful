@@ -15,7 +15,12 @@ concurrency:
 jobs:
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [database, owner-e2e]
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
@@ -29,11 +34,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - if: matrix.suite == 'owner-e2e'
+        run: |
+          bun run build
+          bunx --no-install playwright install --with-deps --only-shell chromium
       - name: Exercise owner sessions and private files
         env:
+          SUITE: ${{ matrix.suite }}
           PRIVATE_ACCESS_TEST_DATABASE: "1"
           DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/ci
-          BETTER_AUTH_URL: http://localhost:3000
+          BETTER_AUTH_URL: http://127.0.0.1:4173
           GOOGLE_CLIENT_ID: fixture
           GOOGLE_CLIENT_SECRET: fixture
           OWNER_ID: ci-owner
@@ -45,4 +55,11 @@ jobs:
         run: |
           bun tests/e2e/fixtures/s3-stub.ts &
           timeout 10 bash -c 'until curl -s -o /dev/null http://127.0.0.1:9100/; do sleep 0.2; done'
-          BETTER_AUTH_SECRET="$(openssl rand -hex 32)" bun test tests/integration/private-access.database.test.ts
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          bun test tests/integration/private-access.database.test.ts
+          if [[ "$SUITE" == owner-e2e ]]; then
+            PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/owner.json" bunx --no-install playwright test \
+              quick-capture.spec.ts edit-item.spec.ts collections.spec.ts --workers=1 --trace=off --reporter=line,json
+            jq -e '.stats.skipped == 0 and .stats.expected > 0' "$RUNNER_TEMP/owner.json"
+          fi

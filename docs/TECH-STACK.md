@@ -135,6 +135,7 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 | Devtools | `@tanstack/react-devtools`, `@tanstack/devtools-vite`, `@tanstack/react-query-devtools`, `@tanstack/react-router-devtools`, autosave ile `@tanstack/react-pacer-devtools` |
 | Log | Pino 10.4.0 + `AsyncLocalStorage` (JSON stdout, request ID, error mapping, redaction) |
 | Git hooks | Native Git `core.hooksPath` + `.githooks/pre-commit`; check ve typecheck, otomatik fix/stage yok |
+| CI kalite analizi | Fallow (PR farkı, CSS, kaynak sağlığı ve haftalık Bun mutation), Bun native paket/lisans kontrolleri, fast-check ve Playwright. Lychee 0.24.2 Markdown dosyalarındaki yerel bağlantıları ve başlık hedeflerini denetler. |
 | CI / güncellemeler | GitHub Actions (repo kurulunca), frozen install, check, typecheck, Knip, izole DB testleri, build; Dependabot ile ilişkili paket grupları |
 
 - Storybook ve Vitest ayrı browser-only Vite config kullanır (Tailwind, alias, React Vite framework); Start, Nitro, devtools ve backend bağlanmaz. Node 24 development CLI. TS 7.0 metadata API eksikliği nedeniyle `react-docgen` 8.0.4 ve builder docgen geçici tercih; TS 7.1 ile tekrar değerlendir.

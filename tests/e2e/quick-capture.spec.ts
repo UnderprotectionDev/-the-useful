@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
+
+import { test } from "./fixtures/browser";
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(

@@ -3,6 +3,8 @@ name: Bun Audit
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "43 4 * * 1"
   pull_request:
 
 permissions:
@@ -24,3 +26,20 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun audit --prod --audit-level=high
+      - if: github.event_name == 'schedule'
+        run: bun audit
+  licenses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - name: Production dependency license inventory
+        run: |
+          bun pm licenses --prod --json | tee "$RUNNER_TEMP/licenses.json" | jq -r 'to_entries[] | "\(.key) — \(.value | length) packages"' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: production-licenses
+          path: ${{ runner.temp }}/licenses.json
