@@ -958,3 +958,9 @@ test("copied toast displays size as trailing mono metadata", async ({
   const sizeBox = await size.boundingBox();
   expect(sizeBox?.x).toBeGreaterThan(titleBox?.x ?? 0);
 });
+
+test("destructive button appearance", async ({ page }) => {
+  await openStory(page, "components-button--destructive");
+  const button = page.locator("#storybook-root").getByRole("button").first();
+  await expect(button).toHaveScreenshot("destructive-button.png");
+});

@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
+
+import { test } from "./fixtures/browser";
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(
@@ -754,8 +756,21 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     sharedTitle
   );
-  await page.goto(childURL);
-  await expect(page.getByRole("alert")).toHaveText("Collection not found.");
+  // A direct request for the deleted route exercises the SSR error boundary.
+  // Isolate its expected production error from the successful owner flow.
+  const missingPage = await page.context().newPage();
+  try {
+    await missingPage.goto(childURL);
+    await expect(missingPage.getByRole("alert")).toHaveText(
+      "Collection not found."
+    );
+    const errors = await missingPage.pageErrors();
+    for (const error of errors) {
+      expect(error.message).toMatch(/^(?:redacted|Collection not found\.?)$/u);
+    }
+  } finally {
+    await missingPage.close();
+  }
 });
 
 test("Inbox opens a newly captured Item and excludes Items saved to a Space", async ({

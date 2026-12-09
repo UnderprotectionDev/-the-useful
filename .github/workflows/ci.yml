@@ -27,6 +27,7 @@ jobs:
           REACT_DOCTOR_SEPARATE_JOB: "true"
       - run: bun run typecheck
       - run: bun run knip
+      - run: bun dedupe --check
 
   verify:
     name: Build and browser tests
@@ -59,3 +60,28 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  resilience:
+    name: Randomized unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-project # zizmor: ignore[self-repository]
+      - run: bun test --randomize src scripts
+      - run: bun test --rerun-each=3 src/features/collections/hierarchy.test.ts
+
+  documentation:
+    name: Local documentation links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          lycheeVersion: v0.24.2
+          args: --offline --include-fragments --no-progress './**/*.md'

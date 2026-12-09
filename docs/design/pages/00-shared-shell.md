@@ -41,7 +41,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırd
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
-**Spec:** [15-navigation](../../specs/15-navigation/spec.md). **Araştırma:** [Kütüphane kabuk desenleri](../../research/library-shell.md) · [Space ağacı ve derinlik](../../research/sidebar-depth.md).
+**Spec:** [15-navigation](../../specs/15-navigation/spec.md). **İlgili kararlar:** [Library görünümü](03-library-browse.md) · [Space ve Collection hiyerarşisi](../../adr/0001-space-kok-koleksiyondur.md).
 
 ## 00.2 · Collection tree
 
@@ -64,7 +64,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırd
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
-**Spec:** [02-organize](../../specs/02-organize/spec.md) · [15-navigation](../../specs/15-navigation/spec.md). **Araştırma:** [Space ağacı ve derinlik](../../research/sidebar-depth.md).
+**Spec:** [02-organize](../../specs/02-organize/spec.md) · [15-navigation](../../specs/15-navigation/spec.md). **İlgili karar:** [Space ve Collection hiyerarşisi](../../adr/0001-space-kok-koleksiyondur.md).
 
 ## 00.3 · Account navigation
 
