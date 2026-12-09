@@ -132,9 +132,14 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
     await capture.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: `Open Item: ${title}` }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const assessment = page.getByRole("region", {
+      name: "Stance",
+      exact: true,
+    });
     await expect(
-      page.getByRole("region", { name: "Stance", exact: true })
-    ).toContainText("Unspecified");
+      assessment.getByRole("heading", { name: "Stance" })
+    ).toBeVisible();
+    await expect(assessment).toContainText("Unspecified");
   };
   await captureItem(reference, "Reference");
   const referenceUrl = page.url();

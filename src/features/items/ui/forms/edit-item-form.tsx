@@ -238,6 +238,7 @@ export const EditItemForm = ({
                 <Label htmlFor={`${prefix}-type`}>Item type</Label>
                 <NativeSelect
                   id={`${prefix}-type`}
+                  className="w-full"
                   value={field.state.value ?? ""}
                   onChange={(event) => {
                     field.handleChange(
@@ -262,6 +263,7 @@ export const EditItemForm = ({
                 <Label htmlFor={`${prefix}-stance`}>Stance</Label>
                 <NativeSelect
                   id={`${prefix}-stance`}
+                  className="w-full"
                   aria-describedby={`${prefix}-stance-help`}
                   value={field.state.value}
                   onChange={(event) => {

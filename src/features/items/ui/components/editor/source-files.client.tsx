@@ -78,10 +78,47 @@ const SourceEditor = ({
             notify(update.state.sliceDoc());
           }
         }),
-        EditorView.theme({
-          "&": { minHeight: "16rem", fontSize: "14px" },
-          ".cm-scroller": { overflow: "auto", maxHeight: "50vh" },
-        }),
+        EditorView.theme(
+          {
+            "&": {
+              minHeight: "16rem",
+              fontSize: "var(--text-mono)",
+              color: "var(--code-foreground)",
+              backgroundColor: "var(--code)",
+            },
+            "&.cm-focused": { outline: "none" },
+            ".cm-scroller": {
+              overflow: "auto",
+              maxHeight: "50vh",
+              fontFamily: "var(--font-mono)",
+              fontVariationSettings: '"MONO" 1',
+            },
+            ".cm-gutters": {
+              backgroundColor: "var(--code)",
+              color: "var(--code-line-number)",
+              borderRight: "1px solid var(--border-raised)",
+            },
+            ".cm-content": { caretColor: "var(--code-foreground)" },
+            ".cm-panels": {
+              backgroundColor: "var(--card)",
+              color: "var(--foreground)",
+            },
+            ".cm-button, .cm-textfield": {
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--border-strong)",
+              background: "var(--background)",
+              fontSize: "var(--text-label)",
+            },
+            ".cm-button:hover, .cm-textfield:hover": {
+              borderColor: "var(--ring)",
+            },
+            ".cm-button:focus-visible, .cm-textfield:focus-visible": {
+              outline: "2px solid var(--focus-ring)",
+              outlineOffset: "2px",
+            },
+          },
+          { dark: true }
+        ),
       ],
     });
     // Never enter an editor that would normalize the source on initial load.
@@ -101,7 +138,10 @@ const SourceEditor = ({
         {initial.bom.length > 0 ? "with BOM" : ""} ·{" "}
         {endings[initial.separator]}
       </p>
-      <div ref={host} className="min-w-0 rounded-md border bg-background" />
+      <div
+        ref={host}
+        className="min-w-0 overflow-hidden rounded-md border bg-code focus-within:focus-ring"
+      />
     </div>
   );
 };
@@ -159,7 +199,7 @@ const SourceFiles = ({
     <h2 className="text-lg font-semibold">Source files</h2>
     <Tabs defaultValue={files[0]?.assetId}>
       <TabsList
-        className="max-w-full overflow-x-auto"
+        className="max-w-full justify-start overflow-x-auto p-1.5"
         aria-label="Source files"
       >
         {files.map((file) => (

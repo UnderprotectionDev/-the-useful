@@ -2,6 +2,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, FileText } from "lucide-react";
 
+import {
+  itemRowIconClassName,
+  itemRowLinkClassName,
+} from "@/components/layout/item-row-styles";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -78,16 +82,13 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
                 render={<li />}
                 className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
               >
-                <ItemMedia
-                  variant="icon"
-                  className="size-10 shrink-0 rounded-lg bg-accent text-foreground"
-                >
+                <ItemMedia variant="icon" className={itemRowIconClassName}>
                   <FileText aria-hidden="true" />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
-                  <ItemTitle className="line-clamp-none flex-wrap gap-2">
+                  <ItemTitle className="line-clamp-none flex w-full min-w-0 flex-wrap gap-2">
                     <Link
-                      className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
+                      className={itemRowLinkClassName}
                       params={{ itemId: entry.id }}
                       to="/items/$itemId"
                     >

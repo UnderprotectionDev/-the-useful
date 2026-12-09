@@ -98,7 +98,9 @@ const CaptureSourceAndNotes = ({
   isSubmitting,
 }: CaptureSectionProps) => (
   <details className="space-y-3">
-    <summary className="cursor-pointer font-medium">Source and Notes</summary>
+    <summary className="cursor-pointer rounded-sm font-medium focus-visible:focus-ring">
+      Source and Notes
+    </summary>
     <form.Field name="sources" mode="array">
       {(field) => (
         <div className="space-y-2">
@@ -150,7 +152,7 @@ const CaptureSourceAndNotes = ({
 
 const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
   <details className="space-y-3">
-    <summary className="cursor-pointer font-medium">
+    <summary className="cursor-pointer rounded-sm font-medium focus-visible:focus-ring">
       Optional properties
     </summary>
     <form.Field name="itemType">
@@ -159,6 +161,7 @@ const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
           <Label htmlFor={`${id}-type`}>Item type</Label>
           <NativeSelect
             id={`${id}-type`}
+            className="w-full"
             value={field.state.value ?? ""}
             disabled={isSubmitting}
             onChange={(event) => {
@@ -181,6 +184,7 @@ const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
           <Label htmlFor={`${id}-stance`}>Stance</Label>
           <NativeSelect
             id={`${id}-stance`}
+            className="w-full"
             value={field.state.value ?? "unspecified"}
             disabled={isSubmitting}
             onChange={(event) => {

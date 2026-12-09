@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -112,31 +112,34 @@ const StanceDetails = ({
 }: Pick<ItemDetail, "stance" | "scope">) => (
   <section aria-label="Stance">
     <Card>
-      <CardContent>
-        <dl className="space-y-3">
-          <Property label="Stance">
-            {stance === "unspecified" ? (
-              <span className="text-subtle-foreground">
-                {stanceLabels[stance]}
-              </span>
-            ) : (
-              <Badge
-                className={
-                  stance === "rule" ? "border-foreground font-bold" : ""
-                }
-              >
-                {stanceLabels[stance]}
-              </Badge>
-            )}
-          </Property>
-          {stance === "rule" && (
+      <CardHeader>
+        <CardTitle>
+          <h2>Stance</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div>
+          {stance === "unspecified" ? (
+            <span className="text-subtle-foreground">
+              {stanceLabels[stance]}
+            </span>
+          ) : (
+            <Badge
+              className={stance === "rule" ? "border-foreground font-bold" : ""}
+            >
+              {stanceLabels[stance]}
+            </Badge>
+          )}
+        </div>
+        {stance === "rule" && (
+          <dl>
             <Property label="Rule scope">
               {scope !== null && scope.trim() !== ""
                 ? scope
                 : "No scope recorded."}
             </Property>
-          )}
-        </dl>
+          </dl>
+        )}
       </CardContent>
     </Card>
   </section>
@@ -146,10 +149,10 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   const showSources =
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
-  const scope = detail.stance === "rule" ? null : detail.scope;
+  const usageScope = detail.stance === "rule" ? null : detail.scope;
   const showUsage =
     (detail.usage !== null ||
-      scope !== null ||
+      usageScope !== null ||
       detail.compatibility !== null) &&
     containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
@@ -164,7 +167,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 <dl className="space-y-3">
                   <UsageAndScope
                     usage={detail.usage}
-                    scope={scope}
+                    scope={usageScope}
                     compatibility={detail.compatibility}
                   />
                 </dl>
@@ -173,12 +176,12 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
           </Card>
         </section>
       )}
-      <Collapsible render={<Card className="gap-0 py-0" />}>
+      <Collapsible render={<Card className="gap-0 overflow-visible py-0" />}>
         <CollapsibleTrigger
           render={
             <Button
               variant="ghost"
-              className="w-full justify-between px-4 py-5 font-medium"
+              className="w-full justify-between rounded-md px-4 py-5 font-medium aria-expanded:rounded-b-none"
             />
           }
         >
@@ -208,7 +211,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               {!showUsage && (
                 <UsageAndScope
                   usage={detail.usage}
-                  scope={scope}
+                  scope={usageScope}
                   compatibility={detail.compatibility}
                 />
               )}

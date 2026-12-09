@@ -50,7 +50,7 @@ import { blockActions, moveBlock } from "./editor-actions";
 import { FormatControls } from "./format-controls.client";
 
 const toolbarControl =
-  "rounded-md text-muted-foreground aria-pressed:text-foreground";
+  "size-7 rounded-sm px-0 text-muted-foreground aria-pressed:text-foreground";
 
 // Formatting state uses the shadcn Toggle (aria-pressed); one-shot actions
 // stay plain buttons.
@@ -261,7 +261,7 @@ export const EditorToolbar = ({
     <TooltipProvider delay={450}>
       <fieldset
         aria-label="Content toolbar"
-        className="min-w-0 space-y-1.5 rounded-t-lg border-b bg-muted/20 px-3 py-2"
+        className="min-w-0 space-y-1.5 rounded-t-md border-b bg-muted/20 px-3 py-2"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
           <FormatControls editor={editor} disabled={disabled} />
