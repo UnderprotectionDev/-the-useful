@@ -3126,6 +3126,141 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await reader.items.detail({ id: original.id })).toEqual(edited);
     });
 
+    test("owner adopts a scoped Rule without changing Item type or state axes", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const created = await writer.items.capture({
+        title: "Scoped decision",
+        itemType: "Principle",
+        content: { kind: "text", text: "Use keyboard navigation." },
+        collectionIds: [],
+      });
+      const original = await reader.items.detail({ id: created.id });
+      expect(original.stance).toBe("unspecified");
+      // Later phases own Maturity and Validity writes; seed their non-default values.
+      await fixture.db
+        .update(item)
+        .set({ maturity: "reviewed", validity: "verified" })
+        .where(eq(item.id, created.id));
+      const result = await writer.items.update({
+        id: created.id,
+        revision: original.revision,
+        stance: "rule",
+        scope: "Desktop web navigation",
+      });
+      expect(result.revision).toBe(original.revision + 1);
+      const adopted = await reader.items.detail({ id: created.id });
+      expect(adopted).toMatchObject({
+        stance: "rule",
+        scope: "Desktop web navigation",
+        itemType: "Principle",
+        maturity: "reviewed",
+        validity: "verified",
+        lifecycle: original.lifecycle,
+        content: original.content,
+      });
+    });
+
+    test("Stance changes only through explicit owner updates and can be cleared", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Stance examples"
+      );
+      const { id } = await writer.items.capture({
+        title: "Stance reference",
+        itemType: "Reference",
+        content: { kind: "text", text: "An example to evaluate." },
+        collectionIds: [],
+      });
+      const initial = await reader.items.detail({ id });
+      expect(initial.stance).toBe("unspecified");
+      await writer.items.update({
+        id,
+        revision: initial.revision,
+        notes: "Review later.",
+      });
+      await writer.collections.addMembership({
+        itemId: id,
+        collectionId: child.id,
+      });
+      await writer.items.archive({ id });
+      await writer.items.unarchive({ id });
+      let detail = await reader.items.detail({ id });
+      expect(detail).toMatchObject({
+        stance: "unspecified",
+        itemType: "Reference",
+        maturity: "raw",
+        validity: "unspecified",
+      });
+
+      for (const stance of [
+        "inspiration",
+        "preference",
+        "rule",
+        "alternative",
+        "avoid",
+        "unspecified",
+      ] as const) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each update needs the preceding Revision.
+        await writer.items.update({ id, revision: detail.revision, stance });
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Observe each persisted Stance before changing it.
+        detail = await reader.items.detail({ id });
+        expect(detail).toMatchObject({
+          stance,
+          itemType: "Reference",
+          maturity: "raw",
+          validity: "unspecified",
+          lifecycle: "active",
+        });
+      }
+      await writer.items.update({
+        id,
+        revision: detail.revision,
+        stance: "avoid",
+      });
+      const avoided = await reader.items.detail({ id });
+      expect(
+        await safe(
+          writer.items.update({
+            id,
+            revision: detail.revision,
+            stance: "preference",
+          })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(
+        await safe(
+          fixture.libraryClient(fixture.otherSession.headers).items.update({
+            id,
+            revision: avoided.revision,
+            stance: "preference",
+          })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      await writer.items.update({
+        id,
+        revision: avoided.revision,
+        title: "Edited example",
+      });
+      const derived = await writer.items.capture({
+        title: "Separate derived Item",
+        itemType: "Recipe",
+        derivedFromItemId: id,
+        content: { kind: "text", text: "A separate approach." },
+        collectionIds: [],
+      });
+      expect(await reader.items.detail({ id })).toMatchObject({
+        stance: "avoid",
+      });
+      expect(await reader.items.detail({ id: derived.id })).toMatchObject({
+        stance: "unspecified",
+      });
+    });
+
     test("Content edits preserve canonical attachment metadata when editing or reintroducing references", async () => {
       const { first } = await fixture.sessions();
       const { items } = fixture.libraryClient(first.headers);

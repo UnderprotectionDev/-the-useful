@@ -230,7 +230,7 @@ export const FormatControls = ({
       <NativeSelect
         aria-label="Font family"
         size="sm"
-        className="w-28"
+        className="w-44"
         value={state.font ?? ""}
         disabled={disabled || state.code}
         onChange={(event) => {

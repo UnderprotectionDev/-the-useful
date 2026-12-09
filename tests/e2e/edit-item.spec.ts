@@ -112,6 +112,88 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   ).toBeVisible();
 });
 
+test("owner distinguishes an Avoid Reference from a scoped Rule Principle", async ({
+  page,
+}) => {
+  const reference = `Stance Reference ${crypto.randomUUID()}`;
+  const principle = `Stance Principle ${crypto.randomUUID()}`;
+  const captureItem = async (title: string, type: string) => {
+    await page.getByRole("button", { name: "New Item" }).click();
+    const capture = page.getByRole("dialog", { name: "New Item" });
+    await capture
+      .getByRole("textbox", { name: "Content", exact: true })
+      .fill(title);
+    await capture.getByLabel("Title", { exact: true }).fill(title);
+    await capture.getByText("Optional properties", { exact: true }).click();
+    await capture.getByLabel("Item type", { exact: true }).selectOption(type);
+    await expect(capture.getByLabel("Stance", { exact: true })).toHaveValue(
+      "unspecified"
+    );
+    await capture.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const assessment = page.getByRole("region", {
+      name: "Stance",
+      exact: true,
+    });
+    await expect(
+      assessment.getByRole("heading", { name: "Stance" })
+    ).toBeVisible();
+    await expect(assessment).toContainText("Unspecified");
+  };
+  await captureItem(reference, "Reference");
+  const referenceUrl = page.url();
+  await page.getByRole("button", { name: "Edit Item", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const stance = page.getByLabel("Stance", { exact: true });
+  await expect(stance).toHaveValue("unspecified");
+  await expect(stance.locator("option")).toHaveText([
+    "Unspecified",
+    "Inspiration",
+    "Preference",
+    "Rule",
+    "Alternative",
+    "Avoid",
+  ]);
+  await stance.focus();
+  await expect(stance).toBeFocused();
+  await stance.selectOption("avoid");
+  await expect(stance).toHaveValue("avoid");
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  await expect(done).toBeEnabled();
+  await done.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Stance", exact: true })
+  ).toContainText("Avoid");
+  await expect(page.getByText("Reference", { exact: true })).toBeVisible();
+
+  await captureItem(principle, "Principle");
+  const principleUrl = page.url();
+  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await stance.selectOption("rule");
+  await page
+    .getByLabel("Scope", { exact: true })
+    .fill("Keyboard-operated desktop navigation");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const assessment = page.getByRole("region", { name: "Stance", exact: true });
+  await expect(assessment).toContainText("Rule");
+  await expect(assessment).toContainText(
+    "Keyboard-operated desktop navigation"
+  );
+  await expect(page.getByText("Principle", { exact: true })).toBeVisible();
+
+  await page.goto(referenceUrl);
+  await expect(assessment).toContainText("Avoid");
+  await page.goto(principleUrl);
+  await expect(assessment).toContainText("Rule");
+  await expect(assessment).toContainText(
+    "Keyboard-operated desktop navigation"
+  );
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+});
+
 test("source file tabs autosave bytes with BOM and line endings and preserve undo across tabs", async ({
   page,
 }) => {

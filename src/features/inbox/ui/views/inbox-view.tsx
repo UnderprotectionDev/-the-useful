@@ -13,6 +13,10 @@ import {
   ListChecks,
 } from "lucide-react";
 
+import {
+  itemRowIconClassName,
+  itemRowLinkClassName,
+} from "@/components/layout/item-row-styles";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -61,17 +65,14 @@ const InboxItemRow = ({
       render={<li />}
       className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 px-4 py-3.5 focus-within:bg-highlight hover:bg-highlight sm:gap-4 sm:px-5"
     >
-      <ItemMedia
-        variant="icon"
-        className="size-10 rounded-md border bg-muted/40 text-muted-foreground transition-colors group-hover:border-border-raised group-hover:text-foreground"
-      >
+      <ItemMedia variant="icon" className={itemRowIconClassName}>
         <Icon aria-hidden="true" className="size-4.5" />
       </ItemMedia>
       <ItemContent className="min-w-0 sm:flex-row sm:items-center sm:gap-5">
         <div className="min-w-0 flex-1 space-y-1.5">
-          <ItemTitle className="line-clamp-none w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
+          <ItemTitle className="line-clamp-none flex w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
             <Link
-              className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:inset-1.5 focus-visible:after:rounded-sm focus-visible:after:focus-ring"
+              className={itemRowLinkClassName}
               params={{ itemId: id }}
               to="/items/$itemId"
             >

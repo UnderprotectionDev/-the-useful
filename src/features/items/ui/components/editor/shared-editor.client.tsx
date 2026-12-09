@@ -225,7 +225,7 @@ const SharedEditor = ({
         "aria-label": "Content",
         "aria-multiline": "true",
         class:
-          "content-editor min-h-80 space-y-4 px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
+          "content-editor min-h-80 space-y-4 rounded-b-md px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
       },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;

@@ -2,6 +2,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Trash2, FileText } from "lucide-react";
 
+import {
+  itemRowIconClassName,
+  itemRowLinkClassName,
+} from "@/components/layout/item-row-styles";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
@@ -81,18 +85,15 @@ export const TrashView = () => {
                 render={<li />}
                 className="group relative min-w-0 flex-nowrap rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
               >
-                <ItemMedia
-                  variant="icon"
-                  className="size-10 bg-accent text-foreground"
-                >
+                <ItemMedia variant="icon" className={itemRowIconClassName}>
                   <FileText aria-hidden="true" />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
-                  <ItemTitle className="line-clamp-none flex-wrap gap-2">
+                  <ItemTitle className="line-clamp-none flex w-full min-w-0 flex-wrap gap-2">
                     <Link
                       to="/trash/$itemId"
                       params={{ itemId: entry.id }}
-                      className="min-w-0 wrap-break-word outline-none group-hover:text-foreground after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset"
+                      className={itemRowLinkClassName}
                     >
                       {entry.title}
                     </Link>
