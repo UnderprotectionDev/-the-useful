@@ -9,6 +9,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { containsNodeType } from "@/features/items/content/serialization";
+import { stanceLabels } from "@/features/items/schemas";
 import type { ItemDetail, Origin } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
@@ -108,13 +109,30 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
   const showSources =
     detail.sources.length > 0 &&
     containsNodeType(detail.content.doc, "image", "linkBlock");
+  const scope = detail.stance === "rule" ? null : detail.scope;
   const showUsage =
     (detail.usage !== null ||
-      detail.scope !== null ||
+      scope !== null ||
       detail.compatibility !== null) &&
     containsNodeType(detail.content.doc, "codeBlock", "file");
   return (
     <>
+      <section aria-label="Stance">
+        <Card>
+          <CardContent>
+            <dl className="space-y-3">
+              <Property label="Stance">{stanceLabels[detail.stance]}</Property>
+              {detail.stance === "rule" && (
+                <Property label="Rule scope">
+                  {detail.scope !== null && detail.scope.trim() !== ""
+                    ? detail.scope
+                    : "No scope recorded."}
+                </Property>
+              )}
+            </dl>
+          </CardContent>
+        </Card>
+      </section>
       {(showSources || showUsage) && (
         <section aria-label="Relevant properties">
           <Card>
@@ -124,7 +142,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
                 <dl className="space-y-3">
                   <UsageAndScope
                     usage={detail.usage}
-                    scope={detail.scope}
+                    scope={scope}
                     compatibility={detail.compatibility}
                   />
                 </dl>
@@ -168,7 +186,7 @@ export const DetailProperties = ({ detail }: { detail: ItemDetail }) => {
               {!showUsage && (
                 <UsageAndScope
                   usage={detail.usage}
-                  scope={detail.scope}
+                  scope={scope}
                   compatibility={detail.compatibility}
                 />
               )}

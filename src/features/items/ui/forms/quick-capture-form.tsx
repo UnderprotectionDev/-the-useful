@@ -29,6 +29,7 @@ import {
   captureInput,
   documentCapture,
   itemTypes,
+  stanceLabels,
   stances,
 } from "@/features/items/schemas";
 import type {
@@ -190,7 +191,7 @@ const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
           >
             {stances.map((stance) => (
               <NativeSelectOption value={stance} key={stance}>
-                {stance.charAt(0).toUpperCase() + stance.slice(1)}
+                {stanceLabels[stance]}
               </NativeSelectOption>
             ))}
           </NativeSelect>

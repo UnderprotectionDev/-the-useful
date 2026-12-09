@@ -24,6 +24,14 @@ export const stances = [
   "alternative",
   "avoid",
 ] as const;
+export const stanceLabels = {
+  unspecified: "Unspecified",
+  inspiration: "Inspiration",
+  preference: "Preference",
+  rule: "Rule",
+  alternative: "Alternative",
+  avoid: "Avoid",
+} as const satisfies Record<(typeof stances)[number], string>;
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -319,6 +327,7 @@ export const updateItemInput = captureInput
   .pick({
     title: true,
     itemType: true,
+    stance: true,
     sources: true,
     notes: true,
     tags: true,

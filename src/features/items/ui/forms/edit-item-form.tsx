@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isTextMediaType } from "@/features/assets/public";
 import { assetReferences } from "@/features/items/content/serialization";
 import { useEditItemForm } from "@/features/items/hooks/use-edit-item-form";
-import { itemTypes } from "@/features/items/schemas";
+import { itemTypes, stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
 
@@ -253,6 +253,38 @@ export const EditItemForm = ({
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
+              </div>
+            )}
+          </form.Field>
+          <form.Field name="stance">
+            {(field) => (
+              <div className="space-y-1">
+                <Label htmlFor={`${prefix}-stance`}>Stance</Label>
+                <NativeSelect
+                  id={`${prefix}-stance`}
+                  aria-describedby={`${prefix}-stance-help`}
+                  value={field.state.value}
+                  onChange={(event) => {
+                    const stance = stances.find(
+                      (value) => value === event.target.value
+                    );
+                    if (stance !== undefined) {
+                      field.handleChange(stance);
+                    }
+                  }}
+                >
+                  {stances.map((stance) => (
+                    <NativeSelectOption key={stance} value={stance}>
+                      {stanceLabels[stance]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <p
+                  id={`${prefix}-stance-help`}
+                  className="text-xs text-muted-foreground"
+                >
+                  For a Rule, specify where it applies in Scope.
+                </p>
               </div>
             )}
           </form.Field>
