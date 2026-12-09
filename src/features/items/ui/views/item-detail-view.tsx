@@ -135,7 +135,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             relationships={detail.relationships}
             refreshing={isFetching}
           />
-          <DetailProperties detail={detail} />
+          <DetailProperties detail={detail} refreshing={isFetching} />
         </aside>
       </PageColumns>
     </article>
