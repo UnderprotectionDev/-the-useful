@@ -1,15 +1,25 @@
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import type { ItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
-const isConflict = (error: unknown) =>
-  error instanceof ORPCError && error.code === "CONFLICT";
+import { lifecycleErrorMessage } from "./lifecycle-confirmation";
+
+type Maturity = ItemDetail["maturity"];
+
+const maturityActions: Record<
+  Maturity,
+  { label: string; action: string; next: Maturity }
+> = {
+  raw: { label: "Raw", action: "Mark as reviewed", next: "reviewed" },
+  reviewed: { label: "Reviewed", action: "Mark as raw", next: "raw" },
+};
 
 export const MaturityControl = ({
   detail,
@@ -19,19 +29,14 @@ export const MaturityControl = ({
   refreshing: boolean;
 }) => {
   const hydrated = useHydrated();
-  const client = useQueryClient();
-  const refresh = async () => {
-    await client.invalidateQueries({
-      queryKey: rpcQuery.items.detail.key({ input: { id: detail.id } }),
-    });
-  };
+  const refresh = useInvalidateItemLifecycle(detail.id);
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: refresh,
       onError: async (error) => {
         if (
-          isConflict(error) ||
-          (error instanceof ORPCError && error.code === "NOT_FOUND")
+          error instanceof ORPCError &&
+          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
         ) {
           await refresh();
         }
@@ -39,7 +44,7 @@ export const MaturityControl = ({
     })
   );
   const raw = detail.maturity === "raw";
-  const action = raw ? "Mark as reviewed" : "Mark as raw";
+  const { label, action, next } = maturityActions[detail.maturity];
   return (
     <section aria-label="Maturity">
       <Card>
@@ -58,7 +63,7 @@ export const MaturityControl = ({
                     className="size-1.5 shrink-0 rounded-full bg-subtle-foreground"
                   />
                 )}
-                {raw ? "Raw" : "Reviewed"}
+                {label}
               </Badge>
             </span>
             {detail.lifecycle !== "trashed" && (
@@ -71,7 +76,7 @@ export const MaturityControl = ({
                   mutation.mutate({
                     id: detail.id,
                     revision: detail.revision,
-                    maturity: raw ? "reviewed" : "raw",
+                    maturity: next,
                   });
                 }}
               >
@@ -81,9 +86,10 @@ export const MaturityControl = ({
           </div>
           {mutation.isError && (
             <p role="alert" className="text-sm text-foreground">
-              {isConflict(mutation.error)
-                ? "Item changed in another session. Review the current state and try again."
-                : "Unable to update Maturity. Try again."}
+              {lifecycleErrorMessage(
+                mutation.error,
+                "Unable to update Maturity. Try again."
+              )}
             </p>
           )}
         </CardContent>

@@ -14,7 +14,6 @@
 - [x] Her iki geçişte Lifecycle ve Validity değişmez.
 - [x] İnceleme işareti görünür ve kalıcı saklanır.
 
-
 ## Implementation and verification
 
 - Item Detail'da Maturity kartı Raw ve Reviewed değerlerini gösterir; `Mark as reviewed` ve `Mark as raw` eylemleri mevcut owner oRPC `items.update` işlemini kullanır. Revision kontrollü Drizzle transaction yalnız hedeflenen alanı, revizyonu ve güncelleme zamanını değiştirir. Mevcut PostgreSQL enum ve Raw varsayılanı yeniden kullanılır; migration gerekmez. Agent düzenleme izninin kalıcı kapanması sonraki faza aittir.
