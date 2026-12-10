@@ -6,11 +6,18 @@
 
 **Blocked by:** [24 — Kullanıcı Stance belirleme](../../10-stance/tickets/24-stance.md), [25 — Raw ve Reviewed inceleme durumunu yönetme](../../11-maturity/tickets/25-maturity.md), [29 — Collection galeri, liste ve varsayılan görünüm](../../13-browse/tickets/29-browse.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Başlık, Collection adı, açıklama, Tag, saklanan metin/kod, metinsel dosya adı ve Source ile arama sonuç verir.
-- [ ] Kapsam varsayılan alt Collection'ları içerir; yalnız doğrudan üyelik seçilebilir ve aynı Item tek kez döner.
-- [ ] Tür, Collection, Origin ve durum eksenleriyle filtrelenebilir; sonuç ayırt edici metadata içerir.
-- [ ] Klavye ile arama, sonuç açma ve boş sorgu sonrası kapsam/sorgu değiştirme yapılır; büyüyen veri kullanılabilir kalır.
+- [x] Başlık, Collection adı, açıklama, Tag, saklanan metin/kod, metinsel dosya adı ve Source ile arama sonuç verir.
+- [x] Kapsam varsayılan alt Collection'ları içerir; yalnız doğrudan üyelik seçilebilir ve aynı Item tek kez döner.
+- [x] Tür, Collection, Origin ve durum eksenleriyle filtrelenebilir; sonuç ayırt edici metadata içerir.
+- [x] Klavye ile arama, sonuç açma ve boş sorgu sonrası kapsam/sorgu değiştirme yapılır; büyüyen veri kullanılabilir kalır.
+
+## Implementation and verification
+
+- Owner oRPC ve gelecekteki MCP için ortak domain işlemi; PostgreSQL FTS/trigram GIN indeksleri kanonik Item, Collection, Source ve metinsel asset adı alanlarını arar. Alt ağaç ve doğrudan üyelik, Item kimliğiyle tekilleştirme, filtreler, 24'lük sayfalar, kısa özet/thumbnail ve Collection yolları uygulanır. 0014 eski Source metadata JSONB string biçimini de düzeltir.
+- Gerçek PostgreSQL/oRPC testleri bütün arama alanlarını, Türkçe normalizasyonu, kapsam ve durum filtrelerini, önizleme, dosya gövdesi/URL sayfa metni dışlaması, sayfalamayı, değişiklikten sonra indeks güncelliğini ve yetki hatalarını sınadı. Playwright gerçek route'ta klavyeyle arama/sonuç açma, kapsam değiştirme, boş ve hata durumları, Retry, sayfalama, thumbnail, axe ve mutation sonrası önbelleği sınadı.
+- Standards (1 belgelenmiş sapma, 2 iyileştirme önerisi) ve Spec (1 normalizasyon hatası, 1 test kapsamı eksikliği) bulguları giderildi.
+- Teslim kodu `f8762cc` üzerinde macOS ARM64, Bun 1.4.5, Node 24.23.0, izole PostgreSQL 16.15 ve bellek içi S3-compatible endpoint ile entegrasyon dalında `bun run verify` geçti: lint/format, typecheck, Knip, 100 Bun testi, production build, gzip budget (872034 / 876544 byte), 60 production ve 60 development Playwright testi, Storybook build, 139 interaction ve 37 browser regression testi. Drizzle drift ve Squawk da aynı kod sürümünde geçti. PostgreSQL 18.7 CI, gerçek Google OAuth/R2 ve sonraki spec'e ait MCP istemcileri doğrulanmadı.
