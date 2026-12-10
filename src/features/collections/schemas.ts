@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 export const collectionId = z.uuid();
+export const collectionViews = ["list", "gallery"] as const;
+export const collectionView = z.enum(collectionViews);
+export type CollectionView = z.infer<typeof collectionView>;
+export const setDefaultViewInput = z.object({
+  id: collectionId,
+  defaultView: collectionView,
+});
 const collectionName = z.string().trim().normalize().min(1, "Enter a name.");
 export const createCollectionInput = z.object({
   name: collectionName,

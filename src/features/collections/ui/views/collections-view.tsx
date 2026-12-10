@@ -195,7 +195,7 @@ export const CollectionsView = ({
               {children.length > 0 ? (
                 <Card className="p-3">
                   <CollectionTree
-                    collections={collections}
+                    collections={children}
                     parentId={current.id}
                     appearance="card"
                   />

@@ -7,3 +7,4 @@ export {
   queueUnreferencedAssets,
 } from "./server/delete-asset.server";
 export { retainedAssetMetadata } from "./server/retained-asset.server";
+export { validatedImageAssetFilter } from "./server/validated-image.server";

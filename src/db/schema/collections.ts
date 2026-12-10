@@ -1,7 +1,18 @@
-import { bigint, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  pgEnum,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
+import { collectionViews } from "@/features/collections/schemas";
+
 import { user } from "./auth";
+
+export const collectionView = pgEnum("collection_view", collectionViews);
 
 export const collection = pgTable(
   "collection",
@@ -12,6 +23,7 @@ export const collection = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").references((): AnyPgColumn => collection.id),
     name: text().notNull(),
+    defaultView: collectionView("default_view").notNull().default("list"),
     purpose: text().notNull().default(""),
     description: text().notNull().default(""),
     notes: text().notNull().default(""),

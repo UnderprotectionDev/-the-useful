@@ -1,4 +1,4 @@
-import { pgTable, primaryKey, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, primaryKey, uuid } from "drizzle-orm/pg-core";
 
 import { collection } from "./collections";
 import { item } from "./items";
@@ -13,5 +13,11 @@ export const membership = pgTable(
       .notNull()
       .references(() => collection.id, { onDelete: "cascade" }),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.collectionId] })]
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.collectionId] }),
+    index("membership_collection_item_idx").on(
+      table.collectionId,
+      table.itemId
+    ),
+  ]
 );

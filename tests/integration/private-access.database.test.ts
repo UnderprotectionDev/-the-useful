@@ -8,6 +8,7 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
 import { eq, sql } from "drizzle-orm";
+import sharp from "sharp";
 
 import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
@@ -18,7 +19,10 @@ import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
-import type { ContentDocument } from "@/features/items/schemas";
+import type {
+  BrowseItemSummary,
+  ContentDocument,
+} from "@/features/items/schemas";
 import { getAuth } from "@/lib/auth/auth.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
@@ -122,16 +126,12 @@ const setupFixture = async () => {
     second: await authTest.login({ userId: owner.id }),
   });
   const { first, second } = await sessions();
-  const [roots, simultaneousRoots] = await Promise.all([
-    libraryClient(first.headers).collections.list(),
-    libraryClient(second.headers).collections.list(),
-  ]);
-  expect(simultaneousRoots).toEqual(roots);
-  const legacyCollection = roots.find(({ name }) => name === "Design");
-  if (!legacyCollection) {
-    throw new Error("Missing legacy Collection");
-  }
-  await seedLegacyContent(db, owner.id, legacyCollection.id);
+  // Seed a legacy Collection against its old schema; current application
+  // writers must not run before the full migration has completed.
+  const legacyCollectionId = crypto.randomUUID();
+  await db.execute(sql`INSERT INTO collection (id, owner_id, name)
+    VALUES (${legacyCollectionId}, ${owner.id}, 'Legacy fixture')`);
+  await seedLegacyContent(db, owner.id, legacyCollectionId);
   await storage.write(legacyImageId, legacyImageBytes);
   await storage.write(legacyFileId, legacyFileBytes);
   // A malformed legacy record must stop migration without discarding valid records.
@@ -166,6 +166,29 @@ const setupFixture = async () => {
   expect(stillUnchanged).toMatchObject({ count: 6 });
   await db.execute(sql`DELETE FROM item_content WHERE id = ${invalidId}`);
   await migrateDatabase(db.$client);
+  const [roots, simultaneousRoots] = await Promise.all([
+    libraryClient(first.headers).collections.list(),
+    libraryClient(second.headers).collections.list(),
+  ]);
+  expect(simultaneousRoots).toEqual(roots);
+  const initialDesign = roots.find(({ name }) => name === "Design");
+  if (!initialDesign) {
+    throw new Error("Missing Design Space");
+  }
+  const client = libraryClient(first.headers);
+  const migratedDetail = await client.items.detail({ id: legacyItemId });
+  expect(migratedDetail.memberships).toEqual([
+    { collectionId: legacyCollectionId, path: "Legacy fixture" },
+  ]);
+  const legacyBrowse = await client.collections.listItems({
+    id: legacyCollectionId,
+  });
+  expect(legacyBrowse.defaultView).toBe("list");
+  // Relocate the fixture without writing to the Item (preserving its legacy
+  // Revision and timestamps for the migration assertions below).
+  await db.execute(sql`UPDATE membership SET collection_id = ${initialDesign.id}
+    WHERE collection_id = ${legacyCollectionId}`);
+  await db.delete(collection).where(eq(collection.id, legacyCollectionId));
   await seedRichContent(db, owner.id);
 
   const captureTargets = async (headers: Headers, name: string) => {
@@ -194,6 +217,23 @@ const setupFixture = async () => {
     sessions,
     captureTargets,
   };
+};
+
+// Older Membership and Lifecycle cases still assert all direct Items,
+// traversing the same paginated owner procedure.
+const listCollectionItems = async (
+  client: ReturnType<Awaited<ReturnType<typeof setupFixture>>["libraryClient"]>,
+  id: string,
+  page = 0
+): Promise<BrowseItemSummary[]> => {
+  const result = await client.collections.listItems({ id, page });
+  if (!result.hasNext) {
+    return result.items;
+  }
+  return [
+    ...result.items,
+    ...(await listCollectionItems(client, id, page + 1)),
+  ];
 };
 
 describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
@@ -662,8 +702,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
 
       const lists = await Promise.all(
         [a, b].map(
-          async (target) =>
-            await reader.collections.listItems({ id: target.id })
+          async (target) => await listCollectionItems(reader, target.id)
         )
       );
       for (const entries of lists) {
@@ -671,7 +710,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           { id: original.id, title: original.title },
         ]);
       }
-      expect(await reader.collections.listItems({ id: design.id })).toEqual([]);
+      expect(await listCollectionItems(reader, design.id)).toEqual([]);
       expect(await reader.items.detail({ id: original.id })).toMatchObject({
         id: original.id,
         content: original.content,
@@ -749,10 +788,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           },
         ],
       });
-      const designItems = await reader.collections.listItems({ id: design.id });
-      const engineeringItems = await reader.collections.listItems({
-        id: engineering.id,
-      });
+      const designItems = await listCollectionItems(reader, design.id);
+      const engineeringItems = await listCollectionItems(
+        reader,
+        engineering.id
+      );
       expect(designItems.map(({ id }) => id)).toEqual([reference.id]);
       expect(engineeringItems.map(({ id }) => id)).toEqual([sidebar.id]);
       await writer.items.trash({ id: reference.id });
@@ -824,7 +864,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           },
         ],
       });
-      const recipes = await reader.collections.listItems({ id: child.id });
+      const recipes = await listCollectionItems(reader, child.id);
       expect(recipes.map(({ id }) => id)).toEqual([recipe.id]);
     });
 
@@ -886,7 +926,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         { error: { code: "UNAUTHORIZED" } },
         { error: { code: "FORBIDDEN" } },
       ]);
-      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
+      expect(await listCollectionItems(reader, child.id)).toEqual([]);
       const inbox = await reader.items.inbox();
       expect(inbox.some(({ title }) => title === input.title)).toBe(false);
       expect(await reader.items.trashedDetail({ id: reference.id })).toEqual(
@@ -1045,8 +1085,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         revision: before.revision + 1,
         memberships: [{ collectionId: design.id, path: "Design" }],
       });
-      const designItems = await reader.collections.listItems({ id: design.id });
-      const childItems = await reader.collections.listItems({ id: child.id });
+      const designItems = await listCollectionItems(reader, design.id);
+      const childItems = await listCollectionItems(reader, child.id);
       const inbox = await reader.items.inbox();
       expect(designItems.map(({ id }) => id)).toContain(original.id);
       expect(childItems.map(({ id }) => id)).toEqual([neighbor.id]);
@@ -1164,8 +1204,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const lists = await Promise.all([
           reader.items.inbox(),
           reader.items.archived(),
-          reader.collections.listItems({ id: design.id }),
-          reader.collections.listItems({ id: child.id }),
+          listCollectionItems(reader, design.id),
+          listCollectionItems(reader, child.id),
         ]);
         expect(
           lists.flatMap((entries) => entries.map(({ id }) => id))
@@ -1634,7 +1674,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           await Promise.all([
             reader.items.inbox(),
             reader.items.archived(),
-            reader.collections.listItems({ id: design.id }),
+            listCollectionItems(reader, design.id),
             reader.items.trashed(),
           ]);
         expect(inbox.some(({ id }) => id === unfiled.id)).toBe(
@@ -1758,9 +1798,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await reader.items.detail(input)).toEqual(archived);
       const collectionIds = [design.id, child.id];
       const lists = await Promise.all(
-        collectionIds.map(
-          async (id) => await reader.collections.listItems({ id })
-        )
+        collectionIds.map(async (id) => await listCollectionItems(reader, id))
       );
       expect(
         lists.flatMap((entries) => entries.map(({ id }) => id))
@@ -1850,7 +1888,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const lists = await Promise.all(
         [design.id, child.id].map(
-          async (id) => await reader.collections.listItems({ id })
+          async (id) => await listCollectionItems(reader, id)
         )
       );
       for (const entries of lists) {
@@ -1963,7 +2001,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ...activeInput,
         itemId: archived.id,
       });
-      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
+      expect(await listCollectionItems(reader, child.id)).toEqual([]);
       const inbox = await reader.items.inbox();
       expect(inbox.map(({ id }) => id)).toContain(active.id);
       expect(inbox.map(({ id }) => id)).not.toContain(archived.id);
@@ -2161,9 +2199,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ).toMatchObject({
         error: { code: "CONFLICT" },
       });
-      expect(
-        await reader.collections.listItems({ id: nested.id })
-      ).toMatchObject([{ id: captured.id }]);
+      expect(await listCollectionItems(reader, nested.id)).toMatchObject([
+        { id: captured.id },
+      ]);
       const latest = await writer.collections.deleteImpact(input);
       expect(latest).toEqual({ descendantCount: 1, itemCount: 1 });
       await writer.collections.delete({ ...input, ...latest });
@@ -2203,9 +2241,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ]);
       if (captured.data) {
         expect(deleted.error).toMatchObject({ code: "CONFLICT" });
-        expect(
-          await writer.collections.listItems({ id: child.id })
-        ).toMatchObject([{ id: captured.data.id }]);
+        expect(await listCollectionItems(writer, child.id)).toMatchObject([
+          { id: captured.data.id },
+        ]);
       } else {
         expect(captured.error).toMatchObject({ code: "NOT_FOUND" });
         expect(deleted.data).toEqual({ id: child.id });
@@ -2215,6 +2253,122 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           error: { code: "NOT_FOUND" },
         });
       }
+    });
+
+    test("Collection browse returns bounded pages of direct Active Items, including Deprecated", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const root = await writer.collections.create({
+        name: "Browse paging",
+        parentId: null,
+      });
+      const child = await writer.collections.create({
+        name: "Nested",
+        parentId: root.id,
+      });
+      const capture = async (title: string, collectionId: string) =>
+        await writer.items.capture({
+          title,
+          itemType: "Recipe",
+          content: { kind: "text", text: "Original Content" },
+          collectionIds: [collectionId],
+        });
+      const active = await Promise.all(
+        Array.from(
+          { length: 24 },
+          async (_, index) => await capture(`Browse ${index}`, root.id)
+        )
+      );
+      const deprecated = await capture("Deprecated browse", root.id);
+      active.push(deprecated);
+      const edited = await writer.items.update({
+        id: deprecated.id,
+        revision: 0,
+        description: "Some context",
+      });
+      await writer.items.setValidity({
+        id: deprecated.id,
+        revision: edited.revision,
+        validity: "deprecated",
+      });
+      const archived = await capture("Archived", root.id);
+      await writer.items.archive({ id: archived.id });
+      const trashed = await capture("Trashed", root.id);
+      await writer.items.trash({ id: trashed.id });
+      await capture("Nested only", child.id);
+      await writer.collections.addMembership({
+        itemId: deprecated.id,
+        collectionId: child.id,
+      });
+      const firstPage = await reader.collections.listItems({ id: root.id });
+      expect(firstPage.items).toHaveLength(24);
+      expect(firstPage.hasNext).toBe(true);
+      expect(
+        firstPage.items.find(({ id }) => id === deprecated.id)
+      ).toMatchObject({
+        id: deprecated.id,
+        validity: "deprecated",
+        itemType: "Recipe",
+        description: "Some context",
+      });
+      const secondPage = await reader.collections.listItems({
+        id: root.id,
+        page: 1,
+      });
+      expect(secondPage.items).toHaveLength(1);
+      expect(secondPage.hasNext).toBe(false);
+      expect(
+        new Set([...firstPage.items, ...secondPage.items].map(({ id }) => id))
+      ).toEqual(new Set(active.map(({ id }) => id)));
+    });
+
+    test("Default view belongs to each Collection and requires owner access", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const root = await writer.collections.create({
+        name: "Browse preferences",
+        parentId: null,
+      });
+      const child = await writer.collections.create({
+        name: "Nested",
+        parentId: root.id,
+      });
+      const input = { id: root.id, defaultView: "gallery" as const };
+      const readDefaultView = async (id: string) => {
+        const { defaultView } = await reader.collections.listItems({ id });
+        return defaultView;
+      };
+      expect(await readDefaultView(root.id)).toBe("list");
+      await writer.collections.setDefaultView(input);
+      expect(await readDefaultView(root.id)).toBe("gallery");
+      expect(await readDefaultView(child.id)).toBe("list");
+      expect(
+        await safe(
+          fixture.libraryClient(new Headers()).collections.setDefaultView(input)
+        )
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.setDefaultView(input)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.collections.setDefaultView({
+            ...input,
+            id: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      await writer.collections.setDefaultView({
+        ...input,
+        defaultView: "list",
+      });
+      expect(await readDefaultView(root.id)).toBe("list");
     });
 
     test("concurrent repeated Membership additions are idempotent and require owner access", async () => {
@@ -2242,7 +2396,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(detail.content).toEqual(original.content);
       await writer.collections.addMembership(input);
       expect(await reader.items.detail({ id: original.id })).toEqual(detail);
-      const entries = await reader.collections.listItems({ id: child.id });
+      const entries = await listCollectionItems(reader, child.id);
       expect(entries.map(({ id }) => id)).toEqual([original.id]);
 
       expect(
@@ -2316,10 +2470,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ...input,
         collectionId: otherTarget.id,
       });
-      expect(await reader.collections.listItems({ id: child.id })).toEqual([]);
-      expect(
-        await reader.collections.listItems({ id: otherTarget.id })
-      ).toEqual([]);
+      expect(await listCollectionItems(reader, child.id)).toEqual([]);
+      expect(await listCollectionItems(reader, otherTarget.id)).toEqual([]);
       const inbox = await reader.items.inbox();
       expect(inbox.map(({ id }) => id)).not.toContain(original.id);
       const archived = await reader.items.detail({ id: original.id });
@@ -3012,6 +3164,94 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         image.assetId
       );
       expect(forbidden.status).toBe(401);
+    });
+
+    test("private thumbnails derive bounded WebP bytes without changing originals", async () => {
+      const { db, otherId, otherSession, libraryClient, fileRequest } = fixture;
+      const { first } = await fixture.sessions();
+      const original = await sharp({
+        create: {
+          width: 1024,
+          height: 512,
+          channels: 3,
+          background: "#ff3377",
+        },
+      })
+        .png()
+        .toBuffer();
+      const captured = await libraryClient(first.headers).items.capture({
+        title: "Private thumbnail",
+        content: [
+          { kind: "image", file: new File([original], "image.png") },
+          {
+            kind: "file",
+            file: new File([fixture.original], "attachment.bin"),
+          },
+        ],
+        collectionIds: [],
+      });
+      const [image, attachment] = assetReferences(captured.content);
+      if (!image || !attachment) {
+        throw new Error("Expected stored files");
+      }
+      const thumbnailRequest = async (headers: Headers, id: string) => {
+        const url = new URL(
+          `/api/assets/${id}?view=thumbnail`,
+          fileRequest(headers).url
+        );
+        return await downloadAsset(new Request(url, { headers }), id);
+      };
+      const thumbnail = await thumbnailRequest(first.headers, image.assetId);
+      expect(thumbnail.status).toBe(200);
+      expect(thumbnail.headers.get("Content-Type")).toBe("image/webp");
+      expect(thumbnail.headers.get("Cache-Control")).toBe("private, no-store");
+      const bytes = new Uint8Array(await thumbnail.arrayBuffer());
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: "webp",
+        width: 480,
+        height: 240,
+      });
+      expect(bytes).not.toEqual(new Uint8Array(original));
+      const download = await downloadAsset(
+        fileRequest(first.headers),
+        image.assetId
+      );
+      expect(download.status).toBe(200);
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(
+        new Uint8Array(original)
+      );
+      const unsupported = await thumbnailRequest(
+        first.headers,
+        attachment.assetId
+      );
+      expect(unsupported.status).toBe(415);
+      const missing = await thumbnailRequest(
+        first.headers,
+        crypto.randomUUID()
+      );
+      expect(missing.status).toBe(404);
+      const anonymous = await thumbnailRequest(new Headers(), image.assetId);
+      expect(anonymous.status).toBe(401);
+      const forbidden = await thumbnailRequest(
+        otherSession.headers,
+        image.assetId
+      );
+      expect(forbidden.status).toBe(401);
+
+      // An actual retained object with another owner's metadata is not visible.
+      await db
+        .update(asset)
+        .set({ ownerId: otherId })
+        .where(eq(asset.id, image.assetId));
+      try {
+        const foreign = await thumbnailRequest(first.headers, image.assetId);
+        expect(foreign.status).toBe(404);
+      } finally {
+        await db
+          .update(asset)
+          .set({ ownerId: fixture.ownerId })
+          .where(eq(asset.id, image.assetId));
+      }
     });
 
     test("owner sessions open the same Library, retrieve original files, and sign out independently", async () => {

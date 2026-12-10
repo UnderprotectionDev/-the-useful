@@ -5,6 +5,8 @@ import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
 import { storedFileSize } from "@/server/storage/storage.server";
 
+import { hasValidatedImageMetadata } from "./validated-image.server";
+
 // Retained references no longer have a node in the canonical document. Recover
 // their immutable metadata from the asset record and original object size.
 export const retainedAssetMetadata = async (
@@ -26,12 +28,8 @@ export const retainedAssetMetadata = async (
     filename: stored.filename,
     mediaType: stored.mediaType ?? "application/octet-stream",
     size: await storedFileSize(assetId),
-    kind:
-      stored.mediaType !== null &&
-      stored.mediaType.startsWith("image/") &&
-      stored.width !== null &&
-      stored.height !== null
-        ? ("image" as const)
-        : ("file" as const),
+    kind: hasValidatedImageMetadata(stored)
+      ? ("image" as const)
+      : ("file" as const),
   };
 };

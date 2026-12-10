@@ -10,6 +10,8 @@ import {
   collectionGuidance,
   collectionId,
   collectionSummary,
+  collectionView,
+  setDefaultViewInput,
   createCollectionInput,
   deleteCollectionImpact,
   deleteCollectionInput,
@@ -20,11 +22,11 @@ import {
   updateGuidanceInput,
 } from "@/features/collections/schemas";
 import {
-  listActiveItemSummaries,
+  browseActiveItemSummaries,
   lockItem,
   touchItem,
 } from "@/features/items/public.server";
-import { itemSummary } from "@/features/items/schemas";
+import { browseItemPage } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { addMemberships, removeMembership } from "./memberships.server";
@@ -267,27 +269,69 @@ export const collections = {
           return input;
         })
     ),
+  setDefaultView: ownerProcedure
+    .input(setDefaultViewInput)
+    .output(setDefaultViewInput)
+    .handler(async ({ input, context }) => {
+      const [saved] = await database()
+        .update(collection)
+        .set({ defaultView: input.defaultView })
+        .where(
+          and(
+            eq(collection.ownerId, context.owner.id),
+            eq(collection.id, input.id)
+          )
+        )
+        .returning({ id: collection.id, defaultView: collection.defaultView });
+      if (!saved) {
+        throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+      }
+      return saved;
+    }),
   listItems: ownerProcedure
-    .input(z.object({ id: collectionId }))
-    .output(itemSummary.array())
+    .input(
+      z.object({
+        id: collectionId,
+        page: z.int().min(0).max(1_000_000).default(0),
+      })
+    )
+    .output(browseItemPage.extend({ defaultView: collectionView }))
     .handler(async ({ context, input }) => {
       const ownerId = context.owner.id;
-      return await database().transaction(async (tx) => {
-        await requireCollection({ tx, ownerId }, input.id);
-        return await listActiveItemSummaries(tx, ownerId, (itemId) =>
-          exists(
-            tx
-              .select({ itemId: membership.itemId })
-              .from(membership)
-              .where(
-                and(
-                  eq(membership.collectionId, input.id),
-                  eq(membership.itemId, itemId)
-                )
-              )
-          )
-        );
-      });
+      return await database().transaction(
+        async (tx) => {
+          const [current] = await tx
+            .select({ defaultView: collection.defaultView })
+            .from(collection)
+            .where(
+              and(eq(collection.ownerId, ownerId), eq(collection.id, input.id))
+            );
+          if (!current) {
+            throw new ORPCError("NOT_FOUND", {
+              message: "Collection not found.",
+            });
+          }
+          const result = await browseActiveItemSummaries(
+            tx,
+            ownerId,
+            (itemId) =>
+              exists(
+                tx
+                  .select({ itemId: membership.itemId })
+                  .from(membership)
+                  .where(
+                    and(
+                      eq(membership.collectionId, input.id),
+                      eq(membership.itemId, itemId)
+                    )
+                  )
+              ),
+            input.page
+          );
+          return { ...result, ...current };
+        },
+        { isolationLevel: "repeatable read" }
+      );
     }),
   getGuidance: ownerProcedure
     .input(getGuidanceInput)
