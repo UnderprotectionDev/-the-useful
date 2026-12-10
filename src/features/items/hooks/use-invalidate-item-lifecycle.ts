@@ -71,6 +71,7 @@ export const useInvalidateItemLifecycle = (
         rpcQuery.items.archived.key(),
         rpcQuery.items.relationshipTargets.key(),
         rpcQuery.collections.listItems.key(),
+        rpcQuery.search.key(),
       ].map(async (queryKey) => {
         await client.invalidateQueries({ queryKey });
       })

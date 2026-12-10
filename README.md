@@ -110,3 +110,5 @@ The Collection and Item Detail layout refinement reuses the Library toolbar, the
 Typed Item Relationships activate the installed shadcn Base UI Combobox for searchable, keyboard-accessible target selection. The measured total emitted gzip JS/CSS is approximately 726 KiB; the budget is 728 KiB.
 
 Item editing activates the lazy CodeMirror 6 source-file editor, the shared autosave runtime and the shared Content editor on existing Items. CodeMirror loads only when opening the independent source-file editor. Together with the Archive and Trash lifecycle views and confirmation dialogs, the measured total emitted gzip JS/CSS is approximately 845.6 KiB; the budget is 852 KiB.
+
+Ticket 30 adds the first Search route, scope and state filters, and paginated Collection/Item results using existing primitives. The client build measured 875,059 gzip bytes (approximately 854.5 KiB); the total gate is 856 KiB.

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { SQLWrapper } from "drizzle-orm";
 import {
   check,
   customType,
@@ -30,6 +31,12 @@ import type {
 
 import { asset } from "./assets";
 import { user } from "./auth";
+import {
+  searchText,
+  searchVector,
+  storedContentText,
+  searchTags,
+} from "./search-expressions";
 
 export const lifecycle = pgEnum("item_lifecycle", [
   "active",
@@ -48,6 +55,19 @@ const contentJson = customType<{
 }>({
   dataType: () => "jsonb",
 });
+
+export const itemSearchDocument = (table: {
+  title: SQLWrapper;
+  description: SQLWrapper;
+  tags: SQLWrapper;
+  content: SQLWrapper;
+}) =>
+  searchText(
+    table.title,
+    searchTags(table.tags),
+    sql`left(${table.description}, 20000)`,
+    storedContentText(table.content)
+  );
 
 export const item = pgTable(
   "item",
@@ -81,6 +101,14 @@ export const item = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
   (table) => [
+    index("item_search_fts_idx").using(
+      "gin",
+      searchVector(itemSearchDocument(table))
+    ),
+    index("item_search_trgm_idx").using(
+      "gin",
+      sql`${itemSearchDocument(table)} gin_trgm_ops`
+    ),
     check(
       "item_previous_lifecycle",
       sql`CASE WHEN ${table.lifecycle} = 'trashed'
@@ -139,6 +167,23 @@ export const itemRetainedAsset = pgTable(
   },
   (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
 );
+export const sourceSearchDocument = (table: {
+  url: SQLWrapper;
+  project: SQLWrapper;
+  commit: SQLWrapper;
+  document: SQLWrapper;
+  metadata: SQLWrapper;
+}) =>
+  searchText(
+    table.url,
+    table.project,
+    table.commit,
+    table.document,
+    sql`${table.metadata}->>'title'`,
+    sql`${table.metadata}->>'description'`,
+    sql`${table.metadata}->>'site'`
+  );
+
 export const itemSource = pgTable(
   "item_source",
   {
@@ -154,6 +199,14 @@ export const itemSource = pgTable(
     metadata: jsonb().$type<LinkMetadata>().notNull().default({}),
   },
   (table) => [
+    index("source_search_fts_idx").using(
+      "gin",
+      searchVector(sourceSearchDocument(table))
+    ),
+    index("source_search_trgm_idx").using(
+      "gin",
+      sql`${sourceSearchDocument(table)} gin_trgm_ops`
+    ),
     index("item_source_normalized_url_idx").using("hash", table.normalizedUrl),
   ]
 );

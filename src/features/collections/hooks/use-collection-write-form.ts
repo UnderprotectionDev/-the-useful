@@ -36,6 +36,7 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: rpcQuery.collections.key() }),
+        client.invalidateQueries({ queryKey: rpcQuery.search.key() }),
         client.invalidateQueries({
           queryKey: rpcQuery.items.relationshipTargets.key(),
         }),

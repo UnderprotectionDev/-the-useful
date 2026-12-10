@@ -31,8 +31,9 @@ export const useCollectionGuidanceForm = ({
   const queryKey = rpcQuery.collections.getGuidance.queryKey({ input: { id } });
   const mutation = useMutation({
     ...rpcQuery.collections.updateGuidance.mutationOptions(),
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
       client.setQueryData(queryKey, saved);
+      await client.invalidateQueries({ queryKey: rpcQuery.search.key() });
     },
   });
   // The form is created after these hooks, so each queued item carries its own submit call.

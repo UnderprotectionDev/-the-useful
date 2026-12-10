@@ -29,6 +29,7 @@ import {
 import { browseItemPage } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { descendants } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
@@ -135,13 +136,6 @@ const requirePlacement = async (
     });
   }
 };
-
-const descendants = (ownerId: string, id: string) =>
-  sql`WITH RECURSIVE descendants(id) AS (
-    SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
-    UNION
-    SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
-  )`;
 
 const isSelfOrDescendant = async (
   { tx, ownerId }: Hierarchy,
