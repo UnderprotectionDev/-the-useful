@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
     void context.queryClient
       .query(
         rpcQuery.collections.listItems.queryOptions({
-          input: { id: params.collectionId },
+          input: { id: params.collectionId, page: 0 },
         })
       )
       .catch(noop);

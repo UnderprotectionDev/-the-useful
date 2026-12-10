@@ -1,4 +1,5 @@
 import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
@@ -44,13 +45,17 @@ export const downloadAsset = async (request: Request, assetId: string) => {
   if (!metadata) {
     return new Response("Not found", { status: 404, headers: privateHeaders });
   }
-  const inline = new URL(request.url).searchParams.get("view") === "inline";
+  const view = new URL(request.url).searchParams.get("view");
+  const inline = view === "inline";
+  const thumbnail = view === "thumbnail";
   const { mediaType } = metadata;
   if (
-    inline &&
+    (inline || thumbnail) &&
     !(
       mediaType !== null &&
-      inlineImageTypes.has(mediaType) &&
+      (inline
+        ? inlineImageTypes.has(mediaType)
+        : mediaType.startsWith("image/")) &&
       metadata.width !== null &&
       metadata.height !== null
     )
@@ -63,6 +68,36 @@ export const downloadAsset = async (request: Request, assetId: string) => {
   const file = await openStoredFile(id.data);
   if (!file) {
     return new Response("Not found", { status: 404, headers: privateHeaders });
+  }
+  if (thumbnail) {
+    try {
+      // Derive a bounded preview in memory, leaving the immutable stored
+      // original and all original-download behavior untouched.
+      const original = await new Response(file).arrayBuffer();
+      const bytes = await sharp(original)
+        .autoOrient()
+        .resize({
+          width: 480,
+          height: 320,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp()
+        .toBuffer();
+      return new Response(new Uint8Array(bytes), {
+        headers: {
+          ...privateHeaders,
+          "Content-Type": "image/webp",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+      });
+    } catch {
+      return new Response("Preview unavailable", {
+        status: 415,
+        headers: privateHeaders,
+      });
+    }
   }
   return new Response(file, {
     headers: {

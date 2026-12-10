@@ -92,6 +92,13 @@
       "when": 1796896709097,
       "tag": "0012_item_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796909310071,
+      "tag": "0013_collection_browse",
+      "breakpoints": true
     }
   ]
 }

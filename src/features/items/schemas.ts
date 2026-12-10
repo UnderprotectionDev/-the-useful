@@ -330,6 +330,16 @@ export const itemSummary = itemDetail.pick({
 });
 export type ItemSummary = z.infer<typeof itemSummary>;
 
+const browseItemSummary = itemSummary.extend({
+  validity: itemDetail.shape.validity,
+  previewAssetId: z.uuid().nullable(),
+});
+export type BrowseItemSummary = z.infer<typeof browseItemSummary>;
+export const browseItemPage = z.object({
+  items: browseItemSummary.array(),
+  hasNext: z.boolean(),
+});
+
 export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
 
 // Relationship selection needs location context without expanding general discovery.
