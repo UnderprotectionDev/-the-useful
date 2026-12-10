@@ -12,8 +12,8 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 **Artboard’lar**
 
-- [ ] `06.1 · Manage Membership · Add · 1440`
-- [ ] `06.1 · Manage Membership · Remove · 1440`
+- [x] `06.1 · Manage Membership · Add · 1440`
+- [x] `06.1 · Manage Membership · Remove · 1440`
 
 ### İçerik ve eylemler
 
@@ -30,7 +30,7 @@ Mevcut Collection yolları, Add to Collection, Remove from Collection; son üyel
 
 **Artboard’lar**
 
-- [ ] `06.2 · Add Relationship · Select target · 1440`
+- [x] `06.2 · Add Relationship · Select target · 1440`
 
 ### İçerik ve eylemler
 
@@ -47,7 +47,7 @@ Hedef Item arama, related to, derived from, implements, alternative to, supersed
 
 **Artboard’lar**
 
-- [ ] `06.3 · Derive Item · Derive · 1440`
+- [x] `06.3 · Derive Item · Derive · 1440`
 
 ### İçerik ve eylemler
 
