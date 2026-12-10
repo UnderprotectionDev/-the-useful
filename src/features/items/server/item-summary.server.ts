@@ -1,9 +1,27 @@
-import { and, desc, eq, isNotNull, like, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
 import { item, itemAsset } from "@/db/schema/items";
+import { validatedImageAssetFilter } from "@/features/assets/public.server";
+
+const discoveryScope = (
+  ownerId: string,
+  lifecycle: typeof item.$inferSelect.lifecycle,
+  scope?: (itemId: SQLWrapper) => SQL
+) =>
+  and(
+    eq(item.ownerId, ownerId),
+    eq(item.lifecycle, lifecycle),
+    scope?.(item.id)
+  );
+
+const discoveryOrder = [desc(item.createdAt), desc(item.id)];
+const serializeSummary = <T extends { createdAt: Date }>({
+  createdAt,
+  ...entry
+}: T) => ({ ...entry, createdAt: createdAt.toISOString() });
 
 export const listItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
@@ -21,18 +39,9 @@ export const listItemSummaries = async (
       previousLifecycle: item.previousLifecycle,
     })
     .from(item)
-    .where(
-      and(
-        eq(item.ownerId, ownerId),
-        eq(item.lifecycle, lifecycle),
-        scope?.(item.id)
-      )
-    )
-    .orderBy(desc(item.createdAt), desc(item.id));
-  return entries.map(({ createdAt, ...entry }) => ({
-    ...entry,
-    createdAt: createdAt.toISOString(),
-  }));
+    .where(discoveryScope(ownerId, lifecycle, scope))
+    .orderBy(...discoveryOrder);
+  return entries.map(serializeSummary);
 };
 
 export const listActiveItemSummaries = async (
@@ -66,30 +75,19 @@ export const browseActiveItemSummaries = async (
           and(
             eq(itemAsset.itemId, item.id),
             eq(asset.ownerId, ownerId),
-            like(asset.mediaType, "image/%"),
-            isNotNull(asset.width),
-            isNotNull(asset.height)
+            validatedImageAssetFilter
           )
         )
         .orderBy(asset.id)
         .limit(1)})`,
     })
     .from(item)
-    .where(
-      and(
-        eq(item.ownerId, ownerId),
-        eq(item.lifecycle, "active"),
-        scope(item.id)
-      )
-    )
-    .orderBy(desc(item.createdAt), desc(item.id))
+    .where(discoveryScope(ownerId, "active", scope))
+    .orderBy(...discoveryOrder)
     .limit(pageSize + 1)
     .offset(page * pageSize);
   return {
-    items: entries.slice(0, pageSize).map(({ createdAt, ...entry }) => ({
-      ...entry,
-      createdAt: createdAt.toISOString(),
-    })),
+    items: entries.slice(0, pageSize).map(serializeSummary),
     hasNext: entries.length > pageSize,
   };
 };

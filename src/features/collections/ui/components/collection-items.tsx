@@ -1,11 +1,7 @@
-import {
-  useMutation,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import { ChevronRight, FileText, GalleryHorizontal, List } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import {
   itemRowIconClassName,
@@ -174,29 +170,102 @@ const BrowseResults = ({
   );
 };
 
+const DefaultViewControl = ({
+  view,
+  defaultView,
+  disabled,
+  onSave,
+}: {
+  view: CollectionView;
+  defaultView: CollectionView;
+  disabled: boolean;
+  onSave: () => void;
+}) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <span className="text-sm text-muted-foreground" aria-live="polite">
+      Default view: {viewLabels[defaultView]}
+    </span>
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={disabled || view === defaultView}
+      onClick={onSave}
+    >
+      Set as default
+    </Button>
+  </div>
+);
+
+const BrowsePagination = ({
+  page,
+  hasNext,
+  pending,
+  hydrated,
+  onPageChange,
+}: {
+  page: number;
+  hasNext: boolean;
+  pending: boolean;
+  hydrated: boolean;
+  onPageChange: (page: number) => void;
+}) => {
+  if (!hasNext && page === 0) {
+    return null;
+  }
+  return (
+    <nav
+      aria-label="Item pages"
+      className="flex flex-wrap items-center justify-between gap-2"
+    >
+      <Button
+        variant="outline"
+        disabled={!hydrated || pending || page === 0}
+        onClick={() => {
+          onPageChange(page - 1);
+        }}
+      >
+        Previous page
+      </Button>
+      <span className="text-sm text-muted-foreground" aria-live="polite">
+        Page {page + 1}
+      </span>
+      <Button
+        variant="outline"
+        disabled={!hydrated || !hasNext}
+        onClick={() => {
+          onPageChange(page + 1);
+        }}
+      >
+        Next page
+      </Button>
+    </nav>
+  );
+};
+
 export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
   const hydrated = useHydrated();
   const client = useQueryClient();
   const [viewOverride, setViewOverride] = useState<CollectionView | null>(null);
   const [page, setPage] = useState(0);
-  const [changingPage, startTransition] = useTransition();
-  const {
-    data: { items, hasNext, defaultView },
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(
+  const { data, isError, isPending, isFetching, refetch } = useQuery(
     rpcQuery.collections.listItems.queryOptions({
       input: { id: collectionId, page },
     })
   );
-  const view = viewOverride ?? defaultView;
+  const view = viewOverride ?? data?.defaultView;
   const saveDefault = useMutation(
     rpcQuery.collections.setDefaultView.mutationOptions({
-      onSuccess: async () => {
-        await client.invalidateQueries({
-          queryKey: rpcQuery.collections.listItems.key(),
-        });
+      onSuccess: async ({ id, defaultView }) => {
+        const filters = {
+          queryKey: rpcQuery.collections.listItems.key({ input: { id } }),
+        };
+        // Acknowledged preference applies to all cached pages of this Collection.
+        await client.cancelQueries(filters);
+        client.setQueriesData<NonNullable<typeof data>>(
+          filters,
+          (cached) => cached && { ...cached, defaultView }
+        );
+        await client.invalidateQueries(filters);
       },
     })
   );
@@ -206,8 +275,8 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
         <h2 className="text-title font-semibold">Items</h2>
         <ToggleGroup
           aria-label="Collection view"
-          disabled={!hydrated}
-          value={[view]}
+          disabled={!hydrated || !data}
+          value={view === undefined ? [] : [view]}
           onValueChange={(values) => {
             const next = collectionView.safeParse(values[0]);
             if (next.success) {
@@ -227,32 +296,23 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground" aria-live="polite">
-          Default view: {viewLabels[defaultView]}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={
-            !hydrated ||
-            saveDefault.isPending ||
-            isRefetchError ||
-            view === defaultView
-          }
-          onClick={() => {
+      {data && view !== undefined && (
+        <DefaultViewControl
+          view={view}
+          defaultView={data.defaultView}
+          disabled={!hydrated || saveDefault.isPending || isError}
+          onSave={() => {
             saveDefault.mutate({ id: collectionId, defaultView: view });
           }}
-        >
-          Set as default
-        </Button>
-      </div>
+        />
+      )}
       {saveDefault.isError && (
         <p role="alert" className="text-sm text-destructive">
           Unable to save default view. Try again.
         </p>
       )}
-      {isRefetchError ? (
+      {(isPending || (isError && !hydrated)) && <output>Loading Items…</output>}
+      {isError && hydrated && (
         <Card>
           <CardContent>
             <RetryAlert
@@ -264,42 +324,17 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
             />
           </CardContent>
         </Card>
-      ) : null}
-      {!isRefetchError && (
-        <BrowseResults items={items} view={view} page={page} />
       )}
-      {!isRefetchError && (hasNext || page > 0) && (
-        <nav
-          aria-label="Item pages"
-          className="flex flex-wrap items-center justify-between gap-2"
-        >
-          <Button
-            variant="outline"
-            disabled={!hydrated || changingPage || page === 0}
-            onClick={() => {
-              startTransition(() => {
-                setPage(page - 1);
-              });
-            }}
-          >
-            Previous page
-          </Button>
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            Page {page + 1}
-          </span>
-          <Button
-            variant="outline"
-            disabled={!hydrated || changingPage || !hasNext}
-            onClick={() => {
-              startTransition(() => {
-                setPage(page + 1);
-              });
-            }}
-          >
-            Next page
-          </Button>
-        </nav>
+      {!isError && data && view !== undefined && (
+        <BrowseResults items={data.items} view={view} page={page} />
       )}
+      <BrowsePagination
+        page={page}
+        hasNext={!isError && data?.hasNext === true}
+        pending={isPending}
+        hydrated={hydrated}
+        onPageChange={setPage}
+      />
     </section>
   );
 };

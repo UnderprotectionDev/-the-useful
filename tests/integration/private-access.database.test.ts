@@ -8,6 +8,7 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
 import { eq, sql } from "drizzle-orm";
+import sharp from "sharp";
 
 import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
@@ -3163,6 +3164,94 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         image.assetId
       );
       expect(forbidden.status).toBe(401);
+    });
+
+    test("private thumbnails derive bounded WebP bytes without changing originals", async () => {
+      const { db, otherId, otherSession, libraryClient, fileRequest } = fixture;
+      const { first } = await fixture.sessions();
+      const original = await sharp({
+        create: {
+          width: 1024,
+          height: 512,
+          channels: 3,
+          background: "#ff3377",
+        },
+      })
+        .png()
+        .toBuffer();
+      const captured = await libraryClient(first.headers).items.capture({
+        title: "Private thumbnail",
+        content: [
+          { kind: "image", file: new File([original], "image.png") },
+          {
+            kind: "file",
+            file: new File([fixture.original], "attachment.bin"),
+          },
+        ],
+        collectionIds: [],
+      });
+      const [image, attachment] = assetReferences(captured.content);
+      if (!image || !attachment) {
+        throw new Error("Expected stored files");
+      }
+      const thumbnailRequest = async (headers: Headers, id: string) => {
+        const url = new URL(
+          `/api/assets/${id}?view=thumbnail`,
+          fileRequest(headers).url
+        );
+        return await downloadAsset(new Request(url, { headers }), id);
+      };
+      const thumbnail = await thumbnailRequest(first.headers, image.assetId);
+      expect(thumbnail.status).toBe(200);
+      expect(thumbnail.headers.get("Content-Type")).toBe("image/webp");
+      expect(thumbnail.headers.get("Cache-Control")).toBe("private, no-store");
+      const bytes = new Uint8Array(await thumbnail.arrayBuffer());
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: "webp",
+        width: 480,
+        height: 240,
+      });
+      expect(bytes).not.toEqual(new Uint8Array(original));
+      const download = await downloadAsset(
+        fileRequest(first.headers),
+        image.assetId
+      );
+      expect(download.status).toBe(200);
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(
+        new Uint8Array(original)
+      );
+      const unsupported = await thumbnailRequest(
+        first.headers,
+        attachment.assetId
+      );
+      expect(unsupported.status).toBe(415);
+      const missing = await thumbnailRequest(
+        first.headers,
+        crypto.randomUUID()
+      );
+      expect(missing.status).toBe(404);
+      const anonymous = await thumbnailRequest(new Headers(), image.assetId);
+      expect(anonymous.status).toBe(401);
+      const forbidden = await thumbnailRequest(
+        otherSession.headers,
+        image.assetId
+      );
+      expect(forbidden.status).toBe(401);
+
+      // An actual retained object with another owner's metadata is not visible.
+      await db
+        .update(asset)
+        .set({ ownerId: otherId })
+        .where(eq(asset.id, image.assetId));
+      try {
+        const foreign = await thumbnailRequest(first.headers, image.assetId);
+        expect(foreign.status).toBe(404);
+      } finally {
+        await db
+          .update(asset)
+          .set({ ownerId: fixture.ownerId })
+          .where(eq(asset.id, image.assetId));
+      }
     });
 
     test("owner sessions open the same Library, retrieve original files, and sign out independently", async () => {

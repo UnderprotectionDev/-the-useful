@@ -7,6 +7,8 @@ import { asset } from "@/db/schema/assets";
 import { getOwner } from "@/server/access/owner.server";
 import { openStoredFile } from "@/server/storage/storage.server";
 
+import { hasValidatedImageMetadata } from "./validated-image.server";
+
 const privateHeaders = { "Cache-Control": "private, no-store" };
 // Inline rendering is restricted to browser-displayable, validated raster images.
 // Untrusted documents and active formats remain attachments.
@@ -51,14 +53,8 @@ export const downloadAsset = async (request: Request, assetId: string) => {
   const { mediaType } = metadata;
   if (
     (inline || thumbnail) &&
-    !(
-      mediaType !== null &&
-      (inline
-        ? inlineImageTypes.has(mediaType)
-        : mediaType.startsWith("image/")) &&
-      metadata.width !== null &&
-      metadata.height !== null
-    )
+    (!hasValidatedImageMetadata(metadata) ||
+      (inline && !inlineImageTypes.has(mediaType ?? "")))
   ) {
     return new Response("Preview unavailable", {
       status: 415,

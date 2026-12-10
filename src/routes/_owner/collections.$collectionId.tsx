@@ -16,15 +16,17 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
     stringify: (params) => params,
   },
   loader: async ({ context, params }) => {
-    // Items stream to the view, which also reports a missing Collection.
-    void context.queryClient
-      .query(
-        rpcQuery.collections.listItems.queryOptions({
-          input: { id: params.collectionId, page: 0 },
-        })
-      )
-      .catch(noop);
-    await context.queryClient.query(rpcQuery.collections.list.queryOptions());
+    // Prefetch the first bounded page before SSR; the view owns its retry state.
+    await Promise.all([
+      context.queryClient
+        .query(
+          rpcQuery.collections.listItems.queryOptions({
+            input: { id: params.collectionId, page: 0 },
+          })
+        )
+        .catch(noop),
+      context.queryClient.query(rpcQuery.collections.list.queryOptions()),
+    ]);
   },
   component: CollectionPage,
 });

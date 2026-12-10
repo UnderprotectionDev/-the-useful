@@ -110,7 +110,7 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
   const listIds = await hrefs();
   await expect(
     items.getByRole("button", { name: "Gallery", exact: true })
-  ).toBeEnabled();
+  ).toBeEnabled({ timeout: 15_000 });
   await items
     .getByRole("button", { name: "Gallery", exact: true })
     .press("Enter");
@@ -140,22 +140,61 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
   await expect(list.getByRole("link", { name: "Child only" })).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+  const listRpc = "**/api/rpc/collections/listItems";
+  await page.route(listRpc, async (route) => {
+    await route.abort("failed");
+  });
   await items.getByRole("button", { name: "Next page" }).press("Enter");
+  await expect(
+    items.getByRole("alert").filter({ hasText: "Unable to load Items." })
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(items.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Nested Collection", exact: true })
+  ).toBeVisible();
+  await page.unroute(listRpc);
+  await items
+    .getByRole("button", { name: "Retry", exact: true })
+    .press("Enter");
   await expect(list.getByRole("link")).toHaveCount(1);
+  await expect(
+    items.getByRole("button", { name: "Gallery", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
   const secondPage = await hrefs();
   expect(listIds).not.toContain(secondPage[0]);
   await items.getByRole("button", { name: "List", exact: true }).press("Enter");
   expect(await hrefs()).toEqual(secondPage);
-  await items.getByRole("button", { name: "Previous page" }).press("Enter");
-  await expect(list.getByRole("link")).toHaveCount(24);
   await expect(
     items.getByRole("button", { name: "Gallery", exact: true })
-  ).toBeEnabled();
+  ).toBeEnabled({ timeout: 15_000 });
   await items
     .getByRole("button", { name: "Gallery", exact: true })
     .press("Enter");
   await items.getByRole("button", { name: "Set as default" }).press("Enter");
   await expect(items.getByText("Default view: Gallery")).toBeVisible();
+  await expect(
+    items.getByRole("button", { name: "Set as default" })
+  ).toBeDisabled();
+  // Revisiting the cached first page must not reinstate the old preference
+  // while its refresh is waiting for the network.
+  const release = Promise.withResolvers<undefined>();
+  await page.route(listRpc, async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await items.getByRole("button", { name: "Previous page" }).press("Enter");
+    await expect(list.getByRole("link")).toHaveCount(24);
+    await expect(items.getByText("Default view: Gallery")).toBeVisible({
+      timeout: 2000,
+    });
+    await expect(
+      items.getByRole("button", { name: "Set as default" })
+    ).toBeDisabled();
+  } finally {
+    release.resolve(undefined);
+    await page.unrouteAll({ behavior: "wait" });
+  }
   await page.goto(`/collections/${child.id}`);
   await expect(
     items.getByRole("button", { name: "List", exact: true })
