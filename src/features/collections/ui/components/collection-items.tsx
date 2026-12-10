@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import { ChevronRight, FileText, GalleryHorizontal, List } from "lucide-react";
 import { useState } from "react";
@@ -170,6 +171,40 @@ const BrowseResults = ({
   );
 };
 
+const BrowsePageContent = ({
+  query,
+  view,
+  page,
+  hydrated,
+}: {
+  query: UseQueryResult<{ items: BrowseItemSummary[] }>;
+  view: CollectionView | undefined;
+  page: number;
+  hydrated: boolean;
+}) => {
+  if (query.isPending || (query.isError && !hydrated)) {
+    return <output>Loading Items…</output>;
+  }
+  if (query.isError) {
+    return (
+      <Card>
+        <CardContent>
+          <RetryAlert
+            message="Unable to load Items."
+            pending={query.isFetching}
+            onRetry={() => {
+              void query.refetch();
+            }}
+          />
+        </CardContent>
+      </Card>
+    );
+  }
+  return view === undefined ? null : (
+    <BrowseResults items={query.data.items} view={view} page={page} />
+  );
+};
+
 const DefaultViewControl = ({
   view,
   defaultView,
@@ -247,11 +282,12 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
   const client = useQueryClient();
   const [viewOverride, setViewOverride] = useState<CollectionView | null>(null);
   const [page, setPage] = useState(0);
-  const { data, isError, isPending, isFetching, refetch } = useQuery(
+  const query = useQuery(
     rpcQuery.collections.listItems.queryOptions({
       input: { id: collectionId, page },
     })
   );
+  const { data, isError, isPending } = query;
   const view = viewOverride ?? data?.defaultView;
   const saveDefault = useMutation(
     rpcQuery.collections.setDefaultView.mutationOptions({
@@ -311,23 +347,12 @@ export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
           Unable to save default view. Try again.
         </p>
       )}
-      {(isPending || (isError && !hydrated)) && <output>Loading Items…</output>}
-      {isError && hydrated && (
-        <Card>
-          <CardContent>
-            <RetryAlert
-              message="Unable to load Items."
-              pending={isFetching}
-              onRetry={() => {
-                void refetch();
-              }}
-            />
-          </CardContent>
-        </Card>
-      )}
-      {!isError && data && view !== undefined && (
-        <BrowseResults items={data.items} view={view} page={page} />
-      )}
+      <BrowsePageContent
+        query={query}
+        view={view}
+        page={page}
+        hydrated={hydrated}
+      />
       <BrowsePagination
         page={page}
         hasNext={!isError && data?.hasNext === true}
