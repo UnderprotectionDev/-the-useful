@@ -29,15 +29,14 @@ import {
 import { browseItemPage } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import {
+  collectionFields,
+  requireCollection,
+} from "./collection-lookup.server";
 import { descendants } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
-const collectionFields = {
-  id: collection.id,
-  name: collection.name,
-  parentId: collection.parentId,
-};
 const database = () => {
   const db = getDatabase();
   if (!db) {
@@ -97,17 +96,6 @@ const ensureInitialSpaces = async (ownerId: string) => {
       await lockAndInitialize(tx, ownerId);
     });
   }
-};
-
-const requireCollection = async ({ tx, ownerId }: Hierarchy, id: string) => {
-  const [result] = await tx
-    .select(collectionFields)
-    .from(collection)
-    .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
-  if (!result) {
-    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
-  }
-  return result;
 };
 
 const requirePlacement = async (

@@ -133,8 +133,9 @@ export const seedLegacyContent = async (
   await database.execute(
     sql`UPDATE item_content SET content = (content #>> '{}')::jsonb WHERE item_id = ${legacyItemId} AND position = 0`
   );
+  // Legacy Bun/Drizzle Source writes also double-encoded JSONB metadata.
   await database.execute(sql`INSERT INTO item_source (id, item_id, url, normalized_url, project, metadata)
-    VALUES (${crypto.randomUUID()}, ${legacyItemId}, 'https://example.test/legacy#original', 'https://example.test/legacy', 'Legacy project', '{"title":"Legacy source"}'::jsonb)`);
+    VALUES (${crypto.randomUUID()}, ${legacyItemId}, 'https://example.test/legacy#original', 'https://example.test/legacy', 'Legacy project', to_jsonb('{"title":"Legacy source"}'::text))`);
   await database.execute(
     sql`INSERT INTO membership (item_id, collection_id) VALUES (${legacyItemId}, ${collectionId})`
   );

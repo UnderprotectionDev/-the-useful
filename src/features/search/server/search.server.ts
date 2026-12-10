@@ -1,21 +1,15 @@
 import { ORPCError } from "@orpc/server";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  ne,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import { asset } from "@/db/schema/assets";
-import { collection } from "@/db/schema/collections";
+import {
+  asset,
+  assetSearchDocument,
+  textualAssetFilter,
+} from "@/db/schema/assets";
+import { collection, collectionSearchDocument } from "@/db/schema/collections";
 import {
   item,
   itemAsset,
@@ -25,7 +19,6 @@ import {
 } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import {
-  searchText,
   searchVector,
   storedContentText,
 } from "@/db/schema/search-expressions";
@@ -34,12 +27,12 @@ import {
   collectionPath,
   descendants,
   membershipReferences,
+  requireCollection,
 } from "@/features/collections/public.server";
 import { hasItemFilters } from "@/features/search/schemas";
 import type { SearchInput, SearchResult } from "@/features/search/schemas";
 
 const pageSize = 24;
-const collectionDocument = searchText(collection.name, collection.description);
 
 const matches = (document: SQLWrapper, query: string) => {
   const escaped = query
@@ -97,7 +90,7 @@ const matchingItems = (
         .where(
           and(
             eq(collection.ownerId, ownerId),
-            matches(collectionDocument, query)
+            matches(collectionSearchDocument(collection), query)
           )
         )
     )
@@ -109,8 +102,8 @@ const matchingItems = (
         .where(
           and(
             eq(asset.ownerId, ownerId),
-            isNotNull(asset.encoding),
-            matches(searchText(asset.filename), query)
+            textualAssetFilter(asset),
+            matches(assetSearchDocument(asset), query)
           )
         )
     );
@@ -241,7 +234,7 @@ const collectionResults = async (
       and(
         eq(collection.ownerId, ownerId),
         collectionScope,
-        matches(collectionDocument, input.query)
+        matches(collectionSearchDocument(collection), input.query)
       )
     )
     .orderBy(asc(collection.name), asc(collection.id))
@@ -293,20 +286,7 @@ export const searchLibrary = async (
   return await db.transaction(
     async (tx) => {
       if (input.collectionId !== undefined) {
-        const [found] = await tx
-          .select({ id: collection.id })
-          .from(collection)
-          .where(
-            and(
-              eq(collection.ownerId, ownerId),
-              eq(collection.id, input.collectionId)
-            )
-          );
-        if (!found) {
-          throw new ORPCError("NOT_FOUND", {
-            message: "Collection not found.",
-          });
-        }
+        await requireCollection({ tx, ownerId }, input.collectionId);
       }
       const items = await itemResults(tx, ownerId, input);
       const collections = await collectionResults(tx, ownerId, input);

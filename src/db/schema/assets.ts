@@ -1,8 +1,15 @@
+import type { SQLWrapper } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { bigint, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
 import { searchText, searchVector } from "./search-expressions";
+
+export const assetSearchDocument = (table: { filename: SQLWrapper }) =>
+  searchText(table.filename);
+
+export const textualAssetFilter = (table: { encoding: SQLWrapper }) =>
+  sql`${table.encoding} IS NOT NULL`;
 
 export const asset = pgTable(
   "asset",
@@ -20,11 +27,11 @@ export const asset = pgTable(
   },
   (table) => [
     index("asset_search_fts_idx")
-      .using("gin", searchVector(searchText(table.filename)))
-      .where(sql`${table.encoding} IS NOT NULL`),
+      .using("gin", searchVector(assetSearchDocument(table)))
+      .where(textualAssetFilter(table)),
     index("asset_search_trgm_idx")
-      .using("gin", sql`${searchText(table.filename)} gin_trgm_ops`)
-      .where(sql`${table.encoding} IS NOT NULL`),
+      .using("gin", sql`${assetSearchDocument(table)} gin_trgm_ops`)
+      .where(textualAssetFilter(table)),
   ]
 );
 

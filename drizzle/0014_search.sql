@@ -5,7 +5,9 @@ SET LOCAL statement_timeout = '120s';--> statement-breakpoint
 CREATE EXTENSION IF NOT EXISTS pg_trgm;--> statement-breakpoint
 CREATE FUNCTION library_search_text(VARIADIC fields text[]) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT left(normalize(lower(array_to_string(fields, ' ') COLLATE "und-x-icu")), 100000)
+  -- NFC first also folds decomposed I + dot to İ. Map dotted capital I to
+  -- ASCII I before root lowercasing; preserve English I and Turkish dotless ı.
+  SELECT left(normalize(lower(replace(normalize(array_to_string(fields, ' ')), 'İ', 'I') COLLATE "und-x-icu")), 100000)
 $$;--> statement-breakpoint
 CREATE FUNCTION library_search_tags(tags text[]) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
@@ -25,6 +27,10 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     silent => true
   ) WITH ORDINALITY AS blocks(block, ordinal)
 $$;--> statement-breakpoint
+-- Earlier Bun/Drizzle writers encoded Source metadata as a JSONB string.
+-- Restore the object before indexing; current writers use native JSONB objects.
+UPDATE "item_source" SET "metadata" = ("metadata" #>> '{}')::jsonb
+WHERE jsonb_typeof("metadata") = 'string';--> statement-breakpoint
 -- Index builds take place with writers stopped, in the same migration transaction.
 -- Drizzle’s transactional migrator cannot run CREATE INDEX CONCURRENTLY.
 -- squawk-ignore require-concurrent-index-creation

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -4438,6 +4438,117 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       );
       for (const result of results) {
         expect(result.items.map(({ id }) => id)).toEqual([captured.id]);
+      }
+    });
+    test("search normalizes dotted Turkish I in titles and metadata while preserving English I and dotless ı", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const capture = async (title: string, tags: string[] = []) =>
+        await client.items.capture({
+          title,
+          tags,
+          content: { kind: "text", text: "Unicode search fixture" },
+          collectionIds: [],
+        });
+      const dotted = await capture("İstanbul");
+      const metadata = await capture("Metadata fixture", ["I\u0307stanbul"]);
+      const english = await capture("INDEXABLE");
+      const dotless = await capture("ıstanbul");
+      const ids = async (query: string) => {
+        const result = await client.search.query({ query });
+        return result.items.map(({ id }) => id);
+      };
+      expect(await ids("istanbul")).toEqual([dotted.id, metadata.id]);
+      expect(await ids("istan")).toContain(dotted.id);
+      expect(await ids("istan")).toContain(metadata.id);
+      expect(await ids("istan")).not.toContain(dotless.id);
+      expect(await ids("İSTANBUL")).toEqual([dotted.id, metadata.id]);
+      expect(await ids("indexable")).toEqual([english.id]);
+      expect(await ids("ıstanbul")).toEqual([dotless.id]);
+    });
+    test("search returns validated image previews and excludes stored file bodies and unsaved page text", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const record = await client.items.capture({
+        title: "Search preview fixture",
+        content: [
+          {
+            kind: "file",
+            file: new File(
+              [Uint8Array.of(0, 255), "binarybodyonly"],
+              "binaryfilenameonly.bin"
+            ),
+          },
+          {
+            kind: "file",
+            file: new File(["textbodyonly"], "textfilenameonly.txt"),
+          },
+          {
+            kind: "image",
+            file: new File([legacyImageBytes], "preview.png"),
+          },
+        ],
+        collectionIds: [],
+      });
+      const image = assetReferences(record.content).find(
+        ({ mediaType }) => mediaType === "image/png"
+      );
+      if (!image || !("assetId" in image)) {
+        throw new Error("Missing captured image");
+      }
+      const result = await client.search.query({
+        query: "textfilenameonly.txt",
+      });
+      expect(
+        result.items.map(({ id, previewAssetId }) => ({ id, previewAssetId }))
+      ).toEqual([{ id: record.id, previewAssetId: image.assetId }]);
+      const url = "https://93.184.216.34/searchurlonly";
+      // Replace only the remote HTTP boundary: the real capture path reads
+      // the metadata from an HTML response, while the body is not persisted.
+      const remote = spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          "<title>remotetitleonly</title><body>remotebodyonly</body>",
+          { headers: { "Content-Type": "text/html" } }
+        )
+      );
+      try {
+        const link = await client.items.capture({
+          title: "Search link fixture",
+          content: { kind: "link", url },
+          collectionIds: [],
+        });
+        expect(link.sources).toEqual([
+          { url, metadata: { title: "remotetitleonly" } },
+        ]);
+        const [urlResult, metadataResult] = await Promise.all([
+          client.search.query({ query: "searchurlonly" }),
+          client.search.query({ query: "remotetitleonly" }),
+        ]);
+        for (const match of [urlResult, metadataResult]) {
+          expect(
+            match.items.map(({ id, previewAssetId }) => ({
+              id,
+              previewAssetId,
+            }))
+          ).toEqual([{ id: link.id, previewAssetId: null }]);
+        }
+        for (const excluded of await Promise.all(
+          [
+            "binarybodyonly",
+            "binaryfilenameonly",
+            "textbodyonly",
+            "remotebodyonly",
+          ].map(async (query) => await client.search.query({ query }))
+        )) {
+          expect(excluded).toEqual({
+            items: [],
+            collections: [],
+            hasNext: false,
+          });
+        }
+        expect(remote).toHaveBeenCalledTimes(1);
+      } finally {
+        remote.mockRestore();
       }
     });
     test("search scopes direct Memberships and combines independent current-state filters", async () => {

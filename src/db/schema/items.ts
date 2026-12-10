@@ -6,7 +6,6 @@ import {
   date,
   index,
   bigint,
-  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -49,12 +48,10 @@ export const stance = pgEnum("item_stance", stances);
 export const itemType = pgEnum("item_type", itemTypes);
 // Bun.SQL natively encodes object parameters as JSONB. Drizzle's generic
 // jsonb mapper stringifies first, which would store a JSON string instead.
-const contentJson = customType<{
-  data: ContentDocument;
-  driverData: ContentDocument;
-}>({
-  dataType: () => "jsonb",
-});
+const objectJson = <T>() =>
+  customType<{ data: T; driverData: T }>({
+    dataType: () => "jsonb",
+  })();
 
 export const itemSearchDocument = (table: {
   title: SQLWrapper;
@@ -77,7 +74,7 @@ export const item = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     title: text().notNull(),
-    content: contentJson().notNull(),
+    content: objectJson<ContentDocument>().notNull(),
     notes: text().notNull().default(""),
     description: text(),
     usage: text(),
@@ -196,7 +193,9 @@ export const itemSource = pgTable(
     project: text(),
     commit: text(),
     document: text(),
-    metadata: jsonb().$type<LinkMetadata>().notNull().default({}),
+    metadata: objectJson<LinkMetadata>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
   },
   (table) => [
     index("source_search_fts_idx").using(

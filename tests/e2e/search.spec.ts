@@ -6,6 +6,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
+import sharp from "sharp";
 
 import type { rpcRouter } from "@/server/orpc/router.server";
 
@@ -47,9 +48,17 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     name: "Precise keyboard target",
     parentId: parent.id,
   });
+  const image = await sharp({
+    create: { width: 32, height: 32, channels: 3, background: "#ff3377" },
+  })
+    .png()
+    .toBuffer();
   const record = await client.items.capture({
     title: "Keyboard target Item",
-    content: { kind: "text", text: "Useful keyboard example" },
+    content: [
+      { kind: "text", text: "Useful keyboard example" },
+      { kind: "image", file: new File([image], "preview.png") },
+    ],
     collectionIds: [child.id],
   });
   await page.goto(`/collections/${parent.id}`);
@@ -57,6 +66,12 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await scopeLink.focus();
   await scopeLink.press("Enter");
   const input = page.getByRole("searchbox", { name: "Search Library" });
+  let searchRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/rpc/search/query") {
+      searchRequests += 1;
+    }
+  });
   await input.fill("keyboard target");
   await input.press("Enter");
   const item = page.getByRole("link", { name: record.title, exact: true });
@@ -64,8 +79,19 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await expect(
     page.getByRole("link", { name: child.name, exact: true })
   ).toBeVisible();
+  const preview = page
+    .getByRole("listitem")
+    .filter({ has: item })
+    .locator("img");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty("naturalWidth", 32);
+  await expect(preview).toHaveAttribute(
+    "src",
+    /\/api\/assets\/[^?]+\?view=thumbnail$/u
+  );
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+  expect(searchRequests).toBe(1);
   await page.getByLabel("Collection scope").selectOption("direct");
   await expect(item).toHaveCount(0);
   await page.getByLabel("Collection scope").selectOption("subtree");
@@ -99,6 +125,22 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await page.unroute(searchRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(item).toBeVisible();
+
+  // The same search is still cached when returning from a real UI mutation.
+  // Invalidation must refresh it without waiting for the freshness window.
+  await item.press("Enter");
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Unarchive", exact: true })
+  ).toBeEnabled();
+  await page.goBack();
+  await expect(page.getByText("No results", { exact: true })).toBeVisible();
+  await expect(item).toHaveCount(0);
 
   await Promise.all(
     Array.from(

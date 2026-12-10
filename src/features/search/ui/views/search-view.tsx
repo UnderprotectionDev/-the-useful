@@ -16,6 +16,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { searchQueryOptions } from "@/features/search/query-options";
 import { hasSearchCriteria } from "@/features/search/schemas";
 import type { SearchInput, SearchResult } from "@/features/search/schemas";
 import { SearchFilters } from "@/features/search/ui/components/search-filters";
@@ -23,7 +24,6 @@ import {
   CollectionResults,
   ItemResults,
 } from "@/features/search/ui/components/search-results";
-import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/search");
 
@@ -118,10 +118,8 @@ export const SearchView = () => {
   );
   const queryText = draft?.query === input.query ? draft.value : input.query;
   const result = useQuery({
-    ...rpcQuery.search.query.queryOptions({ input }),
+    ...searchQueryOptions(input),
     enabled: hasSearchCriteria(input),
-    retry: false,
-    staleTime: 0,
   });
   const update = (patch: Partial<SearchInput>) => {
     navigate({
