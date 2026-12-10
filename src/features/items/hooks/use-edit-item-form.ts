@@ -19,6 +19,7 @@ import type { SharedEditorHandle } from "@/features/items/ui/components/editor/s
 import { rpcQuery } from "@/lib/orpc/query";
 
 const defaults = (detail: ItemDetail) => ({
+  preserveVerification: false,
   title: detail.title,
   description: detail.description ?? "",
   itemType: detail.itemType,
@@ -57,6 +58,9 @@ const patch = (value: Draft, old: Draft) => ({
     ? undefined
     : value.sources.map(({ draftId: _draftId, ...source }) => source),
 });
+
+const metadataChanged = (value: Draft, old: Draft) =>
+  Object.values(patch(value, old)).some((field) => field !== undefined);
 
 export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   // oxlint-disable-next-line react/hook-use-state -- Immutable edit-session snapshot; refetches must not reset the form or editor.
@@ -172,6 +176,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       id: detail.id,
       revision: acknowledged.current.revision,
       ...patch(value, acknowledged.current.metadata),
+      preserveVerification: value.preserveVerification,
       content: snapshot() ?? undefined,
     });
   const form = useForm({
@@ -190,7 +195,10 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     },
     onSubmitMeta: { close: false },
     listeners: {
-      onChange: ({ formApi }) => {
+      onChange: ({ formApi, fieldApi }) => {
+        if (fieldApi.name === "preserveVerification") {
+          return;
+        }
         autosave(async () => {
           await formApi.handleSubmit({ close: false });
         });
@@ -200,7 +208,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       const savedGeneration = generation.current;
       const input = inputFor(value);
       if (
-        !same(value, acknowledged.current.metadata) ||
+        metadataChanged(value, acknowledged.current.metadata) ||
         input.content !== undefined
       ) {
         const saved = await mutation.mutateAsync(input);
@@ -225,7 +233,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       }
       if (
         meta.close &&
-        same(formApi.state.values, acknowledged.current.metadata) &&
+        !metadataChanged(formApi.state.values, acknowledged.current.metadata) &&
         generation.current === acknowledged.current.generation
       ) {
         onClose();
@@ -249,7 +257,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   };
   const busy = debounce.state.isPending || queue.state.hasWork;
   const unsaved = () =>
-    !same(form.state.values, acknowledged.current.metadata) ||
+    metadataChanged(form.state.values, acknowledged.current.metadata) ||
     generation.current !== acknowledged.current.generation;
   const blocker = useBlocker({
     withResolver: true,

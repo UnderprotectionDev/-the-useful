@@ -1,4 +1,5 @@
 import { getSchema } from "@tiptap/core";
+import type { Node } from "@tiptap/pm/model";
 
 import { contentExtensions } from "./extensions";
 import { contentDocumentShape } from "./schema";
@@ -24,4 +25,43 @@ export const assertAllowedAssetReferences = (
       throw new Error("Unexpected Content asset");
     }
   }
+};
+
+export const sameContent = (before: ContentDocument, after: ContentDocument) =>
+  schema.nodeFromJSON(before.doc).eq(schema.nodeFromJSON(after.doc));
+
+// The owner can attest to prose corrections, including link text, not changed
+// code, files or link targets.
+const technicalNodes = (document: ContentDocument) => {
+  const nodes: Node[] = [];
+  schema.nodeFromJSON(document.doc).descendants((node) => {
+    if (
+      ["codeBlock", "image", "file", "linkBlock"].includes(node.type.name) ||
+      node.marks.some(({ type }) => type.name === "code")
+    ) {
+      nodes.push(node);
+      return false;
+    }
+    if (node.marks.some(({ type }) => type.name === "link")) {
+      // A placeholder keeps the marks, so only the link text is ignored.
+      nodes.push(schema.text("link", node.marks));
+    }
+    return true;
+  });
+  return nodes;
+};
+
+export const sameTechnicalContent = (
+  before: ContentDocument,
+  after: ContentDocument
+) => {
+  const previous = technicalNodes(before);
+  const next = technicalNodes(after);
+  return (
+    previous.length === next.length &&
+    previous.every((node, index) => {
+      const candidate = next[index];
+      return candidate !== undefined && node.eq(candidate);
+    })
+  );
 };

@@ -32,6 +32,43 @@ export const stanceLabels = {
   alternative: "Alternative",
   avoid: "Avoid",
 } as const satisfies Record<(typeof stances)[number], string>;
+export const validities = [
+  "unspecified",
+  "verified",
+  "needs-reverification",
+  "deprecated",
+] as const;
+export const validityLabels = {
+  unspecified: "Unspecified",
+  verified: "Verified",
+  "needs-reverification": "Needs reverification",
+  deprecated: "Deprecated",
+} as const satisfies Record<(typeof validities)[number], string>;
+
+export const verificationEvidence = z.strictObject({
+  scope: z.string().trim().min(1, "Enter the verification scope.").max(10_000),
+  version: z.string().trim().max(10_000),
+  conditions: z.string().trim().max(10_000),
+  date: z.iso.date(),
+  notes: z.string().trim().max(1_000_000),
+});
+export type VerificationEvidence = z.infer<typeof verificationEvidence>;
+
+const validityTarget = {
+  id: z.uuid(),
+  revision: z.number().int().nonnegative(),
+};
+export const setValidityInput = z.union([
+  z.strictObject({
+    ...validityTarget,
+    validity: z.literal("verified"),
+    evidence: verificationEvidence,
+  }),
+  z.strictObject({
+    ...validityTarget,
+    validity: z.enum(["unspecified", "needs-reverification", "deprecated"]),
+  }),
+]);
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -179,6 +216,13 @@ const origin = z.union([
   z.templateLiteral(["ai:", z.string().min(1)]),
 ]);
 export type Origin = z.infer<typeof origin>;
+export const formatOrigin = (value: Origin) => {
+  if (value === "user") {
+    return "User";
+  }
+  const name = value.slice(value.indexOf(":") + 1);
+  return `${name} (${value.startsWith("agent:") ? "Agent" : "AI service"})`;
+};
 
 export const relationshipTypes = [
   "related to",
@@ -217,16 +261,18 @@ export const capturedItem = z.object({
   tags: z.array(z.string()),
   lifecycle: z.enum(["active", "archived", "trashed"]),
   maturity: z.enum(["raw", "reviewed"]),
-  validity: z.enum([
-    "unspecified",
-    "verified",
-    "needs-reverification",
-    "deprecated",
-  ]),
+  validity: z.enum(validities),
   origin: z.literal("user"),
 });
 
 export type CapturedItem = z.infer<typeof capturedItem>;
+
+const recordedVerification = verificationEvidence
+  .extend({
+    origin,
+    revision: z.number().int().nonnegative(),
+  })
+  .strip();
 
 // Detail exposes the versioned canonical Content document.
 export const itemDetail = capturedItem
@@ -252,6 +298,10 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
+    verification: recordedVerification.nullable(),
+    verificationHistory: z.array(
+      recordedVerification.extend({ retiredAt: z.iso.datetime() })
+    ),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
     createdAt: z.iso.datetime(),
@@ -340,6 +390,7 @@ export const updateItemInput = captureInput
     scope: z.string().max(1_000_000).nullable(),
     compatibility: z.string().max(1_000_000).nullable(),
     content: editDocument,
+    preserveVerification: z.boolean(),
   })
   .partial()
   .extend({

@@ -3361,6 +3361,442 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
     });
 
+    test("Owner records Validity and verification evidence independently of other state axes", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { id } = await writer.items.capture({
+        title: "Technical verification",
+        itemType: "Recipe",
+        content: { kind: "text", text: "A technical recipe." },
+        collectionIds: [],
+      });
+      const initial = await reader.items.detail({ id });
+      expect(initial).toMatchObject({
+        validity: "unspecified",
+        verification: null,
+        lifecycle: "active",
+        maturity: "raw",
+      });
+      await writer.items.archive({ id });
+      const archived = await reader.items.detail({ id });
+      await writer.items.update({
+        id,
+        revision: archived.revision,
+        maturity: "reviewed",
+      });
+      const before = await reader.items.detail({ id });
+      const evidence = {
+        scope: "Desktop browsers",
+        version: "2.4",
+        conditions: "Keyboard navigation enabled",
+        date: "2026-12-09",
+        notes: "Checked the published example.",
+      };
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: before.revision,
+            validity: "verified",
+            evidence: { ...evidence, date: "2026-02-31" },
+          })
+        )
+      ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      expect(await reader.items.detail({ id })).toEqual(before);
+      await writer.items.setValidity({
+        id,
+        revision: before.revision,
+        validity: "verified",
+        evidence,
+      });
+      const verified = await reader.items.detail({ id });
+      expect(verified).toMatchObject({
+        validity: "verified",
+        lifecycle: "archived",
+        maturity: "reviewed",
+        revision: before.revision + 1,
+        verification: {
+          ...evidence,
+          origin: "user",
+          revision: before.revision,
+        },
+      });
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: before.revision,
+            validity: "deprecated",
+          })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.setValidity({
+              id,
+              revision: verified.revision,
+              validity: "deprecated",
+            })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(await reader.items.detail({ id })).toEqual(verified);
+      await writer.items.setValidity({
+        id,
+        revision: verified.revision,
+        validity: "needs-reverification",
+      });
+      const pending = await reader.items.detail({ id });
+      expect(pending).toMatchObject({
+        validity: "needs-reverification",
+        verification: null,
+        lifecycle: "archived",
+        maturity: "reviewed",
+      });
+      await writer.items.setValidity({
+        id,
+        revision: pending.revision,
+        validity: "deprecated",
+      });
+      const deprecated = await reader.items.detail({ id });
+      expect(deprecated.validity).toBe("deprecated");
+      await writer.items.setValidity({
+        id,
+        revision: deprecated.revision,
+        validity: "unspecified",
+      });
+      const unspecified = await reader.items.detail({ id });
+      expect(unspecified).toMatchObject({
+        validity: "unspecified",
+        lifecycle: "archived",
+        maturity: "reviewed",
+      });
+      await writer.items.trash({ id });
+      const trashed = await reader.items.trashedDetail({ id });
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: trashed.revision,
+            validity: "verified",
+            evidence,
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await reader.items.trashedDetail({ id })).toEqual(trashed);
+    });
+
+    test("technical Content edits require fresh verification and Lifecycle retains both current and retired evidence", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { id } = await writer.items.capture({
+        title: "Verified code",
+        content: { kind: "code", language: "javascript", text: "return 1;" },
+        collectionIds: [],
+      });
+      const captured = await reader.items.detail({ id });
+      await writer.items.update({
+        id,
+        revision: captured.revision,
+        maturity: "reviewed",
+      });
+      const initial = await reader.items.detail({ id });
+      const evidence = {
+        scope: "Return a number",
+        version: "1",
+        conditions: "JavaScript",
+        date: "2026-12-09",
+        notes: "Checked return value.",
+      };
+      await writer.items.setValidity({
+        id,
+        revision: initial.revision,
+        validity: "verified",
+        evidence,
+      });
+      const verified = await reader.items.detail({ id });
+      const edit = {
+        id,
+        revision: verified.revision,
+        preserveVerification: true,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "codeBlock",
+                  attrs: { language: "javascript" },
+                  content: [{ type: "text", text: "return 2;" }],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      } satisfies Parameters<typeof writer.items.update>[0];
+      expect(
+        await safe(writer.items.update({ ...edit, revision: initial.revision }))
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(await reader.items.detail({ id })).toEqual(verified);
+      await writer.items.update(edit);
+      const changed = await reader.items.detail({ id });
+      expect(changed).toMatchObject({
+        validity: "needs-reverification",
+        revision: verified.revision + 1,
+        verification: null,
+        verificationHistory: [
+          { ...evidence, origin: "user", revision: initial.revision },
+        ],
+        content: edit.content.document,
+        maturity: verified.maturity,
+        lifecycle: verified.lifecycle,
+      });
+      expect(await safe(writer.items.update(edit))).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+      expect(await reader.items.detail({ id })).toEqual(changed);
+      const newEvidence = {
+        scope: "Return the number two",
+        version: "2",
+        conditions: "JavaScript runtime",
+        date: "2026-12-10",
+        notes: "Checked the revised return value.",
+      };
+      const reverify = {
+        id,
+        revision: changed.revision,
+        validity: "verified",
+        evidence: newEvidence,
+      } as const;
+      expect(
+        await safe(
+          writer.items.setValidity({ ...reverify, revision: verified.revision })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(await reader.items.detail({ id })).toEqual(changed);
+      await writer.items.setValidity(reverify);
+      const reverified = await reader.items.detail({ id });
+      expect(reverified).toMatchObject({
+        validity: "verified",
+        revision: changed.revision + 1,
+        verification: {
+          ...newEvidence,
+          origin: "user",
+          revision: changed.revision,
+        },
+        maturity: "reviewed",
+        lifecycle: "active",
+        content: changed.content,
+      });
+      expect(reverified.verificationHistory).toEqual(
+        changed.verificationHistory
+      );
+      await writer.items.archive({ id });
+      const archived = await reader.items.detail({ id });
+      expect(archived).toMatchObject({
+        lifecycle: "archived",
+        maturity: "reviewed",
+        validity: "verified",
+        verification: reverified.verification,
+      });
+      expect(archived.verificationHistory).toEqual(
+        reverified.verificationHistory
+      );
+      await writer.items.unarchive({ id });
+      const active = await reader.items.detail({ id });
+      expect(active).toMatchObject({
+        lifecycle: "active",
+        maturity: "reviewed",
+        validity: "verified",
+        verification: reverified.verification,
+      });
+      expect(active.verificationHistory).toEqual(
+        reverified.verificationHistory
+      );
+    });
+
+    test("title, Tags, Membership and explicitly meaning-preserving prose edits retain verification", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design } = await fixture.captureTargets(
+        first.headers,
+        "Verification membership"
+      );
+      const { id } = await writer.items.capture({
+        title: "Verified prose",
+        content: { kind: "text", text: "Return a integar." },
+        collectionIds: [],
+      });
+      const initial = await reader.items.detail({ id });
+      const evidence = {
+        scope: "Number return",
+        version: "1",
+        conditions: "JavaScript",
+        date: "2026-12-09",
+        notes: "Checked.",
+      };
+      await writer.items.setValidity({
+        id,
+        revision: initial.revision,
+        validity: "verified",
+        evidence,
+      });
+      const verified = await reader.items.detail({ id });
+      await writer.items.update({
+        id,
+        revision: verified.revision,
+        title: "Renamed",
+        tags: ["number"],
+      });
+      await writer.collections.addMembership({
+        itemId: id,
+        collectionId: design.id,
+      });
+      await writer.collections.removeMembership({
+        itemId: id,
+        collectionId: design.id,
+      });
+      const organized = await reader.items.detail({ id });
+      expect(organized).toMatchObject({
+        title: "Renamed",
+        tags: ["number"],
+        memberships: [],
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+      });
+      await writer.items.update({
+        id,
+        revision: organized.revision,
+        stance: "rule",
+        scope: "Only this project",
+      });
+      const rule = await reader.items.detail({ id });
+      expect(rule).toMatchObject({
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+      });
+      await writer.items.update({
+        id,
+        revision: rule.revision,
+        stance: "avoid",
+        scope: null,
+      });
+      const clearedRule = await reader.items.detail({ id });
+      expect(clearedRule).toMatchObject({
+        stance: "avoid",
+        scope: null,
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+      });
+      await writer.items.update({
+        id,
+        revision: clearedRule.revision,
+        preserveVerification: true,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Return an integer." }],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      const corrected = await reader.items.detail({ id });
+      expect(corrected).toMatchObject({
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+        content: {
+          doc: {
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Return an integer." }],
+              },
+            ],
+          },
+        },
+      });
+      await writer.items.update({
+        id,
+        revision: corrected.revision,
+        preserveVerification: true,
+        compatibility: "Python",
+      });
+      expect(await reader.items.detail({ id })).toMatchObject({
+        compatibility: "Python",
+        validity: "needs-reverification",
+        verification: null,
+        verificationHistory: [verified.verification],
+      });
+    });
+
+    test("changed approach text requires reverification without an explicit writing correction", async () => {
+      const { first } = await fixture.sessions();
+      const { items } = fixture.libraryClient(first.headers);
+      const { id } = await items.capture({
+        title: "Verified approach",
+        content: { kind: "text", text: "Use the original approach." },
+        collectionIds: [],
+      });
+      const initial = await items.detail({ id });
+      await items.setValidity({
+        id,
+        revision: initial.revision,
+        validity: "verified",
+        evidence: {
+          scope: "Original approach",
+          version: "1",
+          conditions: "",
+          date: "2026-12-09",
+          notes: "",
+        },
+      });
+      const verified = await items.detail({ id });
+      await items.update({
+        id,
+        revision: verified.revision,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Use a different approach." },
+                  ],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      expect(await items.detail({ id })).toMatchObject({
+        validity: "needs-reverification",
+        verification: null,
+        verificationHistory: [verified.verification],
+      });
+    });
+
     test("Content edits preserve canonical attachment metadata when editing or reintroducing references", async () => {
       const { first } = await fixture.sessions();
       const { items } = fixture.libraryClient(first.headers);
@@ -3585,6 +4021,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         targetItemId: other.id,
         type: "related to",
       });
+      const unverified = await reader.items.detail({ id: created.id });
+      await writer.items.setValidity({
+        id: created.id,
+        revision: unverified.revision,
+        validity: "verified",
+        evidence: {
+          scope: "Source file output",
+          version: "1",
+          conditions: "TypeScript",
+          date: "2026-12-09",
+          notes: "Checked bytes.",
+        },
+      });
       const original = await reader.items.detail({ id: created.id });
       const [source, keep] = assetReferences(original.content);
       if (!source || !keep) {
@@ -3594,6 +4043,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const update = {
         id: original.id,
         revision: original.revision,
+        preserveVerification: true,
         content: {
           document: original.content,
           files: [
@@ -3615,6 +4065,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await fixture.storedKeys()).toEqual(keysBefore);
       await writer.items.update(update);
       const edited = await reader.items.detail({ id: original.id });
+      expect(edited).toMatchObject({
+        validity: "needs-reverification",
+        verification: null,
+        verificationHistory: [original.verification],
+      });
       const [replacement, retained] = assetReferences(edited.content);
       expect(replacement?.assetId).not.toBe(source.assetId);
       expect(retained).toEqual(keep);

@@ -1,9 +1,9 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
-import { item, itemSource } from "@/db/schema/items";
+import { item, itemSource, itemVerification } from "@/db/schema/items";
 import { membershipReferences } from "@/features/collections/public.server";
 import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail, trashedItemDetail } from "@/features/items/schemas";
@@ -26,39 +26,66 @@ const readDetail = async (
   if (!db) {
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
-  return await db.transaction(async (tx) => {
-    const [entry] = await tx
-      .select()
-      .from(item)
-      .where(
-        and(eq(item.id, id), eq(item.ownerId, ownerId), visibleIn(visibility))
+  return await db.transaction(
+    async (tx) => {
+      const [result] = await tx
+        .select({ entry: item, verification: itemVerification })
+        .from(item)
+        .leftJoin(
+          itemVerification,
+          and(
+            eq(itemVerification.itemId, item.id),
+            isNull(itemVerification.retiredAt)
+          )
+        )
+        .where(
+          and(eq(item.id, id), eq(item.ownerId, ownerId), visibleIn(visibility))
+        );
+      if (!result) {
+        throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+      }
+      const { entry, verification } = result;
+      const history = await tx
+        .select()
+        .from(itemVerification)
+        .where(
+          and(
+            eq(itemVerification.itemId, id),
+            isNotNull(itemVerification.retiredAt)
+          )
+        )
+        .orderBy(desc(itemVerification.revision));
+      const sources = await tx
+        .select(storedSourceFields)
+        .from(itemSource)
+        .where(eq(itemSource.itemId, id));
+      const references = await membershipReferences(tx, ownerId, [id]);
+      const memberships = references.get(id) ?? [];
+      const relationships = await relationshipReferences(
+        tx,
+        ownerId,
+        id,
+        visibility
       );
-    if (!entry) {
-      throw new ORPCError("NOT_FOUND", { message: "Item not found." });
-    }
-    const sources = await tx
-      .select(storedSourceFields)
-      .from(itemSource)
-      .where(eq(itemSource.itemId, id));
-    const references = await membershipReferences(tx, ownerId, [id]);
-    const memberships = references.get(id) ?? [];
-    const relationships = await relationshipReferences(
-      tx,
-      ownerId,
-      id,
-      visibility
-    );
-    return {
-      ...entry,
-      content: contentDocument.parse(entry.content),
-      sources: sources.map(serializeStoredSource),
-      memberships,
-      relationships,
-      createdAt: entry.createdAt.toISOString(),
-      // Items captured before this field existed have not been edited yet.
-      updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),
-    };
-  });
+      return {
+        ...entry,
+        verification,
+        verificationHistory: history.flatMap((evidence) =>
+          evidence.retiredAt === null
+            ? []
+            : [{ ...evidence, retiredAt: evidence.retiredAt.toISOString() }]
+        ),
+        content: contentDocument.parse(entry.content),
+        sources: sources.map(serializeStoredSource),
+        memberships,
+        relationships,
+        createdAt: entry.createdAt.toISOString(),
+        // Items captured before this field existed have not been edited yet.
+        updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" }
+  );
 };
 export const detail = ownerProcedure
   .input(z.object({ id: z.uuid() }))

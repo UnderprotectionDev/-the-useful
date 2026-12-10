@@ -44,3 +44,18 @@ export const touchItem = async (
     .set({ updatedAt: sql`now()`, revision: sql`${item.revision} + 1` })
     .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)));
 };
+
+export const checkRevision = (
+  entry: typeof item.$inferSelect | undefined,
+  revision: number
+) => {
+  if (!entry || entry.lifecycle === "trashed") {
+    throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+  }
+  if (entry.revision !== revision) {
+    throw new ORPCError("CONFLICT", {
+      message: "Item changed in another session. Reload before editing again.",
+    });
+  }
+  return entry;
+};
