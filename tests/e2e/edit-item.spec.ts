@@ -235,6 +235,93 @@ test("owner marks an Item Reviewed and Raw again with the keyboard", async ({
   ).toContainText("Review this example.");
 });
 
+test("owner records and reviews technical Validity evidence", async ({
+  page,
+}) => {
+  const title = `Validity example ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "New Item" }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture
+    .getByRole("textbox", { name: "Content", exact: true })
+    .fill("A validated recipe.");
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+  const validity = page.getByRole("region", { name: "Validity", exact: true });
+  await expect(
+    validity.getByText("Unspecified", { exact: true })
+  ).toBeVisible();
+  const edit = validity.getByRole("button", { name: "Change Validity" });
+  await expect(edit).toBeEnabled();
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Change Validity" });
+  const selector = dialog.getByLabel("Validity", { exact: true });
+  await expect(selector.locator("option")).toHaveText([
+    "Unspecified",
+    "Verified",
+    "Needs reverification",
+    "Deprecated",
+  ]);
+  await selector.selectOption("verified");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("Enter the verification scope.")).toBeVisible();
+  await selector.selectOption("needs-reverification");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    validity.getByText("Needs reverification", { exact: true })
+  ).toBeVisible();
+  await edit.click();
+  await selector.selectOption("verified");
+  await dialog
+    .getByLabel("Verification scope", { exact: true })
+    .fill("Desktop browsers");
+  await dialog.getByLabel("Version", { exact: true }).fill("2.4");
+  await dialog
+    .getByLabel("Conditions", { exact: true })
+    .fill("Keyboard navigation enabled");
+  await dialog
+    .getByLabel("Verification date", { exact: true })
+    .fill("2026-12-09");
+  await dialog
+    .getByLabel("Verification notes", { exact: true })
+    .fill("Checked the example.");
+  const dialogAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(dialogAccessibility.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+  await page.reload();
+  await Promise.all(
+    [
+      "Verified",
+      "Desktop browsers",
+      "2.4",
+      "Keyboard navigation enabled",
+      "2026-12-09",
+      "Checked the example.",
+      "User",
+    ].map(async (value) => {
+      await expect(validity.getByText(value, { exact: true })).toBeVisible();
+    })
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "Maturity" })
+      .getByText("Raw", { exact: true })
+  ).toBeVisible();
+  const detailAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(detailAccessibility.violations).toEqual([]);
+  await edit.click();
+  await selector.selectOption("deprecated");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
+});
+
 test("a concurrent Maturity change is refreshed before another review action", async ({
   page,
   context,

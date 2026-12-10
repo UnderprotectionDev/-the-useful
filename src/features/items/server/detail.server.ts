@@ -1,9 +1,9 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
-import { item, itemSource } from "@/db/schema/items";
+import { item, itemSource, itemVerification } from "@/db/schema/items";
 import { membershipReferences } from "@/features/collections/public.server";
 import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail, trashedItemDetail } from "@/features/items/schemas";
@@ -27,15 +27,23 @@ const readDetail = async (
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
   return await db.transaction(async (tx) => {
-    const [entry] = await tx
-      .select()
+    const [result] = await tx
+      .select({ entry: item, verification: itemVerification })
       .from(item)
+      .leftJoin(
+        itemVerification,
+        and(
+          eq(itemVerification.itemId, item.id),
+          isNull(itemVerification.retiredAt)
+        )
+      )
       .where(
         and(eq(item.id, id), eq(item.ownerId, ownerId), visibleIn(visibility))
       );
-    if (!entry) {
+    if (!result) {
       throw new ORPCError("NOT_FOUND", { message: "Item not found." });
     }
+    const { entry, verification } = result;
     const sources = await tx
       .select(storedSourceFields)
       .from(itemSource)
@@ -50,6 +58,7 @@ const readDetail = async (
     );
     return {
       ...entry,
+      verification,
       content: contentDocument.parse(entry.content),
       sources: sources.map(serializeStoredSource),
       memberships,

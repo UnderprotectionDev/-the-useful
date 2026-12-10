@@ -3361,6 +3361,133 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
     });
 
+    test("Owner records Validity and verification evidence independently of other state axes", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { id } = await writer.items.capture({
+        title: "Technical verification",
+        itemType: "Recipe",
+        content: { kind: "text", text: "A technical recipe." },
+        collectionIds: [],
+      });
+      const initial = await reader.items.detail({ id });
+      expect(initial).toMatchObject({
+        validity: "unspecified",
+        verification: null,
+        lifecycle: "active",
+        maturity: "raw",
+      });
+      await writer.items.archive({ id });
+      const archived = await reader.items.detail({ id });
+      await writer.items.update({
+        id,
+        revision: archived.revision,
+        maturity: "reviewed",
+      });
+      const before = await reader.items.detail({ id });
+      const evidence = {
+        scope: "Desktop browsers",
+        version: "2.4",
+        conditions: "Keyboard navigation enabled",
+        date: "2026-12-09",
+        notes: "Checked the published example.",
+      };
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: before.revision,
+            validity: "verified",
+            evidence: { ...evidence, date: "2026-02-31" },
+          })
+        )
+      ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      expect(await reader.items.detail({ id })).toEqual(before);
+      await writer.items.setValidity({
+        id,
+        revision: before.revision,
+        validity: "verified",
+        evidence,
+      });
+      const verified = await reader.items.detail({ id });
+      expect(verified).toMatchObject({
+        validity: "verified",
+        lifecycle: "archived",
+        maturity: "reviewed",
+        revision: before.revision + 1,
+        verification: {
+          ...evidence,
+          origin: "user",
+          revision: before.revision,
+        },
+      });
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: before.revision,
+            validity: "deprecated",
+          })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.setValidity({
+              id,
+              revision: verified.revision,
+              validity: "deprecated",
+            })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(await reader.items.detail({ id })).toEqual(verified);
+      await writer.items.setValidity({
+        id,
+        revision: verified.revision,
+        validity: "needs-reverification",
+      });
+      const pending = await reader.items.detail({ id });
+      expect(pending).toMatchObject({
+        validity: "needs-reverification",
+        verification: null,
+        lifecycle: "archived",
+        maturity: "reviewed",
+      });
+      await writer.items.setValidity({
+        id,
+        revision: pending.revision,
+        validity: "deprecated",
+      });
+      const deprecated = await reader.items.detail({ id });
+      expect(deprecated.validity).toBe("deprecated");
+      await writer.items.setValidity({
+        id,
+        revision: deprecated.revision,
+        validity: "unspecified",
+      });
+      const unspecified = await reader.items.detail({ id });
+      expect(unspecified).toMatchObject({
+        validity: "unspecified",
+        lifecycle: "archived",
+        maturity: "reviewed",
+      });
+      await writer.items.trash({ id });
+      const trashed = await reader.items.trashedDetail({ id });
+      expect(
+        await safe(
+          writer.items.setValidity({
+            id,
+            revision: trashed.revision,
+            validity: "verified",
+            evidence,
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(await reader.items.trashedDetail({ id })).toEqual(trashed);
+    });
+
     test("Content edits preserve canonical attachment metadata when editing or reintroducing references", async () => {
       const { first } = await fixture.sessions();
       const { items } = fixture.libraryClient(first.headers);

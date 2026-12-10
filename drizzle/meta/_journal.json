@@ -85,6 +85,13 @@
       "when": 1796284486443,
       "tag": "0011_permanent_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796896709097,
+      "tag": "0012_item_verification",
+      "breakpoints": true
     }
   ]
 }

@@ -19,9 +19,11 @@ import {
   relationshipTargets,
 } from "./server/relationships.server";
 import { update } from "./server/update.server";
+import { setValidity } from "./server/verification.server";
 
 export const items = {
   update,
+  setValidity,
   ...captureProcedures,
   detail,
   inbox,

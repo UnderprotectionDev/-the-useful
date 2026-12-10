@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   customType,
+  date,
   index,
   bigint,
   jsonb,
@@ -10,6 +11,7 @@ import {
   text,
   timestamp,
   uuid,
+  uniqueIndex,
   primaryKey,
 } from "drizzle-orm/pg-core";
 
@@ -17,6 +19,7 @@ import {
   itemTypes,
   relationshipTypes,
   stances,
+  validities,
 } from "@/features/items/schemas";
 import type {
   ContentDocument,
@@ -34,12 +37,7 @@ export const lifecycle = pgEnum("item_lifecycle", [
   "trashed",
 ]);
 export const maturity = pgEnum("item_maturity", ["raw", "reviewed"]);
-export const validity = pgEnum("item_validity", [
-  "unspecified",
-  "verified",
-  "needs-reverification",
-  "deprecated",
-]);
+export const validity = pgEnum("item_validity", validities);
 export const stance = pgEnum("item_stance", stances);
 export const itemType = pgEnum("item_type", itemTypes);
 // Bun.SQL natively encodes object parameters as JSONB. Drizzle's generic
@@ -89,6 +87,29 @@ export const item = pgTable(
     THEN ${table.previousLifecycle} IS NOT NULL AND ${table.previousLifecycle} IN ('active', 'archived')
     ELSE ${table.previousLifecycle} IS NULL END`
     ),
+  ]
+);
+
+export const itemVerification = pgTable(
+  "item_verification",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    revision: bigint({ mode: "number" }).notNull(),
+    scope: text().notNull(),
+    version: text().notNull(),
+    conditions: text().notNull(),
+    date: date().notNull(),
+    notes: text().notNull(),
+    origin: text().$type<Origin>().notNull(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.revision] }),
+    uniqueIndex("item_verification_current_idx")
+      .on(table.itemId)
+      .where(sql`${table.retiredAt} IS NULL`),
   ]
 );
 

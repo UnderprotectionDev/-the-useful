@@ -24,21 +24,7 @@ import { updateItemInput, updatedItem } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { normalizeSourceUrl } from "./duplicate-source.server";
-
-const checkRevision = (
-  entry: typeof item.$inferSelect | undefined,
-  revision: number
-) => {
-  if (!entry || entry.lifecycle === "trashed") {
-    throw new ORPCError("NOT_FOUND", { message: "Item not found." });
-  }
-  if (entry.revision !== revision) {
-    throw new ORPCError("CONFLICT", {
-      message: "Item changed in another session. Reload before editing again.",
-    });
-  }
-  return entry;
-};
+import { checkRevision } from "./item-record.server";
 
 type PreparedAsset = Parameters<
   Parameters<typeof withCaptureAssets>[2]

@@ -32,6 +32,43 @@ export const stanceLabels = {
   alternative: "Alternative",
   avoid: "Avoid",
 } as const satisfies Record<(typeof stances)[number], string>;
+export const validities = [
+  "unspecified",
+  "verified",
+  "needs-reverification",
+  "deprecated",
+] as const;
+export const validityLabels = {
+  unspecified: "Unspecified",
+  verified: "Verified",
+  "needs-reverification": "Needs reverification",
+  deprecated: "Deprecated",
+} as const satisfies Record<(typeof validities)[number], string>;
+
+export const verificationEvidence = z.strictObject({
+  scope: z.string().trim().min(1, "Enter the verification scope.").max(10_000),
+  version: z.string().trim().max(10_000),
+  conditions: z.string().trim().max(10_000),
+  date: z.iso.date(),
+  notes: z.string().trim().max(1_000_000),
+});
+export type VerificationEvidence = z.infer<typeof verificationEvidence>;
+
+const validityTarget = {
+  id: z.uuid(),
+  revision: z.number().int().nonnegative(),
+};
+export const setValidityInput = z.union([
+  z.strictObject({
+    ...validityTarget,
+    validity: z.literal("verified"),
+    evidence: verificationEvidence,
+  }),
+  z.strictObject({
+    ...validityTarget,
+    validity: z.enum(["unspecified", "needs-reverification", "deprecated"]),
+  }),
+]);
 const copiedText = z
   .string()
   .max(1_000_000)
@@ -217,12 +254,7 @@ export const capturedItem = z.object({
   tags: z.array(z.string()),
   lifecycle: z.enum(["active", "archived", "trashed"]),
   maturity: z.enum(["raw", "reviewed"]),
-  validity: z.enum([
-    "unspecified",
-    "verified",
-    "needs-reverification",
-    "deprecated",
-  ]),
+  validity: z.enum(validities),
   origin: z.literal("user"),
 });
 
@@ -252,6 +284,13 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
+    verification: verificationEvidence
+      .extend({
+        origin,
+        revision: z.number().int().nonnegative(),
+      })
+      .strip()
+      .nullable(),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
     createdAt: z.iso.datetime(),

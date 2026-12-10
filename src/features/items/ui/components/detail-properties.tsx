@@ -15,6 +15,7 @@ import type { ItemDetail, Origin } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
 import { MaturityControl } from "./maturity-control";
+import { ValidityControl } from "./validity-control";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -170,6 +171,7 @@ export const DetailProperties = ({
         detail={detail}
         refreshing={refreshing}
       />
+      <ValidityControl detail={detail} refreshing={refreshing} />
       {(showSources || showUsage) && (
         <section aria-label="Relevant properties">
           <Card>
