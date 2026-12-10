@@ -30,18 +30,21 @@ export const assertAllowedAssetReferences = (
 export const sameContent = (before: ContentDocument, after: ContentDocument) =>
   schema.nodeFromJSON(before.doc).eq(schema.nodeFromJSON(after.doc));
 
-// The owner can attest to prose corrections, not changed code or files.
+// The owner can attest to prose corrections, including link text, not changed
+// code, files or link targets.
 const technicalNodes = (document: ContentDocument) => {
   const nodes: Node[] = [];
   schema.nodeFromJSON(document.doc).descendants((node) => {
     if (
       ["codeBlock", "image", "file", "linkBlock"].includes(node.type.name) ||
-      node.marks.some(
-        ({ type }) => type.name === "code" || type.name === "link"
-      )
+      node.marks.some(({ type }) => type.name === "code")
     ) {
       nodes.push(node);
       return false;
+    }
+    if (node.marks.some(({ type }) => type.name === "link")) {
+      // A placeholder keeps the marks, so only the link text is ignored.
+      nodes.push(schema.text("link", node.marks));
     }
     return true;
   });

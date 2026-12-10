@@ -10,8 +10,8 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { containsNodeType } from "@/features/items/content/serialization";
-import { stanceLabels } from "@/features/items/schemas";
-import type { ItemDetail, Origin } from "@/features/items/schemas";
+import { formatOrigin, stanceLabels } from "@/features/items/schemas";
+import type { ItemDetail } from "@/features/items/schemas";
 
 import { ExternalContentLink } from "./content/detail-content";
 import { MaturityControl } from "./maturity-control";
@@ -34,14 +34,6 @@ const updatedDateFormat = new Intl.DateTimeFormat("en", {
   fractionalSecondDigits: 3,
   timeZone: "UTC",
 });
-
-const formatOrigin = (origin: Origin) => {
-  if (origin === "user") {
-    return "User";
-  }
-  const name = origin.slice(origin.indexOf(":") + 1);
-  return `${name} (${origin.startsWith("agent:") ? "Agent" : "AI service"})`;
-};
 
 const Property = ({
   label,

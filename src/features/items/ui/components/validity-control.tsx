@@ -2,10 +2,10 @@ import { Check, Minus, RotateCw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { validityLabels } from "@/features/items/schemas";
+import { formatOrigin, validityLabels } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ValidityDialog } from "@/features/items/ui/forms/validity-dialog";
-import { evidenceFields } from "@/features/items/ui/verification-fields";
+import { evidenceFields } from "@/features/items/ui/forms/verification-fields";
 
 const dateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "UTC",
@@ -63,9 +63,7 @@ const EvidenceDetails = ({
     ))}
     <div className="space-y-1">
       <dt className="text-sm font-medium text-muted-foreground">Origin</dt>
-      <dd className="wrap-anywhere">
-        {evidence.origin === "user" ? "User" : evidence.origin}
-      </dd>
+      <dd className="wrap-anywhere">{formatOrigin(evidence.origin)}</dd>
     </div>
   </dl>
 );

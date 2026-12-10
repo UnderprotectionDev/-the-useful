@@ -216,6 +216,13 @@ const origin = z.union([
   z.templateLiteral(["ai:", z.string().min(1)]),
 ]);
 export type Origin = z.infer<typeof origin>;
+export const formatOrigin = (value: Origin) => {
+  if (value === "user") {
+    return "User";
+  }
+  const name = value.slice(value.indexOf(":") + 1);
+  return `${name} (${value.startsWith("agent:") ? "Agent" : "AI service"})`;
+};
 
 export const relationshipTypes = [
   "related to",

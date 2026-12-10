@@ -55,6 +55,7 @@ Kullanıcı doğrulama kapsamı, sürüm, koşullar, tarih ve notla bir tarifin 
 
 ## Further Notes
 
+- Ertelenen: ajanın aktardığı teknik gözlemin kendi Origin'iyle saklanması [21 — Agent contribute](../21-agent-contribute/spec.md) kapsamındadır; bu fazda yalnız owner doğrulaması yazılır.
 - Kaynak faz: [12-state](../../workflow/12-state/phase-context.md).
 - PRD izlenebilirliği: FR-09, FR-11, FR-17 · V-13. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [26 — Teknik Validity ve doğrulama dayanağı belirleme](tickets/26-validity.md), [27 — Teknik değişiklikte yeniden doğrulama gereksinimi](tickets/27-invalidate-verification.md), [28 — Güncel kaydı yeniden doğrulama](tickets/28-reverify-item.md).

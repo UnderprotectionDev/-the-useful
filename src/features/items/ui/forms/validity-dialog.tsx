@@ -34,7 +34,7 @@ import type {
   VerificationEvidence,
 } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
-import { evidenceFields } from "@/features/items/ui/verification-fields";
+import { evidenceFields } from "@/features/items/ui/forms/verification-fields";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const evidenceFieldSchema = (
