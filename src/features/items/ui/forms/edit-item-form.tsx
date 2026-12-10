@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
 import { PageColumns } from "@/components/layout/page-columns";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -167,6 +168,33 @@ export const EditItemForm = ({
             </Button>
           </div>
         </div>
+      )}
+      {detail.validity === "verified" && (
+        <form.Field name="preserveVerification">
+          {(field) => (
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${prefix}-preserve-verification`}
+                  checked={field.state.value}
+                  aria-describedby={`${prefix}-verification-help`}
+                  onCheckedChange={field.handleChange}
+                />
+                <Label htmlFor={`${prefix}-preserve-verification`}>
+                  Preserve verification for writing corrections only
+                </Label>
+              </div>
+              <p
+                id={`${prefix}-verification-help`}
+                className="text-sm text-muted-foreground"
+              >
+                Select before correcting wording without changing its meaning.
+                Changes to code, source files, Sources or Compatibility always
+                require reverification.
+              </p>
+            </div>
+          )}
+        </form.Field>
       )}
       <PageColumns>
         <section aria-label="Edit Content" className="min-w-0 space-y-4">

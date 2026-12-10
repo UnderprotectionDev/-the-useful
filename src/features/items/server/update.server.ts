@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { ORPCError } from "@orpc/server";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
@@ -25,6 +27,10 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { normalizeSourceUrl } from "./duplicate-source.server";
 import { checkRevision } from "./item-record.server";
+import {
+  retireCurrentVerification,
+  shouldInvalidateVerification,
+} from "./verification.server";
 
 type PreparedAsset = Parameters<
   Parameters<typeof withCaptureAssets>[2]
@@ -148,7 +154,8 @@ export const update = ownerProcedure
   .input(updateItemInput)
   .output(updatedItem)
   .handler(async ({ input, context }) => {
-    const { id, revision, content, sources, ...fields } = input;
+    const { id, revision, content, sources, preserveVerification, ...fields } =
+      input;
     const db = getDatabase();
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -192,11 +199,30 @@ export const update = ownerProcedure
                 persist,
               })
             : undefined;
+          let sourcesChanged = false;
           if (sources !== undefined) {
             const previous = await tx
               .select()
               .from(itemSource)
               .where(eq(itemSource.itemId, id));
+            sourcesChanged = !isDeepStrictEqual(
+              previous.map(
+                ({ url, project, commit, document: sourceDocument }) => ({
+                  url,
+                  project,
+                  commit,
+                  document: sourceDocument,
+                })
+              ),
+              sources.map(
+                ({ url, project, commit, document: sourceDocument }) => ({
+                  url: url ?? null,
+                  project: project ?? null,
+                  commit: commit ?? null,
+                  document: sourceDocument ?? null,
+                })
+              )
+            );
             await tx.delete(itemSource).where(eq(itemSource.itemId, id));
             if (sources.length > 0) {
               await tx.insert(itemSource).values(
@@ -217,10 +243,23 @@ export const update = ownerProcedure
               );
             }
           }
+          const invalidated = shouldInvalidateVerification({
+            canonical,
+            fields,
+            document,
+            sourcesChanged,
+            preserveVerification: preserveVerification === true,
+          });
+          if (invalidated) {
+            await retireCurrentVerification(tx, id);
+          }
           const [saved] = await tx
             .update(item)
             .set({
               ...fields,
+              ...(invalidated
+                ? { validity: "needs-reverification" as const }
+                : {}),
               ...(document === undefined ? {} : { content: document }),
               revision: sql`${item.revision} + 1`,
               updatedAt: sql`clock_timestamp()`,

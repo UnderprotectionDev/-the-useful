@@ -5,12 +5,60 @@ import { z } from "zod";
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemVerification } from "@/db/schema/items";
+import type { ContentDocument } from "@/features/items/content/schema";
+import {
+  sameContent,
+  sameTechnicalContent,
+} from "@/features/items/content/validation";
+import type { updateItemInput } from "@/features/items/schemas";
 import { setValidityInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { checkRevision } from "./item-record.server";
 
-const retireCurrentVerification = async (
+type EditedProperties = Pick<
+  z.infer<typeof updateItemInput>,
+  "description" | "notes" | "usage" | "scope" | "stance" | "compatibility"
+>;
+
+export const shouldInvalidateVerification = ({
+  canonical,
+  fields,
+  document,
+  sourcesChanged,
+  preserveVerification,
+}: {
+  canonical: typeof item.$inferSelect;
+  fields: EditedProperties;
+  document: ContentDocument | undefined;
+  sourcesChanged: boolean;
+  preserveVerification: boolean;
+}) => {
+  if (canonical.validity !== "verified") {
+    return false;
+  }
+  const changed = (key: Exclude<keyof EditedProperties, "stance">) =>
+    fields[key] !== undefined && fields[key] !== canonical[key];
+  if (sourcesChanged || changed("compatibility")) {
+    return true;
+  }
+  if (preserveVerification) {
+    return (
+      document !== undefined &&
+      !sameTechnicalContent(canonical.content, document)
+    );
+  }
+  return (
+    (document !== undefined && !sameContent(canonical.content, document)) ||
+    changed("description") ||
+    changed("notes") ||
+    changed("usage") ||
+    // Rule scope belongs to Stance, not technical assessment.
+    ((fields.stance ?? canonical.stance) !== "rule" && changed("scope"))
+  );
+};
+
+export const retireCurrentVerification = async (
   tx: DatabaseTransaction,
   id: string
 ) => {

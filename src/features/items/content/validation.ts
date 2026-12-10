@@ -1,4 +1,5 @@
 import { getSchema } from "@tiptap/core";
+import type { Node } from "@tiptap/pm/model";
 
 import { contentExtensions } from "./extensions";
 import { contentDocumentShape } from "./schema";
@@ -24,4 +25,40 @@ export const assertAllowedAssetReferences = (
       throw new Error("Unexpected Content asset");
     }
   }
+};
+
+export const sameContent = (before: ContentDocument, after: ContentDocument) =>
+  schema.nodeFromJSON(before.doc).eq(schema.nodeFromJSON(after.doc));
+
+// The owner can attest to prose corrections, not changed code or files.
+const technicalNodes = (document: ContentDocument) => {
+  const nodes: Node[] = [];
+  schema.nodeFromJSON(document.doc).descendants((node) => {
+    if (
+      ["codeBlock", "image", "file", "linkBlock"].includes(node.type.name) ||
+      node.marks.some(
+        ({ type }) => type.name === "code" || type.name === "link"
+      )
+    ) {
+      nodes.push(node);
+      return false;
+    }
+    return true;
+  });
+  return nodes;
+};
+
+export const sameTechnicalContent = (
+  before: ContentDocument,
+  after: ContentDocument
+) => {
+  const previous = technicalNodes(before);
+  const next = technicalNodes(after);
+  return (
+    previous.length === next.length &&
+    previous.every((node, index) => {
+      const candidate = next[index];
+      return candidate !== undefined && node.eq(candidate);
+    })
+  );
 };

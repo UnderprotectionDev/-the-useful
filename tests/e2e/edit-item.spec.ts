@@ -322,6 +322,79 @@ test("owner records and reviews technical Validity evidence", async ({
   await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
 });
 
+test("owner preserves verification for writing corrections and sees retired evidence after technical autosave", async ({
+  page,
+}) => {
+  const title = `Verified edits ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "New Item" }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture
+    .getByRole("textbox", { name: "Content", exact: true })
+    .fill("Return a integar.");
+  await capture.getByLabel("Title", { exact: true }).fill(title);
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+  const validity = page.getByRole("region", { name: "Validity", exact: true });
+  await validity.getByRole("button", { name: "Change Validity" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change Validity" });
+  await dialog.getByLabel("Validity", { exact: true }).selectOption("verified");
+  await dialog
+    .getByLabel("Verification scope", { exact: true })
+    .fill("Number return");
+  await dialog
+    .getByLabel("Verification date", { exact: true })
+    .fill("2026-12-09");
+  await dialog
+    .getByLabel("Verification notes", { exact: true })
+    .fill("Checked integer.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill(`${title} corrected`);
+  await page.getByLabel("Tags", { exact: true }).fill("number");
+  const preserve = page.getByRole("checkbox", {
+    name: "Preserve verification for writing corrections only",
+  });
+  await preserve.focus();
+  await page.keyboard.press("Space");
+  await expect(preserve).toBeChecked();
+  await page
+    .getByRole("textbox", { name: "Content", exact: true })
+    .fill("Return an integer.");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(
+    validity.getByText("Number return", { exact: true })
+  ).toBeVisible();
+  await expect(
+    validity.getByRole("region", { name: "Verification history" })
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await expect(preserve).not.toBeChecked();
+  await page.getByLabel("Compatibility", { exact: true }).fill("Python");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await expect(
+    validity.getByText("Needs reverification", { exact: true })
+  ).toBeVisible();
+  await expect(
+    validity.getByText("No current verification recorded.")
+  ).toBeVisible();
+  const history = validity.getByRole("region", {
+    name: "Verification history",
+  });
+  await expect(
+    history.getByText("Number return", { exact: true })
+  ).toBeVisible();
+  await expect(
+    history.getByText("Checked integer.", { exact: true })
+  ).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+});
+
 test("a concurrent Maturity change is refreshed before another review action", async ({
   page,
   context,
@@ -398,7 +471,26 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
   await capture.getByLabel("Title", { exact: true }).fill(title);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+  const validity = page.getByRole("region", { name: "Validity", exact: true });
+  await validity.getByRole("button", { name: "Change Validity" }).click();
+  const verification = page.getByRole("dialog", { name: "Change Validity" });
+  await verification
+    .getByLabel("Validity", { exact: true })
+    .selectOption("verified");
+  await verification
+    .getByLabel("Verification scope", { exact: true })
+    .fill("Original source bytes");
+  await verification
+    .getByLabel("Verification date", { exact: true })
+    .fill("2026-12-09");
+  await verification.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await page
+    .getByRole("checkbox", {
+      name: "Preserve verification for writing corrections only",
+    })
+    .check();
   await page.getByRole("button", { name: "Edit source files" }).click();
   const first = page.getByRole("textbox", { name: "Source file: source.ts" });
   await expect(first).toBeVisible();
@@ -418,6 +510,15 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
   await first.press("ControlOrMeta+Shift+z");
   await expect(first).toContainText("Xone");
   await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    validity.getByText("Needs reverification", { exact: true })
+  ).toBeVisible();
+  await expect(
+    validity.getByRole("region", { name: "Verification history" })
+  ).toContainText("Original source bytes");
+  await expect(
+    validity.getByRole("region", { name: "Current verification" })
+  ).toHaveCount(0);
   const download = async (filename: string) => {
     const pending = page.waitForEvent("download");
     await page.getByRole("button", { name: `Download ${filename}` }).click();

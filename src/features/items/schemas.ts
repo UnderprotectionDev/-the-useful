@@ -260,6 +260,13 @@ export const capturedItem = z.object({
 
 export type CapturedItem = z.infer<typeof capturedItem>;
 
+const recordedVerification = verificationEvidence
+  .extend({
+    origin,
+    revision: z.number().int().nonnegative(),
+  })
+  .strip();
+
 // Detail exposes the versioned canonical Content document.
 export const itemDetail = capturedItem
   .pick({
@@ -284,13 +291,10 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
-    verification: verificationEvidence
-      .extend({
-        origin,
-        revision: z.number().int().nonnegative(),
-      })
-      .strip()
-      .nullable(),
+    verification: recordedVerification.nullable(),
+    verificationHistory: z.array(
+      recordedVerification.extend({ retiredAt: z.iso.datetime() })
+    ),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
     createdAt: z.iso.datetime(),
@@ -379,6 +383,7 @@ export const updateItemInput = captureInput
     scope: z.string().max(1_000_000).nullable(),
     compatibility: z.string().max(1_000_000).nullable(),
     content: editDocument,
+    preserveVerification: z.boolean(),
   })
   .partial()
   .extend({

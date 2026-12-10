@@ -58,7 +58,36 @@ export const ValidityControl = ({
             No current verification recorded.
           </p>
         ) : (
-          <EvidenceDetails evidence={detail.verification} />
+          <section aria-label="Current verification" className="space-y-3">
+            <h3 className="font-medium">Current verification</h3>
+            <EvidenceDetails evidence={detail.verification} />
+          </section>
+        )}
+        {detail.verificationHistory.length > 0 && (
+          <section
+            aria-label="Verification history"
+            className="space-y-3 border-t pt-3"
+          >
+            <h3 className="font-medium">Verification history</h3>
+            <p className="text-sm text-muted-foreground">
+              Previous verification evidence does not verify the current
+              Content.
+            </p>
+            {detail.verificationHistory.map((evidence) => (
+              <div
+                key={evidence.revision}
+                className="space-y-3 rounded-md border p-3"
+              >
+                <p className="text-sm text-muted-foreground">
+                  Retired{" "}
+                  <time dateTime={evidence.retiredAt}>
+                    {evidence.retiredAt.slice(0, 10)}
+                  </time>
+                </p>
+                <EvidenceDetails evidence={evidence} />
+              </div>
+            ))}
+          </section>
         )}
       </CardContent>
     </Card>
