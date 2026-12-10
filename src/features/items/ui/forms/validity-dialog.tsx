@@ -48,15 +48,23 @@ const evidenceFieldSchema = (
   name: keyof VerificationEvidence
 ): ZodType<string, string> => verificationEvidence.shape[name];
 
-const defaults = (detail: ItemDetail) => {
+type ValidityAction = "Change Validity" | "Verify" | "Reverify";
+
+const defaults = (
+  detail: ItemDetail,
+  action: ValidityAction = "Change Validity"
+) => {
+  const current = action === "Change Validity" ? detail.verification : null;
   const evidence: VerificationEvidence = {
-    scope: detail.verification?.scope ?? "",
-    version: detail.verification?.version ?? "",
-    conditions: detail.verification?.conditions ?? "",
-    date: detail.verification?.date ?? "",
-    notes: detail.verification?.notes ?? "",
+    scope: current?.scope ?? "",
+    version: current?.version ?? "",
+    conditions: current?.conditions ?? "",
+    date: current?.date ?? "",
+    notes: current?.notes ?? "",
   };
-  return { validity: detail.validity, revision: detail.revision, evidence };
+  const validity: ItemDetail["validity"] =
+    action === "Change Validity" ? detail.validity : "verified";
+  return { validity, revision: detail.revision, evidence };
 };
 
 export const ValidityDialog = ({
@@ -70,9 +78,18 @@ export const ValidityDialog = ({
   const id = useId();
   const refresh = useInvalidateItemLifecycle(detail.id);
   // Keep the Revision of the Item the owner actually opened the dialog on.
-  const [openingDefaults, setOpeningDefaults] = useState<ReturnType<
-    typeof defaults
-  > | null>(null);
+  const [opening, setOpening] = useState<{
+    action: ValidityAction;
+    values: ReturnType<typeof defaults>;
+  } | null>(null);
+  const action = opening?.action ?? "Change Validity";
+  const submitLabel = action === "Change Validity" ? "Save" : action;
+  const verificationAction =
+    detail.validity === "needs-reverification" ||
+    detail.verification !== null ||
+    detail.verificationHistory.length > 0
+      ? "Reverify"
+      : "Verify";
   const mutation = useMutation(
     rpcQuery.items.setValidity.mutationOptions({
       onSuccess: refresh,
@@ -87,7 +104,7 @@ export const ValidityDialog = ({
     })
   );
   const form = useForm({
-    defaultValues: openingDefaults ?? defaults(detail),
+    defaultValues: opening?.values ?? defaults(detail),
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync(
         value.validity === "verified"
@@ -103,7 +120,7 @@ export const ValidityDialog = ({
               validity: value.validity,
             }
       );
-      setOpeningDefaults(null);
+      setOpening(null);
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
@@ -113,19 +130,23 @@ export const ValidityDialog = ({
   );
   return (
     <Dialog
-      open={openingDefaults !== null}
+      open={opening !== null}
       onOpenChange={(next, changes) => {
         if (isSubmitting) {
           changes.cancel();
           return;
         }
         if (next) {
-          const snapshot = defaults(detail);
-          form.reset(snapshot);
+          const nextAction =
+            changes.trigger?.id === `${id}-verify`
+              ? verificationAction
+              : "Change Validity";
+          const values = defaults(detail, nextAction);
+          form.reset(values);
           mutation.reset();
-          setOpeningDefaults(snapshot);
+          setOpening({ action: nextAction, values });
         } else {
-          setOpeningDefaults(null);
+          setOpening(null);
         }
       }}
     >
@@ -134,14 +155,22 @@ export const ValidityDialog = ({
       >
         Change Validity
       </DialogTrigger>
+      <DialogTrigger
+        id={`${id}-verify`}
+        render={<Button disabled={!hydrated || refreshing} />}
+      >
+        {verificationAction}
+      </DialogTrigger>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}
       >
         <DialogHeader>
-          <DialogTitle>Change Validity</DialogTitle>
+          <DialogTitle>{action}</DialogTitle>
           <DialogDescription>
-            Record technical Validity independently of Maturity and Lifecycle.
+            {action === "Change Validity"
+              ? "Record technical Validity independently of Maturity and Lifecycle."
+              : "Record new verification evidence for the current Content."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -154,32 +183,34 @@ export const ValidityDialog = ({
             });
           }}
         >
-          <form.Field name="validity">
-            {(field) => (
-              <Field>
-                <FieldLabel htmlFor={`${id}-validity`}>Validity</FieldLabel>
-                <NativeSelect
-                  id={`${id}-validity`}
-                  value={field.state.value}
-                  disabled={isSubmitting}
-                  onChange={(event) => {
-                    const validity = validities.find(
-                      (entry) => entry === event.target.value
-                    );
-                    if (validity !== undefined) {
-                      field.handleChange(validity);
-                    }
-                  }}
-                >
-                  {validities.map((validity) => (
-                    <NativeSelectOption key={validity} value={validity}>
-                      {validityLabels[validity]}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
-          </form.Field>
+          {action === "Change Validity" && (
+            <form.Field name="validity">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor={`${id}-validity`}>Validity</FieldLabel>
+                  <NativeSelect
+                    id={`${id}-validity`}
+                    value={field.state.value}
+                    disabled={isSubmitting}
+                    onChange={(event) => {
+                      const validity = validities.find(
+                        (entry) => entry === event.target.value
+                      );
+                      if (validity !== undefined) {
+                        field.handleChange(validity);
+                      }
+                    }}
+                  >
+                    {validities.map((validity) => (
+                      <NativeSelectOption key={validity} value={validity}>
+                        {validityLabels[validity]}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
+            </form.Field>
+          )}
           {selectedValidity === "verified" && (
             <>
               {evidenceFields.map(({ name, label }) => (
@@ -249,7 +280,7 @@ export const ValidityDialog = ({
               Cancel
             </DialogClose>
             <Button type="submit" disabled={isSubmitting || refreshing}>
-              {isSubmitting ? "Saving…" : "Save"}
+              {isSubmitting ? "Saving…" : submitLabel}
             </Button>
           </DialogFooter>
         </form>

@@ -3488,7 +3488,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await reader.items.trashedDetail({ id })).toEqual(trashed);
     });
 
-    test("technical Content edits retire verification atomically and reject stale writes", async () => {
+    test("technical Content edits require fresh verification and Lifecycle retains both current and retired evidence", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
       const reader = fixture.libraryClient(second.headers);
@@ -3496,6 +3496,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         title: "Verified code",
         content: { kind: "code", language: "javascript", text: "return 1;" },
         collectionIds: [],
+      });
+      const captured = await reader.items.detail({ id });
+      await writer.items.update({
+        id,
+        revision: captured.revision,
+        maturity: "reviewed",
       });
       const initial = await reader.items.detail({ id });
       const evidence = {
@@ -3554,6 +3560,64 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         error: { code: "CONFLICT" },
       });
       expect(await reader.items.detail({ id })).toEqual(changed);
+      const newEvidence = {
+        scope: "Return the number two",
+        version: "2",
+        conditions: "JavaScript runtime",
+        date: "2026-12-10",
+        notes: "Checked the revised return value.",
+      };
+      const reverify = {
+        id,
+        revision: changed.revision,
+        validity: "verified",
+        evidence: newEvidence,
+      } as const;
+      expect(
+        await safe(
+          writer.items.setValidity({ ...reverify, revision: verified.revision })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      expect(await reader.items.detail({ id })).toEqual(changed);
+      await writer.items.setValidity(reverify);
+      const reverified = await reader.items.detail({ id });
+      expect(reverified).toMatchObject({
+        validity: "verified",
+        revision: changed.revision + 1,
+        verification: {
+          ...newEvidence,
+          origin: "user",
+          revision: changed.revision,
+        },
+        maturity: "reviewed",
+        lifecycle: "active",
+        content: changed.content,
+      });
+      expect(reverified.verificationHistory).toEqual(
+        changed.verificationHistory
+      );
+      await writer.items.archive({ id });
+      const archived = await reader.items.detail({ id });
+      expect(archived).toMatchObject({
+        lifecycle: "archived",
+        maturity: "reviewed",
+        validity: "verified",
+        verification: reverified.verification,
+      });
+      expect(archived.verificationHistory).toEqual(
+        reverified.verificationHistory
+      );
+      await writer.items.unarchive({ id });
+      const active = await reader.items.detail({ id });
+      expect(active).toMatchObject({
+        lifecycle: "active",
+        maturity: "reviewed",
+        validity: "verified",
+        verification: reverified.verification,
+      });
+      expect(active.verificationHistory).toEqual(
+        reverified.verificationHistory
+      );
     });
 
     test("title, Tags, Membership and explicitly meaning-preserving prose edits retain verification", async () => {

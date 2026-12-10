@@ -322,7 +322,7 @@ test("owner records and reviews technical Validity evidence", async ({
   await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
 });
 
-test("owner preserves verification for writing corrections and sees retired evidence after technical autosave", async ({
+test("owner reverifies technical edits and retains current and previous evidence through Archive", async ({
   page,
 }) => {
   const title = `Verified edits ${crypto.randomUUID()}`;
@@ -335,9 +335,14 @@ test("owner preserves verification for writing corrections and sees retired evid
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
   const validity = page.getByRole("region", { name: "Validity", exact: true });
-  await validity.getByRole("button", { name: "Change Validity" }).click();
-  const dialog = page.getByRole("dialog", { name: "Change Validity" });
-  await dialog.getByLabel("Validity", { exact: true }).selectOption("verified");
+  const maturity = page.getByRole("region", { name: "Maturity", exact: true });
+  await maturity.getByRole("button", { name: "Mark as reviewed" }).click();
+  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  const verify = validity.getByRole("button", { name: "Verify", exact: true });
+  await expect(verify).toBeEnabled();
+  await verify.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Verify", exact: true });
   await dialog
     .getByLabel("Verification scope", { exact: true })
     .fill("Number return");
@@ -347,7 +352,7 @@ test("owner preserves verification for writing corrections and sees retired evid
   await dialog
     .getByLabel("Verification notes", { exact: true })
     .fill("Checked integer.");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit Item", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill(`${title} corrected`);
@@ -391,6 +396,77 @@ test("owner preserves verification for writing corrections and sees retired evid
   await expect(
     history.getByText("Checked integer.", { exact: true })
   ).toBeVisible();
+  const reverify = validity.getByRole("button", {
+    name: "Reverify",
+    exact: true,
+  });
+  await expect(reverify).toBeEnabled();
+  await reverify.focus();
+  await page.keyboard.press("Enter");
+  const reverifyDialog = page.getByRole("dialog", {
+    name: "Reverify",
+    exact: true,
+  });
+  const scope = reverifyDialog.getByLabel("Verification scope", {
+    exact: true,
+  });
+  const date = reverifyDialog.getByLabel("Verification date", { exact: true });
+  const notes = reverifyDialog.getByLabel("Verification notes", {
+    exact: true,
+  });
+  await expect(scope).toHaveValue("");
+  await expect(date).toHaveValue("");
+  await expect(notes).toHaveValue("");
+  await scope.fill("Python integer return");
+  await date.fill("2026-12-10");
+  await notes.fill("Checked the revised Python example.");
+  await reverifyDialog.getByLabel("Version", { exact: true }).fill("3.14");
+  await reverifyDialog
+    .getByLabel("Conditions", { exact: true })
+    .fill("Python interpreter");
+  const dialogAccessibility = await new AxeBuilder({ page }).analyze();
+  expect(dialogAccessibility.violations).toEqual([]);
+  await reverifyDialog
+    .getByRole("button", { name: "Reverify", exact: true })
+    .click();
+  await expect(reverifyDialog).toHaveCount(0);
+  const current = validity.getByRole("region", {
+    name: "Current verification",
+  });
+  const assertAssessment = async () => {
+    await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+    await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+    await expect(current).toContainText("Python integer return");
+    await expect(current).toContainText("2026-12-10");
+    await expect(current).toContainText("Checked the revised Python example.");
+    await expect(current).toContainText("3.14");
+    await expect(current).toContainText("Python interpreter");
+    await expect(current).not.toContainText("Checked integer.");
+    await expect(history).toContainText("Number return");
+    await expect(history).toContainText("2026-12-09");
+    await expect(history).toContainText("Checked integer.");
+    await expect(history).not.toContainText("Python integer return");
+  };
+  await assertAssessment();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Archive Item" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await page.reload();
+  await assertAssessment();
+  await page.getByRole("button", { name: "Unarchive", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true })
+  ).toBeEnabled();
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await page
+    .getByRole("link", { name: `${title} corrected`, exact: true })
+    .click();
+  await page.reload();
+  await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
+  await assertAssessment();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 });
