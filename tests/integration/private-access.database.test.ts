@@ -4544,6 +4544,134 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         { error: { code: "UNAUTHORIZED" } },
       ]);
     });
+    test("search includes Archived and Deprecated independently, but never Trash", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const scope = await client.collections.create({
+        name: "History matrix",
+        parentId: null,
+      });
+      const child = await client.collections.create({
+        name: "History nested",
+        parentId: scope.id,
+      });
+      const capture = async (title: string, collectionIds = [scope.id]) =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text: "historymatrix" },
+          collectionIds,
+        });
+      const current = await capture("Current");
+      const archived = await capture("Archived", [scope.id, child.id]);
+      const deprecated = await capture("Deprecated", [child.id]);
+      const both = await capture("Archived and Deprecated");
+      const trash = await capture("Trashed");
+      const historicTrash = await capture("Trashed history");
+      await Promise.all(
+        [deprecated, both, historicTrash].map(
+          async ({ id }) =>
+            await client.items.setValidity({
+              id,
+              revision: 0,
+              validity: "deprecated",
+            })
+        )
+      );
+      await Promise.all(
+        [archived, both, historicTrash].map(async ({ id }) => {
+          await client.items.archive({ id });
+        })
+      );
+      await Promise.all(
+        [trash, historicTrash].map(async ({ id }) => {
+          await client.items.trash({ id });
+        })
+      );
+      const query = { query: "historymatrix", collectionId: scope.id };
+      const cases = [
+        {
+          filters: {},
+          expected: [current.id],
+        },
+        {
+          filters: { includeArchived: true },
+          expected: [current.id, archived.id],
+        },
+        {
+          filters: { includeDeprecated: true },
+          expected: [current.id, deprecated.id],
+        },
+        {
+          filters: { includeArchived: true, includeDeprecated: true },
+          expected: [current.id, archived.id, deprecated.id, both.id],
+        },
+        {
+          filters: {
+            includeArchived: true,
+            includeDeprecated: true,
+            directOnly: true,
+          },
+          expected: [current.id, archived.id, both.id],
+        },
+      ];
+      const results = await Promise.all(
+        cases.map(
+          async ({ filters }) =>
+            await client.search.query({ ...query, ...filters })
+        )
+      );
+      expect(
+        results.map(({ items }) => new Set(items.map(({ id }) => id)))
+      ).toEqual(cases.map(({ expected }) => new Set(expected)));
+      expect(results.map(({ items }) => items.length)).toEqual(
+        cases.map(({ expected }) => expected.length)
+      );
+      const globalResults = await Promise.all(
+        cases
+          .slice(0, 4)
+          .map(
+            async ({ filters }) =>
+              await client.search.query({ query: query.query, ...filters })
+          )
+      );
+      expect(
+        globalResults.map(({ items }) => new Set(items.map(({ id }) => id)))
+      ).toEqual(cases.slice(0, 4).map(({ expected }) => new Set(expected)));
+      const history = await client.search.query({
+        ...query,
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      const deprecatedOnly = await client.search.query({
+        ...query,
+        validity: "deprecated",
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      expect(new Set(deprecatedOnly.items.map(({ id }) => id))).toEqual(
+        new Set([deprecated.id, both.id])
+      );
+      const closedHistory = await client.search.query({
+        ...query,
+        validity: "deprecated",
+        includeArchived: true,
+      });
+      expect(closedHistory.items).toEqual([]);
+      expect(history.items.find(({ id }) => id === archived.id)).toMatchObject({
+        lifecycle: "archived",
+        validity: "unspecified",
+      });
+      expect(
+        history.items.find(({ id }) => id === deprecated.id)
+      ).toMatchObject({
+        lifecycle: "active",
+        validity: "deprecated",
+      });
+      expect(history.items.find(({ id }) => id === both.id)).toMatchObject({
+        lifecycle: "archived",
+        validity: "deprecated",
+      });
+    });
     test("search pages are bounded and stable, reflect edits and Collection renames, and distinguish no matches", async () => {
       const { first } = await fixture.sessions();
       const client = fixture.libraryClient(first.headers);

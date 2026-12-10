@@ -130,7 +130,9 @@ const itemResults = async (
       itemType: item.itemType,
       description: sql<string | null>`left(${item.description}, 500)`,
       createdAt: item.createdAt,
-      lifecycle: sql<"active">`${item.lifecycle}`,
+      lifecycle: sql<
+        SearchResult["items"][number]["lifecycle"]
+      >`${item.lifecycle}`,
       maturity: item.maturity,
       validity: item.validity,
       stance: item.stance,
@@ -154,8 +156,11 @@ const itemResults = async (
     .where(
       and(
         eq(item.ownerId, ownerId),
-        eq(item.lifecycle, "active"),
-        ne(item.validity, "deprecated"),
+        inArray(
+          item.lifecycle,
+          input.includeArchived ? ["active", "archived"] : ["active"]
+        ),
+        input.includeDeprecated ? undefined : ne(item.validity, "deprecated"),
         input.itemType === undefined
           ? undefined
           : eq(item.itemType, input.itemType),

@@ -128,3 +128,171 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     .press("Enter");
   await expect(results.getByRole("link")).toHaveCount(24);
 });
+
+test("owner includes history with the keyboard, resets pagination and opens Archived results", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  if (baseURL === undefined) {
+    throw new Error("Missing baseURL");
+  }
+  const cookie = execFileSync(
+    "bun",
+    [fileURLToPath(new URL("fixtures/owner-session.ts", import.meta.url))],
+    { encoding: "utf-8" }
+  );
+  const separator = cookie.indexOf("=");
+  await context.addCookies([
+    {
+      name: cookie.slice(0, separator),
+      value: cookie.slice(separator + 1),
+      url: baseURL,
+    },
+  ]);
+  const client: RouterClient<typeof rpcRouter> = createORPCClient(
+    new RPCLink({ origin: baseURL, url: "/api/rpc", headers: { cookie } })
+  );
+  const scope = await client.collections.create({
+    name: `History E2E ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const capture = async (title: string) =>
+    await client.items.capture({
+      title,
+      content: { kind: "text", text: "historypagingexample" },
+      collectionIds: [scope.id],
+    });
+  const current = await capture("Current history Item");
+  const archived = await capture("Archived history Item");
+  const deprecated = await capture("Deprecated history Item");
+  const both = await capture("Archived and Deprecated history Item");
+  const trashed = await capture("Trashed history Item");
+  await client.items.archive({ id: archived.id });
+  await Promise.all(
+    [deprecated, both, trashed].map(
+      async ({ id }) =>
+        await client.items.setValidity({
+          id,
+          revision: 0,
+          validity: "deprecated",
+        })
+    )
+  );
+  await client.items.archive({ id: both.id });
+  await client.items.trash({ id: trashed.id });
+  await Promise.all(
+    Array.from({ length: 23 }, async (_, index) => {
+      const record = await capture(`Archived page Item ${index}`);
+      await client.items.archive({ id: record.id });
+    })
+  );
+  await page.goto(`/search?collectionId=${scope.id}`);
+  const archivedFilter = page.getByRole("checkbox", {
+    name: "Include archived",
+  });
+  const deprecatedFilter = page.getByRole("checkbox", {
+    name: "Include deprecated",
+  });
+  const results = page.getByRole("list", { name: "Matching Items" });
+  await expect(archivedFilter).not.toBeChecked();
+  await expect(deprecatedFilter).not.toBeChecked();
+  await expect(
+    page.getByText("Search your Library", { exact: true })
+  ).toBeVisible();
+  const input = page.getByRole("searchbox", { name: "Search Library" });
+  await input.fill("historypagingexample");
+  await input.press("Enter");
+  await expect(results.getByRole("link")).toHaveCount(1);
+  await expect(
+    results.getByRole("link", { name: current.title })
+  ).toBeVisible();
+
+  await archivedFilter.press("Space");
+  await expect(archivedFilter).toBeChecked();
+  await expect(results.getByRole("link")).toHaveCount(24);
+  await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(results.getByRole("link")).toHaveCount(1);
+
+  await deprecatedFilter.press("Space");
+  await expect(deprecatedFilter).toBeChecked();
+  await expect(archivedFilter).toBeChecked();
+  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  const bothRow = results.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: both.title, exact: true }),
+  });
+  await expect(bothRow.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(bothRow.getByText("Deprecated", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
+  await expect(results.getByRole("link")).toHaveCount(3);
+  const archivedRow = results.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: archived.title, exact: true }),
+  });
+  await expect(
+    archivedRow.getByText("Archived", { exact: true })
+  ).toBeVisible();
+  const deprecatedRow = results.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: deprecated.title, exact: true }),
+  });
+  await expect(
+    deprecatedRow.getByText("Deprecated", { exact: true })
+  ).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await archivedRow.getByRole("link").press("Enter");
+  await expect(page).toHaveURL(`/items/${archived.id}`);
+  await page.goBack();
+  await expect(archivedFilter).toBeChecked();
+  await expect(deprecatedFilter).toBeChecked();
+  await archivedFilter.press("Space");
+  await expect(archivedFilter).not.toBeChecked();
+  await expect(results.getByRole("link")).toHaveCount(2);
+  await expect(
+    results.getByRole("link", { name: deprecated.title })
+  ).toBeVisible();
+  await expect(results.getByRole("link", { name: trashed.title })).toHaveCount(
+    0
+  );
+
+  const validity = page.getByRole("combobox", {
+    name: "Validity",
+    exact: true,
+  });
+  await validity.selectOption("deprecated");
+  await expect(results.getByRole("link")).toHaveCount(1);
+  await expect(
+    results.getByRole("link", { name: deprecated.title })
+  ).toBeVisible();
+  await deprecatedFilter.press("Space");
+  await expect(deprecatedFilter).not.toBeChecked();
+  await expect(validity).toHaveValue("");
+  await expect(
+    results.getByRole("link", { name: current.title })
+  ).toBeVisible();
+  await deprecatedFilter.press("Space");
+  await expect(results.getByRole("link")).toHaveCount(2);
+
+  await input.fill("");
+  await input.press("Enter");
+  await expect(page).toHaveURL(
+    (url) =>
+      !(url.searchParams.get("query") ?? "").includes("historypagingexample")
+  );
+  await page.reload();
+  await expect(
+    results.getByRole("link", { name: deprecated.title })
+  ).toBeVisible();
+  const clear = page.getByRole("button", { name: "Clear filters" });
+  await expect(clear).toBeEnabled();
+  await clear.press("Enter");
+  await expect(archivedFilter).not.toBeChecked();
+  await expect(deprecatedFilter).not.toBeChecked();
+  await expect(
+    page.getByText("Search your Library", { exact: true })
+  ).toBeVisible();
+});

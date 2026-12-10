@@ -1,9 +1,11 @@
 import { noop, useQuery } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
+import { useId } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -56,6 +58,21 @@ const options = (all: string, labels: Record<string, string>) => [
   ...Object.entries(labels).map(([value, label]) => ({ value, label })),
 ];
 
+const validityOptions = (input: SearchInput) =>
+  options(
+    input.includeDeprecated
+      ? "All Validity values"
+      : "All current Validity values",
+    {
+      unspecified: validityLabels.unspecified,
+      verified: validityLabels.verified,
+      "needs-reverification": validityLabels["needs-reverification"],
+      ...(input.includeDeprecated || input.validity === "deprecated"
+        ? { deprecated: validityLabels.deprecated }
+        : {}),
+    }
+  );
+
 export const SearchFilters = ({
   input,
   update,
@@ -66,6 +83,7 @@ export const SearchFilters = ({
   onClear: () => void;
 }) => {
   const hydrated = useHydrated();
+  const id = useId();
   const collections = useQuery(rpcQuery.collections.list.queryOptions());
   const origins = useQuery(rpcQuery.search.origins.queryOptions());
   const originLabels = Object.fromEntries(
@@ -191,11 +209,7 @@ export const SearchFilters = ({
         <Filter
           label="Validity"
           value={input.validity ?? ""}
-          options={options("All current Validity values", {
-            unspecified: validityLabels.unspecified,
-            verified: validityLabels.verified,
-            "needs-reverification": validityLabels["needs-reverification"],
-          })}
+          options={validityOptions(input)}
           disabled={!hydrated}
           onChange={(value) => {
             update({
@@ -219,7 +233,6 @@ export const SearchFilters = ({
           }}
         />
         <div className="flex flex-wrap items-end gap-2">
-          <Badge variant="secondary">Active Items</Badge>
           <Button
             variant="ghost"
             disabled={!hydrated}
@@ -231,6 +244,42 @@ export const SearchFilters = ({
           </Button>
         </div>
       </div>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">History</legend>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-archived`}
+              checked={input.includeArchived}
+              disabled={!hydrated}
+              onCheckedChange={(checked) => {
+                update({ includeArchived: checked });
+              }}
+            />
+            <Label htmlFor={`${id}-archived`}>Include archived</Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${id}-deprecated`}
+              checked={input.includeDeprecated}
+              disabled={!hydrated}
+              onCheckedChange={(checked) => {
+                update({
+                  includeDeprecated: checked,
+                  validity:
+                    !checked && input.validity === "deprecated"
+                      ? undefined
+                      : input.validity,
+                });
+              }}
+            />
+            <Label htmlFor={`${id}-deprecated`}>Include deprecated</Label>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Trash is always excluded.
+        </p>
+      </fieldset>
     </>
   );
 };

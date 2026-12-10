@@ -60,6 +60,12 @@ export const ItemResults = ({
                 {entry.itemType !== null && (
                   <Badge variant="secondary">{entry.itemType}</Badge>
                 )}
+                {entry.lifecycle === "archived" && (
+                  <Badge variant="secondary">Archived</Badge>
+                )}
+                {entry.validity === "deprecated" && (
+                  <Badge variant="secondary">{validityLabels.deprecated}</Badge>
+                )}
               </ItemTitle>
               {entry.description !== null && entry.description !== "" && (
                 <ItemDescription className="wrap-break-word">
@@ -73,12 +79,13 @@ export const ItemResults = ({
               )}
               <p className="text-xs wrap-break-word text-muted-foreground">
                 {entry.maturity === "raw" ? "Raw" : "Reviewed"} ·{" "}
-                {validityLabels[entry.validity]} · {stanceLabels[entry.stance]}{" "}
-                · {formatOrigin(entry.origin)}
+                {entry.validity !== "deprecated" &&
+                  `${validityLabels[entry.validity]} · `}
+                {stanceLabels[entry.stance]} · {formatOrigin(entry.origin)}
               </p>
               <p className="text-xs wrap-break-word text-muted-foreground">
                 {entry.memberships.map(({ path }) => path).join(" · ") ||
-                  "Inbox"}
+                  (entry.lifecycle === "active" ? "Inbox" : "No Collection")}
               </p>
             </ItemContent>
           </Item>

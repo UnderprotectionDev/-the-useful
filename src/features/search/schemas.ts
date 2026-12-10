@@ -12,21 +12,21 @@ export const searchInput = z.object({
   query: z.string().trim().normalize().max(300).default(""),
   collectionId: z.uuid().optional(),
   directOnly: z.boolean().default(false),
+  includeArchived: z.boolean().default(false),
+  includeDeprecated: z.boolean().default(false),
   itemType: z.enum(itemTypes).optional(),
   origin: z
     .union([z.enum(["user", "agent", "ai"]), itemDetail.shape.origin])
     .optional(),
   maturity: itemDetail.shape.maturity.optional(),
-  validity: z
-    .enum(["unspecified", "verified", "needs-reverification"])
-    .optional(),
+  validity: itemDetail.shape.validity.optional(),
   stance: z.enum(stances).optional(),
   page: z.int().min(0).max(1_000_000).default(0),
 });
 export type SearchInput = z.output<typeof searchInput>;
 
 const searchItem = itemSummary.extend({
-  lifecycle: z.literal("active"),
+  lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]),
   maturity: itemDetail.shape.maturity,
   validity: itemDetail.shape.validity,
   stance: itemDetail.shape.stance,
@@ -48,6 +48,8 @@ export const searchResult = z.object({
 export type SearchResult = z.infer<typeof searchResult>;
 
 export const hasItemFilters = (input: SearchInput) =>
+  input.includeArchived ||
+  input.includeDeprecated ||
   [
     input.itemType,
     input.origin,
