@@ -48,13 +48,16 @@ export const shouldInvalidateVerification = ({
       !sameTechnicalContent(canonical.content, document)
     );
   }
+  const ruleScope =
+    (fields.stance ?? canonical.stance) === "rule" ||
+    (canonical.stance === "rule" && fields.scope === null);
   return (
     (document !== undefined && !sameContent(canonical.content, document)) ||
     changed("description") ||
     changed("notes") ||
     changed("usage") ||
     // Rule scope belongs to Stance, not technical assessment.
-    ((fields.stance ?? canonical.stance) !== "rule" && changed("scope"))
+    (!ruleScope && changed("scope"))
   );
 };
 

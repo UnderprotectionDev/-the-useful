@@ -34,15 +34,8 @@ import type {
   VerificationEvidence,
 } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
+import { evidenceFields } from "@/features/items/ui/verification-fields";
 import { rpcQuery } from "@/lib/orpc/query";
-
-const evidenceFields = [
-  { name: "scope", label: "Verification scope" },
-  { name: "version", label: "Version" },
-  { name: "conditions", label: "Conditions" },
-  { name: "date", label: "Verification date" },
-  { name: "notes", label: "Verification notes" },
-] as const;
 
 const evidenceFieldSchema = (
   name: keyof VerificationEvidence
@@ -105,7 +98,10 @@ export const ValidityDialog = ({
   );
   const form = useForm({
     defaultValues: opening?.values ?? defaults(detail),
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
+      if (action === "Change Validity" && formApi.state.isDefaultValue) {
+        return;
+      }
       await mutation.mutateAsync(
         value.validity === "verified"
           ? {
@@ -124,6 +120,10 @@ export const ValidityDialog = ({
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
+  const isDefaultValue = useSelector(
+    form.store,
+    (state) => state.isDefaultValue
+  );
   const selectedValidity = useSelector(
     form.store,
     (state) => state.values.validity
@@ -279,7 +279,14 @@ export const ValidityDialog = ({
             >
               Cancel
             </DialogClose>
-            <Button type="submit" disabled={isSubmitting || refreshing}>
+            <Button
+              type="submit"
+              disabled={
+                isSubmitting ||
+                refreshing ||
+                (action === "Change Validity" && isDefaultValue)
+              }
+            >
               {isSubmitting ? "Saving…" : submitLabel}
             </Button>
           </DialogFooter>

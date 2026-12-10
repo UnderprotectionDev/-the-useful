@@ -3674,6 +3674,32 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       await writer.items.update({
         id,
         revision: organized.revision,
+        stance: "rule",
+        scope: "Only this project",
+      });
+      const rule = await reader.items.detail({ id });
+      expect(rule).toMatchObject({
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+      });
+      await writer.items.update({
+        id,
+        revision: rule.revision,
+        stance: "avoid",
+        scope: null,
+      });
+      const clearedRule = await reader.items.detail({ id });
+      expect(clearedRule).toMatchObject({
+        stance: "avoid",
+        scope: null,
+        validity: "verified",
+        verification: verified.verification,
+        verificationHistory: [],
+      });
+      await writer.items.update({
+        id,
+        revision: clearedRule.revision,
         preserveVerification: true,
         content: {
           document: {

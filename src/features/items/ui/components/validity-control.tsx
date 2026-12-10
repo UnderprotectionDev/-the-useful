@@ -1,8 +1,45 @@
+import { Check, Minus, RotateCw } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { validityLabels } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ValidityDialog } from "@/features/items/ui/forms/validity-dialog";
+import { evidenceFields } from "@/features/items/ui/verification-fields";
+
+const dateFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "UTC",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const ValidityBadge = ({ validity }: { validity: ItemDetail["validity"] }) => (
+  <Badge
+    className={
+      validity === "unspecified" ? "text-subtle-foreground" : undefined
+    }
+  >
+    {validity === "verified" && (
+      <Check aria-hidden="true" className="text-success" />
+    )}
+    {validity === "needs-reverification" && (
+      <RotateCw aria-hidden="true" className="text-warning" />
+    )}
+    {validity === "deprecated" && (
+      <Minus aria-hidden="true" className="text-subtle-foreground" />
+    )}
+    <span
+      className={
+        validity === "deprecated"
+          ? "text-muted-foreground line-through"
+          : undefined
+      }
+    >
+      {validityLabels[validity]}
+    </span>
+  </Badge>
+);
 
 const EvidenceDetails = ({
   evidence,
@@ -10,23 +47,26 @@ const EvidenceDetails = ({
   evidence: NonNullable<ItemDetail["verification"]>;
 }) => (
   <dl className="space-y-3">
-    {(
-      [
-        ["Verification scope", evidence.scope],
-        ["Version", evidence.version],
-        ["Conditions", evidence.conditions],
-        ["Verification date", evidence.date],
-        ["Verification notes", evidence.notes],
-        ["Origin", evidence.origin === "user" ? "User" : evidence.origin],
-      ] as const
-    ).map(([label, value]) => (
-      <div key={label} className="space-y-1">
+    {evidenceFields.map(({ name, label }) => (
+      <div key={name} className="space-y-1">
         <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
         <dd className="wrap-anywhere whitespace-pre-wrap">
-          {value === "" ? "Not recorded" : value}
+          {name === "date" ? (
+            <time className="font-mono" dateTime={evidence.date}>
+              {dateFormat.format(new Date(evidence.date))}
+            </time>
+          ) : (
+            evidence[name] || "Not recorded"
+          )}
         </dd>
       </div>
     ))}
+    <div className="space-y-1">
+      <dt className="text-sm font-medium text-muted-foreground">Origin</dt>
+      <dd className="wrap-anywhere">
+        {evidence.origin === "user" ? "User" : evidence.origin}
+      </dd>
+    </div>
   </dl>
 );
 
@@ -47,7 +87,7 @@ export const ValidityControl = ({
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span aria-live="polite">
-            <Badge>{validityLabels[detail.validity]}</Badge>
+            <ValidityBadge validity={detail.validity} />
           </span>
           {detail.lifecycle !== "trashed" && (
             <ValidityDialog detail={detail} refreshing={refreshing} />
@@ -80,8 +120,8 @@ export const ValidityControl = ({
               >
                 <p className="text-sm text-muted-foreground">
                   Retired{" "}
-                  <time dateTime={evidence.retiredAt}>
-                    {evidence.retiredAt.slice(0, 10)}
+                  <time className="font-mono" dateTime={evidence.retiredAt}>
+                    {dateFormat.format(new Date(evidence.retiredAt))}
                   </time>
                 </p>
                 <EvidenceDetails evidence={evidence} />

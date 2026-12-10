@@ -314,6 +314,14 @@ test("owner records and reviews technical Validity evidence", async ({
   const detailAccessibility = await new AxeBuilder({ page }).analyze();
   expect(detailAccessibility.violations).toEqual([]);
   await edit.click();
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    validity.getByRole("region", { name: "Verification history" })
+  ).toHaveCount(0);
+  await edit.click();
   await selector.selectOption("deprecated");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
