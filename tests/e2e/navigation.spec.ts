@@ -141,12 +141,31 @@ test("owner opens All Items from the Library and finds each Active Item once wit
   await expect(
     page.getByText("Archived", { exact: true }).first()
   ).toBeVisible();
-  await navigation
-    .getByRole("link", { name: "All Items", exact: true })
-    .press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "All Items", exact: true })
-  ).toBeFocused();
+  // Hold the replacement query after Archive so a transient stale row is
+  // observable, rather than only asserting its eventual disappearance.
+  const allItemsRpc = "**/api/rpc/items/allItems";
+  const refresh = Promise.withResolvers<undefined>();
+  const requested = page.waitForRequest(allItemsRpc);
+  await page.route(allItemsRpc, async (request) => {
+    await refresh.promise;
+    await request.continue();
+  });
+  try {
+    await navigation
+      .getByRole("link", { name: "All Items", exact: true })
+      .press("Enter");
+    await requested;
+    await expect(
+      page.getByRole("heading", { name: "All Items", exact: true })
+    ).toBeFocused();
+    await expect(sharedLink).toHaveCount(0, { timeout: 1000 });
+    await expect(
+      page.getByText("Loading Items…", { exact: true })
+    ).toBeVisible();
+  } finally {
+    refresh.resolve(undefined);
+    await page.unrouteAll({ behavior: "wait" });
+  }
   await expect(sharedLink).toHaveCount(0);
   await expect(
     list.getByRole("link", { name: inbox.title, exact: true })
@@ -268,6 +287,56 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   await expect(
     page.getByRole("heading", { name: "Library", exact: true })
   ).toBeFocused();
+});
+
+test("owner keeps keyboard focus across All Items pages", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const firstPage = await client.items.allItems({ page: 0 });
+  if (!firstPage.hasNext) {
+    await Promise.all(
+      Array.from(
+        { length: 25 - firstPage.items.length },
+        async (_, index) =>
+          await client.items.capture({
+            title: `Pagination Item ${index} ${crypto.randomUUID()}`,
+            content: { kind: "text", text: "Keyboard pagination" },
+            collectionIds: [],
+          })
+      )
+    );
+  }
+  await page.goto("/all-items");
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const heading = page.getByRole("heading", {
+    name: "All Items",
+    exact: true,
+  });
+  const pagination = page.getByRole("navigation", {
+    name: "All Items pagination",
+  });
+  await pagination.getByRole("link", { name: "Next page" }).press("Enter");
+  await expect(page).toHaveURL(/\/all-items\?page=1$/u);
+  await expect(pagination.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expect(
+    page.getByRole("list", { name: "All Items" }).getByRole("listitem").first()
+  ).toBeVisible();
+  await pagination.getByRole("link", { name: "Previous page" }).press("Enter");
+  await expect(page).toHaveURL(/\/all-items\?page=0$/u);
+  await expect(
+    pagination.getByRole("button", { name: "Previous page" })
+  ).toBeDisabled();
+  await expect(heading).toBeFocused();
 });
 
 test("owner opens quick capture by keyboard and sees the destination of the current route", async ({

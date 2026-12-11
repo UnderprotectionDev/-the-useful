@@ -1,11 +1,8 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { FileText, List } from "lucide-react";
+import { List } from "lucide-react";
+import type { ReactNode } from "react";
 
-import {
-  itemRowIconClassName,
-  itemRowLinkClassName,
-} from "@/components/layout/item-row-styles";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +15,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
+import { ItemSummaryRow } from "@/features/items/public";
 import { validityLabels } from "@/features/items/schemas";
 import type { AllItemSummary } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -41,32 +32,11 @@ const ItemList = ({ items }: { items: AllItemSummary[] }) => (
   <Card className="py-0">
     <ul aria-label="All Items" className="divide-y">
       {items.map((entry) => (
-        <Item
+        <ItemSummaryRow
           key={entry.id}
-          render={<li />}
-          className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
-        >
-          <ItemMedia variant="icon" className={itemRowIconClassName}>
-            {entry.previewAssetId === null ? (
-              <FileText aria-hidden="true" />
-            ) : (
-              <img
-                alt=""
-                loading="lazy"
-                className="size-full rounded-md object-cover"
-                src={`/api/assets/${entry.previewAssetId}?view=thumbnail`}
-              />
-            )}
-          </ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="line-clamp-none flex w-full min-w-0 flex-wrap gap-2">
-              <Link
-                className={itemRowLinkClassName}
-                params={{ itemId: entry.id }}
-                to="/items/$itemId"
-              >
-                {entry.title}
-              </Link>
+          item={entry}
+          badges={
+            <>
               {entry.itemType !== null && (
                 <span className="text-label text-muted-foreground">
                   {entry.itemType}
@@ -75,17 +45,13 @@ const ItemList = ({ items }: { items: AllItemSummary[] }) => (
               {entry.validity === "deprecated" && (
                 <Badge variant="secondary">{validityLabels.deprecated}</Badge>
               )}
-            </ItemTitle>
-            {entry.description !== null && entry.description !== "" && (
-              <ItemDescription className="wrap-break-word">
-                {entry.description}
-              </ItemDescription>
-            )}
-            <p className="text-xs wrap-break-word text-muted-foreground">
-              {entry.memberships.map(({ path }) => path).join(" · ") || "Inbox"}
-            </p>
-          </ItemContent>
-        </Item>
+            </>
+          }
+        >
+          <p className="text-xs wrap-break-word text-muted-foreground">
+            {entry.memberships.map(({ path }) => path).join(" · ") || "Inbox"}
+          </p>
+        </ItemSummaryRow>
       ))}
     </ul>
   </Card>
@@ -128,42 +94,52 @@ const Pagination = ({ page, hasNext }: { page: number; hasNext: boolean }) =>
   );
 
 export const AllItemsView = ({ page }: { page: number }) => {
-  const { data, isRefetchError, isFetching, refetch } = useSuspenseQuery(
-    rpcQuery.items.allItems.queryOptions({ input: { page } })
-  );
+  const options = rpcQuery.items.allItems.queryOptions({ input: { page } });
+  const { data, isRefetchError, isFetching, fetchStatus, refetch } =
+    useSuspenseQuery(options);
+  const invalidated =
+    useQueryClient().getQueryState(options.queryKey)?.isInvalidated ?? false;
+  let content: ReactNode;
+  if (isRefetchError) {
+    content = (
+      <RetryAlert
+        message="Unable to refresh Items."
+        pending={isFetching}
+        onRetry={() => {
+          void refetch();
+        }}
+      />
+    );
+  } else if (invalidated && fetchStatus !== "idle") {
+    content = <output>Loading Items…</output>;
+  } else {
+    content = (
+      <>
+        {data.items.length > 0 ? (
+          <ItemList items={data.items} />
+        ) : (
+          <Empty className="border bg-card py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <List aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>
+                {page > 0 ? "No Items on this page" : "No Items yet"}
+              </EmptyTitle>
+              <EmptyDescription>
+                Use New Item, paste content, or drop a file to capture.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+        <Pagination page={page} hasNext={data.hasNext} />
+      </>
+    );
+  }
   return (
     <section className="space-y-6">
       <AllItemsHeading />
-      {isRefetchError ? (
-        <RetryAlert
-          message="Unable to refresh Items."
-          pending={isFetching}
-          onRetry={() => {
-            void refetch();
-          }}
-        />
-      ) : (
-        <>
-          {data.items.length > 0 ? (
-            <ItemList items={data.items} />
-          ) : (
-            <Empty className="border bg-card py-8">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <List aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {page > 0 ? "No Items on this page" : "No Items yet"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  Use New Item, paste content, or drop a file to capture.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-          <Pagination page={page} hasNext={data.hasNext} />
-        </>
-      )}
+      {content}
     </section>
   );
 };

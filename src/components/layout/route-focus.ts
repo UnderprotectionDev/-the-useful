@@ -6,17 +6,26 @@ export const routeFocusTarget = () => {
   return main?.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? main;
 };
 
-// Focus the destination after Router has rendered a different page. Search
-// parameters and modal-only changes keep the owning control's focus.
+const pageIndex = (search: object) => ("page" in search ? search.page : 0);
+
+// Focus the destination after Router has rendered a different page or a
+// different URL-based list page. Modal-only and filter changes keep the
+// owning control's focus.
 export const useRouteHeadingFocus = () => {
   const router = useRouter();
   useEffect(
     () =>
-      router.subscribe("onRendered", ({ pathChanged, toLocation }) => {
-        if (pathChanged && !toLocation.hash) {
-          routeFocusTarget()?.focus({ preventScroll: true });
+      router.subscribe(
+        "onRendered",
+        ({ pathChanged, fromLocation, toLocation }) => {
+          const pageChanged =
+            fromLocation !== undefined &&
+            pageIndex(fromLocation.search) !== pageIndex(toLocation.search);
+          if ((pathChanged || pageChanged) && !toLocation.hash) {
+            routeFocusTarget()?.focus({ preventScroll: true });
+          }
         }
-      }),
+      ),
     [router]
   );
 };

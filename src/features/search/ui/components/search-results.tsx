@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FileText, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 
 import {
   itemRowIconClassName,
@@ -14,6 +14,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { ItemSummaryRow } from "@/features/items/public";
 import {
   formatOrigin,
   stanceLabels,
@@ -31,32 +32,11 @@ export const ItemResults = ({
     <Card className="py-0">
       <ul aria-label="Matching Items" className="divide-y">
         {entries.map((entry) => (
-          <Item
+          <ItemSummaryRow
             key={entry.id}
-            render={<li />}
-            className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
-          >
-            <ItemMedia variant="icon" className={itemRowIconClassName}>
-              {entry.previewAssetId === null ? (
-                <FileText aria-hidden="true" />
-              ) : (
-                <img
-                  alt=""
-                  loading="lazy"
-                  className="size-full rounded-md object-cover"
-                  src={`/api/assets/${entry.previewAssetId}?view=thumbnail`}
-                />
-              )}
-            </ItemMedia>
-            <ItemContent className="min-w-0">
-              <ItemTitle className="line-clamp-none flex w-full min-w-0 flex-wrap gap-2">
-                <Link
-                  to="/items/$itemId"
-                  params={{ itemId: entry.id }}
-                  className={itemRowLinkClassName}
-                >
-                  {entry.title}
-                </Link>
+            item={entry}
+            badges={
+              <>
                 {entry.itemType !== null && (
                   <Badge variant="secondary">{entry.itemType}</Badge>
                 )}
@@ -66,29 +46,25 @@ export const ItemResults = ({
                 {entry.validity === "deprecated" && (
                   <Badge variant="secondary">{validityLabels.deprecated}</Badge>
                 )}
-              </ItemTitle>
-              {entry.description !== null && entry.description !== "" && (
-                <ItemDescription className="wrap-break-word">
-                  {entry.description}
-                </ItemDescription>
-              )}
-              {entry.summary && (
-                <ItemDescription className="wrap-break-word">
-                  {entry.summary}
-                </ItemDescription>
-              )}
-              <p className="text-xs wrap-break-word text-muted-foreground">
-                {entry.maturity === "raw" ? "Raw" : "Reviewed"} ·{" "}
-                {entry.validity !== "deprecated" &&
-                  `${validityLabels[entry.validity]} · `}
-                {stanceLabels[entry.stance]} · {formatOrigin(entry.origin)}
-              </p>
-              <p className="text-xs wrap-break-word text-muted-foreground">
-                {entry.memberships.map(({ path }) => path).join(" · ") ||
-                  (entry.lifecycle === "active" ? "Inbox" : "No Collection")}
-              </p>
-            </ItemContent>
-          </Item>
+              </>
+            }
+          >
+            {entry.summary && (
+              <ItemDescription className="wrap-break-word">
+                {entry.summary}
+              </ItemDescription>
+            )}
+            <p className="text-xs wrap-break-word text-muted-foreground">
+              {entry.maturity === "raw" ? "Raw" : "Reviewed"} ·{" "}
+              {entry.validity !== "deprecated" &&
+                `${validityLabels[entry.validity]} · `}
+              {stanceLabels[entry.stance]} · {formatOrigin(entry.origin)}
+            </p>
+            <p className="text-xs wrap-break-word text-muted-foreground">
+              {entry.memberships.map(({ path }) => path).join(" · ") ||
+                (entry.lifecycle === "active" ? "Inbox" : "No Collection")}
+            </p>
+          </ItemSummaryRow>
         ))}
       </ul>
     </Card>
