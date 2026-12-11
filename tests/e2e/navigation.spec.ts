@@ -256,13 +256,16 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   ).toBeFocused();
   await openByTab(page, childLink);
   await expect(page).toHaveURL(`/collections/${child.id}`);
+  await expect(
+    page.getByRole("heading", { name: child.name, exact: true })
+  ).toBeFocused();
 
   const scopedSearch = page.getByRole("button", {
     name: "Search this Collection",
   });
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   const input = search.getByRole("searchbox", { name: "Search Library" });
-  await scopedSearch.press("Enter");
+  await openByTab(page, scopedSearch);
   await expect(input).toBeFocused();
   await expect(
     search.getByRole("combobox", { name: "Collection", exact: true })

@@ -162,7 +162,11 @@ test("every Paper board has a workshop entry", async ({ request }) => {
 });
 
 const openStory = async (page: Page, id: string) => {
-  await page.goto(`/iframe.html?id=${id}&viewMode=story`);
+  // Vitest runs Storybook's automatic a11y checks; this suite owns its own
+  // axe scans so the two runners cannot overlap in the same document.
+  await page.goto(
+    `/iframe.html?id=${id}&viewMode=story&globals=a11y.manual:!true`
+  );
   await expect(
     page.getByRole("main", { name: "Component workshop" })
   ).toBeVisible();
