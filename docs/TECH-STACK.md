@@ -204,7 +204,7 @@ Aşağıdaki MVP gereksinimlerinde temel araçlar mevcut olsa da uygulama sözle
 
 **Lokal doğrulama (26.11.2026, macOS ARM64):** Frozen install, peer uyumu, strict typecheck, Start/Nitro standalone build, Bun SQL + PostgreSQL 18.7 (SCRAM/TLS, migration/transaction, FTS, auth, backup/restore), MCP SDK istemcileri, byte bütünlüğü ve 31/31 development + 31/31 production kontrolü geçti (20 editör/UI kontrolü dahil). Oxlint sınırları, native Git hook ve Playwright `mount()` da ayrı fixture'larda doğrulandı. Gerçek uzak servisler ve ürün kabul testleri henüz yapılmadı.
 
-**Implementasyon öncesi:** [PRD §14.0](PRD.md#140-teknik-doğrulama--küçük-mcp-prototipi) uyarınca gerçek Codex ve Claude Code ile MCP prototipi; arama/okuma, gerçek görsel inceleme, çok dosyalı kod, yetkili HTTP upload ve yeni kayıt, byte bütünlüğü ve erişim sınırları doğrulanır.
+**Teknik prototip (Ticket 01):** [PRD §14.0](PRD.md#140-teknik-doğrulama--küçük-mcp-prototipi) uyarınca gerçek Codex ve Claude Code ile MCP prototipi; arama/okuma, gerçek görsel inceleme, çok dosyalı kod, yetkili HTTP upload ve yeni kayıt, byte bütünlüğü ve erişim sınırları sınanır. [11.12.2026 gerçek istemci deneyi](specs/17-agent-connections/verification/mcp-prototype.md) Codex CLI 0.172.0 ve Claude Code 2.1.335'te saf veri Registrar tool'ları, doğrudan image content block, yetkili HTTP özgün byte GET/POST ve upload ID'leriyle MCP create + yeniden okumanın küçük sentetik PNG/code/binary örneklerinde çalıştığını doğruladı. Prototip test-only; ürün yetkisi, uzak HTTPS/R2, upload yaşam döngüsü, format/boyut sınırları ve tam ürün kabulü ilgili ticket'larda doğrulanır.
 
 **Açık kararlar:**
 
