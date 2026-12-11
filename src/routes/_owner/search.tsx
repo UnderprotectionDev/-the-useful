@@ -1,22 +1,17 @@
-import { noop } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { searchParams, hasSearchCriteria } from "@/features/search/params";
-import { SearchView, searchQueryOptions } from "@/features/search/public";
-import { rpcQuery } from "@/lib/orpc/query";
+import { searchParams } from "@/features/search/params";
 
+// Keep existing search URLs usable while the owner layout presents Search
+// over the Library instead of replacing the current screen.
 export const Route = createFileRoute("/_owner/search")({
   validateSearch: searchParams,
-  loaderDeps: ({ search }) => search,
-  loader: async ({ context, deps }) => {
-    await Promise.all([
-      context.queryClient
-        .query(rpcQuery.search.origins.queryOptions())
-        .catch(noop),
-      hasSearchCriteria(deps)
-        ? context.queryClient.query(searchQueryOptions(deps)).catch(noop)
-        : Promise.resolve(),
-    ]);
+  beforeLoad: ({ search: { searchModal, ...legacy } }) => {
+    redirect({
+      to: "/",
+      search: { searchModal: searchModal ?? legacy },
+      replace: true,
+      throw: true,
+    });
   },
-  component: SearchView,
 });

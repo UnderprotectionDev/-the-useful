@@ -62,10 +62,38 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     collectionIds: [child.id],
   });
   await page.goto(`/collections/${parent.id}`);
-  const scopeLink = page.getByRole("link", { name: "Search this Collection" });
-  await scopeLink.focus();
-  await scopeLink.press("Enter");
-  const input = page.getByRole("searchbox", { name: "Search Library" });
+  const scopeTrigger = page.getByRole("button", {
+    name: "Search this Collection",
+  });
+  const searchTrigger = page.getByRole("button", {
+    name: "Search",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+  const input = dialog.getByRole("searchbox", { name: "Search Library" });
+  await searchTrigger.focus();
+  await searchTrigger.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/collections/${parent.id}`
+  );
+  await expect(input).toBeFocused();
+  await expect(
+    dialog.getByRole("combobox", { name: "Collection", exact: true })
+  ).toHaveValue("");
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(searchTrigger).toBeFocused();
+  await scopeTrigger.focus();
+  await scopeTrigger.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(
+    dialog.getByRole("combobox", { name: "Collection", exact: true })
+  ).toHaveValue(parent.id);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/collections/${parent.id}`
+  );
   let searchRequests = 0;
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/rpc/search/query") {
@@ -74,14 +102,16 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   });
   await input.fill("keyboard target");
   await input.press("Enter");
-  const item = page.getByRole("link", { name: record.title, exact: true });
+  const item = dialog.getByRole("link", { name: record.title, exact: true });
   await expect(item).toBeVisible();
   await expect(
-    page.getByRole("link", { name: child.name, exact: true })
+    dialog.getByRole("link", { name: child.name, exact: true })
   ).toBeVisible();
-  const preview = page
+  const preview = dialog
     .getByRole("listitem")
-    .filter({ has: item })
+    .filter({
+      has: page.getByRole("link", { name: record.title, exact: true }),
+    })
     .locator("img");
   await expect(preview).toBeVisible();
   await expect(preview).toHaveJSProperty("naturalWidth", 32);
@@ -105,7 +135,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await item.press("Enter");
   await expect(page).toHaveURL(`/items/${record.id}`);
   await page.goBack();
-  const collectionResult = page.getByRole("link", {
+  const collectionResult = dialog.getByRole("link", {
     name: child.name,
     exact: true,
   });
@@ -138,9 +168,58 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await expect(
     page.getByRole("button", { name: "Unarchive", exact: true })
   ).toBeEnabled();
-  await page.goBack();
-  await expect(page.getByText("No results", { exact: true })).toBeVisible();
-  await expect(item).toHaveCount(0);
+  // Hold the fresh search response: an invalidated cached Item must not be
+  // rendered even while the replacement results are still being fetched.
+  const backWhileRefreshing = async () => {
+    const refresh = Promise.withResolvers<undefined>();
+    const requested = page.waitForRequest(searchRpc);
+    await page.route(searchRpc, async (request) => {
+      await refresh.promise;
+      await request.continue();
+    });
+    try {
+      await page.goBack();
+      await requested;
+      await expect(input).toBeVisible();
+      await expect(item).toHaveCount(0, { timeout: 1000 });
+      await expect(
+        dialog.getByText("Searching…", { exact: true })
+      ).toBeVisible();
+    } finally {
+      refresh.resolve(undefined);
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
+    await expect(item).toHaveCount(0);
+  };
+  await backWhileRefreshing();
+
+  // Prime a history result, then Trash the record. The same cached query
+  // must not show it during its refresh even with both history flags enabled.
+  const archivedFilter = dialog.getByRole("checkbox", {
+    name: "Include archived",
+  });
+  const deprecatedFilter = dialog.getByRole("checkbox", {
+    name: "Include deprecated",
+  });
+  await archivedFilter.press("Space");
+  await expect(item).toBeVisible();
+  await deprecatedFilter.press("Space");
+  await expect(deprecatedFilter).toBeChecked();
+  await expect(item).toBeVisible();
+  await item.press("Enter");
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await page
+    .getByRole("button", { name: "Move to Trash", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Move to Trash" })
+    .getByRole("button", { name: "Move to Trash", exact: true })
+    .click();
+  await expect(page).toHaveURL("/trash");
+  await backWhileRefreshing();
+  await expect(archivedFilter).toBeChecked();
+  await expect(deprecatedFilter).toBeChecked();
 
   await Promise.all(
     Array.from(
@@ -234,6 +313,12 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
     })
   );
   await page.goto(`/search?collectionId=${scope.id}`);
+  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+  await expect(
+    dialog.getByRole("combobox", { name: "Collection", exact: true })
+  ).toHaveValue(scope.id);
   const archivedFilter = page.getByRole("checkbox", {
     name: "Include archived",
   });
@@ -323,7 +408,9 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   await input.press("Enter");
   await expect(page).toHaveURL(
     (url) =>
-      !(url.searchParams.get("query") ?? "").includes("historypagingexample")
+      !(url.searchParams.get("searchModal") ?? "").includes(
+        "historypagingexample"
+      )
   );
   await page.reload();
   await expect(

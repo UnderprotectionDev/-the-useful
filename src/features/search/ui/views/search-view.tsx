@@ -1,10 +1,9 @@
 import { noop, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { getRouteApi, useHydrated } from "@tanstack/react-router";
+import { useHydrated } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useState } from "react";
 
-import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,8 +23,6 @@ import {
   CollectionResults,
   ItemResults,
 } from "@/features/search/ui/components/search-results";
-
-const route = getRouteApi("/_owner/search");
 
 const SearchEmpty = ({ initial }: { initial: boolean }) => (
   <Empty className="border bg-card">
@@ -66,7 +63,9 @@ const Results = ({
       />
     );
   }
-  if (result.isPending) {
+  // Invalidated results can still exist in Query's cache while a refresh is
+  // pending. Never present those rows as current (especially after Trash).
+  if (result.isPending || (result.isStale && result.fetchStatus !== "idle")) {
     return <output>Searching…</output>;
   }
   const { collections, items, hasNext } = result.data;
@@ -109,9 +108,15 @@ const Results = ({
   );
 };
 
-export const SearchView = () => {
-  const input = route.useSearch();
-  const navigate = route.useNavigate();
+export const SearchView = ({
+  input,
+  update,
+  onClear,
+}: {
+  input: SearchInput;
+  update: (patch: Partial<SearchInput>) => void;
+  onClear: () => void;
+}) => {
   const hydrated = useHydrated();
   const [draft, setDraft] = useState<{ query: string; value: string } | null>(
     null
@@ -121,19 +126,9 @@ export const SearchView = () => {
     ...searchQueryOptions(input),
     enabled: hasSearchCriteria(input),
   });
-  const update = (patch: Partial<SearchInput>) => {
-    navigate({
-      search: (previous) => ({ ...previous, page: 0, ...patch }),
-    }).catch(noop);
-  };
   return (
-    <section className="space-y-6">
-      <PageHeader
-        icon={Search}
-        title="Search"
-        description="Find stored Items and Collections in your Library."
-      />
-      <Card className="gap-4 p-4">
+    <section className="space-y-4">
+      <Card className="gap-3 p-4">
         <search>
           <form
             className="flex items-end gap-2"
@@ -161,13 +156,7 @@ export const SearchView = () => {
             </Button>
           </form>
         </search>
-        <SearchFilters
-          input={input}
-          update={update}
-          onClear={() => {
-            navigate({ search: { query: input.query } }).catch(noop);
-          }}
-        />
+        <SearchFilters input={input} update={update} onClear={onClear} />
       </Card>
       <Results
         result={result}

@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Archive, Inbox, Layers, Search, Trash2 } from "lucide-react";
 
+import { DialogTrigger } from "@/components/ui/dialog";
+
 const tabClass =
   "inline-flex h-8 items-center gap-2 rounded-sm px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring data-[status=active]:bg-selection data-[status=active]:font-semibold data-[status=active]:text-foreground";
 
@@ -13,10 +15,20 @@ export const LibraryTabs = () => (
       <Layers aria-hidden="true" className="size-4" />
       Library
     </Link>
-    <Link to="/search" search={{}} className={tabClass}>
+    <DialogTrigger
+      nativeButton={false}
+      render={
+        <Link
+          to="."
+          search={(previous) => ({ ...previous, searchModal: {} })}
+          resetScroll={false}
+          className={tabClass}
+        />
+      }
+    >
       <Search aria-hidden="true" className="size-4" />
       Search
-    </Link>
+    </DialogTrigger>
     <Link to="/inbox" className={tabClass}>
       <Inbox aria-hidden="true" className="size-4" />
       Inbox
