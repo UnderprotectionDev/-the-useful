@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   assetNodes,
@@ -37,9 +38,6 @@ const CopyAction = ({
   };
   return (
     <div className="space-y-2">
-      {multiple && (
-        <p className="truncate text-xs whitespace-pre">{value.slice(0, 120)}</p>
-      )}
       <Button
         variant="outline"
         onClick={() => {
@@ -49,6 +47,11 @@ const CopyAction = ({
         <CopyIcon aria-hidden="true" />
         {multiple ? `Copy ${label}` : "Copy"}
       </Button>
+      {!failed && (
+        <p className="line-clamp-3 text-xs wrap-anywhere whitespace-pre-wrap">
+          {value}
+        </p>
+      )}
       {failed && (
         <>
           <p role="alert" className="text-destructive">
@@ -96,7 +99,14 @@ export const PaletteItemActions = ({
     );
   }
   if (result.isPending || (invalidated && result.fetchStatus !== "idle")) {
-    return <output>Loading Content actions…</output>;
+    return (
+      <div className="space-y-2">
+        <output className="sr-only">Loading Content actions…</output>
+        <Skeleton className="h-8 w-20" aria-hidden="true" />
+        <Skeleton className="h-3 w-4/5" aria-hidden="true" />
+        <Skeleton className="h-3 w-2/3" aria-hidden="true" />
+      </div>
+    );
   }
   if (
     result.data.lifecycle !== "active" ||

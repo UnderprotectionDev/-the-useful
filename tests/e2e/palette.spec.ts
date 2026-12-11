@@ -168,6 +168,9 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
   const verifyCopy = async (title: string, expected: string) => {
     const { dialog, copy } = await select(title);
     await expect(copy).toBeEnabled();
+    const preview = dialog.getByText(expected, { exact: true });
+    await expect(preview).toBeVisible();
+    expect(await preview.textContent()).toBe(expected);
     await page.keyboard.press("Tab");
     await expect(copy).toBeFocused();
     await page.keyboard.press("Enter");
@@ -268,7 +271,7 @@ test("Palette result positions and New Item stay stable while hovering Items and
     name: `Palette hover ${suffix}`,
     parentId: null,
   });
-  await client.items.capture({
+  const record = await client.items.capture({
     title: `Text ${suffix}`,
     content: { kind: "text", text: "Original text" },
     collectionIds: [collection.id],
@@ -316,7 +319,12 @@ test("Palette result positions and New Item stay stable while hovering Items and
   };
   try {
     await item.hover();
-    await expect(dialog.getByText("Loading Content actions…")).toBeVisible();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Loading Content actions…"
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Open Item", exact: true })
+    ).toBeEnabled();
     await expectStablePositions();
   } finally {
     release.resolve(undefined);
@@ -324,6 +332,9 @@ test("Palette result positions and New Item stay stable while hovering Items and
   await expect(
     dialog.getByRole("button", { name: "Copy", exact: true })
   ).toBeEnabled();
+  await expect(
+    dialog.getByText("Original text", { exact: true })
+  ).toBeVisible();
   await expectStablePositions();
   const files = dialog.getByRole("option", {
     name: new RegExp(`^Files ${suffix}`, "u"),
@@ -346,6 +357,55 @@ test("Palette result positions and New Item stay stable while hovering Items and
   await expect(collectionOption).toHaveAttribute("aria-selected", "true");
   expect(await input.boundingBox()).toEqual(initial[0]);
   expect(await create.boundingBox()).toEqual(initial[2]);
+  await item.hover();
+  await dialog.getByRole("button", { name: "Open Item", exact: true }).click();
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(
+    page.getByRole("heading", { name: record.title, exact: true })
+  ).toBeVisible();
+});
+
+test("Palette opens the selected Item even while its Content actions are loading", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Open before actions ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Content from persisted Item" },
+    collectionIds: [],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  try {
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Loading Content actions…"
+    );
+    await dialog
+      .getByRole("button", { name: "Open Item", exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(
+    page.getByRole("heading", { name: record.title, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("Content from persisted Item", { exact: true })
+  ).toBeVisible();
 });
 
 test("Palette opens images, downloads original files and launches New Item in the current Collection or Inbox", async ({

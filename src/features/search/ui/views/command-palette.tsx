@@ -151,6 +151,14 @@ const PaletteSearch = ({
     ({ id }) => selection === `item:${id}`
   );
 
+  const openItem = (itemId: string) => {
+    const differentTarget = current.itemId !== itemId;
+    onNavigate(differentTarget);
+    if (differentTarget) {
+      navigate({ to: "/items/$itemId", params: { itemId } }).catch(noop);
+    }
+  };
+
   return (
     <>
       <Command
@@ -189,15 +197,7 @@ const PaletteSearch = ({
                   }).catch(noop);
                 }
               }}
-              onItem={(itemId) => {
-                const differentTarget = current.itemId !== itemId;
-                onNavigate(differentTarget);
-                if (differentTarget) {
-                  navigate({ to: "/items/$itemId", params: { itemId } }).catch(
-                    noop
-                  );
-                }
-              }}
+              onItem={openItem}
             />
           )}
           {entries && (page > 0 || entries.hasNext) && (
@@ -260,14 +260,27 @@ const PaletteSearch = ({
             )}
           </div>
         )}
-        <Button
-          variant="outline"
-          aria-description={`Saves to ${destination}`}
-          onClick={onNewItem}
-        >
-          <Plus aria-hidden="true" />
-          New Item
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            aria-description={`Saves to ${destination}`}
+            onClick={onNewItem}
+          >
+            <Plus aria-hidden="true" />
+            New Item
+          </Button>
+          {selectedItem && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                openItem(selectedItem.id);
+              }}
+            >
+              <FileText aria-hidden="true" />
+              Open Item
+            </Button>
+          )}
+        </div>
         <p>↑ ↓ Navigate · Enter Open · Tab Actions · Esc Close</p>
       </div>
     </>
