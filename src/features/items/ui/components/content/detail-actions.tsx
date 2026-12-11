@@ -60,15 +60,17 @@ const downloadOriginal = async (assetId: string, filename: string) => {
 export const DownloadContent = ({
   assetId,
   filename,
+  label = filename,
 }: {
   assetId: string;
   filename: string;
+  label?: string;
 }) => {
   const [downloading, setDownloading] = useState(false);
   return (
     <Button
       variant="outline"
-      aria-label={`Download ${filename}`}
+      aria-label={`Download ${label}`}
       disabled={downloading}
       onClick={() => {
         setDownloading(true);

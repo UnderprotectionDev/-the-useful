@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { Button } from "@/components/ui/button";
+import { hasActiveDialog } from "@/components/ui/dialog-state";
 import { toast, Toaster } from "@/components/ui/toast";
 import {
   Tooltip,
@@ -16,7 +17,6 @@ import { collectionPath } from "@/features/collections/public";
 import {
   captureDefaults,
   captureDropzoneOptions,
-  hasActiveDialog,
   isEditing,
 } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
@@ -26,10 +26,15 @@ import { rpcQuery } from "@/lib/orpc/query";
 export const CaptureBoundary = ({
   collectionId: routeCollectionId,
   toolbar,
+  renderActions,
   children,
 }: {
   collectionId?: string;
   toolbar: ReactNode;
+  renderActions: (actions: {
+    destination: string;
+    openNewItem: () => void;
+  }) => ReactNode;
   children: ReactNode;
 }) => {
   const hydrated = useHydrated();
@@ -46,6 +51,9 @@ export const CaptureBoundary = ({
       ? "Inbox"
       : collectionPath(collections, currentCollection);
   const [draft, setDraft] = useState<CaptureDefaults | null>(null);
+  const openNewItem = () => {
+    setDraft(captureDefaults("", collectionId));
+  };
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
     noPaste: true,
@@ -129,9 +137,7 @@ export const CaptureBoundary = ({
                   size="lg"
                   aria-description={`Saves to ${destination}`}
                   disabled={!hydrated}
-                  onClick={() => {
-                    setDraft(captureDefaults("", collectionId));
-                  }}
+                  onClick={openNewItem}
                 />
               }
             >
@@ -148,6 +154,7 @@ export const CaptureBoundary = ({
         </div>
         {children}
       </div>
+      {renderActions({ destination, openNewItem })}
       {draft && (
         <QuickCaptureForm
           defaults={draft}
