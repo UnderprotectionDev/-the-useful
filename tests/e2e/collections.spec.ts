@@ -287,13 +287,13 @@ test("owner organizes a collection tree with stable links and validated edits", 
   // The form previews the same path until it closes after a successful move.
   await expect(page.getByRole("form", { name: "Move" })).toHaveCount(0);
   await expect(
-    page.getByText(`Engineering / ${space} renamed`, { exact: true })
-  ).toBeVisible();
+    page.getByRole("navigation", { name: "breadcrumb" }).getByRole("listitem")
+  ).toHaveText(["Engineering", `${space} renamed`]);
   await page.reload();
   await expect(page).toHaveURL(spaceURL);
   await expect(
-    page.getByText(`Engineering / ${space} renamed`, { exact: true })
-  ).toBeVisible();
+    page.getByRole("navigation", { name: "breadcrumb" }).getByRole("listitem")
+  ).toHaveText(["Engineering", `${space} renamed`]);
   await page.getByRole("link", { name: "Navigation" }).click();
   await expect(page).toHaveURL(childURL);
   await expect(

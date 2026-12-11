@@ -1,4 +1,4 @@
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { List } from "lucide-react";
 import type { ReactNode } from "react";
@@ -23,6 +23,7 @@ import {
 import { ItemSummaryRow } from "@/features/items/public";
 import { validityLabels } from "@/features/items/schemas";
 import type { AllItemSummary } from "@/features/items/schemas";
+import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const AllItemsHeading = () => (
@@ -115,8 +116,7 @@ export const AllItemsView = ({ page }: { page: number }) => {
   const options = rpcQuery.items.allItems.queryOptions({ input: { page } });
   const { data, isRefetchError, isFetching, fetchStatus, refetch } =
     useSuspenseQuery(options);
-  const invalidated =
-    useQueryClient().getQueryState(options.queryKey)?.isInvalidated ?? false;
+  const invalidated = useIsInvalidated(options.queryKey);
   let content: ReactNode;
   if (isRefetchError) {
     content = (

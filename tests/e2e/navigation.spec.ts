@@ -6,7 +6,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import type { rpcRouter } from "@/server/orpc/router.server";
 
@@ -35,6 +35,16 @@ const ownerClient = async (
   return createORPCClient<RouterClient<typeof rpcRouter>>(
     new RPCLink({ origin: baseURL, url: "/api/rpc", headers: { cookie } })
   );
+};
+
+// locator.press focuses programmatically; this proves Tab reaches the target.
+const openByTab = async (page: Page, target: Locator) => {
+  await expect(target).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(target).toBeFocused({ timeout: 50 });
+  }).toPass({ intervals: [0], timeout: 15_000 });
+  await page.keyboard.press("Enter");
 };
 
 test("owner opens All Items from the Library and finds each Active Item once with its Collection context", async ({
@@ -87,9 +97,10 @@ test("owner opens All Items from the Library and finds each Active Item once wit
   const navigation = page.getByRole("navigation", {
     name: "Library navigation",
   });
-  await navigation
-    .getByRole("link", { name: "All Items", exact: true })
-    .press("Enter");
+  await openByTab(
+    page,
+    navigation.getByRole("link", { name: "All Items", exact: true })
+  );
   await expect(
     page.getByRole("heading", { name: "All Items", exact: true })
   ).toBeVisible();
@@ -211,9 +222,10 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   const navigation = page.getByRole("navigation", {
     name: "Library navigation",
   });
-  await page
-    .getByRole("link", { name: space.name, exact: true })
-    .press("Enter");
+  await openByTab(
+    page,
+    page.getByRole("link", { name: space.name, exact: true })
+  );
   await expect(page).toHaveURL(`/collections/${space.id}`);
   await expect(
     page.getByRole("heading", { name: space.name, exact: true })
@@ -223,14 +235,27 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     page.getByRole("button", { name: "New Collection" })
   ).toBeFocused();
 
-  await page
+  const childLink = page
     .getByRole("region", { name: "Collections", exact: true })
-    .getByRole("link", { name: child.name, exact: true })
-    .press("Enter");
+    .getByRole("link", { name: child.name, exact: true });
+  await openByTab(page, childLink);
   await expect(page).toHaveURL(`/collections/${child.id}`);
   await expect(
     page.getByRole("heading", { name: child.name, exact: true })
   ).toBeFocused();
+
+  await openByTab(
+    page,
+    page
+      .getByRole("navigation", { name: "breadcrumb" })
+      .getByRole("link", { name: space.name, exact: true })
+  );
+  await expect(page).toHaveURL(`/collections/${space.id}`);
+  await expect(
+    page.getByRole("heading", { name: space.name, exact: true })
+  ).toBeFocused();
+  await openByTab(page, childLink);
+  await expect(page).toHaveURL(`/collections/${child.id}`);
 
   const scopedSearch = page.getByRole("button", {
     name: "Search this Collection",
@@ -250,7 +275,7 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     name: "Search",
     exact: true,
   });
-  await globalSearch.press("Enter");
+  await openByTab(page, globalSearch);
   await expect(input).toBeFocused();
   await expect(
     search.getByRole("combobox", { name: "Collection", exact: true })
@@ -266,16 +291,18 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     page.getByRole("heading", { name: record.title, exact: true })
   ).toBeFocused();
 
-  await navigation
-    .getByRole("link", { name: "Inbox", exact: true })
-    .press("Enter");
+  await openByTab(
+    page,
+    navigation.getByRole("link", { name: "Inbox", exact: true })
+  );
   await expect(page).toHaveURL("/inbox");
   await expect(
     page.getByRole("heading", { name: "Inbox", exact: true })
   ).toBeFocused();
-  await navigation
-    .getByRole("link", { name: "Trash", exact: true })
-    .press("Enter");
+  await openByTab(
+    page,
+    navigation.getByRole("link", { name: "Trash", exact: true })
+  );
   await expect(page).toHaveURL("/trash");
   await expect(
     page.getByRole("heading", { name: "Trash", exact: true })

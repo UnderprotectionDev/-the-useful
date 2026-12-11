@@ -114,6 +114,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   ├── routes/
 │   │   ├── _owner/
 │   │   │   ├── agent-access.tsx
+│   │   │   ├── all-items.tsx
 │   │   │   ├── collections.$collectionId.tsx
 │   │   │   ├── inbox.tsx
 │   │   │   ├── index.tsx

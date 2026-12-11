@@ -1,4 +1,4 @@
-import { noop, useQuery, useQueryClient } from "@tanstack/react-query";
+import { noop, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { Search } from "lucide-react";
@@ -23,6 +23,7 @@ import {
   CollectionResults,
   ItemResults,
 } from "@/features/search/ui/components/search-results";
+import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 
 const SearchEmpty = ({ initial }: { initial: boolean }) => (
   <Empty className="border bg-card">
@@ -126,10 +127,7 @@ export const SearchView = ({
   const queryText = draft?.query === input.query ? draft.value : input.query;
   const options = searchQueryOptions(input);
   const result = useQuery({ ...options, enabled: hasSearchCriteria(input) });
-  // The result's isStale also covers age; only the cache state tells whether a
-  // write invalidated these rows.
-  const invalidated =
-    useQueryClient().getQueryState(options.queryKey)?.isInvalidated ?? false;
+  const invalidated = useIsInvalidated(options.queryKey);
   return (
     <section className="space-y-4">
       <Card className="gap-3 p-4">
