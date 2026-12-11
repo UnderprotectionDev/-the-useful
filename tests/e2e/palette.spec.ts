@@ -1,44 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import { createORPCClient } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
-import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import sharp from "sharp";
 
 import type { CaptureInput } from "@/features/items/schemas";
-import type { rpcRouter } from "@/server/orpc/router.server";
 
 import { test } from "./fixtures/browser";
-
-const ownerClient = async (
-  context: BrowserContext,
-  baseURL: string | undefined
-) => {
-  if (baseURL === undefined) {
-    throw new Error("Missing baseURL");
-  }
-  const cookie = execFileSync(
-    "bun",
-    [fileURLToPath(new URL("fixtures/owner-session.ts", import.meta.url))],
-    { encoding: "utf-8" }
-  );
-  const separator = cookie.indexOf("=");
-  await context.addCookies([
-    {
-      name: cookie.slice(0, separator),
-      value: cookie.slice(separator + 1),
-      url: baseURL,
-    },
-  ]);
-  return createORPCClient<RouterClient<typeof rpcRouter>>(
-    new RPCLink({ origin: baseURL, url: "/api/rpc", headers: { cookie } })
-  );
-};
+import { ownerClient } from "./fixtures/owner-client";
 
 const openPalette = async (page: Page) => {
   await expect(
@@ -112,7 +82,7 @@ test("owner opens the Palette, searches stored Content and opens Item and Collec
   await expect(dialog).toHaveCount(0);
 });
 
-test("Palette copies one exact unambiguous text or code block in two keyboard actions and excludes mixed and parameterized Content", async ({
+test("Palette copies exact unambiguous text or code in two keyboard actions, identifies mixed blocks and excludes parameterized Content", async ({
   page,
   context,
   baseURL,
@@ -138,6 +108,35 @@ test("Palette copies one exact unambiguous text or code block in two keyboard ac
         { kind: "text", text },
         { kind: "code", text: code },
       ],
+    },
+    {
+      title: `Text with file ${suffix}`,
+      content: [
+        { kind: "text", text },
+        { kind: "file", file: new File(["original"], "content.txt") },
+      ],
+    },
+    {
+      title: `Rich ${suffix}`,
+      content: {
+        document: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Bold", marks: [{ type: "bold" }] },
+                  { type: "hardBreak" },
+                  { type: "text", text: "  plain" },
+                ],
+              },
+            ],
+          },
+        },
+        files: [],
+      },
     },
     {
       title: `Parameterized ${suffix}`,
@@ -193,7 +192,32 @@ test("Palette copies one exact unambiguous text or code block in two keyboard ac
   };
   await verifyCopy(`Plain ${suffix}`, text);
   await verifyCopy(`Code ${suffix}`, code);
-  await verifyNoCopy(`Mixed ${suffix}`);
+  await verifyCopy(`Text with file ${suffix}`, text);
+  await verifyCopy(`Rich ${suffix}`, "Bold\n  plain");
+  const mixed = await select(`Mixed ${suffix}`);
+  const copyText = mixed.dialog.getByRole("button", {
+    name: "Copy text 1",
+    exact: true,
+  });
+  const copyCode = mixed.dialog.getByRole("button", {
+    name: "Copy code 2",
+    exact: true,
+  });
+  await expect(copyText).toBeEnabled();
+  await expect(copyCode).toBeEnabled();
+  await expect(mixed.copy).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(copyText).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(copyCode).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(mixed.dialog).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe(code);
   await verifyNoCopy(`Parameterized ${suffix}`);
   const { dialog, input } = await openPalette(page);
   await input.fill(`Plain ${suffix}`);
@@ -214,6 +238,16 @@ test("Palette copies one exact unambiguous text or code block in two keyboard ac
   await expect(dialog.getByRole("alert")).toContainText("Copy failed");
   await expect(dialog).toBeVisible();
   await expect(copy).toBeFocused();
+  const original = dialog.getByRole("textbox", { name: "Original text" });
+  await expect(original).toHaveValue(text);
+  await page.keyboard.press("Tab");
+  await expect(original).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(
+    await original.evaluate((element: HTMLTextAreaElement) =>
+      element.value.slice(element.selectionStart, element.selectionEnd)
+    )
+  ).toBe(text);
   expect(
     await page.evaluate(async () => await navigator.clipboard.readText())
   ).toBe(code);
@@ -304,4 +338,181 @@ test("Palette opens images, downloads original files and launches New Item in th
   await checkNewItem(collection.name);
   await page.goto("/");
   await checkNewItem("Inbox");
+});
+
+test("Palette reaches later same-named Collection matches and restores focus when reopening the current Collection", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const name = `Repeated ${suffix}`;
+  await Promise.all(
+    Array.from({ length: 25 }, async (_, i) => {
+      const parent = await client.collections.create({
+        name: `Parent ${i} ${suffix}`,
+        parentId: null,
+      });
+      await client.collections.create({ name, parentId: parent.id });
+    })
+  );
+  const first = await client.search.query({ query: name });
+  const second = await client.search.query({ query: name, page: 1 });
+  expect(first.collections).toHaveLength(24);
+  expect(second.collections).toHaveLength(1);
+  const [target] = second.collections;
+  if (target === undefined) {
+    throw new Error("Missing later Collection match");
+  }
+  await page.goto(`/collections/${target.collectionId}`);
+  const trigger = page.getByRole("link", { name: "All Items", exact: true });
+  await trigger.focus();
+  const { dialog, input } = await openPalette(page);
+  await input.fill(name);
+  const next = dialog.getByRole("option", { name: "Next page", exact: true });
+  await expect(next).toBeVisible();
+  await input.press("End");
+  await expect(next).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  const result = dialog.getByRole("option", {
+    name: new RegExp(target.path, "u"),
+  });
+  await expect(result).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(`/collections/${target.collectionId}`);
+  await expect(trigger).toBeFocused();
+});
+
+test("Palette keeps normalized overlength query validation recoverable", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill("\u0344".repeat(300));
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Search query is too long"
+  );
+  await expect(input).toBeFocused();
+  await input.fill("");
+  await expect(
+    dialog.getByText("Search your Library.", { exact: true })
+  ).toBeVisible();
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Palette handles held Mod+K and leaves another dialog's shortcut alone", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const modifier = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.down(modifier);
+  await page.keyboard.down("k");
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await expect(input).toBeFocused();
+  await page.keyboard.down("k");
+  await expect(input).toBeFocused();
+  await page.keyboard.up("k");
+  await page.keyboard.up(modifier);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await expect(capture).toBeVisible();
+  const title = capture.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toBeEnabled({ timeout: 15_000 });
+  await title.focus();
+  await expect(title).toBeFocused();
+  await title.evaluate((element) => {
+    element.addEventListener("keydown", (event) => {
+      if (event instanceof KeyboardEvent && event.key === "k") {
+        setTimeout(() => {
+          element.dataset.keyDefaultPrevented = String(event.defaultPrevented);
+        }, 0);
+      }
+    });
+  });
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(title).toHaveAttribute("data-key-default-prevented", "false");
+  await expect(capture).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(capture).toHaveCount(0);
+  await openPalette(page);
+});
+
+test("Palette hides invalidated cached results during a paused refresh", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Pause refresh ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Archived text" },
+    collectionIds: [],
+  });
+  await page.clock.install();
+  await page.goto(`/items/${record.id}`);
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const result = dialog.getByRole("option", {
+    name: new RegExp(`^${record.title}`, "u"),
+  });
+  await expect(result).toHaveAttribute("aria-selected", "true");
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toBeEnabled();
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "Archive Item" });
+  await confirmation
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(confirmation).toHaveCount(0);
+  await context.setOffline(true);
+  try {
+    await openPalette(page);
+    await input.fill(record.title);
+    await expect(dialog.getByText("Searching…", { exact: true })).toBeVisible();
+    // While offline and after the debounce has elapsed, the stale cached
+    // result must never become a selectable row or copy target.
+    await page.clock.runFor(250);
+    await expect(result).toHaveCount(0);
+    await expect(dialog.getByText("Searching…", { exact: true })).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
 });

@@ -60,6 +60,6 @@ jobs:
           bun test tests/integration/private-access.database.test.ts
           if [[ "$SUITE" == owner-e2e ]]; then
             PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/owner.json" bunx --no-install playwright test \
-              quick-capture.spec.ts edit-item.spec.ts collections.spec.ts browse.spec.ts navigation.spec.ts --workers=1 --trace=off --reporter=line,json
+              quick-capture.spec.ts edit-item.spec.ts collections.spec.ts browse.spec.ts navigation.spec.ts palette.spec.ts --workers=1 --trace=off --reporter=line,json
             jq -e '.stats.skipped == 0 and .stats.expected > 0' "$RUNNER_TEMP/owner.json"
           fi

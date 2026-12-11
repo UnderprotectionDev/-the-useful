@@ -4,35 +4,42 @@ import { useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import { Textarea } from "@/components/ui/textarea";
 import {
   assetNodes,
+  copyOriginal,
   DownloadContent,
-  quickCopyText,
+  quickCopyBlocks,
 } from "@/features/items/public";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const CopyAction = ({
   value,
+  label,
+  multiple,
   onCopied,
 }: {
   value: string;
+  label: string;
+  multiple: boolean;
   onCopied: () => void;
 }) => {
   const [failed, setFailed] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyOriginal(value);
     } catch {
       setFailed(true);
       return;
     }
-    toast.add({ title: "Copied", type: "success" });
     onCopied();
   };
   return (
     <div className="space-y-2">
+      {multiple && (
+        <p className="truncate text-xs whitespace-pre">{value.slice(0, 120)}</p>
+      )}
       <Button
         variant="outline"
         onClick={() => {
@@ -40,12 +47,19 @@ const CopyAction = ({
         }}
       >
         <CopyIcon aria-hidden="true" />
-        Copy
+        {multiple ? `Copy ${label}` : "Copy"}
       </Button>
       {failed && (
-        <p role="alert" className="text-destructive">
-          Copy failed. Try again or open the Item to copy manually.
-        </p>
+        <>
+          <p role="alert" className="text-destructive">
+            Copy failed. Try again or select the original text to copy manually.
+          </p>
+          <Textarea
+            aria-label={multiple ? `Original ${label}` : "Original text"}
+            readOnly
+            value={value}
+          />
+        </>
       )}
     </div>
   );
@@ -81,7 +95,7 @@ export const PaletteItemActions = ({
       />
     );
   }
-  if (result.isPending || (invalidated && result.isFetching)) {
+  if (result.isPending || (invalidated && result.fetchStatus !== "idle")) {
     return <output>Loading Content actions…</output>;
   }
   if (
@@ -90,15 +104,20 @@ export const PaletteItemActions = ({
   ) {
     return <p>This Item is no longer available in ordinary search.</p>;
   }
-  const text = quickCopyText(result.data.content);
+  const blocks = quickCopyBlocks(result.data.content);
   const assets = assetNodes(result.data.content);
   return (
     <div className="space-y-2">
-      {text === undefined ? (
-        <p>No quick copy for this Content</p>
-      ) : (
-        <CopyAction value={text} onCopied={onCopied} />
-      )}
+      {blocks.length === 0 && <p>No quick copy for this Content</p>}
+      {blocks.map(({ index, label, text }) => (
+        <CopyAction
+          key={index}
+          label={label}
+          value={text}
+          multiple={blocks.length > 1}
+          onCopied={onCopied}
+        />
+      ))}
       {assets.map(({ type, attrs }, index) => {
         const { assetId, filename, relativePath } = attrs;
         const label = relativePath ?? filename;

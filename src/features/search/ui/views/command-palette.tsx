@@ -1,9 +1,16 @@
-import { useHotkey } from "@tanstack/react-hotkeys";
+import { HotkeysProvider, useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { noop, useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { FileText, Folder, Plus } from "lucide-react";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Folder,
+  Plus,
+} from "lucide-react";
 import { useRef, useState } from "react";
+import type { ComponentProps } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
@@ -21,7 +28,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { hasActiveDialog } from "@/components/ui/dialog-state";
 import { InspectImage } from "@/features/items/public";
 import { searchQueryOptions } from "@/features/search/query-options";
 import { searchInput } from "@/features/search/schemas";
@@ -86,25 +92,32 @@ const PaletteResults = ({
   </>
 );
 
-const usePaletteSearchResults = (query: string) => {
+const emptySearchInput = searchInput.parse({});
+const usePaletteSearchResults = (draft: string, page: number) => {
+  const input = searchInput.safeParse({ query: draft, page });
+  const query = input.data?.query ?? "";
   const [debounced] = useDebouncedValue(query, { wait: 200 });
-  const options = searchQueryOptions(searchInput.parse({ query: debounced }));
-  const result = useQuery({
-    ...options,
-    enabled: debounced !== "" && debounced === query,
+  const options = searchQueryOptions({
+    ...(input.data ?? emptySearchInput),
+    query: debounced,
   });
+  const searching = input.success && query !== "";
+  const ready = searching && debounced === query;
+  const result = useQuery({ ...options, enabled: ready });
   const invalidated = useIsInvalidated(options.queryKey);
+  const failed = ready && result.isError;
   const pending =
-    query !== "" &&
-    (query !== debounced ||
+    searching &&
+    !failed &&
+    (!ready ||
       result.isPending ||
-      (invalidated && result.isFetching));
-  const entries =
-    query !== "" && !pending && !result.isError ? result.data : undefined;
+      (invalidated && result.fetchStatus !== "idle"));
   return {
-    entries,
+    entries: ready && !pending && !failed ? result.data : undefined,
+    initial: input.success && !searching,
+    invalid: !input.success,
     pending,
-    failed: !pending && query !== "" && result.isError,
+    failed,
     refetch: result.refetch,
   };
 };
@@ -116,17 +129,23 @@ const PaletteSearch = ({
   onNewItem,
   destination,
 }: {
-  onNavigate: () => void;
+  onNavigate: (differentTarget: boolean) => void;
   onClose: () => void;
   onOpenImage: (image: ImageTarget) => void;
   onNewItem: () => void;
   destination: string;
 }) => {
   const navigate = useNavigate();
+  const current = useParams({ strict: false });
   const [draft, setDraft] = useState("");
+  const [page, setPage] = useState(0);
   const [selection, setSelection] = useState("");
-  const query = draft.trim().normalize();
-  const { entries, pending, failed, refetch } = usePaletteSearchResults(query);
+  const { entries, initial, invalid, pending, failed, refetch } =
+    usePaletteSearchResults(draft, page);
+  const changePage = (nextPage: number) => {
+    setSelection("");
+    setPage(nextPage);
+  };
 
   const selectedItem = entries?.items.find(
     ({ id }) => selection === `item:${id}`
@@ -144,8 +163,12 @@ const PaletteSearch = ({
       >
         <CommandInput
           value={draft}
-          onValueChange={setDraft}
+          onValueChange={(value) => {
+            setDraft(value);
+            changePage(0);
+          }}
           maxLength={300}
+          aria-invalid={invalid}
           aria-label="Search Items and Collections"
           placeholder="Search Items and Collections"
         />
@@ -154,24 +177,62 @@ const PaletteSearch = ({
             <PaletteResults
               entries={entries}
               onCollection={(collectionId) => {
-                onNavigate();
-                navigate({
-                  to: "/collections/$collectionId",
-                  params: { collectionId },
-                }).catch(noop);
+                const differentTarget = current.collectionId !== collectionId;
+                onNavigate(differentTarget);
+                if (differentTarget) {
+                  navigate({
+                    to: "/collections/$collectionId",
+                    params: { collectionId },
+                  }).catch(noop);
+                }
               }}
               onItem={(itemId) => {
-                onNavigate();
-                navigate({ to: "/items/$itemId", params: { itemId } }).catch(
-                  noop
-                );
+                const differentTarget = current.itemId !== itemId;
+                onNavigate(differentTarget);
+                if (differentTarget) {
+                  navigate({ to: "/items/$itemId", params: { itemId } }).catch(
+                    noop
+                  );
+                }
               }}
             />
+          )}
+          {entries && (page > 0 || entries.hasNext) && (
+            <CommandGroup heading={`Page ${page + 1}`}>
+              {page > 0 && (
+                <CommandItem
+                  value="page:previous"
+                  onSelect={() => {
+                    changePage(page - 1);
+                  }}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  Previous page
+                </CommandItem>
+              )}
+              {entries.hasNext && (
+                <CommandItem
+                  value="page:next"
+                  onSelect={() => {
+                    changePage(page + 1);
+                  }}
+                >
+                  <ChevronRight aria-hidden="true" />
+                  Next page
+                </CommandItem>
+              )}
+            </CommandGroup>
           )}
         </CommandList>
       </Command>
       <div className="space-y-2 px-4 pb-4 text-sm text-muted-foreground">
-        {query === "" && <p>Search your Library.</p>}
+        {initial && <p>Search your Library.</p>}
+        {invalid && (
+          <p role="alert" className="text-destructive">
+            Search query is too long. Enter at most 300 characters after
+            normalization.
+          </p>
+        )}
         {pending && <output>Searching…</output>}
         {failed && (
           <RetryAlert
@@ -184,9 +245,6 @@ const PaletteSearch = ({
         {entries &&
           entries.items.length === 0 &&
           entries.collections.length === 0 && <p>No results</p>}
-        {entries?.hasNext === true && (
-          <p>More matches available. Refine your search.</p>
-        )}
         {selectedItem && (
           <PaletteItemActions
             key={selectedItem.id}
@@ -209,7 +267,12 @@ const PaletteSearch = ({
   );
 };
 
-export const CommandPalette = ({
+const paletteScope = "command-palette";
+type PaletteHandoff =
+  | { kind: "newItem" }
+  | { kind: "image"; target: ImageTarget };
+
+const PaletteDialog = ({
   destination,
   onNewItem,
 }: {
@@ -218,7 +281,7 @@ export const CommandPalette = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<ImageTarget | null>(null);
-  const afterClose = useRef<(() => void) | null>(null);
+  const [afterClose, setAfterClose] = useState<PaletteHandoff | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const navigating = useRef(false);
   useHotkey(
@@ -226,7 +289,7 @@ export const CommandPalette = ({
     () => {
       if (open) {
         setOpen(false);
-      } else if (!image && !afterClose.current && !hasActiveDialog()) {
+      } else {
         returnFocus.current =
           document.activeElement instanceof HTMLElement
             ? document.activeElement
@@ -235,10 +298,14 @@ export const CommandPalette = ({
         setOpen(true);
       }
     },
-    { ignoreDefaultPrevented: true }
+    {
+      enabled: !image && afterClose === null,
+      ignoreDefaultPrevented: true,
+      requireReset: true,
+    }
   );
-  const handoff = (action: () => void) => {
-    afterClose.current = action;
+  const handoff = (action: PaletteHandoff) => {
+    setAfterClose(action);
     setOpen(false);
   };
   return (
@@ -248,14 +315,18 @@ export const CommandPalette = ({
         onOpenChange={setOpen}
         onOpenChangeComplete={(next) => {
           if (!next) {
-            const action = afterClose.current;
-            afterClose.current = null;
-            action?.();
+            if (afterClose?.kind === "newItem") {
+              onNewItem();
+            } else if (afterClose?.kind === "image") {
+              setImage(afterClose.target);
+            }
+            setAfterClose(null);
           }
         }}
       >
         <DialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-0 sm:max-w-lg"
+          allowedHotkeyScopes={[paletteScope]}
           finalFocus={() =>
             navigating.current ? false : (returnFocus.current ?? true)
           }
@@ -270,18 +341,16 @@ export const CommandPalette = ({
             <PaletteSearch
               destination={destination}
               onNewItem={() => {
-                handoff(onNewItem);
+                handoff({ kind: "newItem" });
               }}
               onOpenImage={(target) => {
-                handoff(() => {
-                  setImage(target);
-                });
+                handoff({ kind: "image", target });
               }}
               onClose={() => {
                 setOpen(false);
               }}
-              onNavigate={() => {
-                navigating.current = true;
+              onNavigate={(differentTarget) => {
+                navigating.current = differentTarget;
                 setOpen(false);
               }}
             />
@@ -299,3 +368,9 @@ export const CommandPalette = ({
     </>
   );
 };
+
+export const CommandPalette = (props: ComponentProps<typeof PaletteDialog>) => (
+  <HotkeysProvider scope={paletteScope}>
+    <PaletteDialog {...props} />
+  </HotkeysProvider>
+);
