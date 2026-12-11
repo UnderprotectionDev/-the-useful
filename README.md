@@ -113,4 +113,4 @@ Item editing activates the lazy CodeMirror 6 source-file editor, the shared auto
 
 Ticket 30 adds the first Search route, scope and state filters, and paginated Collection/Item results using existing primitives. The client build measured 875,059 gzip bytes (approximately 854.5 KiB); the total gate is 856 KiB.
 
-Ticket 32 adds a paginated All Items route, keyboard route-focus management and a contextual New Item destination hint using existing primitives. The client build measured 878,749 gzip bytes (approximately 858.2 KiB); the total gate is 860 KiB.
+Ticket 32 adds a paginated All Items route, keyboard route-focus management and a contextual New Item destination hint using existing primitives. The client build measured 878,836 gzip bytes (approximately 858.2 KiB); the total gate is 860 KiB.
