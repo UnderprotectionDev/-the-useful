@@ -21,13 +21,16 @@ const CopyAction = ({
   multiple,
   onCopied,
 }: {
-  value: string;
+  value?: string;
   label: string;
   multiple: boolean;
   onCopied: () => void;
 }) => {
   const [failed, setFailed] = useState(false);
   const copy = async () => {
+    if (value === undefined) {
+      return;
+    }
     try {
       await copyOriginal(value);
     } catch {
@@ -40,6 +43,8 @@ const CopyAction = ({
     <div className="space-y-2">
       <Button
         variant="outline"
+        disabled={value === undefined}
+        focusableWhenDisabled
         onClick={() => {
           void copy();
         }}
@@ -52,7 +57,7 @@ const CopyAction = ({
           {value}
         </p>
       )}
-      {failed && (
+      {failed && value !== undefined && (
         <>
           <p role="alert" className="text-destructive">
             Copy failed. Try again or select the original text to copy manually.
@@ -98,36 +103,41 @@ export const PaletteItemActions = ({
       />
     );
   }
-  if (result.isPending || (invalidated && result.fetchStatus !== "idle")) {
-    return (
-      <div className="space-y-2">
-        <output className="sr-only">Loading Content actions…</output>
-        <Skeleton className="h-8 w-20" aria-hidden="true" />
-        <Skeleton className="h-3 w-4/5" aria-hidden="true" />
-        <Skeleton className="h-3 w-2/3" aria-hidden="true" />
-      </div>
-    );
-  }
+  const loading =
+    result.isPending || (invalidated && result.fetchStatus !== "idle");
   if (
-    result.data.lifecycle !== "active" ||
-    result.data.validity === "deprecated"
+    !loading &&
+    (result.data.lifecycle !== "active" ||
+      result.data.validity === "deprecated")
   ) {
     return <p>This Item is no longer available in ordinary search.</p>;
   }
-  const blocks = quickCopyBlocks(result.data.content);
-  const assets = assetNodes(result.data.content);
+  // The placeholder keeps the first Copy button mounted and focusable, so Tab
+  // during loading lands on it instead of New Item.
+  const blocks = loading
+    ? [{ label: "", text: undefined }]
+    : quickCopyBlocks(result.data.content);
+  const assets = loading ? [] : assetNodes(result.data.content);
   return (
     <div className="space-y-2">
       {blocks.length === 0 && <p>No quick copy for this Content</p>}
-      {blocks.map(({ index, label, text }) => (
+      {blocks.map(({ label, text }, position) => (
         <CopyAction
-          key={index}
+          // eslint-disable-next-line react/no-array-index-key
+          key={position}
           label={label}
           value={text}
           multiple={blocks.length > 1}
           onCopied={onCopied}
         />
       ))}
+      {loading && (
+        <>
+          <output className="sr-only">Loading Content actions…</output>
+          <Skeleton className="h-3 w-4/5" aria-hidden="true" />
+          <Skeleton className="h-3 w-2/3" aria-hidden="true" />
+        </>
+      )}
       {assets.map(({ type, attrs }, index) => {
         const { assetId, filename, relativePath } = attrs;
         const label = relativePath ?? filename;

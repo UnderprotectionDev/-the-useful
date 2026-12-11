@@ -281,7 +281,6 @@ const PaletteSearch = ({
             </Button>
           )}
         </div>
-        <p>↑ ↓ Navigate · Enter Open · Tab Actions · Esc Close</p>
       </div>
     </>
   );
@@ -302,7 +301,6 @@ const PaletteDialog = ({
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<ImageTarget | null>(null);
   const [afterClose, setAfterClose] = useState<PaletteHandoff | null>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
   const navigating = useRef(false);
   useHotkey(
     "Mod+K",
@@ -310,10 +308,6 @@ const PaletteDialog = ({
       if (open) {
         setOpen(false);
       } else {
-        returnFocus.current =
-          document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : null;
         navigating.current = false;
         setOpen(true);
       }
@@ -347,9 +341,7 @@ const PaletteDialog = ({
         <DialogContent
           className="top-[10dvh] max-h-[calc(90dvh-1rem)] translate-y-0 overflow-y-auto p-0 sm:max-w-lg"
           allowedHotkeyScopes={[paletteScope]}
-          finalFocus={() =>
-            navigating.current ? false : (returnFocus.current ?? true)
-          }
+          finalFocus={() => !navigating.current}
         >
           <DialogHeader className="sr-only">
             <DialogTitle>Command Palette</DialogTitle>

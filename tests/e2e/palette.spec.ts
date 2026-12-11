@@ -408,6 +408,49 @@ test("Palette opens the selected Item even while its Content actions are loading
   ).toBeVisible();
 });
 
+test("Tab then Enter during loading stays on Copy and copies once the Content arrives", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Copy before actions ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Copied after loading" },
+    collectionIds: [],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  try {
+    await expect(copy).toBeDisabled();
+    await input.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "New Item" })).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe("Copied after loading");
+});
+
 test("Palette opens images, downloads original files and launches New Item in the current Collection or Inbox", async ({
   page,
   context,

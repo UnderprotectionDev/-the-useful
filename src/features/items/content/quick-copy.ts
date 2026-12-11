@@ -1,23 +1,22 @@
 import type { ContentDocument } from "./schema";
-import { originalText } from "./serialization";
+import { containsNodeType, originalText } from "./serialization";
 
-// Each original text/code block is an independent copy target, never an
-// aggregate of a mixed Item. Template expansion belongs to the later phase.
-export const quickCopyBlocks = ({ doc }: ContentDocument) =>
-  doc.content.flatMap((node, index) => {
-    if (node.type !== "paragraph" && node.type !== "codeBlock") {
+// Glossary {{name}} / {{name:default}}; JSX such as style={{ color }} is not one.
+const templateVariable = /\{\{[^\s{}:]+(?: [^\s{}:]+)*(?::[^{}\n]*)?\}\}/u;
+
+// Prose is one copy target. Content with code or files is mixed: each block is
+// an independent target, never an aggregate. Template expansion comes later.
+export const quickCopyBlocks = ({ doc }: ContentDocument) => {
+  const mixed = containsNodeType(doc, "codeBlock", "image", "file");
+  return (mixed ? doc.content : [doc]).flatMap((node, index) => {
+    if (node.type === "image" || node.type === "file") {
       return [];
     }
     const text = originalText(node);
-    if (text.trim() === "" || /\{\{.*?\}\}/su.test(text)) {
+    if (text.trim() === "" || templateVariable.test(text)) {
       return [];
     }
-    return [
-      {
-        index,
-        label:
-          node.type === "paragraph" ? `text ${index + 1}` : `code ${index + 1}`,
-        text,
-      },
-    ];
+    const kind = node.type === "codeBlock" ? "code" : "text";
+    return [{ index, label: `${kind} ${index + 1}`, text }];
   });
+};
