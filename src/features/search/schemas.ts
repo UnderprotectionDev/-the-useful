@@ -3,6 +3,7 @@ import { z } from "zod";
 import { membershipReference } from "@/features/collections/schemas";
 import {
   itemDetail,
+  itemPageInput,
   itemSummary,
   itemTypes,
   stances,
@@ -21,7 +22,7 @@ export const searchInput = z.object({
   maturity: itemDetail.shape.maturity.optional(),
   validity: itemDetail.shape.validity.optional(),
   stance: z.enum(stances).optional(),
-  page: z.int().min(0).max(1_000_000).default(0),
+  page: itemPageInput.shape.page,
 });
 export type SearchInput = z.output<typeof searchInput>;
 

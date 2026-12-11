@@ -29,8 +29,8 @@ export const ArchiveItemDialog = ({
       description={
         <>
           Archive <strong className="wrap-anywhere">{title}</strong>? It will no
-          longer appear in Collections or Inbox, but its Content, files,
-          Memberships and Relationships will remain available in Archive.
+          longer appear in All Items, Collections or Inbox, but its Content,
+          files, Memberships and Relationships will remain available in Archive.
         </>
       }
     />

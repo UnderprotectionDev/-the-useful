@@ -1,3 +1,4 @@
+import { allItems } from "./server/all-items.server";
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
 import { inbox } from "./server/inbox.server";
@@ -27,6 +28,7 @@ export const items = {
   ...captureProcedures,
   detail,
   inbox,
+  allItems,
   archive,
   archived,
   restore,

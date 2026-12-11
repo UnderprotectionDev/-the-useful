@@ -1,7 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
-  ArrowLeft,
   FolderOpen,
   FolderPlus,
   Pencil,
@@ -9,11 +8,19 @@ import {
   Move,
   Search,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { PageColumns } from "@/components/layout/page-columns";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DialogTrigger } from "@/components/ui/dialog";
@@ -24,7 +31,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { collectionPath } from "@/features/collections/hierarchy";
+import {
+  collectionLineage,
+  collectionPath,
+} from "@/features/collections/hierarchy";
+import type { CollectionSummary } from "@/features/collections/schemas";
 import { CollectionGuidanceSection } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionItems } from "@/features/collections/ui/components/collection-items";
 import { CollectionTree } from "@/features/collections/ui/components/collection-tree";
@@ -67,6 +78,37 @@ const SpacesHeader = ({
   </div>
 );
 
+const CollectionBreadcrumb = ({
+  lineage,
+}: {
+  lineage: CollectionSummary[];
+}) => (
+  <Breadcrumb>
+    <BreadcrumbList>
+      {lineage.slice(0, -1).map((ancestor) => (
+        <Fragment key={ancestor.id}>
+          <BreadcrumbItem>
+            <BreadcrumbLink
+              render={
+                <Link
+                  to="/collections/$collectionId"
+                  params={{ collectionId: ancestor.id }}
+                />
+              }
+            >
+              {ancestor.name}
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+        </Fragment>
+      ))}
+      <BreadcrumbItem>
+        <BreadcrumbPage>{lineage.at(-1)?.name}</BreadcrumbPage>
+      </BreadcrumbItem>
+    </BreadcrumbList>
+  </Breadcrumb>
+);
+
 export const CollectionsView = ({
   collectionId,
 }: {
@@ -82,7 +124,6 @@ export const CollectionsView = ({
   const children = collections.filter(
     (entry) => entry.parentId === collectionId
   );
-  const parent = collections.find((entry) => entry.id === current?.parentId);
   if (collectionId !== undefined && !current) {
     return <p role="alert">Collection not found.</p>;
   }
@@ -96,20 +137,14 @@ export const CollectionsView = ({
     <section className="space-y-6">
       {current ? (
         <>
-          {parent && (
-            <Link
-              to="/collections/$collectionId"
-              params={{ collectionId: parent.id }}
-              className="inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
-              <span className="wrap-break-word">Back to {parent.name}</span>
-            </Link>
+          {current.parentId !== null && (
+            <CollectionBreadcrumb
+              lineage={collectionLineage(collections, current)}
+            />
           )}
           <PageHeader
             icon={FolderOpen}
             title={current.name}
-            description={collectionPath(collections, current)}
             badge={
               <Badge>
                 {current.parentId === null ? "Space" : "Collection"}

@@ -1,16 +1,23 @@
 import type { CollectionSummary } from "@/features/collections/schemas";
 
-export const collectionPath = (
+// From the Space down to the entry itself.
+export const collectionLineage = (
   collections: CollectionSummary[],
   entry: CollectionSummary
-): string => {
+): CollectionSummary[] => {
   const parent = collections.find(
     (candidate) => candidate.id === entry.parentId
   );
-  return parent
-    ? `${collectionPath(collections, parent)} / ${entry.name}`
-    : entry.name;
+  return parent ? [...collectionLineage(collections, parent), entry] : [entry];
 };
+
+export const collectionPath = (
+  collections: CollectionSummary[],
+  entry: CollectionSummary
+): string =>
+  collectionLineage(collections, entry)
+    .map(({ name }) => name)
+    .join(" / ");
 
 const isSelfOrDescendant = (
   collections: CollectionSummary[],

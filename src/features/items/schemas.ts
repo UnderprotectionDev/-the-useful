@@ -340,6 +340,17 @@ export const browseItemPage = z.object({
   hasNext: z.boolean(),
 });
 
+export const itemPageInput = z.object({
+  page: z.int().min(0).max(1_000_000).default(0),
+});
+const allItemSummary = browseItemSummary.extend({
+  memberships: membershipReference.array(),
+});
+export const allItemPage = browseItemPage.extend({
+  items: allItemSummary.array(),
+});
+export type AllItemSummary = z.infer<typeof allItemSummary>;
+
 export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
 
 // Relationship selection needs location context without expanding general discovery.

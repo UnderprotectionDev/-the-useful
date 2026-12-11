@@ -1,4 +1,5 @@
 export { CaptureBoundary } from "./ui/components/capture-boundary";
+export { ItemSummaryRow } from "./ui/components/item-summary-row";
 export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 
 export { DetailContent } from "./ui/components/content/detail-content";

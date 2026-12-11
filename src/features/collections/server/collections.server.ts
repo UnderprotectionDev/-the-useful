@@ -26,7 +26,7 @@ import {
   lockItem,
   touchItem,
 } from "@/features/items/public.server";
-import { browseItemPage } from "@/features/items/schemas";
+import { browseItemPage, itemPageInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import {
@@ -271,12 +271,7 @@ export const collections = {
       return saved;
     }),
   listItems: ownerProcedure
-    .input(
-      z.object({
-        id: collectionId,
-        page: z.int().min(0).max(1_000_000).default(0),
-      })
-    )
+    .input(z.object({ id: collectionId, page: itemPageInput.shape.page }))
     .output(browseItemPage.extend({ defaultView: collectionView }))
     .handler(async ({ context, input }) => {
       const ownerId = context.owner.id;
