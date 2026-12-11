@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { createRouterClient, isDefinedError, safe } from "@orpc/server";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
@@ -13,7 +17,7 @@ import sharp from "sharp";
 import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
-import { account, session, user, verification } from "@/db/schema/auth";
+import { account, apikey, session, user, verification } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
@@ -24,6 +28,7 @@ import type {
   ContentDocument,
 } from "@/features/items/schemas";
 import { getAuth } from "@/lib/auth/auth.server";
+import { handleMcpRequest } from "@/server/mcp/handler.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
 
@@ -236,12 +241,233 @@ const listCollectionItems = async (
   ];
 };
 
+const checkMcpPermission = async (
+  client: Client,
+  name: string,
+  allowed: boolean
+) => {
+  const result = await client.callTool({ name, arguments: {} });
+  if (allowed) {
+    expect(result.structuredContent).toEqual({ allowed: true });
+    expect(result.isError).not.toBe(true);
+  } else {
+    expect(result.isError).toBe(true);
+  }
+};
+
 describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
   "Owner Library",
   () => {
     let fixture: Awaited<ReturnType<typeof setupFixture>>;
     beforeAll(async () => {
       fixture = await setupFixture();
+    });
+    test("owner creates separate Agent connections and sees only saved metadata", async () => {
+      const { first, second } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const codex = await client.agentAccess.create({
+        name: "Contract Codex",
+        read: true,
+        create: false,
+      });
+      const claude = await client.agentAccess.create({
+        name: "Contract Claude Code",
+        read: false,
+        create: true,
+      });
+      expect(codex.connection.id).not.toBe(claude.connection.id);
+      expect(codex.credential !== claude.credential).toBe(true);
+      expect(codex.credential.length).toBeGreaterThan(32);
+      const connections = await fixture
+        .libraryClient(second.headers)
+        .agentAccess.list();
+      expect(connections.find(({ id }) => id === codex.connection.id)).toEqual(
+        codex.connection
+      );
+      expect(connections.find(({ id }) => id === claude.connection.id)).toEqual(
+        claude.connection
+      );
+      expect(JSON.stringify(connections).includes(codex.credential)).toBe(
+        false
+      );
+      expect(JSON.stringify(connections).includes(claude.credential)).toBe(
+        false
+      );
+      // Hash-only storage is a persistence invariant, not visible to an owner client.
+      const [stored] = await fixture.db
+        .select({
+          hash: apikey.key,
+          start: apikey.start,
+        })
+        .from(apikey)
+        .where(eq(apikey.id, codex.connection.id));
+      const digest = new Bun.CryptoHasher("sha256")
+        .update(codex.credential)
+        .digest("base64url");
+      expect(stored?.hash === digest).toBe(true);
+      expect(stored?.start).toBeNull();
+    });
+    test("connected MCP clients use only current independent permissions", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const codex = await owner.agentAccess.create({
+        name: "MCP Codex",
+        read: true,
+        create: false,
+      });
+      const claude = await owner.agentAccess.create({
+        name: "MCP Claude",
+        read: false,
+        create: true,
+      });
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const connect = async (client: Client, credential: string) => {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers: { Authorization: `Bearer ${credential}` } },
+          })
+        );
+      };
+      const reader = new Client({ name: "codex-contract", version: "1" });
+      const creator = new Client({ name: "claude-contract", version: "1" });
+      try {
+        await connect(reader, codex.credential);
+        await connect(creator, claude.credential);
+        const { tools } = await reader.listTools();
+        expect(tools).toHaveLength(2);
+        const names = tools.map(({ name }) => name);
+        expect(names).toContain("test_create");
+        expect(names).toContain("test_read");
+        await checkMcpPermission(reader, "test_read", true);
+        await checkMcpPermission(reader, "test_create", false);
+        await checkMcpPermission(creator, "test_read", false);
+        await checkMcpPermission(creator, "test_create", true);
+        await owner.agentAccess.update({
+          id: codex.connection.id,
+          read: false,
+          create: true,
+        });
+        await checkMcpPermission(reader, "test_read", false);
+        await checkMcpPermission(reader, "test_create", true);
+        await checkMcpPermission(creator, "test_create", true);
+        await owner.agentAccess.update({
+          id: codex.connection.id,
+          read: false,
+          create: false,
+        });
+        await checkMcpPermission(reader, "test_read", false);
+        await checkMcpPermission(reader, "test_create", false);
+      } finally {
+        await reader.close();
+        await creator.close();
+        await server.stop(true);
+      }
+    });
+    test("owner management requires a real owner session and MCP requires a connection", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const input = { name: "Boundary connection", read: true, create: false };
+      const { connection, credential } = await owner.agentAccess.create(input);
+      const agentHeaders = new Headers({
+        Authorization: `Bearer ${credential}`,
+        "x-api-key": credential,
+      });
+      const agent = fixture.libraryClient(agentHeaders);
+      const anonymous = fixture.libraryClient(new Headers());
+      const nonOwner = fixture.libraryClient(fixture.otherSession.headers);
+      const deniedOrigin = new Headers(first.headers);
+      deniedOrigin.set("Origin", "https://untrusted.example.test");
+      const crossOrigin = fixture.libraryClient(deniedOrigin);
+      const update = { id: connection.id, read: false, create: true };
+      const denials = await Promise.all(
+        [agent, anonymous, nonOwner].map(
+          async (client) =>
+            await Promise.all([
+              safe(client.agentAccess.list()),
+              safe(client.agentAccess.create(input)),
+              safe(client.agentAccess.update(update)),
+            ])
+        )
+      );
+      expect(denials).toMatchObject([
+        [
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+        ],
+        [
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+        ],
+        [
+          { error: { code: "FORBIDDEN" } },
+          { error: { code: "FORBIDDEN" } },
+          { error: { code: "FORBIDDEN" } },
+        ],
+      ]);
+      expect(await safe(crossOrigin.agentAccess.list())).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(await safe(crossOrigin.agentAccess.create(input))).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(await safe(crossOrigin.agentAccess.update(update))).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(await safe(agent.library.open())).toMatchObject({
+        error: { code: "UNAUTHORIZED" },
+      });
+      expect(
+        await fixture.configured.auth.api.getSession({ headers: agentHeaders })
+      ).toBeNull();
+      const connections = await owner.agentAccess.list();
+      expect(connections.find(({ id }) => id === connection.id)).toEqual(
+        connection
+      );
+
+      const base = serverEnv.BETTER_AUTH_URL;
+      for (const [endpoint, method] of [
+        ["list", "GET"],
+        ["get", "GET"],
+        ["create", "POST"],
+        ["update", "POST"],
+        ["delete", "POST"],
+      ] as const) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Public plugin endpoints must all be absent.
+        const response = await fixture.configured.auth.handler(
+          new Request(new URL(`/api/auth/api-key/${endpoint}`, base), {
+            method,
+            headers: first.headers,
+          })
+        );
+        expect(response.status).toBe(404);
+      }
+      const mcpUrl = new URL("/api/mcp", base);
+      const responses = await Promise.all([
+        handleMcpRequest(new Request(mcpUrl)),
+        handleMcpRequest(new Request(mcpUrl, { headers: first.headers })),
+        handleMcpRequest(
+          new Request(mcpUrl, {
+            headers: { Authorization: "Bearer invalid-synthetic-credential" },
+          })
+        ),
+        handleMcpRequest(
+          new Request(mcpUrl, {
+            headers: {
+              Authorization: `Bearer ${credential}`,
+              Origin: "https://untrusted.example.test",
+            },
+          })
+        ),
+      ]);
+      expect(responses.map(({ status }) => status)).toEqual([
+        401, 401, 401, 403,
+      ]);
     });
     test("migration keeps ordered legacy Content, metadata, memberships and original bytes", async () => {
       const { first } = await fixture.sessions();

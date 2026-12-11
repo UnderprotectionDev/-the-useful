@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Archive, Inbox, Layers, List, Search, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Cable,
+  Inbox,
+  Layers,
+  List,
+  Search,
+  Trash2,
+} from "lucide-react";
 
 import { DialogTrigger } from "@/components/ui/dialog";
 
@@ -40,6 +48,10 @@ export const LibraryTabs = () => (
     <Link to="/archive" className={tabClass}>
       <Archive aria-hidden="true" className="size-4" />
       Archive
+    </Link>
+    <Link to="/agent-access" className={tabClass}>
+      <Cable aria-hidden="true" className="size-4" />
+      Agent connections
     </Link>
     <Link to="/trash" className={tabClass}>
       <Trash2 aria-hidden="true" className="size-4" />

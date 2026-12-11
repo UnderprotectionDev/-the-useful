@@ -18,6 +18,9 @@ export default defineConfig({
     env: {
       PORT: String(port),
       HOST: "127.0.0.1",
+      ...(process.env.PRIVATE_ACCESS_TEST_DATABASE === "1"
+        ? { BETTER_AUTH_URL: baseURL }
+        : {}),
       NODE_ENV: development ? "development" : "production",
     },
     url: `${baseURL}/api/health`,

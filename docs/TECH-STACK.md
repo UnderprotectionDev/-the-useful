@@ -95,13 +95,16 @@ Lokal, Neon ve VPS için standart PostgreSQL arayüzü. Ortak domain araması, k
 | --- | --- |
 | Web auth | Better Auth 1.7.28 + `@better-auth/drizzle-adapter` + Google OAuth/OIDC |
 | Owner | Kontrollü ilk owner kaydı, sabit provider account ID ve owner ID denetimi; herkese açık signup, GitHub login, parola/SMTP yok |
-| Ajan erişimi | `@better-auth/api-key`; bağlantıya özgü, hash'lenmiş, iptal edilebilir key; `read` / `create` izinleri |
+| Ajan erişimi | `@better-auth/api-key` 1.7.28; bağlantıya özgü, hash'lenmiş, iptal edilebilir key; `read` / `create` izinleri |
 | MCP | `@modelcontextprotocol/server` 2.4.0 + `@orpc/mcp` 2.0.0-beta.53; `createMcpHandler`, Streamable HTTP |
 | Rate limit | `@orpc/ratelimit` 2.0.0-beta.53 + MemoryRateLimiter |
 
 - Saf veri tool'ları `McpRegistrar`; karışık text/image sonuçları doğrudan SDK content blokları. İlk gerçek istemciler Codex ve Claude Code.
 - Yetkilendirme ortak server servislerinde; `create` yalnızca atomik yeni kayıt, mevcut Space/koleksiyon altında alt koleksiyon ve aynı bağlantının el değmemiş Ham kaydını revizyon denetimiyle düzeltmeyi kapsar ([ADR-0003](adr/0003-ajan-yazma-siniri.md)). Ajan diğer kayıtları ve koleksiyonları değiştiremez/silemez, tutum ve durum belirleyemez, owner session oluşturamaz. Dosya erişimi aynı izin modeline uyar.
 - Ajan anahtar kotası ve uygulama rate limit'i ayrı. RPC/MCP/raw HTTP ortak limit politikası; tek instance bellek içi limiter, Redis yok. Sonlu, yenilenmeyen kota tükenince key kaydının silinebileceği dikkate alınır. OAuth ayarları ortam bazlı.
+- Ticket 34: Better Auth'un database-backed API key plugin'i `agent-connection` konfigürasyonunda Agent connection kimliğini, adını, owner referansını, hash'i ve bağımsız `library: [read, create]` izinlerini yönetir. `apikey` PostgreSQL tablosu owner FK ve benzersiz hash taşır; başlangıç karakterleri ve açık credential saklanmaz. Key ile session oluşturma kapalıdır. Plugin'in public yönetim yolları kapalı; owner oRPC create/list/update işlemleri plugin'in server API'lerini kullanır, create yalnız bir kez credential döndürür. Key başına 120 istek/60 saniye ve sonlu toplam kota yoktur; ortak uygulama limiter'ı bu ticket'ın test-only kapsamına eklenmedi.
+- Owner mutation'ları ve MCP isteği, varsa Origin'i yapılandırılmış `BETTER_AUTH_URL` origin'iyle ve browser Fetch Metadata ile doğrular. `/api/mcp` her HTTP isteğinde plugin'in güncel DB doğrulamasını ve owner bağını kontrol eder; stateless SDK handler'a yalnız o isteğin güncel scope'larıyla girilir. `test_read` / `test_create` saf veri Registrar test tool'larıdır, Library verisine dokunmazlar; gerçek keşif, yazma, medya ve revocation sonraki ticket'larda.
+- Web Agent connections (ticket 34): owner route ve doğrudan Library navigation Link; Query list cache/invalidation, TanStack Form + Zod taslak/validasyon/gönderim, shadcn Base UI Dialog/Checkbox. Credential Query cache, SSR payload veya URL'ye alınmaz; yalnız açık create/setup dialog'unun geçici React state'inde tutulur ve kapatıldığında bırakılır. İki gerçek istemci için environment referanslı HTTP Bearer setup ve normal client approval akışı açıklanır.
 
 ## Medya, dosyalar ve export
 

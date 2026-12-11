@@ -1,3 +1,4 @@
+import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
@@ -6,14 +7,18 @@ import { and, eq } from "drizzle-orm";
 import { getDatabase } from "@/db/client.server";
 import {
   account as accountTable,
+  apikey,
   session as sessionTable,
   user as userTable,
   verification as verificationTable,
 } from "@/db/schema/auth";
 import { getAuthConfig } from "@/env.server";
 
+export const agentKeyConfigId = "agent-connection";
+
 const schema = {
   account: accountTable,
+  apikey,
   session: sessionTable,
   user: userTable,
   verification: verificationTable,
@@ -54,6 +59,25 @@ const createAuth = (
     baseURL: config.BETTER_AUTH_URL,
     secret: config.BETTER_AUTH_SECRET,
     logger: { disabled: true },
+    // The owner RPC surface is the only public key-management interface.
+    disabledPaths: [
+      "/api-key/create",
+      "/api-key/get",
+      "/api-key/list",
+      "/api-key/update",
+      "/api-key/delete",
+    ],
+    plugins: [
+      apiKey({
+        configId: agentKeyConfigId,
+        requireName: true,
+        maximumNameLength: 80,
+        disableKeyHashing: false,
+        enableSessionForAPIKeys: false,
+        startingCharactersConfig: { shouldStore: false },
+        rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 120 },
+      }),
+    ],
     onAPIError: { errorURL: "/login?reason=denied" },
     socialProviders: {
       google: {
