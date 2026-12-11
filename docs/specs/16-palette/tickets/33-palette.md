@@ -6,10 +6,18 @@
 
 **Blocked by:** [32 — Kütüphane başlangıcı ve klavye gezinmesi](../../15-navigation/tickets/32-navigation.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Mod+K ile ortak arama açılır, Item veya Collection bulunur, klavyeyle açılır.
-- [ ] Doğru parametresiz sonuç odaktayken en fazla iki klavye eylemiyle doğru metin kopyalanır.
-- [ ] Görsel/dosya eylemine ve hızlı kayda Palette'ten ulaşılır.
+- [x] Mod+K ile ortak arama açılır, Item veya Collection bulunur, klavyeyle açılır.
+- [x] Doğru parametresiz sonuç odaktayken en fazla iki klavye eylemiyle doğru metin kopyalanır.
+- [x] Görsel/dosya eylemine ve hızlı kayda Palette'ten ulaşılır.
+
+
+## Implementation and verification
+
+- Owner kabuğunda Mod+K ile açılan Command Palette, Pacer ile geciktirilen ortak Search oRPC sorgusunu ve sunucu sayfalamasını kullanır. Collection tam yolları ve Item Membership'leriyle tekil kimlik korunur; cmdk seçim ve klavye gezinmesini, Router hedef açmayı, Base UI Dialog odak iadesini yönetir. Aynı hedef tekrar açıldığında açan kontrole odak döner. TanStack Hotkeys scope'ları diğer açık dialog'ların klavyesini korur ve tuş tekrarını engeller.
+- Uygun tek metin/kod bloğunda Tab + Enter ile özgün metin kopyalanır. Karma Content'te uygun bloklar ayrı hedeflerdir; belirsiz toplu kopyalama yoktur. Clipboard hatasında özgün metin Palette içinde seçilebilir. Parametreli blokların doldurulması Spec 29'a bırakıldı. Görsel inceleme ve indirme mevcut özel asset erişimini, New Item mevcut Collection/Inbox hedefini ve Capture akışını kullanır.
+- TDD ile gerçek owner route ve oRPC üzerinden yedi Playwright senaryosu eklendi: Item/Collection açma ve axe, tek ve karma blok kopyalama (whitespace, rich text, hata, parametreli blok), özgün görsel/dosya ve New Item hedefi, aynı adlı Collection'larda ikinci sayfa/odak, Unicode sorgu doğrulaması, modal kısayol kapsamı/tuş tekrarı ve duraklatılan geçersiz arama önbelleği. Authenticated CI listesine Palette testleri eklendi.
+- Standards (4 uyumsuzluk, 2 kod kokusu değerlendirmesi) ve Spec (5 bulgu) incelemelerindeki bulgular `cd0879e` ile giderildi. Bu kod commit'inde macOS ARM64, Bun 1.4.5, Node 24.23.0, izole PostgreSQL 16.15 ve bellek içi S3-compatible test endpoint'i ile `bun run verify` kesintisiz geçti: lint/format, typecheck, Knip, 100 Bun testi, production build, gzip bütçesi (912859 / 913408 byte), 72 production ve 72 development Playwright testi (Palette 7/7 her birinde), Storybook build, 139 interaction ve 37 browser regression testi. Actionlint ve offline zizmor da geçti. İlk implementer development koşusunun üç zaman aşımı son entegrasyon doğrulamasında tekrarlanmadı. PostgreSQL 18.7 CI, gerçek Google OAuth ve R2 kullanılmadı; yeni migration yok. Yeni Hotkeys bağımlılığı Tech Stack'te önceden seçilmiş sürüm 0.27.4'tür.

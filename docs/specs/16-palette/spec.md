@@ -1,6 +1,6 @@
 # Command Palette ile Klavyeden Bulma ve Kullanma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
