@@ -172,7 +172,10 @@ const PaletteSearch = ({
           aria-label="Search Items and Collections"
           placeholder="Search Items and Collections"
         />
-        <CommandList label="Palette results">
+        <CommandList
+          className="max-h-[min(18rem,40dvh)]"
+          label="Palette results"
+        >
           {entries && (
             <PaletteResults
               entries={entries}
@@ -233,7 +236,7 @@ const PaletteSearch = ({
             normalization.
           </p>
         )}
-        {pending && <output>Searching…</output>}
+        {pending && <output className="block">Searching…</output>}
         {failed && (
           <RetryAlert
             message="Unable to search. Try again."
@@ -245,13 +248,17 @@ const PaletteSearch = ({
         {entries &&
           entries.items.length === 0 &&
           entries.collections.length === 0 && <p>No results</p>}
-        {selectedItem && (
-          <PaletteItemActions
-            key={selectedItem.id}
-            itemId={selectedItem.id}
-            onCopied={onClose}
-            onOpenImage={onOpenImage}
-          />
+        {entries && entries.items.length > 0 && (
+          <div className="-mx-1 h-[min(8rem,25dvh)] overflow-y-auto px-1 py-0.5">
+            {selectedItem && (
+              <PaletteItemActions
+                key={selectedItem.id}
+                itemId={selectedItem.id}
+                onCopied={onClose}
+                onOpenImage={onOpenImage}
+              />
+            )}
+          </div>
         )}
         <Button
           variant="outline"
@@ -325,7 +332,7 @@ const PaletteDialog = ({
         }}
       >
         <DialogContent
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-0 sm:max-w-lg"
+          className="top-[10dvh] max-h-[calc(90dvh-1rem)] translate-y-0 overflow-y-auto p-0 sm:max-w-lg"
           allowedHotkeyScopes={[paletteScope]}
           finalFocus={() =>
             navigating.current ? false : (returnFocus.current ?? true)

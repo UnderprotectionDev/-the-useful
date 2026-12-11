@@ -253,6 +253,101 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
   ).toBe(code);
 });
 
+test("Palette result positions and New Item stay stable while hovering Items and loading Content actions", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const collection = await client.collections.create({
+    name: `Palette hover ${suffix}`,
+    parentId: null,
+  });
+  await client.items.capture({
+    title: `Text ${suffix}`,
+    content: { kind: "text", text: "Original text" },
+    collectionIds: [collection.id],
+  });
+  await client.items.capture({
+    title: `Files ${suffix}`,
+    content: Array.from({ length: 5 }, (_, index) => ({
+      kind: "file",
+      file: new File(["original"], `hover-${index}.txt`),
+    })),
+    collectionIds: [collection.id],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 600, height: 520 });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(suffix);
+  const collectionOption = dialog.getByRole("option", {
+    name: new RegExp(`^${collection.name}`, "u"),
+  });
+  const item = dialog.getByRole("option", {
+    name: new RegExp(`^Text ${suffix}`, "u"),
+  });
+  const create = dialog.getByRole("button", { name: "New Item", exact: true });
+  await collectionOption.hover();
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  await expect(item).toBeVisible();
+  const initial = await Promise.all([
+    input.boundingBox(),
+    item.boundingBox(),
+    create.boundingBox(),
+  ]);
+  const expectStablePositions = async () => {
+    const positions = await Promise.all([
+      input.boundingBox(),
+      item.boundingBox(),
+      create.boundingBox(),
+    ]);
+    expect(positions).toEqual(initial);
+    await expect(item).toHaveAttribute("aria-selected", "true");
+  };
+  try {
+    await item.hover();
+    await expect(dialog.getByText("Loading Content actions…")).toBeVisible();
+    await expectStablePositions();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toBeEnabled();
+  await expectStablePositions();
+  const files = dialog.getByRole("option", {
+    name: new RegExp(`^Files ${suffix}`, "u"),
+  });
+  await files.hover();
+  const lastDownload = dialog.getByRole("button", {
+    name: "Download hover-4.txt",
+  });
+  await expect(lastDownload).toBeEnabled();
+  await expect(files).toHaveAttribute("aria-selected", "true");
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await item.boundingBox()).toEqual(initial[1]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+  // Long action lists scroll independently, without moving the search results.
+  await lastDownload.scrollIntoViewIfNeeded();
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await item.boundingBox()).toEqual(initial[1]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+  await collectionOption.hover();
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+});
+
 test("Palette opens images, downloads original files and launches New Item in the current Collection or Inbox", async ({
   page,
   context,
