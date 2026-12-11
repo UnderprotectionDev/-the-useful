@@ -29,14 +29,14 @@ import {
 import { browseItemPage } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import {
+  collectionFields,
+  requireCollection,
+} from "./collection-lookup.server";
+import { descendants } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
 const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
-const collectionFields = {
-  id: collection.id,
-  name: collection.name,
-  parentId: collection.parentId,
-};
 const database = () => {
   const db = getDatabase();
   if (!db) {
@@ -98,17 +98,6 @@ const ensureInitialSpaces = async (ownerId: string) => {
   }
 };
 
-const requireCollection = async ({ tx, ownerId }: Hierarchy, id: string) => {
-  const [result] = await tx
-    .select(collectionFields)
-    .from(collection)
-    .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
-  if (!result) {
-    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
-  }
-  return result;
-};
-
 const requirePlacement = async (
   hierarchy: Hierarchy,
   parentId: string | null,
@@ -135,13 +124,6 @@ const requirePlacement = async (
     });
   }
 };
-
-const descendants = (ownerId: string, id: string) =>
-  sql`WITH RECURSIVE descendants(id) AS (
-    SELECT id FROM collection WHERE id = ${id} AND owner_id = ${ownerId}
-    UNION
-    SELECT c.id FROM collection c JOIN descendants d ON c.parent_id = d.id WHERE c.owner_id = ${ownerId}
-  )`;
 
 const isSelfOrDescendant = async (
   { tx, ownerId }: Hierarchy,

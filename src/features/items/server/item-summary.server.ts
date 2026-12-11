@@ -52,6 +52,25 @@ export const listActiveItemSummaries = async (
 
 // Only the selected page's lightweight fields and one private image reference
 // are returned. The Item owner retains responsibility for Active discovery.
+// Correlated with the outer Item row.
+export const itemPreviewAssetId = (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string
+) =>
+  sql<string | null>`(${db
+    .select({ id: asset.id })
+    .from(itemAsset)
+    .innerJoin(asset, eq(asset.id, itemAsset.assetId))
+    .where(
+      and(
+        eq(itemAsset.itemId, item.id),
+        eq(asset.ownerId, ownerId),
+        validatedImageAssetFilter
+      )
+    )
+    .orderBy(asset.id)
+    .limit(1)})`;
+
 export const browseActiveItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
@@ -67,19 +86,7 @@ export const browseActiveItemSummaries = async (
       description: sql<string | null>`left(${item.description}, 500)`,
       createdAt: item.createdAt,
       validity: item.validity,
-      previewAssetId: sql<string | null>`(${db
-        .select({ id: asset.id })
-        .from(itemAsset)
-        .innerJoin(asset, eq(asset.id, itemAsset.assetId))
-        .where(
-          and(
-            eq(itemAsset.itemId, item.id),
-            eq(asset.ownerId, ownerId),
-            validatedImageAssetFilter
-          )
-        )
-        .orderBy(asset.id)
-        .limit(1)})`,
+      previewAssetId: itemPreviewAssetId(db, ownerId),
     })
     .from(item)
     .where(discoveryScope(ownerId, "active", scope))

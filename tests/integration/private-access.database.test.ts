@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -4384,6 +4384,522 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
       expect(added.assetId).not.toBe(newId);
       expect(await download(added.assetId)).toEqual(addedBytes);
+    });
+    test("search finds stored text, code and metadata once across Memberships", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Search uniquecollection"
+      );
+      const captured = await client.items.capture({
+        title: "Search uniquetitle",
+        itemType: "Recipe",
+        tags: ["uniquetag"],
+        collectionIds: [design.id, child.id],
+        content: [
+          { kind: "text", text: "uniqueprose" },
+          {
+            kind: "code",
+            text: "const uniqueCode = true",
+            filename: "unique-inline.ts",
+          },
+          {
+            kind: "file",
+            file: new File(["text"], "uniqueattachment.txt", {
+              type: "text/plain",
+            }),
+          },
+        ],
+        sources: [{ document: "uniquesource" }],
+      });
+      await client.items.update({
+        id: captured.id,
+        revision: 0,
+        description: "uniquedescription",
+      });
+      const queries = [
+        "uniquetitle",
+        "uniquecollection",
+        "uniquetag",
+        "uniqueprose",
+        "uniqueCode",
+        "unique-inline.ts",
+        "uniqueattachment.txt",
+        "uniquesource",
+        "uniquedescription",
+        "iquepro",
+      ];
+      const results = await Promise.all(
+        queries.map(
+          async (query) =>
+            await client.search.query({ query, collectionId: design.id })
+        )
+      );
+      for (const result of results) {
+        expect(result.items.map(({ id }) => id)).toEqual([captured.id]);
+      }
+    });
+    test("search normalizes dotted Turkish I in titles and metadata while preserving English I and dotless ı", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const capture = async (title: string, tags: string[] = []) =>
+        await client.items.capture({
+          title,
+          tags,
+          content: { kind: "text", text: "Unicode search fixture" },
+          collectionIds: [],
+        });
+      const dotted = await capture("İstanbul");
+      const metadata = await capture("Metadata fixture", ["I\u0307stanbul"]);
+      const english = await capture("INDEXABLE");
+      const dotless = await capture("ıstanbul");
+      const ids = async (query: string) => {
+        const result = await client.search.query({ query });
+        return result.items.map(({ id }) => id);
+      };
+      expect(await ids("istanbul")).toEqual([dotted.id, metadata.id]);
+      expect(await ids("istan")).toContain(dotted.id);
+      expect(await ids("istan")).toContain(metadata.id);
+      expect(await ids("istan")).not.toContain(dotless.id);
+      expect(await ids("İSTANBUL")).toEqual([dotted.id, metadata.id]);
+      expect(await ids("indexable")).toEqual([english.id]);
+      expect(await ids("ıstanbul")).toEqual([dotless.id]);
+    });
+    test("search returns validated image previews and excludes stored file bodies and unsaved page text", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const record = await client.items.capture({
+        title: "Search preview fixture",
+        content: [
+          {
+            kind: "file",
+            file: new File(
+              [Uint8Array.of(0, 255), "binarybodyonly"],
+              "binaryfilenameonly.bin"
+            ),
+          },
+          {
+            kind: "file",
+            file: new File(["textbodyonly"], "textfilenameonly.txt"),
+          },
+          {
+            kind: "image",
+            file: new File([legacyImageBytes], "preview.png"),
+          },
+        ],
+        collectionIds: [],
+      });
+      const image = assetReferences(record.content).find(
+        ({ mediaType }) => mediaType === "image/png"
+      );
+      if (!image || !("assetId" in image)) {
+        throw new Error("Missing captured image");
+      }
+      const result = await client.search.query({
+        query: "textfilenameonly.txt",
+      });
+      expect(
+        result.items.map(({ id, previewAssetId }) => ({ id, previewAssetId }))
+      ).toEqual([{ id: record.id, previewAssetId: image.assetId }]);
+      const url = "https://93.184.216.34/searchurlonly";
+      // Replace only the remote HTTP boundary: the real capture path reads
+      // the metadata from an HTML response, while the body is not persisted.
+      const remote = spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          "<title>remotetitleonly</title><body>remotebodyonly</body>",
+          { headers: { "Content-Type": "text/html" } }
+        )
+      );
+      try {
+        const link = await client.items.capture({
+          title: "Search link fixture",
+          content: { kind: "link", url },
+          collectionIds: [],
+        });
+        expect(link.sources).toEqual([
+          { url, metadata: { title: "remotetitleonly" } },
+        ]);
+        const [urlResult, metadataResult] = await Promise.all([
+          client.search.query({ query: "searchurlonly" }),
+          client.search.query({ query: "remotetitleonly" }),
+        ]);
+        for (const match of [urlResult, metadataResult]) {
+          expect(
+            match.items.map(({ id, previewAssetId }) => ({
+              id,
+              previewAssetId,
+            }))
+          ).toEqual([{ id: link.id, previewAssetId: null }]);
+        }
+        for (const excluded of await Promise.all(
+          [
+            "binarybodyonly",
+            "binaryfilenameonly",
+            "textbodyonly",
+            "remotebodyonly",
+          ].map(async (query) => await client.search.query({ query }))
+        )) {
+          expect(excluded).toEqual({
+            items: [],
+            collections: [],
+            hasNext: false,
+          });
+        }
+        expect(remote).toHaveBeenCalledTimes(1);
+      } finally {
+        remote.mockRestore();
+      }
+    });
+    test("search scopes direct Memberships and combines independent current-state filters", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Search filter subtree"
+      );
+      const root = await client.collections.create({
+        name: "Search isolated scope",
+        parentId: null,
+      });
+      const capture = async (
+        title: string,
+        collectionIds: string[],
+        itemType: "Recipe" | "Note" = "Recipe"
+      ) =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text: "filtertoken" },
+          collectionIds,
+          itemType,
+        });
+      const shared = await capture("Shared search result", [
+        design.id,
+        child.id,
+      ]);
+      const nested = await capture("Nested search result", [child.id]);
+      const outside = await capture("Outside scope", [root.id]);
+      const raw = await capture("Raw search result", [design.id], "Note");
+      const archived = await capture("Archived search result", [design.id]);
+      const deprecated = await capture("Deprecated search result", [design.id]);
+      const trashed = await capture("Trashed search result", [design.id]);
+      await client.items.archive({ id: archived.id });
+      await client.items.setValidity({
+        id: deprecated.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      await client.items.trash({ id: trashed.id });
+      await client.items.update({
+        id: shared.id,
+        revision: 0,
+        maturity: "reviewed",
+        stance: "rule",
+      });
+      const query = { query: "filtertoken", collectionId: design.id };
+      const scoped = await client.search.query(query);
+      expect(new Set(scoped.items.map(({ id }) => id))).toEqual(
+        new Set([shared.id, nested.id, raw.id])
+      );
+      const direct = await client.search.query({ ...query, directOnly: true });
+      expect(new Set(direct.items.map(({ id }) => id))).toEqual(
+        new Set([shared.id, raw.id])
+      );
+      const filtered = await client.search.query({
+        ...query,
+        itemType: "Recipe",
+        origin: "user",
+        maturity: "reviewed",
+        validity: "unspecified",
+        stance: "rule",
+      });
+      expect(filtered.items).toMatchObject([
+        {
+          id: shared.id,
+          maturity: "reviewed",
+          stance: "rule",
+          origin: "user",
+        },
+      ]);
+      expect(filtered.items[0]?.memberships.map((entry) => entry.path)).toEqual(
+        ["Design", "Design / Search filter subtree"]
+      );
+      const all = await client.search.query({ query: "filtertoken" });
+      expect(all.items.map(({ id }) => id)).toContain(outside.id);
+      const agentOnly = await client.search.query({
+        query: "filtertoken",
+        origin: "agent",
+      });
+      expect(agentOnly.items).toEqual([]);
+      const errors = await Promise.all([
+        safe(
+          client.search.query({
+            query: "filtertoken",
+            collectionId: crypto.randomUUID(),
+          })
+        ),
+        safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .search.query({ query: "filtertoken" })
+        ),
+        safe(
+          fixture
+            .libraryClient(new Headers())
+            .search.query({ query: "filtertoken" })
+        ),
+      ]);
+      expect(errors).toMatchObject([
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "UNAUTHORIZED" } },
+      ]);
+    });
+    test("search includes Archived and Deprecated independently, but never Trash", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const scope = await client.collections.create({
+        name: "History matrix",
+        parentId: null,
+      });
+      const child = await client.collections.create({
+        name: "History nested",
+        parentId: scope.id,
+      });
+      const capture = async (title: string, collectionIds = [scope.id]) =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text: "historymatrix" },
+          collectionIds,
+        });
+      const current = await capture("Current");
+      const archived = await capture("Archived", [scope.id, child.id]);
+      const deprecated = await capture("Deprecated", [child.id]);
+      const both = await capture("Archived and Deprecated");
+      const trash = await capture("Trashed");
+      const historicTrash = await capture("Trashed history");
+      await Promise.all(
+        [deprecated, both, historicTrash].map(
+          async ({ id }) =>
+            await client.items.setValidity({
+              id,
+              revision: 0,
+              validity: "deprecated",
+            })
+        )
+      );
+      await Promise.all(
+        [archived, both, historicTrash].map(async ({ id }) => {
+          await client.items.archive({ id });
+        })
+      );
+      await Promise.all(
+        [trash, historicTrash].map(async ({ id }) => {
+          await client.items.trash({ id });
+        })
+      );
+      const query = { query: "historymatrix", collectionId: scope.id };
+      const cases = [
+        {
+          filters: {},
+          expected: [current.id],
+        },
+        {
+          filters: { includeArchived: true },
+          expected: [current.id, archived.id],
+        },
+        {
+          filters: { includeDeprecated: true },
+          expected: [current.id, deprecated.id],
+        },
+        {
+          filters: { includeArchived: true, includeDeprecated: true },
+          expected: [current.id, archived.id, deprecated.id, both.id],
+        },
+        {
+          filters: {
+            includeArchived: true,
+            includeDeprecated: true,
+            directOnly: true,
+          },
+          expected: [current.id, archived.id, both.id],
+        },
+      ];
+      const results = await Promise.all(
+        cases.map(
+          async ({ filters }) =>
+            await client.search.query({ ...query, ...filters })
+        )
+      );
+      expect(
+        results.map(({ items }) => new Set(items.map(({ id }) => id)))
+      ).toEqual(cases.map(({ expected }) => new Set(expected)));
+      expect(results.map(({ items }) => items.length)).toEqual(
+        cases.map(({ expected }) => expected.length)
+      );
+      const globalResults = await Promise.all(
+        cases
+          .slice(0, 4)
+          .map(
+            async ({ filters }) =>
+              await client.search.query({ query: query.query, ...filters })
+          )
+      );
+      expect(
+        globalResults.map(({ items }) => new Set(items.map(({ id }) => id)))
+      ).toEqual(cases.slice(0, 4).map(({ expected }) => new Set(expected)));
+      const history = await client.search.query({
+        ...query,
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      // History switches widen the search, so Collection hits stay.
+      const named = { query: scope.name };
+      const plain = await client.search.query(named);
+      const widened = await client.search.query({
+        ...named,
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      expect(plain.collections).not.toEqual([]);
+      expect(widened.collections).toEqual(plain.collections);
+      const deprecatedOnly = await client.search.query({
+        ...query,
+        validity: "deprecated",
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      expect(new Set(deprecatedOnly.items.map(({ id }) => id))).toEqual(
+        new Set([deprecated.id, both.id])
+      );
+      const closedHistory = await client.search.query({
+        ...query,
+        validity: "deprecated",
+        includeArchived: true,
+      });
+      expect(closedHistory.items).toEqual([]);
+      expect(history.items.find(({ id }) => id === archived.id)).toMatchObject({
+        lifecycle: "archived",
+        validity: "unspecified",
+      });
+      expect(
+        history.items.find(({ id }) => id === deprecated.id)
+      ).toMatchObject({
+        lifecycle: "active",
+        validity: "deprecated",
+      });
+      expect(history.items.find(({ id }) => id === both.id)).toMatchObject({
+        lifecycle: "archived",
+        validity: "deprecated",
+      });
+    });
+    test("search pages are bounded and stable, reflect edits and Collection renames, and distinguish no matches", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const scope = await client.collections.create({
+        name: "Search paging collection",
+        parentId: null,
+      });
+      const captured = await Promise.all(
+        Array.from(
+          { length: 27 },
+          async (_, i) =>
+            await client.items.capture({
+              title: `Page record ${i}`,
+              collectionIds: [scope.id],
+              content: { kind: "text", text: "paginationword" },
+            })
+        )
+      );
+      const query = { query: "paginationword", collectionId: scope.id };
+      const firstPage = await client.search.query(query);
+      const secondPage = await client.search.query({ ...query, page: 1 });
+      expect(firstPage.items).toHaveLength(24);
+      expect(firstPage.hasNext).toBe(true);
+      expect(secondPage.items).toHaveLength(3);
+      expect(secondPage.hasNext).toBe(false);
+      expect(
+        new Set([...firstPage.items, ...secondPage.items].map(({ id }) => id))
+      ).toEqual(new Set(captured.map(({ id }) => id)));
+      expect(await client.search.query(query)).toEqual(firstPage);
+      const [record] = captured;
+      if (!record) {
+        throw new Error("Missing search fixture");
+      }
+      await client.items.update({
+        id: record.id,
+        revision: 0,
+        title: "Fresh uniquepaginationtitle",
+      });
+      const renamed = await client.search.query({
+        query: "uniquepaginationtitle",
+      });
+      expect(renamed.items.map(({ id }) => id)).toEqual([record.id]);
+      await client.collections.rename({
+        id: scope.id,
+        name: "Renamedsearchcollection",
+      });
+      const newCollection = await client.search.query({
+        query: "Renamedsearchcollection",
+      });
+      expect(newCollection.collections).toMatchObject([
+        {
+          collectionId: scope.id,
+          name: "Renamedsearchcollection",
+          path: "Renamedsearchcollection",
+        },
+      ]);
+      expect(newCollection.items).toHaveLength(24);
+      expect(
+        await client.search.query({ query: "Search paging collection" })
+      ).toEqual({ items: [], collections: [], hasNext: false });
+      expect(
+        await client.search.query({ query: "absolutelynomatches" })
+      ).toEqual({ items: [], collections: [], hasNext: false });
+    });
+    test("search preserves visible words across rich formatting and finds saved Source metadata", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const record = await client.items.capture({
+        title: "Rich formatting search",
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Örnek" },
+                    {
+                      type: "text",
+                      text: "bileşen",
+                      marks: [{ type: "bold" }],
+                    },
+                    { type: "text", text: " 100% unique" },
+                  ],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+        collectionIds: [],
+      });
+      const result = await client.search.query({ query: "örnekbileşen" });
+      expect(result.items.map(({ id }) => id)).toEqual([record.id]);
+      const literal = await client.search.query({ query: "%" });
+      expect(literal.items.map(({ id }) => id)).toContain(record.id);
+      const hidden = await client.search.query({ query: "Legacy source" });
+      expect(hidden.items).toEqual([]);
+      await client.items.unarchive({ id: legacyItemId });
+      const source = await client.search.query({
+        query: "Legacy source",
+        origin: "agent:Codex",
+      });
+      expect(source.items.map(({ id }) => id)).toContain(legacyItemId);
+      expect(await client.search.origins()).toContain("agent:Codex");
     });
   }
 );

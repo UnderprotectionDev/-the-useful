@@ -18,11 +18,11 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata.
+Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata. Search mevcut Library/Collection/Item ekranının üzerinde modal olarak açılır; genel giriş Library kapsamını, Search this Collection girişiyse o Collection'ı seçer. Escape ve Close modalı kapatır, sonuç açma hedef ekrana geçer. Sorgu, filtreler, sayfa ve modalın açık durumu URL'de saklanır.
 
 ### Durumlar
 
-- Loading, Error ve uzun içerik: ortak 17/DS desenleri.
+- Loading, Error ve uzun içerik: ortak 17/DS desenleri. Geçersiz kılınmış arama sonucu yenilenirken eski kayıtlar yerine Loading gösterilir.
 - Collection sonuçları da açılabilir; sorgu başlık, Collection adı, açıklama, Tag, saklanan metin/kod, metinsel dosya adı ve Source üzerinde çalışır. Boş sonuçta sorgu veya kapsam değiştirilebilir; erişim hatası boş sonuç değildir.
 
 **Spec:** [14-search](../../specs/14-search/spec.md).

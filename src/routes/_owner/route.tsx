@@ -8,19 +8,24 @@ import {
 
 import { LibraryTabs } from "@/components/layout/library-navigation";
 import { CaptureBoundary } from "@/features/items/public";
+import { searchModalParams } from "@/features/search/params";
+import { SearchBoundary } from "@/features/search/public";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
   return (
-    <CaptureBoundary collectionId={collectionId} toolbar={<LibraryTabs />}>
-      <Outlet />
-    </CaptureBoundary>
+    <SearchBoundary>
+      <CaptureBoundary collectionId={collectionId} toolbar={<LibraryTabs />}>
+        <Outlet />
+      </CaptureBoundary>
+    </SearchBoundary>
   );
 };
 
 export const Route = createFileRoute("/_owner")({
+  validateSearch: searchModalParams,
   headers: () => ({ "Cache-Control": "private, no-store" }),
   beforeLoad: async () => {
     try {

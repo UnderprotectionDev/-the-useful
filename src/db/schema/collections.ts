@@ -1,5 +1,8 @@
+import type { SQLWrapper } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   bigint,
+  index,
   pgEnum,
   pgTable,
   text,
@@ -11,8 +14,14 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { collectionViews } from "@/features/collections/schemas";
 
 import { user } from "./auth";
+import { searchText, searchVector } from "./search-expressions";
 
 export const collectionView = pgEnum("collection_view", collectionViews);
+
+export const collectionSearchDocument = (table: {
+  name: SQLWrapper;
+  description: SQLWrapper;
+}) => searchText(table.name, table.description);
 
 export const collection = pgTable(
   "collection",
@@ -32,6 +41,14 @@ export const collection = pgTable(
       .default(0),
   },
   (table) => [
+    index("collection_search_fts_idx").using(
+      "gin",
+      searchVector(collectionSearchDocument(table))
+    ),
+    index("collection_search_trgm_idx").using(
+      "gin",
+      sql`${collectionSearchDocument(table)} gin_trgm_ops`
+    ),
     unique("collection_sibling_name")
       .on(table.ownerId, table.parentId, table.name)
       .nullsNotDistinct(),

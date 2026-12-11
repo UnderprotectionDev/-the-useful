@@ -10,4 +10,5 @@ export const membershipQueryKeys = (itemId?: string) => [
   rpcQuery.items.inbox.key(),
   rpcQuery.items.relationshipTargets.key(),
   rpcQuery.collections.listItems.key(),
+  rpcQuery.search.key(),
 ];

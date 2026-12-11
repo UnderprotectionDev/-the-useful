@@ -4,3 +4,7 @@ export {
   membershipReferences,
   withoutMembership,
 } from "./server/memberships.server";
+
+export { descendants } from "./server/descendants.server";
+export { collectionPath } from "./hierarchy";
+export { requireCollection } from "./server/collection-lookup.server";

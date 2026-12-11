@@ -42,4 +42,7 @@ export const items = {
 };
 
 export { lockItem, touchItem } from "./server/item-record.server";
-export { browseActiveItemSummaries } from "./server/item-summary.server";
+export {
+  browseActiveItemSummaries,
+  itemPreviewAssetId,
+} from "./server/item-summary.server";

@@ -1,6 +1,6 @@
 # Kütüphanede Arama ve Geçmişi Bulma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

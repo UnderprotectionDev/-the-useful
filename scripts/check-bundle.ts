@@ -17,7 +17,7 @@ const sizes = await Promise.all(
 const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes Item detail and the shared lazy-loaded Shiki core, languages and syntax themes, plus lazy image inspection (Lightbox + Zoom) and the lazy shared Tiptap editor.
 // Includes the lazy CodeMirror source-file editor, Item edit autosave and Archive/Trash lifecycle views.
-const limit = 852 * 1024;
+const limit = 856 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

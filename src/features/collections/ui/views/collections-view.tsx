@@ -7,14 +7,16 @@ import {
   Pencil,
   Plus,
   Move,
+  Search,
 } from "lucide-react";
 import { useState } from "react";
 
 import { PageColumns } from "@/components/layout/page-columns";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DialogTrigger } from "@/components/ui/dialog";
 import {
   Empty,
   EmptyDescription,
@@ -128,6 +130,23 @@ export const CollectionsView = ({
             <span className="px-2 text-xs font-medium text-muted-foreground">
               Manage Collection
             </span>
+            <DialogTrigger
+              nativeButton={false}
+              render={
+                <Link
+                  to="."
+                  search={(previous) => ({
+                    ...previous,
+                    searchModal: { collectionId: current.id },
+                  })}
+                  resetScroll={false}
+                  className={buttonVariants({ variant: "ghost" })}
+                />
+              }
+            >
+              <Search aria-hidden="true" />
+              Search this Collection
+            </DialogTrigger>
             <Button
               variant="ghost"
               disabled={!hydrated}
