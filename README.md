@@ -114,3 +114,5 @@ Item editing activates the lazy CodeMirror 6 source-file editor, the shared auto
 Ticket 30 adds the first Search route, scope and state filters, and paginated Collection/Item results using existing primitives. The client build measured 875,059 gzip bytes (approximately 854.5 KiB); the total gate is 856 KiB.
 
 Ticket 32 adds a paginated All Items route, keyboard route-focus management and a contextual New Item destination hint using existing primitives. After reusing the registry Pagination composition, the client build measured 879,048 gzip bytes (approximately 858.4 KiB); the total gate is 860 KiB.
+
+Ticket 33 activates the installed shadcn Command (cmdk and Base UI Dialog), the documented TanStack Hotkeys shortcut and Pacer debounce. It shares Search, Item detail, Capture and the lazy image inspector; the client build measured 912,859 gzip bytes (approximately 891.5 KiB). The follow-up keeps download actions focusable while disabled and makes the existing multiple-file picker explicit; the measured total is 913,013 gzip bytes. The total asset budget remains 892 KiB.

@@ -10,7 +10,7 @@ import { LibraryTabs } from "@/components/layout/library-navigation";
 import { useRouteHeadingFocus } from "@/components/layout/route-focus";
 import { CaptureBoundary } from "@/features/items/public";
 import { searchModalParams } from "@/features/search/params";
-import { SearchBoundary } from "@/features/search/public";
+import { CommandPalette, SearchBoundary } from "@/features/search/public";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -19,7 +19,13 @@ const OwnerLayout = () => {
   useRouteHeadingFocus();
   return (
     <SearchBoundary>
-      <CaptureBoundary collectionId={collectionId} toolbar={<LibraryTabs />}>
+      <CaptureBoundary
+        collectionId={collectionId}
+        toolbar={<LibraryTabs />}
+        renderActions={({ destination, openNewItem }) => (
+          <CommandPalette destination={destination} onNewItem={openNewItem} />
+        )}
+      >
         <Outlet />
       </CaptureBoundary>
     </SearchBoundary>

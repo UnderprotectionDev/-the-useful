@@ -1,6 +1,6 @@
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
 import { ExternalLinkIcon, MaximizeIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
+import { InspectImage } from "./inspect-image";
 
 const CodeContent = ({
   node,
@@ -64,8 +65,6 @@ const CodeContent = ({
   );
 };
 
-const ImageInspector = lazy(async () => await import("./image-inspector"));
-
 const StoredImage = ({
   assetId,
   filename,
@@ -102,15 +101,13 @@ const StoredImage = ({
         Inspect image
       </Button>
       {inspecting && (
-        <Suspense fallback={<output>Opening image…</output>}>
-          <ImageInspector
-            assetId={assetId}
-            filename={filename}
-            onClose={() => {
-              setInspecting(false);
-            }}
-          />
-        </Suspense>
+        <InspectImage
+          assetId={assetId}
+          filename={filename}
+          onClose={() => {
+            setInspecting(false);
+          }}
+        />
       )}
     </div>
   );

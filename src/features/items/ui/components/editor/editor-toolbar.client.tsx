@@ -393,12 +393,16 @@ export const EditorToolbar = ({
                   .run();
               }}
             />
-            <ToolbarButton
-              label="Choose file"
-              icon={FilePlusIcon}
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
               disabled={disabled}
               onClick={chooseFile}
-            />
+            >
+              <FilePlusIcon aria-hidden="true" />
+              Choose files
+            </Button>
           </ToolbarGroup>
           <Separator orientation="vertical" className="h-5" />
           <ToolbarGroup>

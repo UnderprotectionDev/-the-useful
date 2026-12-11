@@ -1,0 +1,745 @@
+import { readFile } from "node:fs/promises";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import sharp from "sharp";
+
+import type { CaptureInput } from "@/features/items/schemas";
+
+import { test } from "./fixtures/browser";
+import { ownerClient } from "./fixtures/owner-client";
+
+const openPalette = async (page: Page) => {
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await expect(input).toBeFocused();
+  return { dialog, input };
+};
+
+test("owner opens the Palette, searches stored Content and opens Item and Collection results with the keyboard", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const collection = await client.collections.create({
+    name: `Palette Collection ${suffix}`,
+    parentId: null,
+  });
+  const record = await client.items.capture({
+    title: "Palette result",
+    content: { kind: "text", text: `stored-content-${suffix}` },
+    collectionIds: [collection.id],
+  });
+  await page.goto("/");
+  const trigger = page.getByRole("link", { name: "All Items", exact: true });
+  await trigger.focus();
+  const { dialog, input } = await openPalette(page);
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await openPalette(page);
+  await input.fill(`stored-content-${suffix}`);
+  const item = dialog.getByRole("option", { name: /Palette result/u });
+  await expect(item).toHaveAttribute("aria-selected", "true");
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toBeEnabled();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await input.press("Enter");
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(
+    page.getByRole("heading", { name: record.title, exact: true })
+  ).toBeFocused();
+  await openPalette(page);
+  await input.fill(collection.name);
+  const collectionOption = dialog.getByRole("option", {
+    name: new RegExp(`^${collection.name}`, "u"),
+  });
+  await expect(collectionOption).toBeVisible();
+  // The shared search also returns the Item via its Membership. Use arrows to
+  // select the Collection rather than focusing its DOM row directly.
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowDown");
+  await expect(item).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowUp");
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(page).toHaveURL(`/collections/${collection.id}`);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Palette copies exact unambiguous text or code in two keyboard actions, identifies mixed blocks and excludes parameterized Content", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const suffix = crypto.randomUUID();
+  const text = "  A reusable prompt.\nLeave  two spaces.  \n";
+  const code = "  const x = 1;\n\n";
+  const cases = [
+    { title: `Plain ${suffix}`, content: { kind: "text", text } },
+    {
+      title: `Code ${suffix}`,
+      content: { kind: "code", text: code, language: "typescript" },
+    },
+    {
+      title: `Mixed ${suffix}`,
+      content: [
+        { kind: "text", text },
+        { kind: "code", text: code },
+      ],
+    },
+    {
+      title: `Text with file ${suffix}`,
+      content: [
+        { kind: "text", text },
+        { kind: "file", file: new File(["original"], "content.txt") },
+      ],
+    },
+    {
+      title: `Rich ${suffix}`,
+      content: {
+        document: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Bold", marks: [{ type: "bold" }] },
+                  { type: "hardBreak" },
+                  { type: "text", text: "  plain" },
+                ],
+              },
+            ],
+          },
+        },
+        files: [],
+      },
+    },
+    {
+      title: `Parameterized ${suffix}`,
+      content: {
+        kind: "text",
+        text: "Write for {{audience:developers}} {{product}}",
+      },
+    },
+  ] satisfies { title: string; content: CaptureInput["content"] }[];
+  await Promise.all(
+    cases.map(
+      async ({ title, content }) =>
+        await client.items.capture({ title, content, collectionIds: [] })
+    )
+  );
+  await page.goto("/");
+  const select = async (title: string) => {
+    const { dialog, input } = await openPalette(page);
+    await input.fill(title);
+    await expect(
+      dialog.getByRole("option", { name: new RegExp(`^${title}`, "u") })
+    ).toHaveAttribute("aria-selected", "true");
+    return {
+      dialog,
+      input,
+      copy: dialog.getByRole("button", { name: "Copy", exact: true }),
+    };
+  };
+  const verifyCopy = async (title: string, expected: string) => {
+    const { dialog, copy } = await select(title);
+    await expect(copy).toBeEnabled();
+    const preview = dialog.getByText(expected, { exact: true });
+    await expect(preview).toBeVisible();
+    expect(await preview.textContent()).toBe(expected);
+    await page.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(async () => await navigator.clipboard.readText())
+      )
+      .toBe(expected);
+    await expect(page).toHaveURL("/");
+  };
+  const verifyNoCopy = async (title: string) => {
+    const { dialog, input, copy } = await select(title);
+    await expect(
+      dialog.getByText("No quick copy for this Content", { exact: true })
+    ).toBeVisible();
+    await expect(copy).toHaveCount(0);
+    await input.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+  };
+  await verifyCopy(`Plain ${suffix}`, text);
+  await verifyCopy(`Code ${suffix}`, code);
+  await verifyCopy(`Text with file ${suffix}`, text);
+  await verifyCopy(`Rich ${suffix}`, "Bold\n  plain");
+  const mixed = await select(`Mixed ${suffix}`);
+  const copyText = mixed.dialog.getByRole("button", {
+    name: "Copy text 1",
+    exact: true,
+  });
+  const copyCode = mixed.dialog.getByRole("button", {
+    name: "Copy code 2",
+    exact: true,
+  });
+  await expect(copyText).toBeEnabled();
+  await expect(copyCode).toBeEnabled();
+  await expect(mixed.copy).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(copyText).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(copyCode).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(mixed.dialog).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe(code);
+  await verifyNoCopy(`Parameterized ${suffix}`);
+  const { dialog, input } = await openPalette(page);
+  await input.fill(`Plain ${suffix}`);
+  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  await expect(copy).toBeEnabled();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () =>
+        await Promise.reject(
+          new DOMException("Clipboard denied", "NotAllowedError")
+        ),
+    });
+  });
+  await page.keyboard.press("Tab");
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Copy failed");
+  await expect(dialog).toBeVisible();
+  await expect(copy).toBeFocused();
+  const original = dialog.getByRole("textbox", { name: "Original text" });
+  await expect(original).toHaveValue(text);
+  await page.keyboard.press("Tab");
+  await expect(original).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(
+    await original.evaluate((element: HTMLTextAreaElement) =>
+      element.value.slice(element.selectionStart, element.selectionEnd)
+    )
+  ).toBe(text);
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe(code);
+});
+
+test("Palette result positions and New Item stay stable while hovering Items and loading Content actions", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const collection = await client.collections.create({
+    name: `Palette hover ${suffix}`,
+    parentId: null,
+  });
+  const record = await client.items.capture({
+    title: `Text ${suffix}`,
+    content: { kind: "text", text: "Original text" },
+    collectionIds: [collection.id],
+  });
+  await client.items.capture({
+    title: `Files ${suffix}`,
+    content: Array.from({ length: 5 }, (_, index) => ({
+      kind: "file",
+      file: new File(["original"], `hover-${index}.txt`),
+    })),
+    collectionIds: [collection.id],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 600, height: 520 });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(suffix);
+  const collectionOption = dialog.getByRole("option", {
+    name: new RegExp(`^${collection.name}`, "u"),
+  });
+  const item = dialog.getByRole("option", {
+    name: new RegExp(`^Text ${suffix}`, "u"),
+  });
+  const create = dialog.getByRole("button", { name: "New Item", exact: true });
+  await collectionOption.hover();
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  await expect(item).toBeVisible();
+  const initial = await Promise.all([
+    input.boundingBox(),
+    item.boundingBox(),
+    create.boundingBox(),
+  ]);
+  const expectStablePositions = async () => {
+    const positions = await Promise.all([
+      input.boundingBox(),
+      item.boundingBox(),
+      create.boundingBox(),
+    ]);
+    expect(positions).toEqual(initial);
+    await expect(item).toHaveAttribute("aria-selected", "true");
+  };
+  try {
+    await item.hover();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Loading Content actions…"
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Open Item", exact: true })
+    ).toBeEnabled();
+    await expectStablePositions();
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toBeEnabled();
+  await expect(
+    dialog.getByText("Original text", { exact: true })
+  ).toBeVisible();
+  await expectStablePositions();
+  const files = dialog.getByRole("option", {
+    name: new RegExp(`^Files ${suffix}`, "u"),
+  });
+  await files.hover();
+  const lastDownload = dialog.getByRole("button", {
+    name: "Download hover-4.txt",
+  });
+  await expect(lastDownload).toBeEnabled();
+  await expect(files).toHaveAttribute("aria-selected", "true");
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await item.boundingBox()).toEqual(initial[1]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+  // Long action lists scroll independently, without moving the search results.
+  await lastDownload.scrollIntoViewIfNeeded();
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await item.boundingBox()).toEqual(initial[1]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+  await collectionOption.hover();
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
+  expect(await input.boundingBox()).toEqual(initial[0]);
+  expect(await create.boundingBox()).toEqual(initial[2]);
+  await item.hover();
+  await dialog.getByRole("button", { name: "Open Item", exact: true }).click();
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(
+    page.getByRole("heading", { name: record.title, exact: true })
+  ).toBeVisible();
+});
+
+test("Palette opens the selected Item even while its Content actions are loading", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Open before actions ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Content from persisted Item" },
+    collectionIds: [],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  try {
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Loading Content actions…"
+    );
+    await dialog
+      .getByRole("button", { name: "Open Item", exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(
+    page.getByRole("heading", { name: record.title, exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("Content from persisted Item", { exact: true })
+  ).toBeVisible();
+});
+
+test("Tab then Enter during loading stays on Copy and copies once the Content arrives", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Copy before actions ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Copied after loading" },
+    collectionIds: [],
+  });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  try {
+    await expect(copy).toBeDisabled();
+    await input.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "New Item" })).toHaveCount(0);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(copy).toBeEnabled();
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe("Copied after loading");
+});
+
+test("Palette opens images, downloads original files and launches New Item in the current Collection or Inbox", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const collection = await client.collections.create({
+    name: `Palette capture ${suffix}`,
+    parentId: null,
+  });
+  const image = await sharp({
+    create: { width: 16, height: 16, channels: 3, background: "#ff3377" },
+  })
+    .png()
+    .toBuffer();
+  const bytes = Uint8Array.of(0, 255, 65, 13, 10);
+  const record = await client.items.capture({
+    title: `Palette media ${suffix}`,
+    content: [
+      {
+        kind: "image",
+        file: new File([image], "palette.png", { type: "image/png" }),
+      },
+      { kind: "file", file: new File([bytes], "palette.bin") },
+    ],
+    collectionIds: [collection.id],
+  });
+  await page.goto(`/collections/${collection.id}`);
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const openImage = dialog.getByRole("button", {
+    name: "Open image: palette.png",
+    exact: true,
+  });
+  await expect(openImage).toBeEnabled();
+  await input.press("Tab");
+  await expect(openImage).toBeFocused();
+  await page.keyboard.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Inspect palette.png" });
+  await expect(viewer).toBeVisible();
+  await expect(
+    viewer.getByRole("img", { name: "palette.png" })
+  ).toHaveJSProperty("naturalWidth", 16);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await openPalette(page);
+  await input.fill(record.title);
+  const downloadButton = dialog.getByRole("button", {
+    name: "Download palette.bin",
+    exact: true,
+  });
+  await expect(downloadButton).toBeEnabled();
+  const file = record.content.doc.content.find((node) => node.type === "file");
+  if (file?.type !== "file") {
+    throw new Error("Missing persisted file");
+  }
+  const release = Promise.withResolvers<undefined>();
+  let requests = 0;
+  await page.route(`**/api/assets/${file.attrs.assetId}`, async (route) => {
+    requests += 1;
+    await release.promise;
+    await route.continue();
+  });
+  const downloadPromise = page.waitForEvent("download");
+  await page.keyboard.press("Tab");
+  await expect(openImage).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Download palette.png", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(downloadButton).toBeFocused();
+  try {
+    await page.keyboard.press("Enter");
+    await expect(downloadButton).toBeDisabled();
+    await expect(downloadButton).toBeFocused();
+    await page.keyboard.press("Enter");
+  } finally {
+    release.resolve(undefined);
+  }
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("palette.bin");
+  expect([...(await readFile(await download.path()))]).toEqual([...bytes]);
+  await expect(downloadButton).toBeEnabled();
+  await expect(downloadButton).toBeFocused();
+  expect(requests).toBe(1);
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const checkNewItem = async (destination: string) => {
+    await openPalette(page);
+    const create = dialog.getByRole("button", {
+      name: "New Item",
+      exact: true,
+    });
+    await expect(create).toHaveAccessibleDescription(`Saves to ${destination}`);
+    await input.press("Tab");
+    await expect(create).toBeFocused();
+    await page.keyboard.press("Enter");
+    const capture = page.getByRole("dialog", { name: "New Item" });
+    await expect(capture).toBeVisible();
+    await expect(
+      capture.getByRole("checkbox", { name: destination, exact: true })
+    ).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(capture).toHaveCount(0);
+  };
+  await checkNewItem(collection.name);
+  await page.goto("/");
+  await checkNewItem("Inbox");
+});
+
+test("Palette reaches later same-named Collection matches and restores focus when reopening the current Collection", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const name = `Repeated ${suffix}`;
+  await Promise.all(
+    Array.from({ length: 25 }, async (_, i) => {
+      const parent = await client.collections.create({
+        name: `Parent ${i} ${suffix}`,
+        parentId: null,
+      });
+      await client.collections.create({ name, parentId: parent.id });
+    })
+  );
+  const first = await client.search.query({ query: name });
+  const second = await client.search.query({ query: name, page: 1 });
+  expect(first.collections).toHaveLength(24);
+  expect(second.collections).toHaveLength(1);
+  const [target] = second.collections;
+  if (target === undefined) {
+    throw new Error("Missing later Collection match");
+  }
+  await page.goto(`/collections/${target.collectionId}`);
+  const trigger = page.getByRole("link", { name: "All Items", exact: true });
+  await trigger.focus();
+  const { dialog, input } = await openPalette(page);
+  await input.fill(name);
+  const next = dialog.getByRole("option", { name: "Next page", exact: true });
+  await expect(next).toBeVisible();
+  await input.press("End");
+  await expect(next).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  const result = dialog.getByRole("option", {
+    name: new RegExp(target.path, "u"),
+  });
+  await expect(result).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(`/collections/${target.collectionId}`);
+  await expect(trigger).toBeFocused();
+});
+
+test("Palette keeps normalized overlength query validation recoverable", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill("\u0344".repeat(300));
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Search query is too long"
+  );
+  await expect(input).toBeFocused();
+  await input.fill("");
+  await expect(
+    dialog.getByText("Search your Library.", { exact: true })
+  ).toBeVisible();
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Palette handles held Mod+K and leaves another dialog's shortcut alone", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const modifier = process.platform === "darwin" ? "Meta" : "Control";
+  await page.keyboard.down(modifier);
+  await page.keyboard.down("k");
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await expect(input).toBeFocused();
+  await page.keyboard.down("k");
+  await expect(input).toBeFocused();
+  await page.keyboard.up("k");
+  await page.keyboard.up(modifier);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await expect(capture).toBeVisible();
+  const title = capture.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toBeEnabled({ timeout: 15_000 });
+  await title.focus();
+  await expect(title).toBeFocused();
+  await title.evaluate((element) => {
+    element.addEventListener("keydown", (event) => {
+      if (event instanceof KeyboardEvent && event.key === "k") {
+        setTimeout(() => {
+          element.dataset.keyDefaultPrevented = String(event.defaultPrevented);
+        }, 0);
+      }
+    });
+  });
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(title).toHaveAttribute("data-key-default-prevented", "false");
+  await expect(capture).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(capture).toHaveCount(0);
+  await openPalette(page);
+});
+
+test("Palette hides invalidated cached results during a paused refresh", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Pause refresh ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Archived text" },
+    collectionIds: [],
+  });
+  await page.clock.install();
+  await page.goto(`/items/${record.id}`);
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const result = dialog.getByRole("option", {
+    name: new RegExp(`^${record.title}`, "u"),
+  });
+  await expect(result).toHaveAttribute("aria-selected", "true");
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toBeEnabled();
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  const confirmation = page.getByRole("alertdialog", { name: "Archive Item" });
+  await confirmation
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
+  await expect(confirmation).toHaveCount(0);
+  await context.setOffline(true);
+  try {
+    await openPalette(page);
+    await input.fill(record.title);
+    await expect(dialog.getByText("Searching…", { exact: true })).toBeVisible();
+    // While offline and after the debounce has elapsed, the stale cached
+    // result must never become a selectable row or copy target.
+    await page.clock.runFor(250);
+    await expect(result).toHaveCount(0);
+    await expect(dialog.getByText("Searching…", { exact: true })).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
+});

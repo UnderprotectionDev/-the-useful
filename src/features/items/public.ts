@@ -8,3 +8,11 @@ export { PermanentDeleteDialog } from "./ui/components/permanent-delete-dialog";
 
 export { useInvalidateItemLifecycle } from "./hooks/use-invalidate-item-lifecycle";
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
+
+export { quickCopyBlocks } from "./content/quick-copy";
+export { assetNodes } from "./content/serialization";
+export {
+  copyOriginal,
+  DownloadContent,
+} from "./ui/components/content/detail-actions";
+export { InspectImage } from "./ui/components/content/inspect-image";

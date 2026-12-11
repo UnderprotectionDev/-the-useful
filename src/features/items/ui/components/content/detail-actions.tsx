@@ -4,17 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 
-const copyOriginal = async (value: string) => {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.add({ title: "Copied", type: "success" });
-  } catch {
-    toast.add({
-      title: "Copy failed",
-      description: "Select the original text to copy it manually.",
-      type: "error",
-    });
-  }
+export const copyOriginal = async (value: string) => {
+  await navigator.clipboard.writeText(value);
+  toast.add({ title: "Copied", type: "success" });
 };
 
 export const CopyContent = ({
@@ -28,7 +20,13 @@ export const CopyContent = ({
     variant="outline"
     aria-label={label}
     onClick={() => {
-      void copyOriginal(value);
+      copyOriginal(value).catch(() => {
+        toast.add({
+          title: "Copy failed",
+          description: "Select the original text to copy it manually.",
+          type: "error",
+        });
+      });
     }}
   >
     <CopyIcon aria-hidden="true" />
@@ -60,16 +58,20 @@ const downloadOriginal = async (assetId: string, filename: string) => {
 export const DownloadContent = ({
   assetId,
   filename,
+  label = filename,
 }: {
   assetId: string;
   filename: string;
+  label?: string;
 }) => {
   const [downloading, setDownloading] = useState(false);
   return (
     <Button
       variant="outline"
-      aria-label={`Download ${filename}`}
+      aria-label={`Download ${label}`}
+      aria-busy={downloading}
       disabled={downloading}
+      focusableWhenDisabled
       onClick={() => {
         setDownloading(true);
         void toast

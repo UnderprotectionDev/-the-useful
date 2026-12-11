@@ -1,41 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
 import { AxeBuilder } from "@axe-core/playwright";
-import { createORPCClient } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
-import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
-import type { BrowserContext, Locator, Page } from "@playwright/test";
-
-import type { rpcRouter } from "@/server/orpc/router.server";
+import type { Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
-
-const ownerClient = async (
-  context: BrowserContext,
-  baseURL: string | undefined
-) => {
-  if (baseURL === undefined) {
-    throw new Error("Missing baseURL");
-  }
-  const cookie = execFileSync(
-    "bun",
-    [fileURLToPath(new URL("fixtures/owner-session.ts", import.meta.url))],
-    { encoding: "utf-8" }
-  );
-  const separator = cookie.indexOf("=");
-  await context.addCookies([
-    {
-      name: cookie.slice(0, separator),
-      value: cookie.slice(separator + 1),
-      url: baseURL,
-    },
-  ]);
-  return createORPCClient<RouterClient<typeof rpcRouter>>(
-    new RPCLink({ origin: baseURL, url: "/api/rpc", headers: { cookie } })
-  );
-};
+import { ownerClient } from "./fixtures/owner-client";
 
 // locator.press focuses programmatically; this proves Tab reaches the target.
 const openByTab = async (page: Page, target: Locator) => {
