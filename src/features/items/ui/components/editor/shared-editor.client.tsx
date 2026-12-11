@@ -345,6 +345,10 @@ const SharedEditor = ({
           onZoom={setZoom}
         />
       )}
+      <p className="px-3 py-1.5 text-xs text-muted-foreground">
+        Some browsers paste only one file. Choose or drop multiple files
+        instead.
+      </p>
       <div
         className="relative"
         style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}

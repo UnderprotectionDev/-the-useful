@@ -310,11 +310,40 @@ test("Palette opens images, downloads original files and launches New Item in th
     exact: true,
   });
   await expect(downloadButton).toBeEnabled();
+  const file = record.content.doc.content.find((node) => node.type === "file");
+  if (file?.type !== "file") {
+    throw new Error("Missing persisted file");
+  }
+  const release = Promise.withResolvers<undefined>();
+  let requests = 0;
+  await page.route(`**/api/assets/${file.attrs.assetId}`, async (route) => {
+    requests += 1;
+    await release.promise;
+    await route.continue();
+  });
   const downloadPromise = page.waitForEvent("download");
-  await downloadButton.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(openImage).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Download palette.png", exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(downloadButton).toBeFocused();
+  try {
+    await page.keyboard.press("Enter");
+    await expect(downloadButton).toBeDisabled();
+    await expect(downloadButton).toBeFocused();
+    await page.keyboard.press("Enter");
+  } finally {
+    release.resolve(undefined);
+  }
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("palette.bin");
   expect([...(await readFile(await download.path()))]).toEqual([...bytes]);
+  await expect(downloadButton).toBeEnabled();
+  await expect(downloadButton).toBeFocused();
+  expect(requests).toBe(1);
   await input.press("Escape");
   await expect(dialog).toHaveCount(0);
   const checkNewItem = async (destination: string) => {

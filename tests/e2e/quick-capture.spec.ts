@@ -1239,6 +1239,88 @@ test("image clipboard paste opens capture and additional file paste stays in dia
   await expect(dialog).toHaveCount(0);
 });
 
+test("capture retains every pasted file and offers reliable multiple-file selection", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const editor = dialog.getByLabel("Content", { exact: true });
+  await expect(editor).toBeFocused();
+  await editor.evaluate((element, files) => {
+    const clipboardData = new DataTransfer();
+    for (const { filename, bytes, type } of files) {
+      clipboardData.items.add(
+        new File([Uint8Array.from(bytes)], filename, { type })
+      );
+    }
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }, samples);
+  await Promise.all(
+    samples.map(async ({ filename }) => {
+      await expect(dialog.getByText(filename, { exact: true })).toBeVisible();
+    })
+  );
+  await expect(
+    dialog.getByText(
+      "Some browsers paste only one file. Choose or drop multiple files instead.",
+      { exact: true }
+    )
+  ).toBeVisible();
+  const chosen = samples.map((sample) => ({
+    ...sample,
+    filename: `chosen-${sample.filename}`,
+  }));
+  const chooser = page.waitForEvent("filechooser");
+  await dialog
+    .getByRole("button", { name: "Choose files", exact: true })
+    .press("Enter");
+  const fileChooser = await chooser;
+  await fileChooser.setFiles(
+    chosen.map(({ filename, type, bytes }) => ({
+      name: filename,
+      mimeType: type,
+      buffer: Buffer.from(bytes),
+    }))
+  );
+  await Promise.all(
+    chosen.map(async ({ filename }) => {
+      await expect(dialog.getByText(filename, { exact: true })).toBeVisible();
+    })
+  );
+  const expected = [...samples, ...chosen];
+  const response = page.waitForResponse((result) =>
+    result.url().endsWith("/api/rpc/items/capture")
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const result = await response;
+  expect(result.ok()).toBe(true);
+  const stored = responseSchema.parse(await result.json()).json.content.doc
+    .content;
+  expect(stored.map(({ attrs }) => attrs.filename)).toEqual(
+    expected.map(({ filename }) => filename)
+  );
+  await Promise.all(
+    expected.map(async (sample, index) => {
+      const file = stored[index];
+      if (!file) {
+        throw new Error("Missing original attachment");
+      }
+      const downloaded = await page.request.get(
+        `/api/assets/${file.attrs.assetId}`
+      );
+      expect(downloaded.ok()).toBe(true);
+      expect([...(await downloaded.body())]).toEqual(sample.bytes);
+    })
+  );
+  await expect(dialog).toHaveCount(0);
+});
+
 for (const sample of samples) {
   test(`single ${sample.kind} drop saves original bytes`, async ({
     page,

@@ -69,7 +69,9 @@ export const DownloadContent = ({
     <Button
       variant="outline"
       aria-label={`Download ${label}`}
+      aria-busy={downloading}
       disabled={downloading}
+      focusableWhenDisabled
       onClick={() => {
         setDownloading(true);
         void toast
