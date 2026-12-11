@@ -21,7 +21,12 @@ export const PageHeader = ({
       </div>
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="min-w-0 text-h1 font-bold wrap-break-word">{title}</h1>
+          <h1
+            tabIndex={-1}
+            className="min-w-0 text-h1 font-bold wrap-break-word"
+          >
+            {title}
+          </h1>
           {badge}
         </div>
         {description !== undefined && description !== "" && (

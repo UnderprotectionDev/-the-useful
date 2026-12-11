@@ -68,6 +68,7 @@ export const useInvalidateItemLifecycle = (
       [
         ...refreshed,
         rpcQuery.items.inbox.key(),
+        rpcQuery.items.allItems.key(),
         rpcQuery.items.archived.key(),
         rpcQuery.items.relationshipTargets.key(),
         rpcQuery.collections.listItems.key(),

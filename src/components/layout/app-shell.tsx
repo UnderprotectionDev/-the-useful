@@ -41,7 +41,11 @@ export const AppShell = ({ children }: { children: ReactNode }) => (
         </nav>
       </div>
     </header>
-    <main id="main-content" className="mx-auto max-w-5xl px-6 py-14">
+    <main
+      tabIndex={-1}
+      id="main-content"
+      className="mx-auto max-w-5xl px-6 py-14"
+    >
       {children}
     </main>
   </div>

@@ -23,6 +23,14 @@ test("Inbox requires an owner session", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test("All Items requires an owner session", async ({ page }) => {
+  await page.goto("/all-items");
+  await expect(page).toHaveURL(/\/login/u);
+  await expect(
+    page.getByRole("heading", { name: "All Items", exact: true })
+  ).toHaveCount(0);
+});
+
 test("access denied and session expired are distinct sign-in states", async ({
   page,
 }) => {

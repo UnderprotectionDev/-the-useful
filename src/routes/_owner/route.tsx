@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 
 import { LibraryTabs } from "@/components/layout/library-navigation";
+import { useRouteHeadingFocus } from "@/components/layout/route-focus";
 import { CaptureBoundary } from "@/features/items/public";
 import { searchModalParams } from "@/features/search/params";
 import { SearchBoundary } from "@/features/search/public";
@@ -15,6 +16,7 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
+  useRouteHeadingFocus();
   return (
     <SearchBoundary>
       <CaptureBoundary collectionId={collectionId} toolbar={<LibraryTabs />}>

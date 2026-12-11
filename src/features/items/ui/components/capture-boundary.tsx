@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,6 +8,12 @@ import { useDropzone } from "react-dropzone";
 import { Button } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/ui/toast";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { collectionPath } from "@/features/collections/public";
+import {
   captureDefaults,
   captureDropzoneOptions,
   hasActiveDialog,
@@ -14,9 +21,10 @@ import {
 } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
+import { rpcQuery } from "@/lib/orpc/query";
 
 export const CaptureBoundary = ({
-  collectionId,
+  collectionId: routeCollectionId,
   toolbar,
   children,
 }: {
@@ -26,6 +34,17 @@ export const CaptureBoundary = ({
 }) => {
   const hydrated = useHydrated();
   const navigate = useNavigate();
+  const { data: collections } = useSuspenseQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const currentCollection = collections.find(
+    ({ id }) => id === routeCollectionId
+  );
+  const collectionId = currentCollection?.id;
+  const destination =
+    currentCollection === undefined
+      ? "Inbox"
+      : collectionPath(collections, currentCollection);
   const [draft, setDraft] = useState<CaptureDefaults | null>(null);
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
@@ -102,17 +121,27 @@ export const CaptureBoundary = ({
       >
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex">
           {toolbar}
-          <Button
-            className="col-start-2 row-start-1 transition-colors sm:order-last"
-            size="lg"
-            disabled={!hydrated}
-            onClick={() => {
-              setDraft(captureDefaults("", collectionId));
-            }}
-          >
-            <Plus aria-hidden="true" />
-            New Item
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  className="col-start-2 row-start-1 transition-colors sm:order-last"
+                  size="lg"
+                  aria-description={`Saves to ${destination}`}
+                  disabled={!hydrated}
+                  onClick={() => {
+                    setDraft(captureDefaults("", collectionId));
+                  }}
+                />
+              }
+            >
+              <Plus aria-hidden="true" />
+              New Item
+            </TooltipTrigger>
+            <TooltipContent role="tooltip">
+              Saves to {destination}
+            </TooltipContent>
+          </Tooltip>
           <span className="col-span-2 row-start-2 text-xs text-muted-foreground sm:ml-auto">
             Paste content or drop files anywhere here to capture.
           </span>

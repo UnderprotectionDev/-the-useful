@@ -74,7 +74,7 @@ export const itemPreviewAssetId = (
 export const browseActiveItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL,
+  scope: ((itemId: SQLWrapper) => SQL) | undefined,
   page: number
 ) => {
   const pageSize = 24;

@@ -1,8 +1,10 @@
 import { noop } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
 import { Search } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
+import { routeFocusTarget } from "@/components/layout/route-focus";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +21,16 @@ const owner = getRouteApi("/_owner");
 export const SearchBoundary = ({ children }: { children: ReactNode }) => {
   const { searchModal } = owner.useSearch();
   const navigate = useNavigate();
+  const pathname = useMatches({
+    select: (matches) => matches.at(-1)?.pathname,
+  });
+  const openingPath = useRef(pathname);
+  const isOpen = searchModal !== undefined;
+  useEffect(() => {
+    if (isOpen) {
+      openingPath.current = pathname;
+    }
+  }, [isOpen, pathname]);
 
   const setSearch = (next: SearchInput | undefined) => {
     navigate({
@@ -31,7 +43,7 @@ export const SearchBoundary = ({ children }: { children: ReactNode }) => {
 
   return (
     <Dialog
-      open={searchModal !== undefined}
+      open={isOpen}
       onOpenChange={(open) => {
         if (!open) {
           setSearch(undefined);
@@ -39,7 +51,12 @@ export const SearchBoundary = ({ children }: { children: ReactNode }) => {
       }}
     >
       {children}
-      <DialogContent className="flex max-h-[min(90dvh,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+      <DialogContent
+        className="flex max-h-[min(90dvh,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+        finalFocus={() =>
+          openingPath.current === pathname ? true : routeFocusTarget()
+        }
+      >
         <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
           <DialogTitle className="flex items-center gap-2">
             <Search aria-hidden="true" className="size-5" />
