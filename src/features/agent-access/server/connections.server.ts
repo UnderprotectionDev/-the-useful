@@ -5,6 +5,7 @@ import { getAuthConfig } from "@/env.server";
 import type { AgentConnection } from "@/features/agent-access/schemas";
 import {
   createConnectionInput,
+  revokeConnectionInput,
   updateConnectionInput,
 } from "@/features/agent-access/schemas";
 import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
@@ -52,7 +53,7 @@ export const agentAccess = {
       headers: context.request.headers,
       query: { configId: agentKeyConfigId },
     });
-    return apiKeys.map(summary);
+    return apiKeys.filter((key) => key.enabled).map(summary);
   }),
   create: connectionProcedure
     .input(createConnectionInput)
@@ -88,6 +89,27 @@ export const agentAccess = {
           },
         });
         return summary(key);
+      } catch (error) {
+        if (error instanceof APIError && error.status === "NOT_FOUND") {
+          throw new ORPCError("NOT_FOUND", { message: "Connection not found" });
+        }
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
+      }
+    }),
+  revoke: connectionProcedure
+    .input(revokeConnectionInput)
+    .handler(async ({ input, context }) => {
+      try {
+        // Retain the connection identity for Origin attribution, but never
+        // enable a revoked credential through the owner management API.
+        await requireAuth().updateApiKey({
+          body: {
+            configId: agentKeyConfigId,
+            keyId: input.id,
+            userId: context.owner.id,
+            enabled: false,
+          },
+        });
       } catch (error) {
         if (error instanceof APIError && error.status === "NOT_FOUND") {
           throw new ORPCError("NOT_FOUND", { message: "Connection not found" });

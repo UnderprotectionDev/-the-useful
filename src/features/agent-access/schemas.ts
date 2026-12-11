@@ -13,6 +13,8 @@ export const updateConnectionInput = connectionPermissions.extend({
   id: z.string().min(1),
 });
 
+export const revokeConnectionInput = updateConnectionInput.pick({ id: true });
+
 export type ConnectionPermissions = z.infer<typeof connectionPermissions>;
 export type AgentConnection = ConnectionPermissions & {
   id: string;

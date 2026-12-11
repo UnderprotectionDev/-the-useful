@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { createConnectionInput } from "@/features/agent-access/schemas";
 import type { AgentConnection } from "@/features/agent-access/schemas";
 import { ConnectionSetup } from "@/features/agent-access/ui/components/connection-setup";
+import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -234,6 +235,12 @@ export const ConnectionDialog = ({
                 </p>
               )}
               <DialogFooter>
+                {connection && (
+                  <RevokeConnectionDialog
+                    connection={connection}
+                    disabled={isSubmitting}
+                  />
+                )}
                 <DialogClose
                   render={
                     <Button

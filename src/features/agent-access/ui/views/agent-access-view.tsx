@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgentConnection } from "@/features/agent-access/schemas";
+import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import { ConnectionDialog } from "@/features/agent-access/ui/forms/connection-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -79,6 +80,7 @@ const ConnectionList = ({
           </ItemContent>
           <ItemActions>
             <ConnectionDialog connection={connection} />
+            <RevokeConnectionDialog connection={connection} label="Revoke" />
           </ItemActions>
         </Item>
       ))}

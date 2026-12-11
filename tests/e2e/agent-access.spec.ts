@@ -151,3 +151,114 @@ test("owner creates separate connections from navigation and changes live permis
     await client.close();
   }
 });
+
+test("owner confirms revocation of only the selected Agent connection and can retry a failed request", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  if (baseURL === undefined) {
+    throw new Error("Missing baseURL");
+  }
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const selected = await owner.agentAccess.create({
+    name: `Revoke Codex ${suffix}`,
+    read: true,
+    create: true,
+  });
+  const remaining = await owner.agentAccess.create({
+    name: `Keep Claude Code ${suffix}`,
+    read: true,
+    create: false,
+  });
+  const client = new Client({ name: "revoke-browser-contract", version: "1" });
+  const tool = { name: "test_read", arguments: {} };
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/api/mcp", baseURL), {
+        requestInit: {
+          headers: { Authorization: `Bearer ${selected.credential}` },
+        },
+      })
+    );
+    await page.goto("/agent-access");
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: selected.connection.name });
+    const other = page
+      .getByRole("listitem")
+      .filter({ hasText: remaining.connection.name });
+
+    await row.getByRole("button", { name: "Revoke", exact: true }).click();
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Revoke connection",
+    });
+    await expect(
+      confirmation.getByText(selected.connection.name, { exact: false })
+    ).toBeVisible();
+    await expect(
+      confirmation.getByRole("button", { name: "Cancel" })
+    ).toBeFocused();
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmation).not.toBeVisible();
+    const afterCancel = await client.callTool(tool);
+    expect(afterCancel.structuredContent).toEqual({ allowed: true });
+
+    await row.getByRole("button", { name: "Manage permissions" }).click();
+    const manage = page.getByRole("dialog", { name: "Manage permissions" });
+    await manage.getByRole("button", { name: "Revoke connection" }).click();
+    await expect(confirmation).toBeVisible();
+    await context.clearCookies();
+    await confirmation
+      .getByRole("button", { name: "Revoke connection", exact: true })
+      .click();
+    await expect(confirmation.getByRole("alert")).toHaveText(
+      "Unable to revoke the connection. Try again."
+    );
+    const afterFailure = await client.callTool(tool);
+    expect(afterFailure.structuredContent).toEqual({ allowed: true });
+
+    await ownerClient(context, baseURL);
+    const release = Promise.withResolvers<undefined>();
+    const started = Promise.withResolvers<undefined>();
+    await page.route("**/api/rpc/agentAccess/revoke", async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    });
+    try {
+      await confirmation
+        .getByRole("button", { name: "Revoke connection", exact: true })
+        .click();
+      await started.promise;
+      await expect(
+        confirmation.getByRole("button", { name: "Revoking…" })
+      ).toBeDisabled();
+      await expect(
+        confirmation.getByRole("button", { name: "Cancel" })
+      ).toBeDisabled();
+      await page.keyboard.press("Escape");
+      await expect(confirmation).toBeVisible();
+    } finally {
+      release.resolve(undefined);
+    }
+    await expect(confirmation).not.toBeVisible();
+    await expect(manage).not.toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(other.getByText("Read allowed")).toBeVisible();
+    await expect(other.getByText("Create disabled")).toBeVisible();
+    await expect(client.callTool(tool)).rejects.toMatchObject({
+      data: { status: 401 },
+    });
+    await page.reload();
+    await expect(row).toHaveCount(0);
+    await expect(other).toBeVisible();
+  } finally {
+    await client.close();
+  }
+});

@@ -367,6 +367,94 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await server.stop(true);
       }
     });
+    test("revocation denies new requests from a connected client without affecting another connection", async () => {
+      const { first, second } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const selected = await owner.agentAccess.create({
+        name: "Revoke selected",
+        read: true,
+        create: true,
+      });
+      const remaining = await owner.agentAccess.create({
+        name: "Revoke survivor",
+        read: true,
+        create: true,
+      });
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const connect = async (client: Client, credential: string) => {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers: { Authorization: `Bearer ${credential}` } },
+          })
+        );
+      };
+      const revoked = new Client({ name: "revocation-contract", version: "1" });
+      const survivor = new Client({ name: "survivor-contract", version: "1" });
+      try {
+        await connect(revoked, selected.credential);
+        await connect(survivor, remaining.credential);
+        await checkMcpPermission(revoked, "test_read", true);
+        await checkMcpPermission(revoked, "test_create", true);
+        await checkMcpPermission(survivor, "test_read", true);
+        await checkMcpPermission(survivor, "test_create", true);
+
+        await owner.agentAccess.revoke({ id: selected.connection.id });
+        const connections = await fixture
+          .libraryClient(second.headers)
+          .agentAccess.list();
+        expect(
+          connections.find(({ id }) => id === selected.connection.id)
+        ).toBeUndefined();
+        expect(
+          connections.find(({ id }) => id === remaining.connection.id)
+        ).toEqual(remaining.connection);
+
+        const unauthorized = {
+          status: "rejected",
+          reason: { data: { status: 401 } },
+        };
+        const denied = await Promise.allSettled([
+          revoked.callTool({ name: "test_read", arguments: {} }),
+          revoked.callTool({ name: "test_create", arguments: {} }),
+        ]);
+        expect(denied).toMatchObject([unauthorized, unauthorized]);
+        await checkMcpPermission(survivor, "test_read", true);
+        await checkMcpPermission(survivor, "test_create", true);
+        // An already-open permission form can submit stale edits, but it
+        // must never restore a revoked credential.
+        await safe(
+          owner.agentAccess.update({
+            id: selected.connection.id,
+            read: true,
+            create: true,
+          })
+        );
+        const [deniedAfterEdit] = await Promise.allSettled([
+          revoked.callTool({ name: "test_read", arguments: {} }),
+        ]);
+        expect(deniedAfterEdit).toMatchObject(unauthorized);
+        const reconnect = new Client({
+          name: "revoked-reconnect",
+          version: "1",
+        });
+        try {
+          const [deniedReconnect] = await Promise.allSettled([
+            connect(reconnect, selected.credential),
+          ]);
+          expect(deniedReconnect).toMatchObject(unauthorized);
+        } finally {
+          await reconnect.close();
+        }
+      } finally {
+        await revoked.close();
+        await survivor.close();
+        await server.stop(true);
+      }
+    });
     test("owner management requires a real owner session and MCP requires a connection", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);
@@ -390,6 +478,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               safe(client.agentAccess.list()),
               safe(client.agentAccess.create(input)),
               safe(client.agentAccess.update(update)),
+              safe(client.agentAccess.revoke({ id: connection.id })),
             ])
         )
       );
@@ -398,13 +487,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           { error: { code: "UNAUTHORIZED" } },
           { error: { code: "UNAUTHORIZED" } },
           { error: { code: "UNAUTHORIZED" } },
-        ],
-        [
-          { error: { code: "UNAUTHORIZED" } },
-          { error: { code: "UNAUTHORIZED" } },
           { error: { code: "UNAUTHORIZED" } },
         ],
         [
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+          { error: { code: "UNAUTHORIZED" } },
+        ],
+        [
+          { error: { code: "FORBIDDEN" } },
           { error: { code: "FORBIDDEN" } },
           { error: { code: "FORBIDDEN" } },
           { error: { code: "FORBIDDEN" } },
@@ -418,6 +510,27 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(await safe(crossOrigin.agentAccess.update(update))).toMatchObject({
         error: { code: "FORBIDDEN" },
+      });
+      expect(
+        await safe(crossOrigin.agentAccess.revoke({ id: connection.id }))
+      ).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      const crossSite = new Headers(first.headers);
+      crossSite.set("Sec-Fetch-Site", "cross-site");
+      expect(
+        await safe(
+          fixture
+            .libraryClient(crossSite)
+            .agentAccess.revoke({ id: connection.id })
+        )
+      ).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(
+        await safe(owner.agentAccess.revoke({ id: crypto.randomUUID() }))
+      ).toMatchObject({
+        error: { code: "NOT_FOUND" },
       });
       expect(await safe(agent.library.open())).toMatchObject({
         error: { code: "UNAUTHORIZED" },
