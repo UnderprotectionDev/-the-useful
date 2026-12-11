@@ -15,6 +15,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+} from "@/components/ui/pagination";
 import { ItemSummaryRow } from "@/features/items/public";
 import { validityLabels } from "@/features/items/schemas";
 import type { AllItemSummary } from "@/features/items/schemas";
@@ -57,40 +62,53 @@ const ItemList = ({ items }: { items: AllItemSummary[] }) => (
   </Card>
 );
 
-const Pagination = ({ page, hasNext }: { page: number; hasNext: boolean }) =>
+const AllItemsPagination = ({
+  page,
+  hasNext,
+}: {
+  page: number;
+  hasNext: boolean;
+}) =>
   (page > 0 || hasNext) && (
-    <nav
-      aria-label="All Items pagination"
-      className="flex items-center justify-between gap-3"
-    >
-      {page > 0 ? (
-        <Link
-          to="/all-items"
-          search={{ page: page - 1 }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          Previous page
-        </Link>
-      ) : (
-        <Button variant="outline" disabled>
-          Previous page
-        </Button>
-      )}
-      <output className="text-sm text-muted-foreground">Page {page + 1}</output>
-      {hasNext ? (
-        <Link
-          to="/all-items"
-          search={{ page: page + 1 }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          Next page
-        </Link>
-      ) : (
-        <Button variant="outline" disabled>
-          Next page
-        </Button>
-      )}
-    </nav>
+    <Pagination aria-label="All Items pagination">
+      <PaginationContent className="w-full justify-between gap-3">
+        <PaginationItem>
+          {page > 0 ? (
+            <Link
+              to="/all-items"
+              search={{ page: page - 1 }}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Previous page
+            </Link>
+          ) : (
+            <Button variant="outline" disabled>
+              Previous page
+            </Button>
+          )}
+        </PaginationItem>
+        <PaginationItem>
+          <output className="text-sm text-muted-foreground">
+            Page {page + 1}
+          </output>
+        </PaginationItem>
+        <PaginationItem>
+          {hasNext ? (
+            <Link
+              to="/all-items"
+              search={{ page: page + 1 }}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Next page
+            </Link>
+          ) : (
+            <Button variant="outline" disabled>
+              Next page
+            </Button>
+          )}
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 
 export const AllItemsView = ({ page }: { page: number }) => {
@@ -132,7 +150,7 @@ export const AllItemsView = ({ page }: { page: number }) => {
             </EmptyHeader>
           </Empty>
         )}
-        <Pagination page={page} hasNext={data.hasNext} />
+        <AllItemsPagination page={page} hasNext={data.hasNext} />
       </>
     );
   }

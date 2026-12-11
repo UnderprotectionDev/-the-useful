@@ -54,10 +54,13 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 | Galeri / liste | CSS Grid + React + Query sayfalama; gerekirse TanStack Virtual |
 | Görsel inceleme | Thumbnail, native `<img>`, fit-width; `yet-another-react-lightbox` 3.33.1 + Zoom, gerekirse Inline/Fullscreen |
 | Drag & drop | `@dnd-kit/react` + `@dnd-kit/helpers` 0.5.3 |
-| Koleksiyon navigasyonu | shadcn Sidebar + Collapsible + DnD Kit |
+| Collection navigasyonu | TanStack Router `Link` + shadcn Card ve semantik liste; Space kartları, Collection bağlantıları ve gezilebilir breadcrumb, [Shared Shell](design/pages/00-shared-shell.md) tasarımına göre |
+| Daraltılabilir Collection hiyerarşisi / sürükle-bırak | Daraltılabilir navigasyon ağacı gerektiğinde shadcn Sidebar + Collapsible; Collection taşıma eylemi sürükle-bırak gerektirdiğinde DnD Kit |
 | Dosya drop/paste | `react-dropzone` + `@tiptap/extension-file-handler` 3.35.0; ortak upload akışı |
 | Command Palette | shadcn Base Command (`cmdk` + Base UI Dialog), `Mod+K`, Pacer + Query/oRPC |
 | Resizable layout | `react-resizable-panels` + shadcn Resizable |
+
+- [Spec 15](specs/15-navigation/spec.md) temel route erişimi ve klavye odağıyla sınırlıdır. Space ve Collection'lar mevcut route bağlantılarıyla, kimlik ve yol korunarak açılır; daraltma ve sürükle-bırak bu erişim için gerekmez. Shared Shell'in Rail + Tabs yerleşimi ve breadcrumb ayrıntıları arayüz tasarımına aittir. Daraltılabilir ağaç veya sürükle-bırak gereksinimi geldiğinde yukarıdaki birincil bileşenler kullanılır. All Items sayfalamasında navigasyon yapısı shadcn Pagination bileşenlerinden, URL ve sayfa geçişleri TanStack Router'dan, sonuç ve önbellek Query'den gelir.
 
 - Tiptap Content v1: `{ version: 1, doc: { type: "doc", content: [...] } }`. Ortak `items/content/` Tiptap extension listesi, strict Zod node/mark/attribute sözleşmesi ve ProseMirror `nodeFromJSON().check()` doğrulamasını içerir. Paragraf/heading (1–6), bold/italic/underline/strike/inline code, textStyle ve highlight, textAlign, hard break, horizontal rule, blockquote, bullet/ordered/task list ve TableKit desteklenir. `textStyle` yalnız ortak preset font, boyut ve renkleri; highlight yalnız tanımlı paleti kabul eder. Paragraph/heading textAlign opsiyoneldir; eski v1 dokümanları geçerlidir. HTML paste bilinmeyen tipografi değerlerini güvenli varsayılana indirger, düz metin değişmez. Markdown taşınabilir olmayan font/size/color/underline/alignment sunumunu atlar, highlight ve divider temsil edilir; kanonik Content biçimi korunur. CodeBlock `language`, `filename`, `usage` (opsiyonel/null) taşır; eski metin tek paragraph/text, kod tek codeBlock/text node'una çevrilir, CRLF ve whitespace değiştirilmez. `linkBlock.attrs.url` açık Source adayı; `link.attrs.href` inline mark ve tek başına Source değildir. `image`/`file` atom node'ları: `assetId` (kalıcı UUID), `filename`, `mediaType`, `size`, opsiyonel `relativePath` ve `alt` (görsel alt metni). Kalıcı dokümanda geçici referans yoktur.
 - Salt okunur Detail, doğrulanmış aynı JSON şemasını `@tiptap/static-renderer/json/react` ve açık React node/mark mapping ile sunar; bu giriş noktası Editor/ProseMirror view runtime'ı içermez. Seçili rich text normal tarayıcı kopyalamasıyla alınır; özgün paragraph/code text string'i Copy hedefidir. Sınırlı Markdown serializer `@tiptap/static-renderer/pm/markdown` kullanır; 3.35.0 HTML text escaping, sabit code fence, ordered list start/nesting, task/asset node ve tablo hücresi satır sonu sınırlamaları için dar custom mapping (dinamik backtick fence, URL/asset referansları, task list ve literal text) ve özgün düz metin/asset serializer'ı ortak modüldedir; Markdown tam round-trip kaynak biçimi değildir.
@@ -171,7 +174,7 @@ Ortam verileri ayrıdır. Operational backup kullanıcı ZIP export'undan bağı
 | MemoryRateLimiter | `rate-limiter-flexible` (`RateLimiterMemory`) + oRPC middleware |
 | Shiki | `@tiptap/extension-code-block-lowlight` + `lowlight` |
 | Native CodeMirror React adaptörü | `@uiw/react-codemirror` |
-| Sidebar + DnD Kit | Headless Tree |
+| Sidebar + Collapsible + DnD Kit | Headless Tree (ancak gerekli etkileşimli hiyerarşi davranışı birincil bileşenlerle karşılanamıyorsa) |
 | Bun S3Client | `@aws-sdk/client-s3` |
 | HTMLRewriter / HTML render | Cheerio/open-graph-scraper (parse-only), gerekirse `sanitize-html` |
 | Tek arayüz dili | Paraglide JS; RPC/MCP ve kaynak URL'leri locale'den bağımsız |
