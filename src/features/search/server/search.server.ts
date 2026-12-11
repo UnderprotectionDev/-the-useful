@@ -22,14 +22,14 @@ import {
   searchVector,
   storedContentText,
 } from "@/db/schema/search-expressions";
-import { validatedImageAssetFilter } from "@/features/assets/public.server";
 import {
   collectionPath,
   descendants,
   membershipReferences,
   requireCollection,
 } from "@/features/collections/public.server";
-import { hasItemFilters } from "@/features/search/schemas";
+import { itemPreviewAssetId } from "@/features/items/public.server";
+import { hasItemValueFilters } from "@/features/search/schemas";
 import type { SearchInput, SearchResult } from "@/features/search/schemas";
 
 const pageSize = 24;
@@ -131,19 +131,7 @@ const itemResults = async (
       stance: item.stance,
       origin: item.origin,
       summary: sql<string>`left(${storedContentText(item.content)}, 300)`,
-      previewAssetId: sql<string | null>`(${tx
-        .select({ id: asset.id })
-        .from(itemAsset)
-        .innerJoin(asset, eq(asset.id, itemAsset.assetId))
-        .where(
-          and(
-            eq(itemAsset.itemId, item.id),
-            eq(asset.ownerId, ownerId),
-            validatedImageAssetFilter
-          )
-        )
-        .orderBy(asset.id)
-        .limit(1)})`,
+      previewAssetId: itemPreviewAssetId(tx, ownerId),
     })
     .from(item)
     .where(
@@ -209,7 +197,7 @@ const collectionResults = async (
   input: SearchInput
 ) => {
   // Item-only filters do not produce unrelated Collection hits.
-  if (!input.query || hasItemFilters(input)) {
+  if (!input.query || hasItemValueFilters(input)) {
     return { collections: [], hasNext: false };
   }
   const scope = scopeIds(ownerId, input);

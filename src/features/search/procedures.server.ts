@@ -1,9 +1,8 @@
 import { itemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { searchLibrary } from "./public.server";
 import { searchInput, searchResult } from "./schemas";
-import { listSearchOrigins } from "./server/search.server";
+import { listSearchOrigins, searchLibrary } from "./server/search.server";
 
 export const search = {
   origins: ownerProcedure

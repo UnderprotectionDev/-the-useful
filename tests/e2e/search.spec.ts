@@ -156,6 +156,31 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(item).toBeVisible();
 
+  // Age alone must not hide rows: refetch an expired, still valid search on
+  // window focus while its response is held.
+  const aged = Promise.withResolvers<undefined>();
+  await page.clock.install();
+  await page.clock.fastForward("01:00");
+  const agedRequest = page.waitForRequest(searchRpc);
+  await page.route(searchRpc, async (request) => {
+    await aged.promise;
+    await request.continue();
+  });
+  try {
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange"))
+    );
+    await agedRequest;
+    await expect(item).toBeVisible();
+    await expect(dialog.getByText("Searching…", { exact: true })).toHaveCount(
+      0
+    );
+  } finally {
+    aged.resolve(undefined);
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await page.clock.resume();
+
   // The same search is still cached when returning from a real UI mutation.
   // Invalidation must refresh it without waiting for the freshness window.
   await item.press("Enter");

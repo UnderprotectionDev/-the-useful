@@ -1,4 +1,4 @@
-import { noop, useQuery } from "@tanstack/react-query";
+import { noop, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { Search } from "lucide-react";
@@ -42,10 +42,12 @@ const SearchEmpty = ({ initial }: { initial: boolean }) => (
 
 const Results = ({
   result,
+  invalidated,
   input,
   onPage,
 }: {
   result: UseQueryResult<SearchResult>;
+  invalidated: boolean;
   input: SearchInput;
   onPage: (page: number) => void;
 }) => {
@@ -65,7 +67,7 @@ const Results = ({
   }
   // Invalidated results can still exist in Query's cache while a refresh is
   // pending. Never present those rows as current (especially after Trash).
-  if (result.isPending || (result.isStale && result.fetchStatus !== "idle")) {
+  if (result.isPending || (invalidated && result.fetchStatus !== "idle")) {
     return <output>Searching…</output>;
   }
   const { collections, items, hasNext } = result.data;
@@ -122,10 +124,12 @@ export const SearchView = ({
     null
   );
   const queryText = draft?.query === input.query ? draft.value : input.query;
-  const result = useQuery({
-    ...searchQueryOptions(input),
-    enabled: hasSearchCriteria(input),
-  });
+  const options = searchQueryOptions(input);
+  const result = useQuery({ ...options, enabled: hasSearchCriteria(input) });
+  // The result's isStale also covers age; only the cache state tells whether a
+  // write invalidated these rows.
+  const invalidated =
+    useQueryClient().getQueryState(options.queryKey)?.isInvalidated ?? false;
   return (
     <section className="space-y-4">
       <Card className="gap-3 p-4">
@@ -160,6 +164,7 @@ export const SearchView = ({
       </Card>
       <Results
         result={result}
+        invalidated={invalidated}
         input={input}
         onPage={(page) => {
           update({ page });

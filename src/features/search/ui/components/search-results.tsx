@@ -126,7 +126,7 @@ export const CollectionResults = ({
               <ItemDescription className="wrap-break-word">
                 {entry.path}
               </ItemDescription>
-              {entry.description !== null && entry.description !== "" && (
+              {entry.description !== "" && (
                 <ItemDescription className="wrap-break-word">
                   {entry.description}
                 </ItemDescription>

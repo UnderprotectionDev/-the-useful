@@ -4753,6 +4753,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         includeArchived: true,
         includeDeprecated: true,
       });
+      // History switches widen the search, so Collection hits stay.
+      const named = { query: scope.name };
+      const plain = await client.search.query(named);
+      const widened = await client.search.query({
+        ...named,
+        includeArchived: true,
+        includeDeprecated: true,
+      });
+      expect(plain.collections).not.toEqual([]);
+      expect(widened.collections).toEqual(plain.collections);
       const deprecatedOnly = await client.search.query({
         ...query,
         validity: "deprecated",

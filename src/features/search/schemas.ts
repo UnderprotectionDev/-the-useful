@@ -47,9 +47,8 @@ export const searchResult = z.object({
 });
 export type SearchResult = z.infer<typeof searchResult>;
 
-export const hasItemFilters = (input: SearchInput) =>
-  input.includeArchived ||
-  input.includeDeprecated ||
+// Value filters narrow to Items; history switches only widen the Item lifecycle.
+export const hasItemValueFilters = (input: SearchInput) =>
   [
     input.itemType,
     input.origin,
@@ -59,4 +58,7 @@ export const hasItemFilters = (input: SearchInput) =>
   ].some((value) => value !== undefined);
 
 export const hasSearchCriteria = (input: SearchInput) =>
-  input.query.length > 0 || hasItemFilters(input);
+  input.query.length > 0 ||
+  input.includeArchived ||
+  input.includeDeprecated ||
+  hasItemValueFilters(input);
