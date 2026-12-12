@@ -6,11 +6,17 @@
 
 **Blocked by:** [36 — MCP ile bilinen Collection'ı keşfetme ve açma](../../18-agent-discovery/tickets/36-agent-open-collection.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Codex ve Claude Code sidebar göreviyle ilgili kısa, sınırlı ve seçilebilir sonuç alır; devamı getirilebilir.
-- [ ] Web ile aynı kapsam, doğrudan üyelik seçimi, tekil kimlik ve geçmiş filtreleri uygulanır.
-- [ ] Archived/Deprecated açık filtreyle, tutum ve geçerlilikle ayırt edilir; Trash hiçbir sorguda dönmez.
-- [ ] Boş sonuç, izin ve geçici sunucu hatası ayrı anlaşılır.
+- [x] Codex ve Claude Code sidebar göreviyle ilgili kısa, sınırlı ve seçilebilir sonuç alır; devamı getirilebilir.
+- [x] Web ile aynı kapsam, doğrudan üyelik seçimi, tekil kimlik ve geçmiş filtreleri uygulanır.
+- [x] Archived/Deprecated açık filtreyle, tutum ve geçerlilikle ayırt edilir; Trash hiçbir sorguda dönmez.
+- [x] Boş sonuç, izin ve geçici sunucu hatası ayrı anlaşılır.
+
+## Implementation and verification
+
+- `search_library` web aramasının kapsamını, sıralamasını, filtrelerini ve tekilleştirmesini kullanır. Kısa Item ve Collection sonuçları kimlikleriyle döner. `page` sıfırdan başlar, `hasNext` sonraki sayfayı belirtir.
+- Codex CLI 0.177.3 ve Claude Code 2.1.346, izole PostgreSQL 18.7 üzerindeki aynı sentetik Library'de sidebar Item'ının aynı kimliğini ve 24+2 sayfayı aldı (`148146b`). Playwright ve MCP SDK ile doğrudan kapsam, tekilleştirme, bağımsız geçmiş filtreleri ve Trash dışlaması doğrulandı.
+- İki istemcide de boş arama başarılı ve boş listelerle sonuçlandı. Ayrı testlerde Read izni kapalıyken `FORBIDDEN`, arama altyapısı geçici olarak kullanılamadığında `SERVICE_UNAVAILABLE` döndü. MCP SDK ile canlı izin değişikliği ve iptal sınandı.
