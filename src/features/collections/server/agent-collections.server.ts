@@ -9,9 +9,18 @@ import {
   collectionView,
 } from "@/features/collections/schemas";
 import { browseItemPage, itemPageInput } from "@/features/items/schemas";
-import { agentReadProcedure } from "@/server/access/agent-procedure.server";
+import {
+  agentCreateProcedure,
+  agentReadProcedure,
+} from "@/server/access/agent-procedure.server";
 
 import { listCollections, openCollection } from "./collection-discovery.server";
+import {
+  findSibling,
+  insertCollection,
+  withHierarchyLock,
+} from "./collection-hierarchy.server";
+import { requireCollection } from "./collection-lookup.server";
 
 const collectionCandidate = collectionSummary.extend({
   description: z.string(),
@@ -19,6 +28,46 @@ const collectionCandidate = collectionSummary.extend({
 });
 
 export const agentCollections = {
+  create_collection: agentCreateProcedure
+    .meta(
+      mcp.tool({
+        description:
+          "Create a child Collection under an existing Collection or Space ID. Provide a name and optionally a description. If a sibling already has that name, return its ID with created=false. Use only when explicitly requested by the user.",
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      })
+    )
+    .input(
+      z.strictObject({
+        parentId: collectionId,
+        name: collectionName,
+        description: z.string().optional(),
+      })
+    )
+    .output(collectionSummary.extend({ created: z.boolean() }))
+    .handler(
+      async ({ context, input }) =>
+        await withHierarchyLock(context.ownerId, async (hierarchy) => {
+          await requireCollection(hierarchy, input.parentId);
+          const existing = await findSibling(
+            hierarchy,
+            input.parentId,
+            input.name
+          );
+          if (existing) {
+            return { ...existing, created: false };
+          }
+          const created = await insertCollection(hierarchy, {
+            ...input,
+            createdByConnectionId: context.connectionId,
+          });
+          return { ...created, created: true };
+        })
+    ),
   list_collections: agentReadProcedure
     .meta(
       mcp.tool({

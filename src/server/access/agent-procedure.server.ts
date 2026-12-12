@@ -4,16 +4,19 @@ import { logger } from "@/server/logger.server";
 
 export const agentProcedure = os.$context<{
   ownerId: string;
+  connectionId: string;
   scopes: string[];
 }>();
 
 export const readPermissionRequired = "read permission required";
 export const hasReadScope = (scopes: string[]) => scopes.includes("read");
 
-export const agentReadProcedure = agentProcedure.use(
-  async ({ context, next }) => {
-    if (!hasReadScope(context.scopes)) {
-      throw new ORPCError("FORBIDDEN", { message: readPermissionRequired });
+const forLibraryScope = (scope: "read" | "create") =>
+  agentProcedure.use(async ({ context, next }) => {
+    if (!context.scopes.includes(scope)) {
+      throw new ORPCError("FORBIDDEN", {
+        message: `${scope} permission required`,
+      });
     }
     try {
       return await next();
@@ -26,10 +29,16 @@ export const agentReadProcedure = agentProcedure.use(
       ) {
         throw error;
       }
-      logger.warn({ operation: "mcp", code: "LIBRARY_READ_FAILED" });
+      logger.warn({
+        operation: "mcp",
+        code:
+          scope === "read" ? "LIBRARY_READ_FAILED" : "LIBRARY_CREATE_FAILED",
+      });
       throw new ORPCError("SERVICE_UNAVAILABLE", {
         message: "Library temporarily unavailable.",
       });
     }
-  }
-);
+  });
+
+export const agentReadProcedure = forLibraryScope("read");
+export const agentCreateProcedure = forLibraryScope("create");

@@ -258,6 +258,18 @@ const checkMcpPermission = async (
   }
 };
 
+const expectMcpToolError = (result: unknown, code: string) => {
+  const { content } = z
+    .object({
+      isError: z.literal(true),
+      content: z.tuple([
+        z.object({ type: z.literal("text"), text: z.string() }),
+      ]),
+    })
+    .parse(result);
+  expect(content[0].text).toContain(`"code":"${code}"`);
+};
+
 const serveAgentMedia = () =>
   Bun.serve({
     hostname: "127.0.0.1",
@@ -6148,6 +6160,210 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(source.items.map(({ id }) => id)).toContain(legacyItemId);
       expect(await client.search.origins()).toContain("agent:Codex");
+    });
+    test("concurrent Agent requests return the same child Collection identity", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const entries = await owner.collections.list();
+      const parent = entries.find(
+        ({ name, parentId }) => name === "Engineering" && parentId === null
+      );
+      if (!parent) {
+        throw new Error("Missing Engineering Space");
+      }
+      const { credential } = await owner.agentAccess.create({
+        name: "Collection writer",
+        read: false,
+        create: true,
+      });
+      const server = serveAgentMedia();
+      const writer = new Client({ name: "collection-writer", version: "1" });
+      try {
+        await writer.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers: { Authorization: `Bearer ${credential}` } },
+          })
+        );
+        const create = async (name: string, parentId = parent.id) =>
+          await writer.callTool({
+            name: "create_collection",
+            arguments: { name, parentId },
+          });
+        const [firstResult, secondResult] = await Promise.all([
+          create("Drizzle"),
+          create(" Drizzle "),
+        ]);
+        expect(firstResult.isError).not.toBe(true);
+        expect(secondResult.isError).not.toBe(true);
+        const updatedEntries = await owner.collections.list();
+        const children = updatedEntries.filter(
+          ({ parentId, name }) => parentId === parent.id && name === "Drizzle"
+        );
+        expect(children).toHaveLength(1);
+        const [child] = children;
+        if (!child) {
+          throw new Error("Missing Drizzle Collection");
+        }
+        const results = [
+          firstResult.structuredContent,
+          secondResult.structuredContent,
+        ];
+        expect(results).toContainEqual({ ...child, created: true });
+        expect(results).toContainEqual({ ...child, created: false });
+        expect(
+          await owner.collections.getGuidance({ id: child.id })
+        ).toMatchObject({
+          description: "",
+        });
+
+        const existing = await owner.collections.create({
+          name: "Café",
+          parentId: child.id,
+        });
+        const retry = await create(" Cafe\u0301 ", child.id);
+        expect(retry.structuredContent).toEqual({
+          ...existing,
+          created: false,
+        });
+        const originalGuidance = await owner.collections.getGuidance({
+          id: existing.id,
+        });
+        expect(originalGuidance.origin).toBeUndefined();
+        const nested = await create("Drizzle", child.id);
+        expect(nested.structuredContent).toMatchObject({
+          name: "Drizzle",
+          parentId: child.id,
+          created: true,
+        });
+      } finally {
+        await writer.close();
+        await server.stop(true);
+      }
+    });
+    test("Agent Collection writes require current create scope and an existing owner parent", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const parent = await owner.collections.create({
+        name: "Agent Collection boundary",
+        parentId: null,
+      });
+      const foreignId = crypto.randomUUID();
+      await fixture.db.insert(collection).values({
+        id: foreignId,
+        name: "Other owner's Space",
+        ownerId: fixture.otherId,
+      });
+      const { connection, credential } = await owner.agentAccess.create({
+        name: "Collection boundary connection",
+        read: true,
+        create: false,
+      });
+      const authorization = `Bearer ${credential}`;
+      const agentWeb = fixture.libraryClient(
+        new Headers({ Authorization: authorization })
+      );
+      const server = serveAgentMedia();
+      const agent = new Client({ name: "collection-boundaries", version: "1" });
+      const input = { name: "Denied Collection", parentId: parent.id };
+      const create = async (args: Record<string, unknown>) =>
+        await agent.callTool({ name: "create_collection", arguments: args });
+      try {
+        await agent.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers: { Authorization: authorization } },
+          })
+        );
+        expectMcpToolError(await create(input), "FORBIDDEN");
+        await owner.agentAccess.update({
+          id: connection.id,
+          read: false,
+          create: true,
+        });
+
+        const created = await create({ ...input, name: "Agent-created child" });
+        const { id } = z
+          .object({ id: z.uuid() })
+          .parse(created.structuredContent);
+        const invalidInputs = [
+          { name: input.name },
+          { ...input, parentId: null },
+          { ...input, parentId: parent.name },
+          { ...input, name: "  " },
+          { ...input, description: 42 },
+          { ...input, id },
+          { ...input, purpose: "Extra guidance" },
+          { ...input, createdByConnectionId: "forged" },
+        ];
+        await Promise.all(
+          invalidInputs.map(async (args) => {
+            expectMcpToolError(await create(args), "BAD_REQUEST");
+          })
+        );
+        await Promise.all(
+          [crypto.randomUUID(), foreignId].map(async (parentId) => {
+            expectMcpToolError(
+              await create({ ...input, parentId }),
+              "NOT_FOUND"
+            );
+          })
+        );
+
+        const mutations = await Promise.all([
+          safe(agentWeb.collections.create({ ...input, parentId: null })),
+          safe(agentWeb.collections.rename({ id, name: input.name })),
+          safe(
+            agentWeb.collections.updateGuidance({
+              id,
+              purpose: "",
+              description: "Overwrite",
+              notes: "",
+              revision: 0,
+            })
+          ),
+          safe(agentWeb.collections.move({ id, parentId: null })),
+          safe(
+            agentWeb.collections.delete({
+              id,
+              descendantCount: 0,
+              itemCount: 0,
+            })
+          ),
+        ]);
+        for (const { error } of mutations) {
+          expect(error).toMatchObject({ code: "UNAUTHORIZED" });
+        }
+        const { tools } = await agent.listTools();
+        expect(
+          new Set(
+            tools
+              .map(({ name }) => name)
+              .filter((name) => /collection|space/u.test(name))
+          )
+        ).toEqual(
+          new Set(["create_collection", "list_collections", "open_collection"])
+        );
+
+        await owner.agentAccess.revoke({ id: connection.id });
+        const [revoked] = await Promise.allSettled([create(input)]);
+        expect(revoked).toMatchObject({
+          status: "rejected",
+          reason: { data: { status: 401 } },
+        });
+        const entries = await owner.collections.list();
+        expect(entries.find((entry) => entry.id === id)).toEqual({
+          id,
+          name: "Agent-created child",
+          parentId: parent.id,
+        });
+        expect(entries.some(({ name }) => name === input.name)).toBe(false);
+        expect(await owner.collections.getGuidance({ id })).toMatchObject({
+          description: "",
+          revision: 0,
+        });
+      } finally {
+        await agent.close();
+        await server.stop(true);
+      }
     });
   }
 );

@@ -48,6 +48,9 @@ export const collectionGuidance = z.object({
   notes: z.string(),
   revision: z.int().nonnegative(),
 });
+export const collectionGuidanceDetail = collectionGuidance.extend({
+  origin: z.object({ connectionId: z.string(), name: z.string() }).optional(),
+});
 export const getGuidanceInput = z.object({ id: collectionId });
 export const updateGuidanceInput = collectionGuidance.extend({
   id: collectionId,

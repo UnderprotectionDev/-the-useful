@@ -49,7 +49,11 @@ const handler = createMcpHandler(
       name: "the-useful-parts",
       version: "1",
     });
-    const context = { scopes: authInfo.scopes, ownerId };
+    const context = {
+      scopes: authInfo.scopes,
+      ownerId,
+      connectionId: authInfo.clientId,
+    };
     await registrar.register(server, { context });
     registerInspectImage(server, context);
     return server;

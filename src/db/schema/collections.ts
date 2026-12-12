@@ -13,7 +13,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { collectionViews } from "@/features/collections/schemas";
 
-import { user } from "./auth";
+import { apikey, user } from "./auth";
 import { searchText, searchVector } from "./search-expressions";
 
 export const collectionView = pgEnum("collection_view", collectionViews);
@@ -31,6 +31,9 @@ export const collection = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").references((): AnyPgColumn => collection.id),
+    createdByConnectionId: text("created_by_connection_id").references(
+      () => apikey.id
+    ),
     name: text().notNull(),
     defaultView: collectionView("default_view").notNull().default("list"),
     purpose: text().notNull().default(""),

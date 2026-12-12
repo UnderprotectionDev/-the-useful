@@ -301,3 +301,89 @@ test("Collection tools use the current read permission of a connected Agent", as
     await client.close();
   }
 });
+
+test("a child Collection shows its original Agent connection in the web Library", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const entries = await owner.collections.list();
+  const parent = entries.find(
+    ({ name, parentId }) => name === "Engineering" && parentId === null
+  );
+  if (!parent) {
+    throw new Error("Missing Engineering Space");
+  }
+  const name = `Drizzle ${crypto.randomUUID()}`;
+  const creator = await owner.agentAccess.create({
+    name: "Drizzle Agent",
+    read: false,
+    create: true,
+  });
+  const second = await owner.agentAccess.create({
+    name: "Second Drizzle Agent",
+    read: false,
+    create: true,
+  });
+  const creatingAgent = await connectAgent(baseURL, creator.credential);
+  const retryingAgent = await connectAgent(baseURL, second.credential);
+  const description = "PostgreSQL schema and query examples.";
+  try {
+    const created = await creatingAgent.callTool({
+      name: "create_collection",
+      arguments: { name, parentId: parent.id, description },
+    });
+    const updatedEntries = await owner.collections.list();
+    const child = updatedEntries.find(
+      (entry) => entry.name === name && entry.parentId === parent.id
+    );
+    if (!child) {
+      throw new Error("Missing Agent-created Collection");
+    }
+    expect(created.structuredContent).toEqual({ ...child, created: true });
+    const repeated = await retryingAgent.callTool({
+      name: "create_collection",
+      arguments: {
+        name,
+        parentId: parent.id,
+        description: "Different description for the same Collection.",
+      },
+    });
+    expect(repeated.structuredContent).toEqual({
+      ...child,
+      created: false,
+    });
+
+    await owner.agentAccess.revoke({ id: creator.connection.id });
+    expect(await owner.collections.getGuidance({ id: child.id })).toMatchObject(
+      {
+        origin: {
+          connectionId: creator.connection.id,
+          name: creator.connection.name,
+        },
+      }
+    );
+    await page.goto(`/collections/${parent.id}`);
+    await page.getByRole("link", { name, exact: true }).click();
+    const guidance = page.getByRole("region", { name: "Collection guidance" });
+    await expect(
+      guidance.getByText(description, { exact: true })
+    ).toBeVisible();
+    await expect(guidance.getByText("Origin", { exact: true })).toBeVisible();
+    await expect(
+      guidance.getByText(creator.connection.name, { exact: true })
+    ).toBeVisible();
+
+    await guidance.getByRole("button", { name: "Edit", exact: true }).click();
+    await guidance.getByLabel("Description").fill("Updated guidance.");
+    await guidance.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(guidance.getByText("Updated guidance.")).toBeVisible();
+    await expect(
+      guidance.getByText(creator.connection.name, { exact: true })
+    ).toBeVisible();
+  } finally {
+    await creatingAgent.close();
+    await retryingAgent.close();
+  }
+});
