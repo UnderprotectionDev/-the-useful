@@ -515,6 +515,34 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await server.stop(true);
       }
     });
+    test("MCP reports unavailable key storage instead of rejecting the credential", async () => {
+      const { first } = await fixture.sessions();
+      const { credential } = await fixture
+        .libraryClient(first.headers)
+        .agentAccess.create({
+          name: "Key storage unavailable",
+          read: true,
+          create: false,
+        });
+      const request = new Request(
+        new URL("/api/mcp", serverEnv.BETTER_AUTH_URL),
+        {
+          headers: { Authorization: `Bearer ${credential}` },
+        }
+      );
+      // Break key lookup in the disposable database.
+      await fixture.db.execute(
+        sql`ALTER TABLE apikey RENAME TO unavailable_apikey`
+      );
+      try {
+        const response = await handleMcpRequest(request);
+        expect(response.status).toBe(503);
+      } finally {
+        await fixture.db.execute(
+          sql`ALTER TABLE unavailable_apikey RENAME TO apikey`
+        );
+      }
+    });
     test("MCP limits each connection separately from invalid credentials", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers).agentAccess;

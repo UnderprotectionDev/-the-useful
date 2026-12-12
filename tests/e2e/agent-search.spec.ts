@@ -63,6 +63,9 @@ test("Agent searches by task and pages through compact results in web search ord
             lifecycle,
             validity,
             stance,
+            origin,
+            maturity,
+            memberships,
           }) => ({
             id,
             title,
@@ -72,6 +75,9 @@ test("Agent searches by task and pages through compact results in web search ord
             lifecycle,
             validity,
             stance,
+            origin,
+            maturity,
+            memberships,
           })
         ),
       });
@@ -81,6 +87,9 @@ test("Agent searches by task and pages through compact results in web search ord
     expect(first).toMatchObject({ id: exact.id, title: query });
     expect(first?.summary.length).toBeLessThanOrEqual(300);
     await checkPage(1, 1, false);
+    expect(
+      await client.callTool({ name: "search_library", arguments: {} })
+    ).toMatchObject({ isError: true });
   } finally {
     await client.close();
   }

@@ -284,6 +284,6 @@ export const searchLibrary = async (
         hasNext: items.hasNext || collections.hasNext,
       };
     },
-    { isolationLevel: "repeatable read" }
+    { isolationLevel: "repeatable read", accessMode: "read only" }
   );
 };
