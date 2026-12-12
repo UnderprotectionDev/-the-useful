@@ -51,6 +51,7 @@ export const relationshipReferences = async (
         id: item.id,
         title: item.title,
         itemType: item.itemType,
+        lifecycle: item.lifecycle,
       },
     })
     .from(relationship)

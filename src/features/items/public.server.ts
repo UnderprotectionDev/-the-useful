@@ -43,6 +43,7 @@ export const items = {
   relationshipTargets,
 };
 
+export { readItemTool } from "./server/agent-item.server";
 export { lockItem, touchItem } from "./server/item-record.server";
 export {
   browseActiveItemSummaries,

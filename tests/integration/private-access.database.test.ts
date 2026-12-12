@@ -384,6 +384,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       };
       const reader = new Client({ name: "codex-contract", version: "1" });
       const creator = new Client({ name: "claude-contract", version: "1" });
+      const readItem = { name: "read_item", arguments: { id: legacyItemId } };
+      const readForbidden = {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              defined: false,
+              code: "FORBIDDEN",
+              message: "read permission required",
+            }),
+          },
+        ],
+      };
       try {
         await connect(reader, codex.credential);
         await connect(creator, claude.credential);
@@ -392,6 +406,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_create");
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
+        const legacy = await reader.callTool(readItem);
+        expect(legacy.structuredContent).toEqual(
+          await owner.items.detail({ id: legacyItemId })
+        );
+        expect(await creator.callTool(readItem)).toMatchObject(readForbidden);
         // The older key provisioner did not check the initialization marker.
         await fixture.db
           .delete(collectionInitialization)
@@ -437,6 +456,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           create: true,
         });
         await checkMcpPermission(reader, "test_read", false);
+        expect(await reader.callTool(readItem)).toMatchObject(readForbidden);
         await checkMcpPermission(reader, "test_create", true);
         await checkMcpPermission(creator, "test_create", true);
         await owner.agentAccess.update({
@@ -446,9 +466,195 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         await checkMcpPermission(reader, "test_read", false);
         await checkMcpPermission(reader, "test_create", false);
+        await owner.agentAccess.revoke({ id: codex.connection.id });
+        const [revoked] = await Promise.allSettled([reader.callTool(readItem)]);
+        expect(revoked).toMatchObject({
+          status: "rejected",
+          reason: { data: { status: 401 } },
+        });
       } finally {
         await reader.close();
         await creator.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP reads complete Item detail and follows a Relationship to an Archived Item", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Item detail contract",
+        read: true,
+        create: false,
+      });
+      const reference = await owner.items.capture({
+        title: "Original keyboard navigation reference",
+        content: { kind: "text", text: "The original reference." },
+        collectionIds: [],
+      });
+      const foreignId = crypto.randomUUID();
+      await fixture.db.insert(item).values({
+        id: foreignId,
+        ownerId: fixture.otherId,
+        title: "Another owner's Item",
+        content: reference.content,
+      });
+      const paragraph = "Use the arrow keys to move between entries.";
+      const code = "  return nextEntry;\r\n";
+      const source = { project: "Navigation", commit: "f00ba4" };
+      const notes = "Review this before adopting it.";
+      const selected = await owner.items.capture({
+        title: "Keyboard navigation implementation",
+        itemType: "Reusable Part",
+        stance: "preference",
+        notes,
+        sources: [source],
+        content: [
+          { kind: "text", text: paragraph },
+          { kind: "code", text: code, language: "javascript" },
+        ],
+        collectionIds: [],
+      });
+      const { id } = selected;
+      const { revision } = await owner.items.update({
+        id,
+        revision: 0,
+        maturity: "reviewed",
+        compatibility: "Desktop browsers",
+      });
+      // Agent contribution is introduced in a later phase.
+      await fixture.db
+        .update(item)
+        .set({
+          origin: "agent:Codex",
+          agentDescription: "Moves focus without changing selection.",
+          agentDescriptionOrigin: "agent:Codex",
+        })
+        .where(eq(item.id, id));
+      const evidence = {
+        scope: "Keyboard navigation",
+        version: "1",
+        conditions: "Desktop Chromium",
+        date: "2026-12-09",
+        notes: "Verified the arrow keys.",
+      };
+      await owner.items.setValidity({
+        id,
+        revision,
+        validity: "verified",
+        evidence,
+      });
+      const currentEvidence = { ...evidence, version: "2", date: "2026-12-10" };
+      await owner.items.setValidity({
+        id,
+        revision: revision + 1,
+        validity: "verified",
+        evidence: currentEvidence,
+      });
+      const edge = {
+        sourceItemId: id,
+        targetItemId: reference.id,
+        type: "implements",
+      } as const;
+      await owner.items.addRelationship(edge);
+      await owner.items.archive({ id: reference.id });
+
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const client = new Client({ name: "item-detail-contract", version: "1" });
+      const read = async (itemId: string) =>
+        await client.callTool({ name: "read_item", arguments: { id: itemId } });
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: {
+              headers: { Authorization: `Bearer ${connection.credential}` },
+            },
+          })
+        );
+        const { tools } = await client.listTools();
+        expect(tools.find(({ name }) => name === "read_item")).toMatchObject({
+          annotations: { readOnlyHint: true },
+          inputSchema: {
+            properties: { id: { type: "string", format: "uuid" } },
+            required: ["id"],
+          },
+        });
+        const result = await read(id);
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toEqual(
+          await owner.items.detail({ id })
+        );
+        expect(result.structuredContent).toMatchObject({
+          id,
+          content: {
+            version: 1,
+            doc: {
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: paragraph }],
+                },
+                {
+                  type: "codeBlock",
+                  attrs: { language: "javascript" },
+                  content: [{ type: "text", text: code }],
+                },
+              ],
+            },
+          },
+          sources: [source],
+          notes,
+          agentDescription: "Moves focus without changing selection.",
+          agentDescriptionOrigin: "agent:Codex",
+          origin: "agent:Codex",
+          stance: "preference",
+          lifecycle: "active",
+          maturity: "reviewed",
+          validity: "verified",
+          compatibility: "Desktop browsers",
+          verification: currentEvidence,
+          verificationHistory: [evidence],
+          relationships: [
+            { ...edge, otherItem: { id: reference.id, lifecycle: "archived" } },
+          ],
+        });
+        const archived = await read(edge.targetItemId);
+        expect(archived.structuredContent).toMatchObject({
+          id: reference.id,
+          lifecycle: "archived",
+        });
+        await owner.items.trash({ id: reference.id });
+        const afterTrash = await read(id);
+        expect(afterTrash.structuredContent).toMatchObject({
+          relationships: [],
+        });
+        const notFound = {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                defined: false,
+                code: "NOT_FOUND",
+                message: "Item not found.",
+              }),
+            },
+          ],
+        } satisfies Awaited<ReturnType<typeof read>>;
+        expect(await read(reference.id)).toEqual(notFound);
+        expect(await read(foreignId)).toEqual(notFound);
+        expect(await read(crypto.randomUUID())).toEqual(notFound);
+        const invalid = await read("not-a-uuid");
+        expect(invalid.isError).toBe(true);
+        const [message] = invalid.content;
+        expect(message?.type === "text" && message.text).toContain(
+          '"code":"BAD_REQUEST"'
+        );
+      } finally {
+        await client.close();
         await server.stop(true);
       }
     });
@@ -1362,6 +1568,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: reference.id,
               title: reference.title,
               itemType: "Reference",
+              lifecycle: "active",
             },
           },
         ],
@@ -1376,6 +1583,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: sidebar.id,
               title: sidebar.title,
               itemType: "Reusable Part",
+              lifecycle: "active",
             },
           },
         ],
@@ -1437,6 +1645,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: recipe.id,
               title: input.title,
               itemType: "Recipe",
+              lifecycle: "active",
             },
           },
         ],
@@ -1818,7 +2027,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         );
         await writer.items.trash({ id: related.id });
         const retained = await reader.items.trashedDetail(input);
-        expect(retained.relationships).toEqual(before.relationships);
+        expect(retained.relationships).toEqual(
+          before.relationships.map((entry) => ({
+            ...entry,
+            otherItem: { ...entry.otherItem, lifecycle: "trashed" },
+          }))
+        );
       }
     );
 

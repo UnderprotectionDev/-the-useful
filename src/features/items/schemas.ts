@@ -237,12 +237,14 @@ export const relationshipInput = z.object({
   type: z.enum(relationshipTypes),
 });
 export type RelationshipInput = z.infer<typeof relationshipInput>;
+const itemLifecycle = z.enum(["active", "archived", "trashed"]);
 const relationshipReference = relationshipInput.extend({
   origin,
   otherItem: z.object({
     id: z.uuid(),
     title: z.string(),
     itemType: z.enum(itemTypes).nullable(),
+    lifecycle: itemLifecycle,
   }),
 });
 export type RelationshipReference = z.infer<typeof relationshipReference>;
@@ -259,7 +261,7 @@ export const capturedItem = z.object({
   itemType: z.enum(itemTypes).nullable(),
   stance: z.enum(stances),
   tags: z.array(z.string()),
-  lifecycle: z.enum(["active", "archived", "trashed"]),
+  lifecycle: itemLifecycle,
   maturity: z.enum(["raw", "reviewed"]),
   validity: z.enum(validities),
   origin: z.literal("user"),
