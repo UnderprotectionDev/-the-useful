@@ -12,13 +12,13 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 **Artboard’lar**
 
-- [ ] `09.1 · Library search · Results · 1440`
-- [ ] `09.1 · Library search · No results · 1440`
-- [ ] `09.1 · Library search · Collection results · 1440`
+- [x] `09.1 · Library search · Results · 1440`
+- [x] `09.1 · Library search · No results · 1440`
+- [x] `09.1 · Library search · Collection results · 1440`
 
 ### İçerik ve eylemler
 
-Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata. Search mevcut Library/Collection/Item ekranının üzerinde modal olarak açılır; genel giriş Library kapsamını, Search this Collection girişiyse o Collection'ı seçer. Escape ve Close modalı kapatır, sonuç açma hedef ekrana geçer. Sorgu, filtreler, sayfa ve modalın açık durumu URL'de saklanır.
+Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata. Search kendi sekmesinde tam sayfa olarak açılır; genel giriş Library kapsamını, Search this Collection girişiyse o Collection'ı seçer. Sonuç açma hedef ekrana geçer. Sorgu, filtreler ve sayfa URL'de saklanır.
 
 ### Durumlar
 
@@ -31,7 +31,7 @@ Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolla
 
 **Artboard’lar**
 
-- [ ] `09.2 · Scoped search and filters · Filters open · 1440`
+- [x] `09.2 · Scoped search and filters · Filters open · 1440`
 
 ### İçerik ve eylemler
 
@@ -48,7 +48,7 @@ Collection yolu, Include subcollections/Direct members only; Item type, Collecti
 
 **Artboard’lar**
 
-- [ ] `09.3 · History search · History results · 1440`
+- [x] `09.3 · History search · History results · 1440`
 
 ### İçerik ve eylemler
 
