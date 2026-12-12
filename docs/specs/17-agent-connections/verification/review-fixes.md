@@ -21,6 +21,15 @@ Owner oRPC ile iki ayrı sentetik credential üretildi. Codex CLI 0.172.0 geçic
 
 Aynı iki credential ve gerçek ürün HTTP endpoint'i ile MCP SDK kontrolü karşıt Read/Create izinlerini, açık istemcide izin değişikliğini, iptalden sonra yeni çağrıda HTTP 401'i ve diğer bağlantının izinli çağrısını doğruladı. İki CLI'da onay sonrası tool yürütmesi gözlemlenemedi. [Ticket 01 prototipinin](mcp-prototype.md) medya ve dosya deneyleri ayrı kanıttır. Gerçek arama, yazma, önceki dosya URL'leri ve uzak HTTPS/OAuth/R2 doğrulaması ilgili ticket'larda açıktır.
 
+`381aef94d481ba7d5621f143f1b82b70010bfd07` entegrasyon sürümünde ayrı bir disposable PostgreSQL 16.15 veritabanı, bellek içi S3 test endpoint'i ve loopback production build ile tekrar denendi. Owner oRPC iki yeni sentetik credential üretti. İstemciler geçici dizinlerinden `TUP_AGENT_KEY` ile bağlandı. Codex'in invocation ayarı yalnız iki test aracını etkinleştirdi ve bu sentetik sunucu için onay verdi. Claude Code geçici proje MCP yapılandırması ve iki araç için açık `--allowedTools` izniyle çalıştı. Kalıcı istemci yapılandırması değişmedi.
+
+| Gerçek istemci | `test_read` | `test_create` |
+| --- | --- | --- |
+| Codex CLI 0.172.0, Read açık | `{"allowed":true}` | `FORBIDDEN`, `create permission required` |
+| Claude Code 2.1.335, Create açık | `FORBIDDEN`, `read permission required` | `{"allowed":true}` |
+
+Her istemcinin JSONL araç olayında iki isteğin sunucu sonucu görüldü. Her iki CLI süreci de exit 0 ile tamamlandı. Bu tekrar, gerçek ürün araç çağrılarındaki önceki onay engelini kapattı. İptal sonrası CLI yeniden bağlantı kanıtı ve izin değişikliğini açık SDK oturumunda doğrulayan önceki koşu geçerlidir.
+
 ## Tam doğrulama
 
 `bun install --frozen-lockfile` ve ayrı boş PostgreSQL veritabanında `bun run db:migrate` geçti. `bun run db:check` şema farkı bulmadı. `bun run db:lint drizzle/0015_agent-connections.sql` 0 sorun bildirdi.
@@ -28,3 +37,5 @@ Aynı iki credential ve gerçek ürün HTTP endpoint'i ile MCP SDK kontrolü kar
 İlk tamamlanan `bun run verify` koşusunda 113 Bun testi, 79 production Playwright testi ve yeni Agent connections development kontrolleri geçti. Mevcut Collection tree development testi 30 saniyelik test timeout'una ulaştı ve koşu 78/79'da durdu. PostgreSQL ve storage fixture'ları yeniden oluşturularak tam suite tekrar çalıştırıldı.
 
 Temiz tekrar exit 0 ile tamamlandı. Oxlint/Oxfmt, TypeScript ve Knip geçti. Yalnız mevcut 15 lint uyarısı görüldü. 113 Bun testi, 79 production ve 79 development Playwright testi, 139 Storybook interaction testi ve 37 Storybook browser regression testi geçti. Production bundle 925.735 gzip byte, bütçe 926.720 byte.
+
+Entegrasyon dalında `381aef94` aynı koşullarda yeni bir boş PostgreSQL veritabanı ve S3 stub ile baştan doğrulandı. `bun run verify` exit 0 ile tamamlandı. Test sayıları ve gzip ölçümü eşleşti. Teslim kapanış commit'i yalnız bu kanıtı ve spec durumunu günceller.

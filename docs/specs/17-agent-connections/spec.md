@@ -1,6 +1,6 @@
 # Ajan Bağlantılarını Yönetme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -54,3 +54,8 @@ Kullanıcı bağlantıları ayrı ayrı oluşturur, okuma ve yazma izinlerini ba
 - PRD izlenebilirliği: FR-18, FR-27, FR-28 · V-09, V-23. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [01 — Codex ve Claude Code ile MCP teknik prototipini doğrulama](tickets/01-mcp-prototype.md), [34 — Agent connection oluşturma ve izin yönetimi](tickets/34-connections.md), [35 — Agent connection iptali](tickets/35-revoke-connection.md).
 - Açık teknik kararlar: MCP araç sözleşmesi ve gerçek istemci prototipinin sonucu, uzak auth/storage doğrulaması. PRD §14.0 ve V-08 erken prototip ile ürün tamamlanınca tekrar doğrulanır. PRD §17 ve TECH-STACK açık kararları esas alınır.
+
+## Implementation and verification
+
+- Yerel Ticket 01, 34 ve 35 tamamlandı. Codex ve Claude Code ile ayrı bağlantılar açıldı. Gerçek ürün endpoint'inde karşıt Read/Create izinleri, izinli ve reddedilen çağrılarla doğrulandı. İptal edilen bağlantının yeni isteği reddedildi. Diğer bağlantı çalışmaya devam etti. [Prototip kanıtı](verification/mcp-prototype.md) · [Ürün ve inceleme doğrulaması](verification/review-fixes.md).
+- Gerçek arama, yazma ve önceden alınmış dosya adresiyle iptal kontrolleri Ticket 36–42'nin ilgili kabul senaryolarında açık. [Ticket 35](tickets/35-revoke-connection.md).
