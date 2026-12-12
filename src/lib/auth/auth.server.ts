@@ -16,6 +16,7 @@ import { getAuthConfig } from "@/env.server";
 import { connectionNameMaxLength } from "@/features/agent-access/schemas";
 
 export const agentKeyConfigId = "agent-connection";
+export const agentKeyStorageUnavailable = "AGENT_KEY_STORAGE_UNAVAILABLE";
 
 const schema = {
   account: accountTable,
@@ -25,10 +26,30 @@ const schema = {
   verification: verificationTable,
 };
 
+// The API-key plugin preserves APIError codes but treats other storage
+// exceptions as invalid credentials. Keep its credential checks authoritative.
+const withAgentKeyStorageError = async <T>(
+  model: string,
+  operation: Promise<T>
+) => {
+  try {
+    return await operation;
+  } catch (error) {
+    if (model !== "apikey") {
+      throw error;
+    }
+    throw APIError.from("SERVICE_UNAVAILABLE", {
+      code: agentKeyStorageUnavailable,
+      message: "Agent connection storage temporarily unavailable.",
+    });
+  }
+};
+
 const createAuth = (
   config: NonNullable<ReturnType<typeof getAuthConfig>>,
   db: NonNullable<ReturnType<typeof getDatabase>>
 ) => {
+  const createAdapter = drizzleAdapter(db, { provider: "pg", schema });
   const getBoundSubject = async () => {
     const [account] = await db
       .select({ subject: schema.account.accountId })
@@ -56,7 +77,22 @@ const createAuth = (
     );
   };
   const auth = betterAuth({
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database: (options) => {
+      const adapter = createAdapter(options);
+      return {
+        ...adapter,
+        findOne: async <T>(query: Parameters<typeof adapter.findOne>[0]) =>
+          await withAgentKeyStorageError(
+            query.model,
+            adapter.findOne<T>(query)
+          ),
+        update: async <T>(query: Parameters<typeof adapter.update>[0]) =>
+          await withAgentKeyStorageError(query.model, adapter.update<T>(query)),
+        delete: async (query) => {
+          await withAgentKeyStorageError(query.model, adapter.delete(query));
+        },
+      };
+    },
     baseURL: config.BETTER_AUTH_URL,
     secret: config.BETTER_AUTH_SECRET,
     logger: { disabled: true },

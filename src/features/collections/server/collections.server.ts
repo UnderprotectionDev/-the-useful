@@ -1,11 +1,9 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { getDatabase } from "@/db/client.server";
-import { user } from "@/db/schema/auth";
-import { collection, collectionInitialization } from "@/db/schema/collections";
-import { membership } from "@/db/schema/memberships";
+import type { DatabaseTransaction } from "@/db/client.server";
+import { collection } from "@/db/schema/collections";
 import {
   collectionGuidance,
   collectionId,
@@ -21,60 +19,29 @@ import {
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
-import {
-  browseActiveItemSummaries,
-  lockItem,
-  touchItem,
-} from "@/features/items/public.server";
+import { lockItem, touchItem } from "@/features/items/public.server";
 import { browseItemPage, itemPageInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { browseCollectionItems } from "./collection-browse.server";
 import {
+  ensureInitialSpaces,
+  lockAndInitialize,
+} from "./collection-initialization.server";
+import {
+  collectionDatabase as database,
   collectionFields,
+  collectionParentFilter,
+  guidanceFields,
   requireCollection,
 } from "./collection-lookup.server";
 import { descendants } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
-const initialNames = ["Design", "Engineering", "Product", "AI & Workflows"];
-const database = () => {
-  const db = getDatabase();
-  if (!db) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR");
-  }
-  return db;
-};
-type Transaction = Parameters<
-  Parameters<ReturnType<typeof database>["transaction"]>[0]
->[0];
-
 interface Hierarchy {
-  tx: Transaction;
+  tx: DatabaseTransaction;
   ownerId: string;
 }
-
-// Serialize hierarchy writes per owner, including first-time initialization.
-const lockAndInitialize = async (tx: Transaction, ownerId: string) => {
-  await tx
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.id, ownerId))
-    .for("update");
-  const initialized = await tx
-    .insert(collectionInitialization)
-    .values({ ownerId })
-    .onConflictDoNothing()
-    .returning();
-  if (initialized.length) {
-    await tx.insert(collection).values(
-      initialNames.map((name) => ({
-        id: crypto.randomUUID(),
-        ownerId,
-        name,
-      }))
-    );
-  }
-};
 
 const withLockedHierarchy = async <T>(
   ownerId: string,
@@ -84,19 +51,6 @@ const withLockedHierarchy = async <T>(
     await lockAndInitialize(tx, ownerId);
     return await operation({ tx, ownerId });
   });
-
-// Reads take the write lock only until the initial Spaces exist.
-const ensureInitialSpaces = async (ownerId: string) => {
-  const [initialized] = await database()
-    .select()
-    .from(collectionInitialization)
-    .where(eq(collectionInitialization.ownerId, ownerId));
-  if (!initialized) {
-    await database().transaction(async (tx) => {
-      await lockAndInitialize(tx, ownerId);
-    });
-  }
-};
 
 const requirePlacement = async (
   hierarchy: Hierarchy,
@@ -112,9 +66,7 @@ const requirePlacement = async (
     .where(
       and(
         eq(collection.ownerId, hierarchy.ownerId),
-        parentId === null
-          ? isNull(collection.parentId)
-          : eq(collection.parentId, parentId),
+        collectionParentFilter(parentId),
         eq(collection.name, name)
       )
     );
@@ -137,7 +89,7 @@ const isSelfOrDescendant = async (
 };
 
 const readDeleteImpact = async (
-  db: Pick<Transaction, "execute">,
+  db: Pick<DatabaseTransaction, "execute">,
   ownerId: string,
   id: string
 ) => {
@@ -165,13 +117,6 @@ const updateCollection = async (
     .update(collection)
     .set(values)
     .where(and(eq(collection.id, id), eq(collection.ownerId, ownerId)));
-};
-
-const guidanceFields = {
-  purpose: collection.purpose,
-  description: collection.description,
-  notes: collection.notes,
-  revision: collection.guidanceRevision,
 };
 
 const readGuidance = async (ownerId: string, id: string) => {
@@ -288,21 +233,10 @@ export const collections = {
               message: "Collection not found.",
             });
           }
-          const result = await browseActiveItemSummaries(
+          const result = await browseCollectionItems(
             tx,
             ownerId,
-            (itemId) =>
-              exists(
-                tx
-                  .select({ itemId: membership.itemId })
-                  .from(membership)
-                  .where(
-                    and(
-                      eq(membership.collectionId, input.id),
-                      eq(membership.itemId, itemId)
-                    )
-                  )
-              ),
+            input.id,
             input.page
           );
           return { ...result, ...current };

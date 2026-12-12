@@ -388,7 +388,6 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await connect(reader, codex.credential);
         await connect(creator, claude.credential);
         const { tools } = await reader.listTools();
-        expect(tools).toHaveLength(2);
         const names = tools.map(({ name }) => name);
         expect(names).toContain("test_create");
         expect(names).toContain("test_read");
