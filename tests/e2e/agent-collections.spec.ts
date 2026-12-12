@@ -322,7 +322,7 @@ test("a child Collection shows its original Agent connection in the web Library"
     create: true,
   });
   const second = await owner.agentAccess.create({
-    name: "Second Drizzle Agent",
+    name: creator.connection.name,
     read: false,
     create: true,
   });
@@ -374,6 +374,16 @@ test("a child Collection shows its original Agent connection in the web Library"
     await expect(
       guidance.getByText(creator.connection.name, { exact: true })
     ).toBeVisible();
+    const creatorId = guidance.getByText(
+      `Connection ID ${creator.connection.id}`,
+      { exact: true }
+    );
+    await expect(creatorId).toBeVisible();
+    await expect(
+      guidance.getByText(`Connection ID ${second.connection.id}`, {
+        exact: true,
+      })
+    ).toHaveCount(0);
 
     await guidance.getByRole("button", { name: "Edit", exact: true }).click();
     await guidance.getByLabel("Description").fill("Updated guidance.");
@@ -382,6 +392,7 @@ test("a child Collection shows its original Agent connection in the web Library"
     await expect(
       guidance.getByText(creator.connection.name, { exact: true })
     ).toBeVisible();
+    await expect(creatorId).toBeVisible();
   } finally {
     await creatingAgent.close();
     await retryingAgent.close();
