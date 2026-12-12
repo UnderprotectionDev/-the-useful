@@ -39,3 +39,9 @@ Her istemcinin JSONL araç olayında iki isteğin sunucu sonucu görüldü. Her 
 Temiz tekrar exit 0 ile tamamlandı. Oxlint/Oxfmt, TypeScript ve Knip geçti. Yalnız mevcut 15 lint uyarısı görüldü. 113 Bun testi, 79 production ve 79 development Playwright testi, 139 Storybook interaction testi ve 37 Storybook browser regression testi geçti. Production bundle 925.735 gzip byte, bütçe 926.720 byte.
 
 Entegrasyon dalında `381aef94` aynı koşullarda yeni bir boş PostgreSQL veritabanı ve S3 stub ile baştan doğrulandı. `bun run verify` exit 0 ile tamamlandı. Test sayıları ve gzip ölçümü eşleşti. Teslim kapanış commit'i yalnız bu kanıtı ve spec durumunu günceller.
+
+## Teslim sonrası yeniden inceleme
+
+`81bfa80` üzerinde Standards ve Spec incelemeleri, Better Auth anahtar kotasının dolduğunda MCP'nin HTTP 401 verdiğini saptadı. İzole PostgreSQL'de düşük kotalı sentetik anahtarla sözleşme testi önce 401 ile başarısız oldu. `f08e36f` sonrasında iki kota da HTTP 429, Retry-After ve no-store döndürdü. İptal edilen aynı anahtar HTTP 401 ve Bearer challenge aldı. İptal onayının metni mevcut davranışı tarif ediyor. Agent connections girişi mevcut Library gezinmesinde doğrudan açılıyor. Shared Shell 00.3, avatar Account menüsünde aynı girişi gösteriyor.
+
+`f08e36f` üzerinde `bun run verify` 113 Bun testini, production Playwright 79/79'u, lint, typecheck, Knip, build ve gzip bütçesini (925.708 / 926.720 byte) geçti. Beş worker'lı development koşusunda mevcut Collection tree ve klavye Navigation senaryoları zaman aşımına uğradı. Tam fixture ile temiz veritabanında en fazla 30 saniyelik Bun test süresi ve iki Playwright worker ile tekrarlandı. Bun 113/113, development Playwright 79/79, Storybook interaction 139/139 ve Storybook browser regression 37/37 geçti. Şema ve migration lint geçti. Kalıcı test ayarları ve migration değişmedi. Bu kayıt yalnız belge kapanışını günceller.
