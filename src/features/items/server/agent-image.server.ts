@@ -2,6 +2,10 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { hasValidatedImageMetadata } from "@/features/assets/public.server";
+import {
+  hasReadScope,
+  readPermissionRequired,
+} from "@/server/access/agent-procedure.server";
 import { logger } from "@/server/logger.server";
 import { findStoredFile } from "@/server/storage/storage.server";
 
@@ -11,7 +15,7 @@ import {
 } from "./agent-asset.server";
 
 const inlineImageLimit = 1024 * 1024;
-const inlineImageTypes = new Set(["image/png", "image/jpeg"]);
+const inlineImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 const inputSchema = z.strictObject({
   itemId: z.uuid(),
   assetId: z.uuid(),
@@ -51,8 +55,8 @@ export const registerInspectImage = (
       inputSchema,
     },
     async ({ itemId, assetId, delivery }): Promise<CallToolResult> => {
-      if (!context.scopes.includes("read")) {
-        return toolError("forbidden", "read permission required");
+      if (!hasReadScope(context.scopes)) {
+        return toolError("forbidden", readPermissionRequired);
       }
       try {
         const entry = await findCurrentItemAsset(
@@ -60,7 +64,7 @@ export const registerInspectImage = (
           itemId,
           assetId
         );
-        if (entry?.mediaType?.startsWith("image/") !== true) {
+        if (!entry) {
           return toolError("not_found", "Stored image not found.");
         }
         const file = await findStoredFile(entry.id);
@@ -75,8 +79,10 @@ export const registerInspectImage = (
             downloadPath
           );
         }
+        const { mediaType } = entry;
         if (
-          !inlineImageTypes.has(entry.mediaType) ||
+          mediaType === null ||
+          !inlineImageTypes.has(mediaType) ||
           !hasValidatedImageMetadata(entry)
         ) {
           return downloadRequired(
@@ -106,7 +112,7 @@ export const registerInspectImage = (
             { type: "text", text: "Original stored image." },
             {
               type: "image",
-              mimeType: entry.mediaType,
+              mimeType: mediaType,
               data: bytes.toString("base64"),
             },
           ],

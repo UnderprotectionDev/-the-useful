@@ -43,7 +43,7 @@ export const items = {
   relationshipTargets,
 };
 
-export { findCurrentItemAsset } from "./server/agent-asset.server";
+export { handleAgentAssetDownload } from "./server/agent-download.server";
 export { registerInspectImage } from "./server/agent-image.server";
 export { readItemTool } from "./server/agent-item.server";
 export { lockItem, touchItem } from "./server/item-record.server";

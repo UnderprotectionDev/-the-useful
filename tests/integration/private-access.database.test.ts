@@ -24,12 +24,12 @@ import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
+import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
   BrowseItemSummary,
   ContentDocument,
 } from "@/features/items/schemas";
 import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
-import { handleAgentAssetDownload } from "@/server/http/agent-download.server";
 import { handleMcpRequest } from "@/server/mcp/handler.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
@@ -1027,11 +1027,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const cases = [
         { bytes: png, name: "oversized.png", reason: "too_large" },
         { bytes: avif, name: "unsupported.avif", reason: "unsupported_format" },
+        {
+          bytes: Buffer.from("not an image"),
+          name: "notes.txt",
+          reason: "unsupported_format",
+        },
       ];
       const captured = await owner.items.capture({
         title: "Image fallback test",
         content: cases.map(({ bytes, name }) => ({
-          kind: "image" as const,
+          kind: name.endsWith(".txt") ? ("file" as const) : ("image" as const),
           file: new File([bytes], name),
         })),
         collectionIds: [],

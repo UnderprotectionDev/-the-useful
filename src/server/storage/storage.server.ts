@@ -88,22 +88,19 @@ export const startStoredFileStream = async (
 };
 
 export const openStoredFile = async (id: string) => {
-  const storage = getClient();
-  const parsed = z.uuid().safeParse(id);
-  if (!(storage && parsed.success)) {
+  if (!(getClient() && z.uuid().safeParse(id).success)) {
     return null;
   }
-  const file = storage.file(parsed.data);
-  return (await file.exists()) ? file.stream() : null;
+  const file = await findStoredFile(id);
+  return file?.stream() ?? null;
 };
 
 export const storedFileSize = async (id: string) => {
-  const storage = getClient();
-  if (!storage) {
-    throw new Error("Private storage is not configured");
+  const file = await findStoredFile(id);
+  if (!file) {
+    throw new Error("Stored file is missing");
   }
-  const metadata = await storage.stat(storageKey(id));
-  return metadata.size;
+  return file.size;
 };
 
 export const storeOriginalFile = async (id: string, bytes: Uint8Array) => {

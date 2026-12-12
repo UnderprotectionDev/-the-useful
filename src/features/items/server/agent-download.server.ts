@@ -1,13 +1,15 @@
 import { z } from "zod";
 
 import { originalAssetResponse } from "@/features/assets/public.server";
-import { findCurrentItemAsset } from "@/features/items/public.server";
 import { authorizeAgentRequest } from "@/server/access/agent-http.server";
+import { readPermissionRequired } from "@/server/access/agent-procedure.server";
 import { logger } from "@/server/logger.server";
 import {
   findStoredFile,
   startStoredFileStream,
 } from "@/server/storage/storage.server";
+
+import { findCurrentItemAsset } from "./agent-asset.server";
 
 const downloadParams = z.object({ itemId: z.uuid(), assetId: z.uuid() });
 const operation = "agent_download";
@@ -24,7 +26,7 @@ export const handleAgentAssetDownload = async (
     return access;
   }
   if (!access.read) {
-    return new Response("read permission required", { status: 403, headers });
+    return new Response(readPermissionRequired, { status: 403, headers });
   }
   const parsed = downloadParams.safeParse(params);
   if (!parsed.success) {
