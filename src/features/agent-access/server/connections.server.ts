@@ -11,6 +11,7 @@ import {
   revokeConnectionInput,
   updateConnectionInput,
 } from "@/features/agent-access/schemas";
+import { ensureInitialSpaces } from "@/features/collections/public.server";
 import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
 import { hasTrustedOrigin } from "@/server/access/origin.server";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -102,6 +103,7 @@ export const agentAccess = {
       if (!configuration) {
         throw new ORPCError("UNAUTHORIZED");
       }
+      await ensureInitialSpaces(context.owner.id);
       const key = await requireAuth().createApiKey({
         body: {
           configId: agentKeyConfigId,

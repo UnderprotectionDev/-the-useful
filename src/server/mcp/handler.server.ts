@@ -1,17 +1,19 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { mcp, McpRegistrar } from "@orpc/mcp";
-import { ORPCError, os } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { toKeyPermissions } from "@/features/agent-access/public.server";
+import { agentCollections } from "@/features/collections/procedures.server";
+import { searchLibraryTool } from "@/features/search/procedures.server";
+import { agentProcedure } from "@/server/access/agent-procedure.server";
 import { getAgentAccess } from "@/server/access/agent.server";
 import { hasTrustedOrigin } from "@/server/access/origin.server";
 import { limitApplicationRequest } from "@/server/access/rate-limit.server";
 import { logger } from "@/server/logger.server";
 
-const procedure = os.$context<{ scopes: string[] }>();
 const testPermission = (permission: "read" | "create") =>
-  procedure
+  agentProcedure
     .meta(
       mcp.tool({
         description: `Check the connection's ${permission} permission. This test does not read or change Library data. Use only when explicitly requested by the user.`,
@@ -30,18 +32,23 @@ const testPermission = (permission: "read" | "create") =>
 const registrar = new McpRegistrar({
   test_read: testPermission("read"),
   test_create: testPermission("create"),
+  ...agentCollections,
+  search_library: searchLibraryTool,
 });
 
 const handler = createMcpHandler(
   async ({ authInfo }) => {
-    if (!authInfo) {
+    const ownerId = authInfo?.extra?.ownerId;
+    if (typeof ownerId !== "string" || !authInfo) {
       throw new Error("Agent connection required");
     }
     const server = new McpServer({
       name: "the-useful-parts",
       version: "1",
     });
-    await registrar.register(server, { context: { scopes: authInfo.scopes } });
+    await registrar.register(server, {
+      context: { scopes: authInfo.scopes, ownerId },
+    });
     return server;
   },
   {
@@ -71,7 +78,14 @@ export const handleMcpRequest = async (request: Request) => {
     });
   }
   const access = await getAgentAccess(request.headers);
-  if (!access) {
+  if (access.status === "unavailable") {
+    logger.warn({ operation: "mcp", code: "AGENT_AUTH_UNAVAILABLE" });
+    return new Response("Library temporarily unavailable.", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  if (access.status === "denied") {
     return new Response("Unauthorized", {
       status: 401,
       headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" },
@@ -89,6 +103,7 @@ export const handleMcpRequest = async (request: Request) => {
       clientId: access.connectionId,
       token: access.token,
       scopes: toKeyPermissions(access).library,
+      extra: { ownerId: access.ownerId },
     },
   });
   response.headers.set("Cache-Control", "no-store");

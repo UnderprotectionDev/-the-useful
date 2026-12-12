@@ -8,7 +8,11 @@ export const setDefaultViewInput = z.object({
   id: collectionId,
   defaultView: collectionView,
 });
-const collectionName = z.string().trim().normalize().min(1, "Enter a name.");
+export const collectionName = z
+  .string()
+  .trim()
+  .normalize()
+  .min(1, "Enter a name.");
 export const createCollectionInput = z.object({
   name: collectionName,
   parentId: collectionId.nullable(),

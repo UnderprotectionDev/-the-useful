@@ -1,6 +1,6 @@
 # Ajanla Kütüphanede İçerik Keşfetme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

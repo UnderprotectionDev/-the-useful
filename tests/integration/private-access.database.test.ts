@@ -18,7 +18,7 @@ import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
 import { account, apikey, session, user, verification } from "@/db/schema/auth";
-import { collection } from "@/db/schema/collections";
+import { collection, collectionInitialization } from "@/db/schema/collections";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
@@ -388,11 +388,46 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await connect(reader, codex.credential);
         await connect(creator, claude.credential);
         const { tools } = await reader.listTools();
-        expect(tools).toHaveLength(2);
         const names = tools.map(({ name }) => name);
         expect(names).toContain("test_create");
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
+        // The older key provisioner did not check the initialization marker.
+        await fixture.db
+          .delete(collectionInitialization)
+          .where(eq(collectionInitialization.ownerId, fixture.ownerId));
+        try {
+          const listed = await reader.callTool({
+            name: "list_collections",
+            arguments: {},
+          });
+          expect(listed.isError).not.toBe(true);
+          expect(JSON.stringify(listed.structuredContent)).toContain(
+            '"name":"Design"'
+          );
+          const missing = await reader.callTool({
+            name: "open_collection",
+            arguments: { id: crypto.randomUUID() },
+          });
+          expect(missing).toEqual({
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  defined: false,
+                  code: "NOT_FOUND",
+                  message: "Collection not found.",
+                }),
+              },
+            ],
+          });
+        } finally {
+          await fixture.db
+            .insert(collectionInitialization)
+            .values({ ownerId: fixture.ownerId })
+            .onConflictDoNothing();
+        }
         await checkMcpPermission(reader, "test_create", false);
         await checkMcpPermission(creator, "test_read", false);
         await checkMcpPermission(creator, "test_create", true);
@@ -415,6 +450,97 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await reader.close();
         await creator.close();
         await server.stop(true);
+      }
+    });
+    test("authenticated MCP search reports a safe temporary error during a search-only database failure", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Search unavailable",
+        read: true,
+        create: false,
+      });
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const client = new Client({
+        name: "search-outage-contract",
+        version: "1",
+      });
+      const search = async () =>
+        await client.callTool({
+          name: "search_library",
+          arguments: { query: "missing search outage fixture term" },
+        });
+      const empty = { items: [], collections: [], hasNext: false };
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: {
+              headers: { Authorization: `Bearer ${connection.credential}` },
+            },
+          })
+        );
+        const available = await search();
+        expect(available.structuredContent).toEqual(empty);
+        // Break search in the disposable database while leaving Agent authentication available.
+        await fixture.db.execute(
+          sql`ALTER FUNCTION library_search_text(text[]) RENAME TO unavailable_library_search_text`
+        );
+        try {
+          expect(await search()).toEqual({
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  defined: false,
+                  code: "SERVICE_UNAVAILABLE",
+                  message: "Library temporarily unavailable.",
+                }),
+              },
+            ],
+          });
+        } finally {
+          await fixture.db.execute(
+            sql`ALTER FUNCTION unavailable_library_search_text(text[]) RENAME TO library_search_text`
+          );
+        }
+        const recovered = await search();
+        expect(recovered.structuredContent).toEqual(empty);
+      } finally {
+        await client.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP reports unavailable key storage instead of rejecting the credential", async () => {
+      const { first } = await fixture.sessions();
+      const { credential } = await fixture
+        .libraryClient(first.headers)
+        .agentAccess.create({
+          name: "Key storage unavailable",
+          read: true,
+          create: false,
+        });
+      const request = new Request(
+        new URL("/api/mcp", serverEnv.BETTER_AUTH_URL),
+        {
+          headers: { Authorization: `Bearer ${credential}` },
+        }
+      );
+      // Break key lookup in the disposable database.
+      await fixture.db.execute(
+        sql`ALTER TABLE apikey RENAME TO unavailable_apikey`
+      );
+      try {
+        const response = await handleMcpRequest(request);
+        expect(response.status).toBe(503);
+      } finally {
+        await fixture.db.execute(
+          sql`ALTER TABLE unavailable_apikey RENAME TO apikey`
+        );
       }
     });
     test("MCP limits each connection separately from invalid credentials", async () => {
