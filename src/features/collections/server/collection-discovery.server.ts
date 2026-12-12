@@ -7,7 +7,6 @@ import { collectionLineage } from "@/features/collections/hierarchy";
 import { collectionSummary } from "@/features/collections/schemas";
 
 import { browseCollectionItems } from "./collection-browse.server";
-import { ensureInitialSpaces } from "./collection-initialization.server";
 import {
   collectionDatabase,
   collectionFields,
@@ -71,61 +70,28 @@ const directChildren = async (
 export const listCollections = async (
   ownerId: string,
   { parentId, page }: { parentId: string | null; page: number }
-) => {
-  await ensureInitialSpaces(ownerId);
-  return await collectionDatabase().transaction(
+) =>
+  await collectionDatabase().transaction(
     async (tx) => {
       const path =
         parentId === null ? [] : await readPath(tx, ownerId, parentId);
       return await directChildren(tx, ownerId, parentId, path, page);
     },
-    { isolationLevel: "repeatable read" }
+    { isolationLevel: "repeatable read", accessMode: "read only" }
   );
-};
 
 interface CollectionSelector {
   id?: string;
   name?: string;
-  path?: string[];
 }
-
-const findIdByPath = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  path: string[]
-) => {
-  let parentId: string | null = null;
-  for (const name of path) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- The previous segment identifies this segment's parent.
-    const [segment]: { id: string }[] = await tx
-      .select({ id: collection.id })
-      .from(collection)
-      .where(
-        and(
-          eq(collection.ownerId, ownerId),
-          collectionParentFilter(parentId),
-          eq(collection.name, name)
-        )
-      )
-      .limit(1);
-    if (!segment) {
-      return null;
-    }
-    parentId = segment.id;
-  }
-  return parentId;
-};
 
 const resolveCollection = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  selector: CollectionSelector
+  { id, name }: CollectionSelector
 ) => {
-  const id = selector.path
-    ? await findIdByPath(tx, ownerId, selector.path)
-    : selector.id;
-  const identifier = id === undefined ? selector.name : id;
-  if (identifier === undefined || identifier === null) {
+  const identifier = id ?? name;
+  if (identifier === undefined) {
     throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
   }
   const [entry, duplicate] = await tx
@@ -151,8 +117,7 @@ const resolveCollection = async (
   }
   if (duplicate) {
     throw new ORPCError("CONFLICT", {
-      message:
-        "Collection name is ambiguous. Use the Collection ID or full path.",
+      message: "Collection name is ambiguous. Use the Collection ID.",
     });
   }
   return entry;
@@ -161,9 +126,8 @@ const resolveCollection = async (
 export const openCollection = async (
   ownerId: string,
   { itemPage, ...selector }: CollectionSelector & { itemPage: number }
-) => {
-  await ensureInitialSpaces(ownerId);
-  return await collectionDatabase().transaction(
+) =>
+  await collectionDatabase().transaction(
     async (tx) => {
       const entry = await resolveCollection(tx, ownerId, selector);
       const path = await readPath(tx, ownerId, entry.id);
@@ -183,6 +147,5 @@ export const openCollection = async (
         hasMoreItems: items.hasNext,
       };
     },
-    { isolationLevel: "repeatable read" }
+    { isolationLevel: "repeatable read", accessMode: "read only" }
   );
-};

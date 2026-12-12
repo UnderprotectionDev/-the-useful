@@ -18,7 +18,7 @@ import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
 import { account, apikey, session, user, verification } from "@/db/schema/auth";
-import { collection } from "@/db/schema/collections";
+import { collection, collectionInitialization } from "@/db/schema/collections";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
@@ -392,6 +392,42 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_create");
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
+        // The older key provisioner did not check the initialization marker.
+        await fixture.db
+          .delete(collectionInitialization)
+          .where(eq(collectionInitialization.ownerId, fixture.ownerId));
+        try {
+          const listed = await reader.callTool({
+            name: "list_collections",
+            arguments: {},
+          });
+          expect(listed.isError).not.toBe(true);
+          expect(JSON.stringify(listed.structuredContent)).toContain(
+            '"name":"Design"'
+          );
+          const missing = await reader.callTool({
+            name: "open_collection",
+            arguments: { id: crypto.randomUUID() },
+          });
+          expect(missing).toEqual({
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  defined: false,
+                  code: "NOT_FOUND",
+                  message: "Collection not found.",
+                }),
+              },
+            ],
+          });
+        } finally {
+          await fixture.db
+            .insert(collectionInitialization)
+            .values({ ownerId: fixture.ownerId })
+            .onConflictDoNothing();
+        }
         await checkMcpPermission(reader, "test_create", false);
         await checkMcpPermission(creator, "test_read", false);
         await checkMcpPermission(creator, "test_create", true);

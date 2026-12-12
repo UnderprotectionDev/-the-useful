@@ -171,7 +171,6 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
   const open = async (args: {
     id?: string;
     name?: string;
-    path?: string[];
     itemPage?: number;
   }) => await client.callTool({ name: "open_collection", arguments: args });
   try {
@@ -226,8 +225,8 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
         { type: "text", text: expect.stringContaining('"code":"CONFLICT"') },
       ],
     });
-    const byPath = await open({ path: [space.name, name] });
-    expect(byPath.structuredContent).toEqual(opened.structuredContent);
+    const byId = await open({ id: breadcrumb.id });
+    expect(byId.structuredContent).toEqual(opened.structuredContent);
 
     const moreItems = await Promise.all(
       Array.from(
