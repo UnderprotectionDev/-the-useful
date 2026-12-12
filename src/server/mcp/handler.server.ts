@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { toKeyPermissions } from "@/features/agent-access/public.server";
 import { agentCollections } from "@/features/collections/procedures.server";
+import { searchLibraryTool } from "@/features/search/procedures.server";
 import { agentProcedure } from "@/server/access/agent-procedure.server";
 import { getAgentAccess } from "@/server/access/agent.server";
 import { hasTrustedOrigin } from "@/server/access/origin.server";
@@ -32,6 +33,7 @@ const registrar = new McpRegistrar({
   test_read: testPermission("read"),
   test_create: testPermission("create"),
   ...agentCollections,
+  search_library: searchLibraryTool,
 });
 
 const handler = createMcpHandler(

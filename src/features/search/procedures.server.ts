@@ -4,6 +4,8 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 import { searchInput, searchResult } from "./schemas";
 import { listSearchOrigins, searchLibrary } from "./server/search.server";
 
+export { searchLibraryTool } from "./server/agent-search.server";
+
 export const search = {
   origins: ownerProcedure
     .output(itemDetail.shape.origin.array())

@@ -1,9 +1,6 @@
-import {
-  Client,
-  StreamableHTTPClientTransport,
-} from "@modelcontextprotocol/client";
 import { expect } from "@playwright/test";
 
+import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
 import { ownerClient } from "./fixtures/owner-client";
 
@@ -12,19 +9,6 @@ test.skip(
   process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
   "Requires the isolated owner fixture"
 );
-
-const connectAgent = async (
-  baseURL: string | undefined,
-  credential: string
-) => {
-  const client = new Client({ name: "collection-contract", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("/api/mcp", baseURL), {
-      requestInit: { headers: { Authorization: `Bearer ${credential}` } },
-    })
-  );
-  return client;
-};
 
 test("Agent discovers Spaces and pages through direct child Collections", async ({
   context,

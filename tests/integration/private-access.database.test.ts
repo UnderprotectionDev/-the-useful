@@ -416,6 +416,69 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await server.stop(true);
       }
     });
+    test("authenticated MCP search reports a safe temporary error during a search-only database failure", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Search unavailable",
+        read: true,
+        create: false,
+      });
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const client = new Client({
+        name: "search-outage-contract",
+        version: "1",
+      });
+      const search = async () =>
+        await client.callTool({
+          name: "search_library",
+          arguments: { query: "missing search outage fixture term" },
+        });
+      const empty = { items: [], collections: [], hasNext: false };
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: {
+              headers: { Authorization: `Bearer ${connection.credential}` },
+            },
+          })
+        );
+        const available = await search();
+        expect(available.structuredContent).toEqual(empty);
+        // Break search in the disposable database while leaving Agent authentication available.
+        await fixture.db.execute(
+          sql`ALTER FUNCTION library_search_text(text[]) RENAME TO unavailable_library_search_text`
+        );
+        try {
+          expect(await search()).toEqual({
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  defined: false,
+                  code: "SERVICE_UNAVAILABLE",
+                  message: "Library temporarily unavailable.",
+                }),
+              },
+            ],
+          });
+        } finally {
+          await fixture.db.execute(
+            sql`ALTER FUNCTION unavailable_library_search_text(text[]) RENAME TO library_search_text`
+          );
+        }
+        const recovered = await search();
+        expect(recovered.structuredContent).toEqual(empty);
+      } finally {
+        await client.close();
+        await server.stop(true);
+      }
+    });
     test("MCP limits each connection separately from invalid credentials", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers).agentAccess;
