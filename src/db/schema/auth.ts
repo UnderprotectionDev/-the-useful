@@ -1,4 +1,12 @@
-import { boolean, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  bigint,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text().primaryKey(),
@@ -60,3 +68,39 @@ export const verification = pgTable("verification", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
 });
+
+// Better Auth API key plugin (database storage, hash only).
+export const apikey = pgTable(
+  "apikey",
+  {
+    id: text().primaryKey(),
+    configId: text("config_id").notNull(),
+    name: text(),
+    start: text(),
+    referenceId: text("reference_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    prefix: text(),
+    key: text().notNull(),
+    refillInterval: bigint("refill_interval", { mode: "number" }),
+    refillAmount: bigint("refill_amount", { mode: "number" }),
+    lastRefillAt: timestamp("last_refill_at", { withTimezone: true }),
+    enabled: boolean().default(true),
+    rateLimitEnabled: boolean("rate_limit_enabled").default(true),
+    rateLimitTimeWindow: bigint("rate_limit_time_window", { mode: "number" }),
+    rateLimitMax: bigint("rate_limit_max", { mode: "number" }),
+    requestCount: bigint("request_count", { mode: "number" }).default(0),
+    remaining: bigint({ mode: "number" }),
+    lastRequest: timestamp("last_request", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    permissions: text(),
+    metadata: text(),
+  },
+  (table) => [
+    index().on(table.configId),
+    index().on(table.referenceId),
+    unique().on(table.key),
+  ]
+);

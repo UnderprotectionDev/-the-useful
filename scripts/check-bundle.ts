@@ -19,7 +19,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the lazy CodeMirror source-file editor, Item edit autosave and Archive/Trash lifecycle views.
 // Includes the paginated All Items view and shared route focus/capture destination.
 // Includes Command Palette, cmdk and the documented TanStack Hotkeys runtime.
-const limit = 892 * 1024;
+// Includes the Agent connections screen and one-time setup dialog.
+const limit = 905 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
