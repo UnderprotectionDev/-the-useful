@@ -43,3 +43,13 @@ Temiz disposable DB ve S3 stub ile `bun run verify` tam olarak geçti:
 İlk tam koşuda iki Playwright kontrolü (Copy toast'ın ayrıca dialog role'ü taşıması ve yeni navigation link'inin önceki Trash → New Item tab sırasını değiştirmesi) hata verdi. Setup locator'ı ilgili dialog adına sınırlandı, yeni navigation link'i Trash'ten önce taşındı; son tam koşu her iki kontrolü ve tüm mevcut testleri geçirdi. PostgreSQL 18.7 CI, gerçek uzak HTTPS/OAuth/R2 ve ürünle gerçek model-invocation tool çağrıları bu lokal doğrulamada çalıştırılmadı.
 
 İnceleme sonrası güncel [liste, pending durum ve ürün istemcisi doğrulaması](review-fixes.md).
+
+## Kurulum komutu ve anahtar limiti (12.12.2026)
+
+`connectionSetupCommand` çıktısı Codex CLI 0.177.3 ve Claude Code 2.1.346 ile geçici `CODEX_HOME` / `CLAUDE_CONFIG_DIR`, sentetik anahtar ve sentetik yerel MCP sunucusu kullanılarak pseudo-terminalde çalıştırıldı. `mcp` alt komutları gerçek CLI'a gitti; istemcinin açılışı, anahtarın export edildiğini denetleyen bir sarmalayıcıyla değiştirildi.
+
+- İlk kurulum ve tekrar çalıştırma iki istemcide de başarılı. Aynı adlı kayıt başka endpoint gösterdiğinde komut kayda dokunmadan, silme komutunu bildirip çıkış 1 ile durdu.
+- Anahtar terminal çıktısında ve istemci ayar dosyalarında bulunmadı.
+- `claude mcp get` sunucuya bağlandı (`Connected`); `codex mcp get` yalnız kaydı gösterir. Codex oturumunun bağlantısı bu kontrolde denenmedi.
+
+**Anahtar limiti düzeltmesi:** Yukarıdaki ve [review düzeltmeleri](review-fixes.md) kaydındaki "key başına 120 istek/60 saniye" ifadesi yanlıştı. `@better-auth/api-key@1.7.28` sayacı yalnız iki istek arası pencereyi aşınca sıfırlar. Plugin limiti kapatıldı; bağlantı başına 60 istek/60 saniye uygulama limiti geçerlidir.

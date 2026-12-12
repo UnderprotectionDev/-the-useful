@@ -1,12 +1,18 @@
 import { z } from "zod";
 
+export const connectionNameMaxLength = 80;
+
 const connectionPermissions = z.object({
   read: z.boolean(),
   create: z.boolean(),
 });
 
 export const createConnectionInput = connectionPermissions.extend({
-  name: z.string().trim().min(1, "Enter a connection name").max(80),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a connection name")
+    .max(connectionNameMaxLength),
 });
 
 export const updateConnectionInput = connectionPermissions.extend({

@@ -17,7 +17,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createConnectionInput } from "@/features/agent-access/schemas";
+import {
+  connectionNameMaxLength,
+  createConnectionInput,
+} from "@/features/agent-access/schemas";
 import type { AgentConnection } from "@/features/agent-access/schemas";
 import { ConnectionSetup } from "@/features/agent-access/ui/components/connection-setup";
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
@@ -68,6 +71,7 @@ export const ConnectionDialog = ({
   const [open, setOpen] = useState(false);
   // One-time secret lives only in this open dialog, never in Query's cache.
   const [setup, setSetup] = useState<{
+    connectionId: string;
     credential: string;
     endpoint: string;
   }>();
@@ -85,8 +89,12 @@ export const ConnectionDialog = ({
           create: values.create,
         });
       } else {
-        const { credential, endpoint } = await rpc.agentAccess.create(values);
-        setSetup({ credential, endpoint });
+        const created = await rpc.agentAccess.create(values);
+        setSetup({
+          connectionId: created.connection.id,
+          credential: created.credential,
+          endpoint: created.endpoint,
+        });
       }
     },
     onSuccess: async () => {
@@ -194,7 +202,7 @@ export const ConnectionDialog = ({
                           }}
                           onBlur={field.handleBlur}
                           placeholder="Codex or Claude Code"
-                          maxLength={80}
+                          maxLength={connectionNameMaxLength}
                           required
                           disabled={isSubmitting}
                           aria-invalid={error !== undefined}

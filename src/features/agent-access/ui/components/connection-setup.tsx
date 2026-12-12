@@ -1,97 +1,136 @@
 import { Copy } from "lucide-react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 
-const copyCredential = async (credential: string) => {
+import { connectionSetupCommand } from "./connection-setup-command";
+
+const clients = [
+  { id: "codex", label: "Codex" },
+  { id: "claude", label: "Claude Code" },
+] as const;
+
+const copy = async (value: string, fallback: string) => {
   try {
-    await navigator.clipboard.writeText(credential);
+    await navigator.clipboard.writeText(value);
     toast.add({ title: "Copied", type: "success" });
   } catch {
-    toast.add({
-      title: "Copy failed",
-      description: "Select the credential to copy it manually.",
-      type: "error",
-    });
+    toast.add({ title: "Copy failed", description: fallback, type: "error" });
   }
 };
 
 export const ConnectionSetup = ({
+  connectionId,
   credential,
   endpoint,
 }: {
+  connectionId: string;
   credential: string;
   endpoint: string;
-}) => (
-  <div className="space-y-4">
-    <p className="text-sm">
-      Keep this credential private. It is shown only once. Save it securely
-      before closing this dialog.
-    </p>
-    <div className="space-y-2">
-      <Label htmlFor="connection-credential">Connection credential</Label>
-      <div className="flex gap-2">
-        <Input
-          id="connection-credential"
-          value={credential}
-          readOnly
-          autoComplete="off"
-          className="min-w-0 font-mono"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            void copyCredential(credential);
-          }}
-        >
-          <Copy aria-hidden="true" /> Copy
-        </Button>
+}) => {
+  const credentialId = useId();
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="space-y-4">
+      <Tabs defaultValue="codex">
+        <TabsList aria-label="MCP client">
+          {clients.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {clients.map(({ id, label }) => {
+          const command = connectionSetupCommand(id, endpoint, connectionId);
+          return (
+            <TabsContent key={id} value={id} className="space-y-2">
+              <p>
+                Run the setup command in a terminal in your project. It uses
+                Bash to configure and open {label}.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void copy(command, "Open View command to copy it manually.");
+                }}
+              >
+                <Copy aria-hidden="true" /> Copy setup command
+              </Button>
+              <Collapsible>
+                <CollapsibleTrigger
+                  render={<Button type="button" variant="ghost" />}
+                >
+                  View command
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <CodeBlock size="sm" className="mt-2">
+                    <CodeBlockContent wrap>{command}</CodeBlockContent>
+                  </CodeBlock>
+                </CollapsibleContent>
+              </Collapsible>
+            </TabsContent>
+          );
+        })}
+      </Tabs>
+      <div className="space-y-2">
+        <Label htmlFor={credentialId}>Connection credential</Label>
+        <p className="text-sm">
+          Paste the credential at the terminal prompt and press Enter. It is
+          shown only once. Save both the command and the credential securely
+          before closing this dialog so you can use them again.
+        </p>
+        <div className="flex gap-2">
+          <Input
+            id={credentialId}
+            type={visible ? "text" : "password"}
+            value={credential}
+            readOnly
+            autoComplete="off"
+            className="min-w-0 font-mono"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={visible ? "Hide credential" : "Show credential"}
+            onClick={() => {
+              setVisible(!visible);
+            }}
+          >
+            {visible ? "Hide" : "Show"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            aria-label="Copy credential"
+            onClick={() => {
+              void copy(credential, "Show the credential to copy it manually.");
+            }}
+          >
+            <Copy aria-hidden="true" /> Copy
+          </Button>
+        </div>
       </div>
-    </div>
-    <p className="text-sm text-muted-foreground">
-      Supply the credential as <code>TUP_AGENT_KEY</code> in the local client
-      environment using your secret manager. Never paste it in an agent prompt,
-      commit it, or include it in logs. Use HTTPS when connecting remotely.
-    </p>
-    <div className="space-y-2">
-      <h3 className="font-semibold">Codex</h3>
-      <pre className="rounded-md border bg-muted p-3 text-xs wrap-anywhere whitespace-pre-wrap">
-        {`codex mcp add useful-parts --url ${endpoint} --bearer-token-env-var TUP_AGENT_KEY`}
-      </pre>
       <p className="text-sm text-muted-foreground">
-        Start Codex with the variable available in its environment.
+        Never paste the credential in an agent prompt, commit it, or include it
+        in logs. Use HTTPS for remote connections. Keep client approval prompts
+        enabled and consult the Library only when explicitly requested by the
+        user.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        This connection currently supports Read and Create permission checks.
       </p>
     </div>
-    <div className="space-y-2">
-      <h3 className="font-semibold">Claude Code</h3>
-      <p className="text-sm text-muted-foreground">
-        Add this server entry to the project’s <code>.mcp.json</code> (merge
-        with existing servers), then start Claude Code with the variable set.
-      </p>
-      <pre className="rounded-md border bg-muted p-3 text-xs wrap-anywhere whitespace-pre-wrap">
-        {JSON.stringify(
-          {
-            mcpServers: {
-              "useful-parts": {
-                type: "http",
-                url: endpoint,
-                headers: { Authorization: `Bearer \${TUP_AGENT_KEY}` },
-              },
-            },
-          },
-          null,
-          2
-        )}
-      </pre>
-    </div>
-    <p className="rounded-md border bg-card p-3 text-sm">
-      Tell your agent to consult the Library only when explicitly requested by
-      the user. Keep normal client approval prompts enabled. This connection
-      currently offers permission test operations only; they do not read or
-      change Library data.
-    </p>
-  </div>
-);
+  );
+};

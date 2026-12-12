@@ -51,7 +51,8 @@ test("owner creates separate connections from navigation and changes live permis
   const create = async (
     name: string,
     read: boolean,
-    createAllowed: boolean
+    createAllowed: boolean,
+    client: "Codex" | "Claude Code"
   ) => {
     await page.getByRole("button", { name: "New connection" }).click();
     const dialog = page.getByRole("dialog", {
@@ -90,19 +91,37 @@ test("owner creates separate connections from navigation and changes live permis
         exact: false,
       })
     ).toBeVisible();
-    await expect(
-      dialog.getByText(`codex mcp add useful-parts --url ${baseURL}/api/mcp`, {
-        exact: false,
-      })
-    ).toBeVisible();
-    await expect(
-      dialog.getByText("Claude Code", { exact: true })
-    ).toBeVisible();
-    const credential = await dialog
-      .getByLabel("Connection credential")
-      .inputValue();
+    const tab = dialog.getByRole("tab", { name: client, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    const panel = dialog.getByRole("tabpanel", { name: client, exact: true });
+    const credentialInput = dialog.getByLabel("Connection credential");
+    await expect(credentialInput).toHaveAttribute("type", "password");
+    await dialog.getByRole("button", { name: "Show credential" }).click();
+    await expect(credentialInput).toHaveAttribute("type", "text");
+    await dialog.getByRole("button", { name: "Hide credential" }).click();
+    await expect(credentialInput).toHaveAttribute("type", "password");
+    const credential = await credentialInput.inputValue();
     expect(credential.length).toBeGreaterThan(32);
-    await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+    await panel.getByRole("button", { name: "Copy setup command" }).click();
+    const clientFlag =
+      client === "Codex" ? "--bearer-token-env-var" : "add-json";
+    const otherFlag =
+      client === "Codex" ? "add-json" : "--bearer-token-env-var";
+    await expect
+      .poll(async () => {
+        const command = await page.evaluate(
+          async () => await navigator.clipboard.readText()
+        );
+        return (
+          command.includes(`${baseURL}/api/mcp`) &&
+          command.includes(clientFlag) &&
+          !command.includes(otherFlag) &&
+          !command.includes(credential)
+        );
+      })
+      .toBe(true);
+    await dialog.getByRole("button", { name: "Copy credential" }).click();
     await expect
       .poll(async () => {
         const copied = await page.evaluate(
@@ -118,8 +137,8 @@ test("owner creates separate connections from navigation and changes live permis
     await expect(dialog).toHaveCount(0);
     return credential;
   };
-  const codexKey = await create(codex, true, false);
-  const claudeKey = await create(claude, false, true);
+  const codexKey = await create(codex, true, false, "Codex");
+  const claudeKey = await create(claude, false, true, "Claude Code");
   expect(codexKey !== claudeKey).toBe(true);
   await page.reload();
   const row = (name: string) =>

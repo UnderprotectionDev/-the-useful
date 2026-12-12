@@ -3,6 +3,7 @@ import { mcp, McpRegistrar } from "@orpc/mcp";
 import { ORPCError, os } from "@orpc/server";
 import { z } from "zod";
 
+import { toKeyPermissions } from "@/features/agent-access/public.server";
 import { getAgentAccess } from "@/server/access/agent.server";
 import { hasTrustedOrigin } from "@/server/access/origin.server";
 import { limitApplicationRequest } from "@/server/access/rate-limit.server";
@@ -51,11 +52,8 @@ const handler = createMcpHandler(
   }
 );
 
-const tooManyRequests = (
-  retryAfterMs: number,
-  code: "AGENT_KEY_RATE_LIMITED" | "APPLICATION_RATE_LIMITED"
-) => {
-  logger.warn({ operation: "mcp", code });
+const tooManyRequests = (retryAfterMs: number) => {
+  logger.warn({ operation: "mcp", code: "APPLICATION_RATE_LIMITED" });
   return new Response("Too many requests", {
     status: 429,
     headers: {
@@ -79,27 +77,18 @@ export const handleMcpRequest = async (request: Request) => {
       headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" },
     });
   }
-  if (access.status === "rate-limited") {
-    return tooManyRequests(access.retryAfterMs, "AGENT_KEY_RATE_LIMITED");
-  }
   const limit = await limitApplicationRequest({
     kind: "agent",
     id: access.connectionId,
   });
   if (!limit.success) {
-    return tooManyRequests(
-      limit.reset - Date.now(),
-      "APPLICATION_RATE_LIMITED"
-    );
+    return tooManyRequests(limit.reset - Date.now());
   }
   const response = await handler.fetch(request, {
     authInfo: {
       clientId: access.connectionId,
       token: access.token,
-      scopes: [
-        ...(access.read ? ["read"] : []),
-        ...(access.create ? ["create"] : []),
-      ],
+      scopes: toKeyPermissions(access).library,
     },
   });
   response.headers.set("Cache-Control", "no-store");

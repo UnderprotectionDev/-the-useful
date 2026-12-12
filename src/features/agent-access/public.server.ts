@@ -1,1 +1,4 @@
-export { fromKeyPermissions } from "./server/permissions.server";
+export {
+  fromKeyPermissions,
+  toKeyPermissions,
+} from "./server/permissions.server";
