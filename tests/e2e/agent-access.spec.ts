@@ -65,10 +65,26 @@ test("owner creates separate connections from navigation and changes live permis
     });
     await readBox.setChecked(read);
     await createBox.setChecked(createAllowed);
-    await dialog.getByRole("button", { name: "Create connection" }).click();
+    const release = Promise.withResolvers<undefined>();
+    const started = Promise.withResolvers<undefined>();
+    await page.route("**/api/rpc/agentAccess/create", async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    });
+    try {
+      await dialog.getByRole("button", { name: "Create connection" }).click();
+      await started.promise;
+      await expect(
+        dialog.getByRole("button", { name: "Creating…" })
+      ).toBeDisabled();
+    } finally {
+      release.resolve(undefined);
+    }
     await expect(
       dialog.getByRole("heading", { name: "Setup instructions" })
     ).toBeVisible();
+    await page.unroute("**/api/rpc/agentAccess/create");
     await expect(
       dialog.getByText("only when explicitly requested by the user", {
         exact: false,
@@ -133,8 +149,24 @@ test("owner creates separate connections from navigation and changes live permis
     const dialog = page.getByRole("dialog", { name: "Manage permissions" });
     await dialog.getByRole("checkbox", { name: "Read", exact: true }).uncheck();
     await dialog.getByRole("checkbox", { name: "Create", exact: true }).check();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    const release = Promise.withResolvers<undefined>();
+    const started = Promise.withResolvers<undefined>();
+    await page.route("**/api/rpc/agentAccess/update", async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    });
+    try {
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await started.promise;
+      await expect(
+        dialog.getByRole("button", { name: "Saving…" })
+      ).toBeDisabled();
+    } finally {
+      release.resolve(undefined);
+    }
     await expect(dialog).not.toBeVisible();
+    await page.unroute("**/api/rpc/agentAccess/update");
     await expect(row(codex).getByText("Read disabled")).toBeVisible();
     await expect(row(codex).getByText("Create allowed")).toBeVisible();
     const denied = await client.callTool({ name: "test_read", arguments: {} });

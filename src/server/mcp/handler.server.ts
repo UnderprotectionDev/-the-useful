@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { getAgentAccess } from "@/server/access/agent.server";
 import { hasTrustedOrigin } from "@/server/access/origin.server";
+import { limitApplicationRequest } from "@/server/access/rate-limit.server";
 import { logger } from "@/server/logger.server";
 
 const procedure = os.$context<{ scopes: string[] }>();
@@ -62,6 +63,22 @@ export const handleMcpRequest = async (request: Request) => {
     return new Response("Unauthorized", {
       status: 401,
       headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" },
+    });
+  }
+  const limit = await limitApplicationRequest({
+    kind: "agent",
+    id: access.connectionId,
+  });
+  if (!limit.success) {
+    logger.warn({ operation: "mcp", code: "APPLICATION_RATE_LIMITED" });
+    return new Response("Too many requests", {
+      status: 429,
+      headers: {
+        "Cache-Control": "no-store",
+        "Retry-After": String(
+          Math.max(1, Math.ceil((limit.reset - Date.now()) / 1000))
+        ),
+      },
     });
   }
   const response = await handler.fetch(request, {

@@ -307,6 +307,56 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(stored?.hash === digest).toBe(true);
       expect(stored?.start).toBeNull();
     });
+    test("owner can manage active Agent connections after more than 100 retained revocations", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers).agentAccess;
+      const reader = fixture.libraryClient(second.headers).agentAccess;
+      const historicalKey = (index: number) => ({
+        id: crypto.randomUUID(),
+        configId: "agent-connection",
+        name: `Historical connection ${index}`,
+        referenceId: fixture.ownerId,
+        key: crypto.randomUUID(),
+        enabled: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const retained = Array.from({ length: 101 }, (_, index) =>
+        historicalKey(index)
+      );
+      const outsideScope = [
+        { ...historicalKey(101), referenceId: fixture.otherId, enabled: true },
+        { ...historicalKey(102), configId: "other-config", enabled: true },
+      ];
+      await fixture.db.insert(apikey).values([...retained, ...outsideScope]);
+      const active = await writer.create({
+        name: "Active after revocations",
+        read: true,
+        create: false,
+      });
+      const entries = await reader.list();
+      expect(entries.find(({ id }) => id === active.connection.id)).toEqual(
+        active.connection
+      );
+      const excluded = new Set<string>(
+        [...retained, ...outsideScope].map(({ id }) => id)
+      );
+      expect(entries.some(({ id }) => excluded.has(id))).toBe(false);
+      const updated = await writer.update({
+        id: active.connection.id,
+        read: false,
+        create: true,
+      });
+      const afterUpdate = await reader.list();
+      expect(afterUpdate.find(({ id }) => id === active.connection.id)).toEqual(
+        updated
+      );
+      await writer.revoke({ id: active.connection.id });
+      const afterRevoke = await reader.list();
+      expect(afterRevoke.some(({ id }) => id === active.connection.id)).toBe(
+        false
+      );
+    });
     test("connected MCP clients use only current independent permissions", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);
@@ -364,6 +414,66 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       } finally {
         await reader.close();
         await creator.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP enforces the independent application request window per Agent connection", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers).agentAccess;
+      const limited = await owner.create({
+        name: "Application window",
+        read: true,
+        create: false,
+      });
+      const separate = await owner.create({
+        name: "Separate application window",
+        read: true,
+        create: false,
+      });
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const read = async (credential: string) => {
+        const response = await fetch(new URL("/api/mcp", server.url), {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${credential}`,
+            Accept: "application/json, text/event-stream",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "test_read", arguments: {} },
+          }),
+        });
+        return {
+          status: response.status,
+          headers: response.headers,
+          body: await response.text(),
+        };
+      };
+      try {
+        // Exercise only the documented fixed window with a synthetic credential.
+        for (let index = 0; index < 60; index += 1) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Each permitted HTTP request must finish within the same window.
+          const response = await read(limited.credential);
+          expect(response.status).toBe(200);
+          expect(response.body).toContain('"allowed":true');
+        }
+        const denied = await read(limited.credential);
+        expect(denied.status).toBe(429);
+        expect(denied.headers.get("Cache-Control")).toBe("no-store");
+        const retryAfter = Number(denied.headers.get("Retry-After"));
+        expect(retryAfter).toBeGreaterThan(0);
+        expect(retryAfter).toBeLessThanOrEqual(60);
+        const unaffected = await read(separate.credential);
+        expect(unaffected.status).toBe(200);
+        expect(unaffected.body).toContain('"allowed":true');
+      } finally {
         await server.stop(true);
       }
     });

@@ -39,3 +39,5 @@ Temiz disposable DB ve S3 stub ile ikinci `bun run verify` koşusu exit 0 ile ta
 - Storybook build, Vitest browser interaction 139/139 (64 test file), static Playwright 37/37.
 
 İlk tam koşuda Bun 111/111, production 79/79 ve yeni revocation akışı development'ta geçti; mevcut Restore to Active development testinin restore sonrası URL kontrolü 5 saniyede tamamlanmadı (78 pass, 1 fail). Ticket kapsamı dışındaki kod/test değiştirilmeden, temiz DB ve storage ile tam koşu tekrarlandı; aynı test dahil tüm kontroller geçti. Mevcut Vite/Storybook build ve development uyarıları başarısız kontrole yol açmadı. PostgreSQL 18.7 CI, gerçek uzak HTTPS/OAuth/R2, gerçek Library tool ve dosya endpoint'leri bu lokal doğrulamada çalıştırılmadı.
+
+İnceleme sonrası güncel [rate limit, iptal ve ürün istemcisi doğrulaması](review-fixes.md).

@@ -107,6 +107,8 @@ export const ConnectionDialog = ({
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const name = connection ? "Manage permissions" : "New connection";
+  const submitLabel = connection ? "Save" : "Create connection";
+  const pendingLabel = connection ? "Saving…" : "Creating…";
   return (
     <Dialog
       open={open}
@@ -253,7 +255,7 @@ export const ConnectionDialog = ({
                   Cancel
                 </DialogClose>
                 <Button type="submit" disabled={isSubmitting}>
-                  {connection ? "Save" : "Create connection"}
+                  {isSubmitting ? pendingLabel : submitLabel}
                 </Button>
               </DialogFooter>
             </form>

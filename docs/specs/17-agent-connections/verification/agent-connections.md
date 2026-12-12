@@ -41,3 +41,5 @@ Temiz disposable DB ve S3 stub ile `bun run verify` tam olarak geçti:
 - `bun run db:check`: schema drift yok. `bun run db:lint drizzle/0015_agent-connections.sql`: 0 sorun. PostgreSQL authenticated CI listesindeki yeni spec için actionlint ve offline zizmor geçti.
 
 İlk tam koşuda iki Playwright kontrolü (Copy toast'ın ayrıca dialog role'ü taşıması ve yeni navigation link'inin önceki Trash → New Item tab sırasını değiştirmesi) hata verdi. Setup locator'ı ilgili dialog adına sınırlandı, yeni navigation link'i Trash'ten önce taşındı; son tam koşu her iki kontrolü ve tüm mevcut testleri geçirdi. PostgreSQL 18.7 CI, gerçek uzak HTTPS/OAuth/R2 ve ürünle gerçek model-invocation tool çağrıları bu lokal doğrulamada çalıştırılmadı.
+
+İnceleme sonrası güncel [liste, pending durum ve ürün istemcisi doğrulaması](review-fixes.md).

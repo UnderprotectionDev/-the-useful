@@ -1,6 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { APIError } from "better-auth/api";
+import { and, eq } from "drizzle-orm";
 
+import { getDatabase } from "@/db/client.server";
+import { apikey } from "@/db/schema/auth";
 import { getAuthConfig } from "@/env.server";
 import type { AgentConnection } from "@/features/agent-access/schemas";
 import {
@@ -17,7 +20,7 @@ import { fromKeyPermissions, toKeyPermissions } from "./permissions.server";
 const summary = (key: {
   id: string;
   name: string | null;
-  permissions: Record<string, string[]> | null;
+  permissions: unknown;
 }): AgentConnection => ({
   id: key.id,
   name: key.name ?? "Unnamed connection",
@@ -30,6 +33,24 @@ const requireAuth = () => {
     throw new ORPCError("UNAUTHORIZED");
   }
   return configured.auth.api;
+};
+
+const readStoredPermissions = (permissions: string | null): unknown => {
+  if (permissions === null) {
+    return null;
+  }
+  try {
+    return JSON.parse(permissions);
+  } catch {
+    return null;
+  }
+};
+
+const connectionError = (error: unknown) => {
+  if (error instanceof APIError && error.status === "NOT_FOUND") {
+    return new ORPCError("NOT_FOUND", { message: "Connection not found" });
+  }
+  return new ORPCError("INTERNAL_SERVER_ERROR");
 };
 
 // Browser mutation requests must originate from the application's own origin.
@@ -49,11 +70,30 @@ export const agentAccess = {
     ) {
       throw new ORPCError("FORBIDDEN");
     }
-    const { apiKeys } = await requireAuth().listApiKeys({
-      headers: context.request.headers,
-      query: { configId: agentKeyConfigId },
-    });
-    return apiKeys.filter((key) => key.enabled).map(summary);
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    // API key 1.7.28 applies pagination after the adapter's default 100-row
+    // fetch. Read only active metadata here; Better Auth still owns all writes
+    // and credential verification.
+    const keys = await db
+      .select({
+        id: apikey.id,
+        name: apikey.name,
+        permissions: apikey.permissions,
+      })
+      .from(apikey)
+      .where(
+        and(
+          eq(apikey.referenceId, context.owner.id),
+          eq(apikey.configId, agentKeyConfigId),
+          eq(apikey.enabled, true)
+        )
+      );
+    return keys.map((key) =>
+      summary({ ...key, permissions: readStoredPermissions(key.permissions) })
+    );
   }),
   create: connectionProcedure
     .input(createConnectionInput)
@@ -90,10 +130,7 @@ export const agentAccess = {
         });
         return summary(key);
       } catch (error) {
-        if (error instanceof APIError && error.status === "NOT_FOUND") {
-          throw new ORPCError("NOT_FOUND", { message: "Connection not found" });
-        }
-        throw new ORPCError("INTERNAL_SERVER_ERROR");
+        throw connectionError(error);
       }
     }),
   revoke: connectionProcedure
@@ -111,10 +148,7 @@ export const agentAccess = {
           },
         });
       } catch (error) {
-        if (error instanceof APIError && error.status === "NOT_FOUND") {
-          throw new ORPCError("NOT_FOUND", { message: "Connection not found" });
-        }
-        throw new ORPCError("INTERNAL_SERVER_ERROR");
+        throw connectionError(error);
       }
     }),
 };
