@@ -70,9 +70,8 @@ export const RevokeConnectionDialog = ({
           <AlertDialogTitle>Revoke connection</AlertDialogTitle>
           <AlertDialogDescription>
             Revoke <strong className="wrap-anywhere">{connection.name}</strong>?
-            Future requests using this connection will be denied, including
-            requests to previously obtained file addresses. Other connections
-            will keep their access. This cannot be undone.
+            Future requests using this connection will be denied. Other
+            connections will keep their access. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {mutation.isError && (

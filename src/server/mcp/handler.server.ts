@@ -51,6 +51,20 @@ const handler = createMcpHandler(
   }
 );
 
+const tooManyRequests = (
+  retryAfterMs: number,
+  code: "AGENT_KEY_RATE_LIMITED" | "APPLICATION_RATE_LIMITED"
+) => {
+  logger.warn({ operation: "mcp", code });
+  return new Response("Too many requests", {
+    status: 429,
+    headers: {
+      "Cache-Control": "no-store",
+      "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+    },
+  });
+};
+
 export const handleMcpRequest = async (request: Request) => {
   if (!hasTrustedOrigin(request)) {
     return new Response("Forbidden", {
@@ -65,21 +79,18 @@ export const handleMcpRequest = async (request: Request) => {
       headers: { "WWW-Authenticate": "Bearer", "Cache-Control": "no-store" },
     });
   }
+  if (access.status === "rate-limited") {
+    return tooManyRequests(access.retryAfterMs, "AGENT_KEY_RATE_LIMITED");
+  }
   const limit = await limitApplicationRequest({
     kind: "agent",
     id: access.connectionId,
   });
   if (!limit.success) {
-    logger.warn({ operation: "mcp", code: "APPLICATION_RATE_LIMITED" });
-    return new Response("Too many requests", {
-      status: 429,
-      headers: {
-        "Cache-Control": "no-store",
-        "Retry-After": String(
-          Math.max(1, Math.ceil((limit.reset - Date.now()) / 1000))
-        ),
-      },
-    });
+    return tooManyRequests(
+      limit.reset - Date.now(),
+      "APPLICATION_RATE_LIMITED"
+    );
   }
   const response = await handler.fetch(request, {
     authInfo: {

@@ -15,6 +15,7 @@ import {
 import { getAuthConfig } from "@/env.server";
 
 export const agentKeyConfigId = "agent-connection";
+export const agentKeyRateLimitWindowMs = 60_000;
 
 const schema = {
   account: accountTable,
@@ -75,7 +76,11 @@ const createAuth = (
         disableKeyHashing: false,
         enableSessionForAPIKeys: false,
         startingCharactersConfig: { shouldStore: false },
-        rateLimit: { enabled: true, timeWindow: 60_000, maxRequests: 120 },
+        rateLimit: {
+          enabled: true,
+          timeWindow: agentKeyRateLimitWindowMs,
+          maxRequests: 120,
+        },
       }),
     ],
     onAPIError: { errorURL: "/login?reason=denied" },

@@ -27,7 +27,7 @@ import type {
   BrowseItemSummary,
   ContentDocument,
 } from "@/features/items/schemas";
-import { getAuth } from "@/lib/auth/auth.server";
+import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
 import { handleMcpRequest } from "@/server/mcp/handler.server";
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
@@ -417,7 +417,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await server.stop(true);
       }
     });
-    test("MCP enforces the independent application request window per Agent connection", async () => {
+    test("MCP distinguishes both request limits from invalid credentials", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers).agentAccess;
       const limited = await owner.create({
@@ -429,6 +429,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         name: "Separate application window",
         read: true,
         create: false,
+      });
+      // A one-request fixture quota checks Better Auth's limit with two calls.
+      await fixture.configured.auth.api.updateApiKey({
+        body: {
+          configId: agentKeyConfigId,
+          keyId: separate.connection.id,
+          userId: fixture.ownerId,
+          rateLimitMax: 1,
+        },
       });
       const server = Bun.serve({
         hostname: "127.0.0.1",
@@ -473,6 +482,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const unaffected = await read(separate.credential);
         expect(unaffected.status).toBe(200);
         expect(unaffected.body).toContain('"allowed":true');
+
+        const keyLimited = await read(separate.credential);
+        expect(keyLimited.status).toBe(429);
+        expect(keyLimited.headers.get("WWW-Authenticate")).toBeNull();
+        expect(keyLimited.headers.get("Cache-Control")).toBe("no-store");
+        const keyRetryAfter = Number(keyLimited.headers.get("Retry-After"));
+        expect(keyRetryAfter).toBeGreaterThan(0);
+        expect(keyRetryAfter).toBeLessThanOrEqual(60);
+
+        await owner.revoke({ id: separate.connection.id });
+        const revoked = await read(separate.credential);
+        expect(revoked.status).toBe(401);
+        expect(revoked.headers.get("WWW-Authenticate")).toBe("Bearer");
       } finally {
         await server.stop(true);
       }
