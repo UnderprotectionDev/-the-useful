@@ -87,12 +87,16 @@ const readDetail = async (
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );
 };
+
+export const readLibraryItemDetail = async (ownerId: string, id: string) =>
+  await readDetail(ownerId, id, "library");
+
 export const detail = ownerProcedure
   .input(z.object({ id: z.uuid() }))
   .output(itemDetail)
   .handler(
     async ({ input: { id }, context }) =>
-      await readDetail(context.owner.id, id, "library")
+      await readLibraryItemDetail(context.owner.id, id)
   );
 
 export const trashedDetail = ownerProcedure

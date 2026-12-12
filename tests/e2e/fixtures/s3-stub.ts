@@ -5,6 +5,7 @@
 const endpoint = new URL(Bun.env.S3_ENDPOINT ?? "http://127.0.0.1:9100");
 let failPut = false;
 const failedDeletes = new Set<string>();
+const failedReads = new Set<string>();
 const objects = new Map<string, ArrayBuffer>();
 
 const escapeXml = (value: string) =>
@@ -26,6 +27,23 @@ const listing = (bucket: string, prefix: string) => {
   return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${escapeXml(bucket)}</Name><Prefix>${escapeXml(prefix)}</Prefix><KeyCount>${keys.length}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`;
 };
 
+const toggleObjectFailure = (
+  request: Request,
+  url: URL,
+  failures: Set<string>
+) => {
+  const assetId = url.searchParams.get("assetId");
+  if (assetId === null) {
+    return new Response("Missing asset ID", { status: 400 });
+  }
+  if (request.method === "PUT") {
+    failures.add(assetId);
+  } else {
+    failures.delete(assetId);
+  }
+  return new Response(null, { status: 204 });
+};
+
 Bun.serve({
   hostname: endpoint.hostname,
   port: Number(endpoint.port),
@@ -35,17 +53,11 @@ Bun.serve({
       failPut = request.method === "PUT";
       return new Response(null, { status: 204 });
     }
+    if (url.pathname === "/__test_fail_get") {
+      return toggleObjectFailure(request, url, failedReads);
+    }
     if (url.pathname === "/__test_fail_delete") {
-      const assetId = url.searchParams.get("assetId");
-      if (assetId === null) {
-        return new Response("Missing asset ID", { status: 400 });
-      }
-      if (request.method === "PUT") {
-        failedDeletes.add(assetId);
-      } else {
-        failedDeletes.delete(assetId);
-      }
-      return new Response(null, { status: 204 });
+      return toggleObjectFailure(request, url, failedDeletes);
     }
     const [bucket = "", ...rest] = decodeURIComponent(url.pathname)
       .slice(1)
@@ -68,6 +80,12 @@ Bun.serve({
       }
       case "GET":
       case "HEAD": {
+        if (request.method === "GET" && failedReads.has(key)) {
+          return new Response(
+            "<Error><Code>ServiceUnavailable</Code><Message>Try again</Message></Error>",
+            { status: 503, headers: { "Content-Type": "application/xml" } }
+          );
+        }
         const bytes = objects.get(id);
         if (!bytes) {
           return new Response(null, { status: 404 });

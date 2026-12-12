@@ -7,10 +7,13 @@ export const agentProcedure = os.$context<{
   scopes: string[];
 }>();
 
+export const readPermissionRequired = "read permission required";
+export const hasReadScope = (scopes: string[]) => scopes.includes("read");
+
 export const agentReadProcedure = agentProcedure.use(
   async ({ context, next }) => {
-    if (!context.scopes.includes("read")) {
-      throw new ORPCError("FORBIDDEN", { message: "read permission required" });
+    if (!hasReadScope(context.scopes)) {
+      throw new ORPCError("FORBIDDEN", { message: readPermissionRequired });
     }
     try {
       return await next();

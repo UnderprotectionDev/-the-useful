@@ -13,6 +13,7 @@ import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
 import { eq, sql } from "drizzle-orm";
 import sharp from "sharp";
+import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { migrateDatabase } from "@/db/migrate.server";
@@ -23,6 +24,7 @@ import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
 import { downloadAsset } from "@/features/assets/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
+import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
   BrowseItemSummary,
   ContentDocument,
@@ -212,6 +214,7 @@ const setupFixture = async () => {
     db,
     configured,
     ownerId,
+    storage,
     storedKeys,
     assetId,
     original,
@@ -254,6 +257,20 @@ const checkMcpPermission = async (
     expect(result.isError).toBe(true);
   }
 };
+
+const serveAgentMedia = () =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    routes: {
+      "/api/mcp": handleMcpRequest,
+      "/api/agent/items/:itemId/assets/:assetId": async (request) =>
+        await handleAgentAssetDownload(request, request.params),
+      "/api/assets/:assetId": async (request) =>
+        await downloadAsset(request, request.params.assetId),
+    },
+    fetch: () => new Response("Not found", { status: 404 }),
+  });
 
 describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
   "Owner Library",
@@ -384,6 +401,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       };
       const reader = new Client({ name: "codex-contract", version: "1" });
       const creator = new Client({ name: "claude-contract", version: "1" });
+      const readItem = { name: "read_item", arguments: { id: legacyItemId } };
+      const readForbidden = {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              defined: false,
+              code: "FORBIDDEN",
+              message: "read permission required",
+            }),
+          },
+        ],
+      };
       try {
         await connect(reader, codex.credential);
         await connect(creator, claude.credential);
@@ -392,6 +423,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_create");
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
+        const legacy = await reader.callTool(readItem);
+        expect(legacy.structuredContent).toMatchObject(
+          await owner.items.detail({ id: legacyItemId })
+        );
+        expect(await creator.callTool(readItem)).toMatchObject(readForbidden);
         // The older key provisioner did not check the initialization marker.
         await fixture.db
           .delete(collectionInitialization)
@@ -437,6 +473,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           create: true,
         });
         await checkMcpPermission(reader, "test_read", false);
+        expect(await reader.callTool(readItem)).toMatchObject(readForbidden);
         await checkMcpPermission(reader, "test_create", true);
         await checkMcpPermission(creator, "test_create", true);
         await owner.agentAccess.update({
@@ -446,9 +483,607 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         await checkMcpPermission(reader, "test_read", false);
         await checkMcpPermission(reader, "test_create", false);
+        await owner.agentAccess.revoke({ id: codex.connection.id });
+        const [revoked] = await Promise.allSettled([reader.callTool(readItem)]);
+        expect(revoked).toMatchObject({
+          status: "rejected",
+          reason: { data: { status: 401 } },
+        });
       } finally {
         await reader.close();
         await creator.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP reads complete Item detail and follows a Relationship to an Archived Item", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Item detail contract",
+        read: true,
+        create: false,
+      });
+      const reference = await owner.items.capture({
+        title: "Original keyboard navigation reference",
+        content: { kind: "text", text: "The original reference." },
+        collectionIds: [],
+      });
+      const foreignId = crypto.randomUUID();
+      await fixture.db.insert(item).values({
+        id: foreignId,
+        ownerId: fixture.otherId,
+        title: "Another owner's Item",
+        content: reference.content,
+      });
+      const paragraph = "Use the arrow keys to move between entries.";
+      const code = "  return nextEntry;\r\n";
+      const source = { project: "Navigation", commit: "f00ba4" };
+      const notes = "Review this before adopting it.";
+      const selected = await owner.items.capture({
+        title: "Keyboard navigation implementation",
+        itemType: "Reusable Part",
+        stance: "preference",
+        notes,
+        sources: [source],
+        content: [
+          { kind: "text", text: paragraph },
+          { kind: "code", text: code, language: "javascript" },
+        ],
+        collectionIds: [],
+      });
+      const { id } = selected;
+      const { revision } = await owner.items.update({
+        id,
+        revision: 0,
+        maturity: "reviewed",
+        compatibility: "Desktop browsers",
+      });
+      // Agent contribution is introduced in a later phase.
+      await fixture.db
+        .update(item)
+        .set({
+          origin: "agent:Codex",
+          agentDescription: "Moves focus without changing selection.",
+          agentDescriptionOrigin: "agent:Codex",
+        })
+        .where(eq(item.id, id));
+      const evidence = {
+        scope: "Keyboard navigation",
+        version: "1",
+        conditions: "Desktop Chromium",
+        date: "2026-12-09",
+        notes: "Verified the arrow keys.",
+      };
+      await owner.items.setValidity({
+        id,
+        revision,
+        validity: "verified",
+        evidence,
+      });
+      const currentEvidence = { ...evidence, version: "2", date: "2026-12-10" };
+      await owner.items.setValidity({
+        id,
+        revision: revision + 1,
+        validity: "verified",
+        evidence: currentEvidence,
+      });
+      const edge = {
+        sourceItemId: id,
+        targetItemId: reference.id,
+        type: "implements",
+      } as const;
+      await owner.items.addRelationship(edge);
+      await owner.items.archive({ id: reference.id });
+
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: handleMcpRequest,
+      });
+      const client = new Client({ name: "item-detail-contract", version: "1" });
+      const read = async (itemId: string) =>
+        await client.callTool({ name: "read_item", arguments: { id: itemId } });
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: {
+              headers: { Authorization: `Bearer ${connection.credential}` },
+            },
+          })
+        );
+        const { tools } = await client.listTools();
+        expect(tools.find(({ name }) => name === "read_item")).toMatchObject({
+          annotations: { readOnlyHint: true },
+          inputSchema: {
+            properties: { id: { type: "string", format: "uuid" } },
+            required: ["id"],
+          },
+        });
+        const result = await read(id);
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toEqual({
+          ...(await owner.items.detail({ id })),
+          assets: [],
+          externalLinks: [],
+        });
+        expect(result.structuredContent).toMatchObject({
+          id,
+          content: {
+            version: 1,
+            doc: {
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: paragraph }],
+                },
+                {
+                  type: "codeBlock",
+                  attrs: { language: "javascript" },
+                  content: [{ type: "text", text: code }],
+                },
+              ],
+            },
+          },
+          sources: [source],
+          notes,
+          agentDescription: "Moves focus without changing selection.",
+          agentDescriptionOrigin: "agent:Codex",
+          origin: "agent:Codex",
+          stance: "preference",
+          lifecycle: "active",
+          maturity: "reviewed",
+          validity: "verified",
+          compatibility: "Desktop browsers",
+          verification: currentEvidence,
+          verificationHistory: [evidence],
+          relationships: [
+            { ...edge, otherItem: { id: reference.id, lifecycle: "archived" } },
+          ],
+        });
+        const archived = await read(edge.targetItemId);
+        expect(archived.structuredContent).toMatchObject({
+          id: reference.id,
+          lifecycle: "archived",
+        });
+        const mixed = await read(legacyItemId);
+        expect(mixed.structuredContent).toMatchObject({
+          assets: [
+            {
+              assetId: legacyImageId,
+              kind: "image",
+              filename: "legacy.png",
+              mediaType: "image/png",
+              relativePath: "images/legacy.png",
+              size: legacyImageBytes.length,
+              downloadPath: `/api/agent/items/${legacyItemId}/assets/${legacyImageId}`,
+            },
+            {
+              assetId: legacyFileId,
+              kind: "file",
+              filename: "legacy.bin",
+              mediaType: "application/octet-stream",
+              relativePath: "files/legacy.bin",
+              size: legacyFileBytes.length,
+              downloadPath: `/api/agent/items/${legacyItemId}/assets/${legacyFileId}`,
+            },
+          ],
+          externalLinks: [
+            { kind: "external", url: "https://example.test/legacy#original" },
+          ],
+        });
+        await owner.items.trash({ id: reference.id });
+        const afterTrash = await read(id);
+        expect(afterTrash.structuredContent).toMatchObject({
+          relationships: [],
+        });
+        const notFound = {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                defined: false,
+                code: "NOT_FOUND",
+                message: "Item not found.",
+              }),
+            },
+          ],
+        } satisfies Awaited<ReturnType<typeof read>>;
+        expect(await read(reference.id)).toEqual(notFound);
+        expect(await read(foreignId)).toEqual(notFound);
+        expect(await read(crypto.randomUUID())).toEqual(notFound);
+        const invalid = await read("not-a-uuid");
+        expect(invalid.isError).toBe(true);
+        const [message] = invalid.content;
+        expect(message?.type === "text" && message.text).toContain(
+          '"code":"BAD_REQUEST"'
+        );
+      } finally {
+        await client.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP returns the exact selected image and offers a download when display is unavailable", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Image inspection",
+        read: true,
+        create: false,
+      });
+      const server = serveAgentMedia();
+      const client = new Client({ name: "image-contract", version: "1" });
+      const arguments_ = { itemId: legacyItemId, assetId: legacyImageId };
+      const headers = { Authorization: `Bearer ${connection.credential}` };
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers },
+          })
+        );
+        const result = await client.callTool({
+          name: "inspect_image",
+          arguments: arguments_,
+        });
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({ status: "image" });
+        expect(result.content).toEqual([
+          expect.objectContaining({ type: "text" }),
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: Buffer.from(legacyImageBytes).toString("base64"),
+          },
+        ]);
+        const fallback = await client.callTool({
+          name: "inspect_image",
+          arguments: { ...arguments_, delivery: "download" },
+        });
+        expect(fallback.isError).not.toBe(true);
+        expect(fallback.structuredContent).toEqual({
+          status: "download_required",
+          reason: "client_display_unavailable",
+          downloadPath: `/api/agent/items/${legacyItemId}/assets/${legacyImageId}`,
+        });
+        expect(fallback.content).toEqual([
+          expect.objectContaining({ type: "text" }),
+        ]);
+        const address = new URL(
+          z
+            .object({ downloadPath: z.string() })
+            .parse(fallback.structuredContent).downloadPath,
+          server.url
+        );
+        const response = await fetch(address, { headers });
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+          legacyImageBytes
+        );
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: false,
+          create: true,
+        });
+        expect(
+          await client.callTool({
+            name: "inspect_image",
+            arguments: arguments_,
+          })
+        ).toMatchObject({
+          isError: true,
+          structuredContent: { status: "forbidden" },
+        });
+      } finally {
+        await client.close();
+        await server.stop(true);
+      }
+    });
+    test("an Agent download path streams the same original as the owner and rechecks access on each request", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Original file download",
+        read: true,
+        create: false,
+      });
+      const bytes = Buffer.from(
+        "efbbbf636f6e737420746167203d202731273b0d0a",
+        "hex"
+      );
+      const captured = await owner.items.capture({
+        title: "Original download test",
+        content: {
+          kind: "file",
+          file: new File([bytes], "sample.ts"),
+          relativePath: "src/sample.ts",
+        },
+        collectionIds: [],
+      });
+      const [attachment] = assetReferences(captured.content);
+      if (!attachment) {
+        throw new Error("Expected a captured file");
+      }
+      const server = serveAgentMedia();
+      const headers = { Authorization: `Bearer ${connection.credential}` };
+      const client = new Client({ name: "download-contract", version: "1" });
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers },
+          })
+        );
+        const result = await client.callTool({
+          name: "read_item",
+          arguments: { id: captured.id },
+        });
+        const manifest = z
+          .object({
+            assets: z.tuple([
+              z.object({
+                downloadPath: z.string(),
+                relativePath: z.string(),
+              }),
+            ]),
+          })
+          .parse(result.structuredContent);
+        expect(manifest.assets[0].relativePath).toBe("src/sample.ts");
+        const address = new URL(manifest.assets[0].downloadPath, server.url);
+        const webAddress = new URL(
+          `/api/assets/${attachment.assetId}`,
+          server.url
+        );
+        const [agent, web] = await Promise.all([
+          fetch(address, { headers }),
+          fetch(webAddress, { headers: first.headers }),
+        ]);
+        expect(agent.status).toBe(200);
+        expect(agent.headers.get("Cache-Control")).toContain("no-store");
+        expect(agent.headers.get("Content-Disposition")).toContain(
+          "attachment"
+        );
+        expect(new Uint8Array(await agent.arrayBuffer())).toEqual(
+          new Uint8Array(bytes)
+        );
+        expect(new Uint8Array(await web.arrayBuffer())).toEqual(
+          new Uint8Array(bytes)
+        );
+        expect(await fetch(webAddress)).toHaveProperty("status", 401);
+        expect(await fetch(webAddress, { headers })).toHaveProperty(
+          "status",
+          401
+        );
+        expect(await fetch(address, { headers: first.headers })).toHaveProperty(
+          "status",
+          401
+        );
+        expect(
+          await fetch(address, {
+            headers: { ...headers, Origin: "https://untrusted.example.test" },
+          })
+        ).toHaveProperty("status", 403);
+        const wrongItem = new URL(
+          `/api/agent/items/${legacyItemId}/assets/${attachment.assetId}`,
+          server.url
+        );
+        expect(await fetch(wrongItem, { headers })).toHaveProperty(
+          "status",
+          404
+        );
+
+        await owner.items.archive({ id: captured.id });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 200);
+        await owner.items.trash({ id: captured.id });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 404);
+        await owner.items.restore({ id: captured.id });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 200);
+
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: false,
+          create: true,
+        });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 403);
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: true,
+          create: false,
+        });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 200);
+
+        const current = await owner.items.detail({ id: captured.id });
+        await owner.items.update({
+          id: captured.id,
+          revision: current.revision,
+          content: {
+            document: {
+              version: 1,
+              doc: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      { type: "text", text: "Removed the stored file." },
+                    ],
+                  },
+                ],
+              },
+            },
+            files: [],
+          },
+        });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 404);
+        const afterEdit = await client.callTool({
+          name: "read_item",
+          arguments: { id: captured.id },
+        });
+        expect(afterEdit.structuredContent).toMatchObject({ assets: [] });
+        expect(
+          await fetch(webAddress, { headers: first.headers })
+        ).toHaveProperty("status", 200);
+        const edited = await owner.items.detail({ id: captured.id });
+        await owner.items.update({
+          id: captured.id,
+          revision: edited.revision,
+          content: { document: captured.content, files: [] },
+        });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 200);
+        await owner.agentAccess.revoke({ id: connection.connection.id });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 401);
+      } finally {
+        await client.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP and Agent HTTP distinguish missing originals from temporary storage failure", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Media availability",
+        read: true,
+        create: false,
+      });
+      const captured = await owner.items.capture({
+        title: "Image availability test",
+        content: {
+          kind: "image",
+          file: new File([legacyImageBytes], "availability.png"),
+        },
+        collectionIds: [],
+      });
+      const [image] = assetReferences(captured.content);
+      if (!image) {
+        throw new Error("Expected a captured image");
+      }
+      const server = serveAgentMedia();
+      const headers = { Authorization: `Bearer ${connection.credential}` };
+      const client = new Client({ name: "storage-availability", version: "1" });
+      const inspect = async () =>
+        await client.callTool({
+          name: "inspect_image",
+          arguments: { itemId: captured.id, assetId: image.assetId },
+        });
+      const address = new URL(
+        `/api/agent/items/${captured.id}/assets/${image.assetId}`,
+        server.url
+      );
+      const failures = new URL("/__test_fail_get", serverEnv.S3_ENDPOINT);
+      failures.searchParams.set("assetId", image.assetId);
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers },
+          })
+        );
+        await fetch(failures, { method: "PUT" });
+        expect(await inspect()).toMatchObject({
+          isError: true,
+          structuredContent: { status: "temporarily_unavailable" },
+        });
+        const detail = await client.callTool({
+          name: "read_item",
+          arguments: { id: captured.id },
+        });
+        expect(detail.structuredContent).toMatchObject({
+          assets: [{ assetId: image.assetId, downloadPath: address.pathname }],
+        });
+        const unavailable = await fetch(address, { headers });
+        expect(unavailable.status).toBe(503);
+        expect(await unavailable.text()).toBe(
+          "Stored file temporarily unavailable."
+        );
+        await fetch(failures, { method: "DELETE" });
+        const restored = await fetch(address, { headers });
+        expect(new Uint8Array(await restored.arrayBuffer())).toEqual(
+          legacyImageBytes
+        );
+
+        await fixture.storage.delete(image.assetId);
+        expect(await inspect()).toMatchObject({
+          isError: true,
+          structuredContent: { status: "not_found" },
+        });
+        expect(await fetch(address, { headers })).toHaveProperty("status", 404);
+      } finally {
+        await fetch(failures, { method: "DELETE" });
+        await client.close();
+        await server.stop(true);
+      }
+    });
+    test("MCP exposes an original-byte download for oversized and unsupported images", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Image download fallbacks",
+        read: true,
+        create: false,
+      });
+      const source = sharp({
+        create: { width: 640, height: 640, channels: 3, background: "#9f311a" },
+      });
+      const [png, avif] = await Promise.all([
+        source.clone().png({ compressionLevel: 0 }).toBuffer(),
+        source.clone().avif().toBuffer(),
+      ]);
+      const cases = [
+        { bytes: png, name: "oversized.png", reason: "too_large" },
+        { bytes: avif, name: "unsupported.avif", reason: "unsupported_format" },
+        {
+          bytes: Buffer.from("not an image"),
+          name: "notes.txt",
+          reason: "unsupported_format",
+        },
+      ];
+      const captured = await owner.items.capture({
+        title: "Image fallback test",
+        content: cases.map(({ bytes, name }) => ({
+          kind: name.endsWith(".txt") ? ("file" as const) : ("image" as const),
+          file: new File([bytes], name),
+        })),
+        collectionIds: [],
+      });
+      const server = serveAgentMedia();
+      const headers = { Authorization: `Bearer ${connection.credential}` };
+      const client = new Client({ name: "image-fallbacks", version: "1" });
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+            requestInit: { headers },
+          })
+        );
+        const attachments = assetReferences(captured.content);
+        await Promise.all(
+          cases.map(async ({ bytes, name, reason }) => {
+            const attachment = attachments.find(
+              ({ filename }) => filename === name
+            );
+            if (!attachment) {
+              throw new Error(`Expected stored image ${name}`);
+            }
+            const result = await client.callTool({
+              name: "inspect_image",
+              arguments: { itemId: captured.id, assetId: attachment.assetId },
+            });
+            expect(result.isError).not.toBe(true);
+            expect(result.content).toEqual([
+              expect.objectContaining({ type: "text" }),
+            ]);
+            expect(result.structuredContent).toMatchObject({
+              status: "download_required",
+              reason,
+            });
+            const { downloadPath } = z
+              .object({ downloadPath: z.string() })
+              .parse(result.structuredContent);
+            const response = await fetch(new URL(downloadPath, server.url), {
+              headers,
+            });
+            expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+              new Uint8Array(bytes)
+            );
+          })
+        );
+      } finally {
+        await client.close();
         await server.stop(true);
       }
     });
@@ -543,7 +1178,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         );
       }
     });
-    test("MCP limits each connection separately from invalid credentials", async () => {
+    test("MCP and Agent HTTP share a rate limit per connection", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers).agentAccess;
       const limited = await owner.create({
@@ -565,11 +1200,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           rateLimitMax: 1,
         },
       });
-      const server = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: handleMcpRequest,
-      });
+      const server = serveAgentMedia();
+      const download = async (credential: string) =>
+        await fetch(
+          new URL(
+            `/api/agent/items/${legacyItemId}/assets/${legacyFileId}`,
+            server.url
+          ),
+          { headers: { Authorization: `Bearer ${credential}` } }
+        );
       const read = async (credential: string) => {
         const response = await fetch(new URL("/api/mcp", server.url), {
           method: "POST",
@@ -605,6 +1244,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const retryAfter = Number(denied.headers.get("Retry-After"));
         expect(retryAfter).toBeGreaterThan(0);
         expect(retryAfter).toBeLessThanOrEqual(60);
+        expect(await download(limited.credential)).toHaveProperty(
+          "status",
+          429
+        );
+        const separateDownload = await download(separate.credential);
+        expect(separateDownload.status).toBe(200);
+        expect(new Uint8Array(await separateDownload.arrayBuffer())).toEqual(
+          legacyFileBytes
+        );
         const unaffected = await read(separate.credential);
         expect(unaffected.status).toBe(200);
         expect(unaffected.body).toContain('"allowed":true');
@@ -1362,6 +2010,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: reference.id,
               title: reference.title,
               itemType: "Reference",
+              lifecycle: "active",
             },
           },
         ],
@@ -1376,6 +2025,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: sidebar.id,
               title: sidebar.title,
               itemType: "Reusable Part",
+              lifecycle: "active",
             },
           },
         ],
@@ -1437,6 +2087,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               id: recipe.id,
               title: input.title,
               itemType: "Recipe",
+              lifecycle: "active",
             },
           },
         ],
@@ -1818,7 +2469,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         );
         await writer.items.trash({ id: related.id });
         const retained = await reader.items.trashedDetail(input);
-        expect(retained.relationships).toEqual(before.relationships);
+        expect(retained.relationships).toEqual(
+          before.relationships.map((entry) => ({
+            ...entry,
+            otherItem: { ...entry.otherItem, lifecycle: "trashed" },
+          }))
+        );
       }
     );
 

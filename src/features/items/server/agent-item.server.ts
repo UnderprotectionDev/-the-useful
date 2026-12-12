@@ -1,0 +1,62 @@
+import { mcp } from "@orpc/mcp";
+import { z } from "zod";
+
+import { relativePath, webUrl } from "@/features/items/content/schema";
+import {
+  assetNodes,
+  explicitLinks,
+} from "@/features/items/content/serialization";
+import { itemDetail } from "@/features/items/schemas";
+import { agentReadProcedure } from "@/server/access/agent-procedure.server";
+
+import { agentAssetDownloadPath } from "./agent-asset.server";
+import { readLibraryItemDetail } from "./detail.server";
+
+const agentItemDetail = itemDetail.extend({
+  assets: z.array(
+    z.object({
+      assetId: z.uuid(),
+      kind: z.enum(["image", "file"]),
+      filename: z.string(),
+      mediaType: z.string(),
+      size: z.number().int().nonnegative(),
+      relativePath: relativePath.nullable(),
+      downloadPath: z.string(),
+    })
+  ),
+  externalLinks: z.array(
+    z.object({ kind: z.literal("external"), url: webUrl })
+  ),
+});
+
+export const readItemTool = agentReadProcedure
+  .meta(
+    mcp.tool({
+      description:
+        "Read one selected Item by UUID, including its Content, notes, Sources, metadata, verification history and Relationships. A known Archived Item can be opened directly. Use a Relationship endpoint's ID to read that Item separately. The asset manifest lists original relative paths and authenticated download paths without loading file bytes. External Content links are listed separately as references. Use only when explicitly requested by the user.",
+      annotations: { readOnlyHint: true },
+    })
+  )
+  .input(z.strictObject({ id: z.uuid() }))
+  .output(agentItemDetail)
+  .handler(async ({ input: { id }, context }) => {
+    const detail = await readLibraryItemDetail(context.ownerId, id);
+    return {
+      ...detail,
+      assets: assetNodes(detail.content).map(({ type, attrs }) => ({
+        assetId: attrs.assetId,
+        kind: type,
+        filename: attrs.filename,
+        mediaType: attrs.mediaType,
+        size: attrs.size,
+        relativePath: attrs.relativePath ?? null,
+        downloadPath: agentAssetDownloadPath(detail.id, attrs.assetId),
+      })),
+      externalLinks: detail.content.doc.content
+        .flatMap(explicitLinks)
+        .map((url) => ({
+          kind: "external" as const,
+          url,
+        })),
+    };
+  });
