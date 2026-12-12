@@ -2,7 +2,7 @@ import { ORPCError, os } from "@orpc/server";
 
 import { logger } from "@/server/logger.server";
 
-export const agentProcedure = os.$context<{
+const agentProcedure = os.$context<{
   ownerId: string;
   connectionId: string;
   scopes: string[];
