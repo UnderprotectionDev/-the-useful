@@ -129,7 +129,8 @@ export const ConnectionSetup = ({
         user.
       </p>
       <p className="text-sm text-muted-foreground">
-        This connection currently supports Read and Create permission checks.
+        With Read permission, agents can explore Collections and search the
+        Library.
       </p>
     </div>
   );
