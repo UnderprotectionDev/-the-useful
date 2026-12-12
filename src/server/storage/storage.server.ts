@@ -37,6 +37,56 @@ const storageKey = (id: string) => z.uuid().parse(id);
 
 export const isStorageConfigured = () => getClient() !== null;
 
+export const findStoredFile = async (id: string) => {
+  const storage = getClient();
+  if (!storage) {
+    throw new Error("Private storage is not configured");
+  }
+  const file = storage.file(storageKey(id));
+  try {
+    const { size } = await file.stat();
+    return { size, stream: () => file.stream() };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "NoSuchKey"
+    ) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+// Start the object GET before committing HTTP headers so an upstream failure
+// can be reported as a temporary error. Subsequent chunks stream on demand.
+export const startStoredFileStream = async (
+  stream: ReadableStream<Uint8Array>
+) => {
+  const reader = stream.getReader();
+  const first = await reader.read();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (first.done) {
+        controller.close();
+      } else {
+        controller.enqueue(first.value);
+      }
+    },
+    async pull(controller) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        controller.close();
+      } else {
+        controller.enqueue(chunk.value);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
+  });
+};
+
 export const openStoredFile = async (id: string) => {
   const storage = getClient();
   const parsed = z.uuid().safeParse(id);

@@ -21,6 +21,21 @@ const inlineImageTypes = new Set([
   "image/bmp",
 ]);
 
+export const originalAssetResponse = (
+  file: ReadableStream,
+  filename: string,
+  inlineMediaType?: string
+) =>
+  new Response(file, {
+    headers: {
+      ...privateHeaders,
+      "Content-Type": inlineMediaType ?? "application/octet-stream",
+      "Content-Disposition": `${inlineMediaType === undefined ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+    },
+  });
+
 export const downloadAsset = async (request: Request, assetId: string) => {
   const owner = await getOwner(request.headers);
   if (!owner) {
@@ -95,14 +110,9 @@ export const downloadAsset = async (request: Request, assetId: string) => {
       });
     }
   }
-  return new Response(file, {
-    headers: {
-      ...privateHeaders,
-      "Content-Type":
-        inline && mediaType !== null ? mediaType : "application/octet-stream",
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(metadata.filename)}`,
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "sandbox; default-src 'none'",
-    },
-  });
+  return originalAssetResponse(
+    file,
+    metadata.filename,
+    inline ? (mediaType ?? undefined) : undefined
+  );
 };
