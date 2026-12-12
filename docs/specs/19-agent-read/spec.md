@@ -1,6 +1,6 @@
 # Ajanla Seçili Kaydı ve Gerçek Dosyaları Okuma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -56,4 +56,5 @@ Ajan seçilen kaydı, gerçek görseli ve saklanan dosyaları yetkili erişimle 
 - Kaynak faz: [19-agent-read](../../workflow/19-agent-read/phase-context.md).
 - PRD izlenebilirliği: FR-21, FR-22, FR-27 · V-04, V-08, V-12, V-23. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [38 — Seçili Item'ın tam MCP okuması](tickets/38-agent-read-item.md), [39 — MCP ile gerçek görsel ve özgün dosya erişimi](tickets/39-agent-read-files.md).
-- Açık teknik kararlar: iki hedef istemcinin gerçek medya ve dosya erişim yolu, MCP dosya aktarım sözleşmesi. Prototip doğrulaması sonucu uygulanır. PRD §17 ve TECH-STACK açık kararları esas alınır.
+- Dosya aktarımı, prototipte doğrulanan MCP image block ve Bearer yetkili HTTP indirme üzerinden uygulanır. [Agent dosya okuma sözleşmesi](../../TECH-STACK.md#medya-dosyalar-ve-export)
+- Codex ve Claude Code ile tam Item okuması, Archived Relationship hedefi, gerçek görsel ve özgün dosya baytları ürün route'larında doğrulandı. Oturumsuz web ve iptal edilmiş Agent erişimi aynı test ortamında sınandı. Koşu ayrıntıları ticket'larda yer alır.
