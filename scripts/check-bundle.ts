@@ -20,7 +20,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the paginated All Items view and shared route focus/capture destination.
 // Includes Command Palette, cmdk and the documented TanStack Hotkeys runtime.
 // Includes the Agent connections screen and one-time setup dialog.
-const limit = 905 * 1024;
+// Includes the Unreviewed agent items view and the shadcn Account dropdown.
+const limit = 919 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

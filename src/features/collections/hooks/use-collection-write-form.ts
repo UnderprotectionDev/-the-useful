@@ -39,6 +39,9 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
         client.invalidateQueries({ queryKey: rpcQuery.search.key() }),
         client.invalidateQueries({ queryKey: rpcQuery.items.allItems.key() }),
         client.invalidateQueries({
+          queryKey: rpcQuery.items.review.list.key(),
+        }),
+        client.invalidateQueries({
           queryKey: rpcQuery.items.relationshipTargets.key(),
         }),
         client.invalidateQueries({

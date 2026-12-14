@@ -6,9 +6,9 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-import { LibraryTabs } from "@/components/layout/library-navigation";
 import { useRouteHeadingFocus } from "@/components/layout/route-focus";
 import { CaptureBoundary } from "@/features/items/public";
+import { LibraryTabs } from "@/features/library/ui/components/library-navigation";
 import { searchModalParams } from "@/features/search/params";
 import { CommandPalette, SearchBoundary } from "@/features/search/public";
 import { rpc } from "@/lib/orpc/client";
@@ -56,7 +56,12 @@ export const Route = createFileRoute("/_owner")({
     }
   },
   loader: async ({ context }) => {
-    await context.queryClient.query(rpcQuery.collections.list.queryOptions());
+    await Promise.all([
+      context.queryClient.query(rpcQuery.collections.list.queryOptions()),
+      context.queryClient
+        .query(rpcQuery.items.review.count.queryOptions())
+        .catch(() => null),
+    ]);
   },
   component: OwnerLayout,
 });

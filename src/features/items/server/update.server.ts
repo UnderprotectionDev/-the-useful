@@ -10,6 +10,7 @@ import {
   retainedAssetMetadata,
   withCaptureAssets,
 } from "@/features/assets/public.server";
+import { lockCollectionHierarchy } from "@/features/collections/public.server";
 import type { ContentDocument } from "@/features/items/content/schema";
 import {
   assetNodes,
@@ -160,6 +161,9 @@ export const update = ownerProcedure
       files.map(({ file }) => file),
       async (prepared, persist) =>
         await db.transaction(async (tx) => {
+          if (sources !== undefined) {
+            await lockCollectionHierarchy(tx, ownerId);
+          }
           const [entry] = await tx
             .select()
             .from(item)
