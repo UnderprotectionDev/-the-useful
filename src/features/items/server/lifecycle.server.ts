@@ -8,7 +8,7 @@ import { item } from "@/db/schema/items";
 import { itemSummary, trashedItemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { lockItem, touchItem } from "./item-record.server";
+import { lockItem, recordOwnerItemChange } from "./item-record.server";
 import { listItemSummaries } from "./item-summary.server";
 
 const lifecycleTransition = (
@@ -45,7 +45,7 @@ const lifecycleTransition = (
             message: conflictMessage,
           });
         }
-        await touchItem(tx, ownerId, id);
+        await recordOwnerItemChange(tx, ownerId, id);
       });
     });
 

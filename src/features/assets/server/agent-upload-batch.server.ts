@@ -123,7 +123,10 @@ export const publishAgentUpload = async <T>(
   publish: (
     tx: DatabaseTransaction,
     attachments: UploadedAttachment[]
-  ) => Promise<T>
+  ) => Promise<T>,
+  singleAttempt?: {
+    unavailable: (tx: DatabaseTransaction) => Promise<never>;
+  }
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -138,6 +141,9 @@ export const publishAgentUpload = async <T>(
       gt(agentUploadBatch.expiresAt, sql`clock_timestamp()`)
     );
     if (!batch?.prepared) {
+      if (singleAttempt) {
+        return await singleAttempt.unavailable(tx);
+      }
       throw new ORPCError("NOT_FOUND", {
         message:
           "Upload batch is unavailable. Check whether the Item was created before uploading again.",
@@ -153,10 +159,10 @@ export const publishAgentUpload = async <T>(
       await tx.delete(agentUploadBatch).where(eq(agentUploadBatch.id, id));
       return { published: true as const, value };
     } catch (error) {
-      if (
-        !(error instanceof ORPCError) ||
-        (error.code !== "BAD_REQUEST" && error.code !== "NOT_FOUND")
-      ) {
+      const invalidCapture =
+        error instanceof ORPCError &&
+        (error.code === "BAD_REQUEST" || error.code === "NOT_FOUND");
+      if (!singleAttempt && !invalidCapture) {
         throw error;
       }
       await retireAgentUploadBatches(tx, ownerId, [batch]);

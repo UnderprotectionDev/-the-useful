@@ -8,6 +8,7 @@ import {
   createItemTool,
   readItemTool,
   registerInspectImage,
+  reviseItemTool,
 } from "@/features/items/public.server";
 import { searchLibraryTool } from "@/features/search/procedures.server";
 import { authorizeAgentRequest } from "@/server/access/agent-http.server";
@@ -34,6 +35,7 @@ const registrar = new McpRegistrar({
   search_library: searchLibraryTool,
   read_item: readItemTool,
   create_item: createItemTool,
+  revise_item: reviseItemTool,
 });
 
 const handler = createMcpHandler(

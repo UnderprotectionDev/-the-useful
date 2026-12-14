@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { apikey } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
+import { membership } from "@/db/schema/memberships";
 import { connectionName } from "@/features/agent-access/schemas";
 import {
   collectionGuidance,
@@ -22,7 +23,11 @@ import {
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
-import { lockItem, touchItem } from "@/features/items/public.server";
+import {
+  closeAgentEditsForItems,
+  lockItem,
+  recordOwnerItemChange,
+} from "@/features/items/public.server";
 import { browseItemPage, itemPageInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -166,8 +171,17 @@ export const collections = {
                   "Deletion impact changed. Review the updated counts and confirm again.",
               });
             }
+            const subtree = descendants(ownerId, input.id);
+            await closeAgentEditsForItems(
+              tx,
+              ownerId,
+              sql`${subtree}
+              SELECT ${membership.itemId}
+              FROM ${membership}
+              JOIN descendants ON ${membership.collectionId} = descendants.id`
+            );
             // The parent FK is checked at statement end; Membership FKs cascade.
-            await tx.execute(sql`${descendants(ownerId, input.id)}
+            await tx.execute(sql`${subtree}
             DELETE FROM collection WHERE id IN (SELECT id FROM descendants)`);
             return { id: input.id };
           }
@@ -186,7 +200,7 @@ export const collections = {
               input.collectionId,
             ]);
             if (added.length > 0) {
-              await touchItem(tx, ownerId, input.itemId);
+              await recordOwnerItemChange(tx, ownerId, input.itemId);
             }
             return input;
           }
@@ -207,7 +221,7 @@ export const collections = {
             input.collectionId
           );
           if (removed) {
-            await touchItem(tx, ownerId, input.itemId);
+            await recordOwnerItemChange(tx, ownerId, input.itemId);
           }
           return input;
         })

@@ -31,7 +31,8 @@ const forLibraryScope = (scope: LibraryScope) =>
     } catch (error) {
       if (
         error instanceof ORPCError &&
-        (error.code === "NOT_FOUND" ||
+        (error.defined ||
+          error.code === "NOT_FOUND" ||
           error.code === "CONFLICT" ||
           error.code === "BAD_REQUEST")
       ) {

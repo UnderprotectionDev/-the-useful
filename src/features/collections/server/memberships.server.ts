@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, notInArray } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -36,6 +36,25 @@ export const addMemberships = async (
     .onConflictDoNothing()
     .returning({ collectionId: membership.collectionId });
   return memberships.map((entry) => entry.collectionId);
+};
+
+export const replaceMemberships = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemId: string,
+  collectionIds: string[]
+) => {
+  await addMemberships(tx, ownerId, itemId, collectionIds);
+  await tx
+    .delete(membership)
+    .where(
+      and(
+        eq(membership.itemId, itemId),
+        collectionIds.length === 0
+          ? undefined
+          : notInArray(membership.collectionId, collectionIds)
+      )
+    );
 };
 
 // Remove one Item–Collection pair; reports whether a Membership existed.

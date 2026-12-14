@@ -7,7 +7,10 @@ import { webUrl } from "@/features/items/schemas";
 // PostgreSQL has no WHATWG URL parser. Use the canonical application validator
 // on a reserved migration connection, then check the exact approved values
 // again under the migration's table lock before dropping the old format.
-export const migrateDatabase = async (client: SQL) => {
+export const migrateDatabase = async (
+  client: SQL,
+  migrationsFolder = "./drizzle"
+) => {
   const connection = await client.reserve();
   try {
     await connection`CREATE TEMP TABLE validated_legacy_content_urls (url text PRIMARY KEY)`;
@@ -32,7 +35,7 @@ export const migrateDatabase = async (client: SQL) => {
         })
       );
     }
-    await migrate(drizzle(connection), { migrationsFolder: "./drizzle" });
+    await migrate(drizzle(connection), { migrationsFolder });
   } finally {
     try {
       await connection`DROP TABLE IF EXISTS pg_temp.validated_legacy_content_urls`;

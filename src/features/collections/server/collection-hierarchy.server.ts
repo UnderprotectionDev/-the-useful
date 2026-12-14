@@ -15,17 +15,24 @@ export interface Hierarchy {
   ownerId: string;
 }
 
+export const lockCollectionHierarchy = async (
+  tx: DatabaseTransaction,
+  ownerId: string
+) => {
+  // Serialize hierarchy writes without blocking foreign keys to the owner.
+  await tx
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.id, ownerId))
+    .for("no key update");
+};
+
 export const withHierarchyLock = async <T>(
   ownerId: string,
   operation: (hierarchy: Hierarchy) => Promise<T>
 ) =>
   await collectionDatabase().transaction(async (tx) => {
-    // Serialize hierarchy writes per owner, including first-time initialization.
-    await tx
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.id, ownerId))
-      .for("update");
+    await lockCollectionHierarchy(tx, ownerId);
     return await operation({ tx, ownerId });
   });
 
