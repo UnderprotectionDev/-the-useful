@@ -1,6 +1,6 @@
 # Ajanın Kendi Kaydını Düzeltmesi
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
