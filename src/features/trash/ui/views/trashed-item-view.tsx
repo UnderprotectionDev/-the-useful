@@ -73,7 +73,10 @@ export const TrashedItemView = ({ itemId }: { itemId: string }) => {
           <h2 className="text-title font-semibold">Content</h2>
           <Card className="min-w-0">
             <CardContent>
-              <DetailContent document={detail.content} />
+              <DetailContent
+                document={detail.content}
+                contribution={detail.agentContributions}
+              />
             </CardContent>
           </Card>
         </section>

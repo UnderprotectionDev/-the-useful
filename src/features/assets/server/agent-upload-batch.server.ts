@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, gt, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -11,7 +12,7 @@ import { isStorageConfigured } from "@/server/storage/storage.server";
 import { stageOriginalAsset } from "./capture-asset.server";
 import {
   cleanUpAssets,
-  pendingAssetDeletions,
+  cleanUpPendingAssets,
   queueExpiredAgentUploads,
   retireAgentUploadBatches,
 } from "./delete-asset.server";
@@ -26,17 +27,18 @@ const batchExpiry = sql`clock_timestamp() + interval '30 minutes'`;
 const lockAllocatedBatch = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  id: string
+  id: string,
+  ...conditions: SQL[]
 ) => {
   const [batch] = await tx
-    .select({
-      id: agentUploadBatch.id,
-      assetIds: agentUploadBatch.assetIds,
-      prepared: agentUploadBatch.prepared,
-    })
+    .select()
     .from(agentUploadBatch)
     .where(
-      and(eq(agentUploadBatch.id, id), eq(agentUploadBatch.ownerId, ownerId))
+      and(
+        eq(agentUploadBatch.id, id),
+        eq(agentUploadBatch.ownerId, ownerId),
+        ...conditions
+      )
     )
     .for("update");
   return batch;
@@ -109,12 +111,7 @@ export const stageAgentUpload = async (
     });
   }
   if (attachments === null) {
-    const queued = await pendingAssetDeletions(db, ownerId, assetIds);
-    await cleanUpAssets(
-      db,
-      ownerId,
-      queued.map(({ assetId }) => assetId)
-    );
+    await cleanUpPendingAssets(db, ownerId, assetIds);
     return null;
   }
   return { uploadBatchId, attachments };
@@ -133,18 +130,13 @@ export const publishAgentUpload = async <T>(
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
   const outcome = await db.transaction(async (tx) => {
-    const [batch] = await tx
-      .select()
-      .from(agentUploadBatch)
-      .where(
-        and(
-          eq(agentUploadBatch.id, id),
-          eq(agentUploadBatch.ownerId, ownerId),
-          eq(agentUploadBatch.connectionId, connectionId),
-          gt(agentUploadBatch.expiresAt, sql`clock_timestamp()`)
-        )
-      )
-      .for("update");
+    const batch = await lockAllocatedBatch(
+      tx,
+      ownerId,
+      id,
+      eq(agentUploadBatch.connectionId, connectionId),
+      gt(agentUploadBatch.expiresAt, sql`clock_timestamp()`)
+    );
     if (!batch?.prepared) {
       throw new ORPCError("NOT_FOUND", {
         message:

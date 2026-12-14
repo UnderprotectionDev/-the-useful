@@ -136,7 +136,7 @@ export const queueExpiredAgentUploads = async (db: Database, ownerId: string) =>
     return await retireAgentUploadBatches(tx, ownerId, expired);
   });
 
-export const pendingAssetDeletions = async (
+const pendingAssetDeletions = async (
   db: Database,
   ownerId: string,
   assetIds?: string[]
@@ -200,16 +200,24 @@ export const cleanUpAssets = async (
   return { pending: results.filter((removed) => !removed).length };
 };
 
-export const retryPendingAssetCleanup = async (
+export const cleanUpPendingAssets = async (
   db: Database,
-  ownerId: string
+  ownerId: string,
+  assetIds?: string[]
 ) => {
-  await queueExpiredAgentUploads(db, ownerId);
-  const entries = await pendingAssetDeletions(db, ownerId);
+  const entries = await pendingAssetDeletions(db, ownerId, assetIds);
   await cleanUpAssets(
     db,
     ownerId,
     entries.map(({ assetId }) => assetId)
   );
+};
+
+export const retryPendingAssetCleanup = async (
+  db: Database,
+  ownerId: string
+) => {
+  await queueExpiredAgentUploads(db, ownerId);
+  await cleanUpPendingAssets(db, ownerId);
   return await countPendingAssetCleanup(db, ownerId);
 };

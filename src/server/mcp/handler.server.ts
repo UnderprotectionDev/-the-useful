@@ -62,7 +62,8 @@ const handler = createMcpHandler(
     return server;
   },
   {
-    maxRequestBodySize: 16 * 1024,
+    // Fits one maximum-length (1,000,000 character) text or code entry.
+    maxRequestBodySize: 4 * 1024 * 1024,
     onerror: () => {
       logger.warn({ operation: "mcp", code: "MCP_REQUEST_FAILED" });
     },

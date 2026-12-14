@@ -3,9 +3,14 @@ import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, relationship } from "@/db/schema/items";
-import type { RelationshipInput } from "@/features/items/schemas";
+import type { Origin, RelationshipInput } from "@/features/items/schemas";
 
 import type { ItemVisibility } from "./item-record.server";
+
+export interface AgentAttribution {
+  connectionId: string;
+  origin: Extract<Origin, `agent:${string}`>;
+}
 
 // Accept the caller's transaction so a new Item and its Relationship can
 // be published together. Neither endpoint is updated by this operation.
@@ -13,10 +18,7 @@ export const insertRelationship = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: RelationshipInput,
-  agent?: {
-    origin: typeof relationship.$inferInsert.origin;
-    connectionId: string;
-  }
+  agent?: AgentAttribution
 ) => {
   if (input.sourceItemId === input.targetItemId) {
     throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });

@@ -74,7 +74,7 @@ export const RelationshipsPanel = ({
                       <span className="wrap-anywhere">
                         {formatOrigin(origin)}
                         {createdByConnectionId !== undefined &&
-                          ` · Connection ID ${createdByConnectionId}`}
+                          ` · Agent connection ID ${createdByConnectionId}`}
                       </span>
                     )}
                   </div>

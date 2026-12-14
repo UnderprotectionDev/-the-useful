@@ -3,23 +3,22 @@ import { z } from "zod";
 import {
   captureContentLimit,
   captureInput,
+  captureTag,
+  codeContent,
   linkContent,
   relationshipInput,
+  tagList,
   textContent,
   webUrl,
 } from "@/features/items/schemas";
 
 const unpairedSurrogate = /[\uD800-\uDFFF]/u;
+const isValidText = (value: string) =>
+  !unpairedSurrogate.test(value) && !value.includes("\0");
+const invalidText = "Enter valid Unicode text without null characters.";
 const agentString = (schema: z.ZodType<string, string>) =>
-  schema.refine(
-    (value) => !unpairedSurrogate.test(value) && !value.includes("\0"),
-    "Enter valid Unicode text without null characters."
-  );
+  schema.refine(isValidText, invalidText);
 const agentAnnotation = agentString(z.string().trim().min(1).max(10_000));
-const normalizedTags = z
-  .array(agentString(z.string().trim().max(100)))
-  .max(50)
-  .transform((tags) => [...new Set(tags.filter((tag) => tag !== ""))]);
 
 export const agentCreateItemInput = captureInput
   .pick({ itemType: true, allowDuplicate: true })
@@ -31,6 +30,16 @@ export const agentCreateItemInput = captureInput
           textContent
             .strict()
             .extend({ text: agentString(textContent.shape.text) }),
+          codeContent.strict().extend({
+            text: agentString(codeContent.shape.text),
+            language: agentString(
+              codeContent.shape.language.unwrap()
+            ).optional(),
+            filename: agentString(
+              codeContent.shape.filename.unwrap()
+            ).optional(),
+            usage: agentString(codeContent.shape.usage.unwrap()).optional(),
+          }),
           linkContent.strict().extend({ url: agentString(webUrl) }),
           z.strictObject({
             kind: z.literal("attachment"),
@@ -43,7 +52,13 @@ export const agentCreateItemInput = captureInput
       .max(captureContentLimit),
     collectionId: z.uuid().optional(),
     collectionIds: captureInput.shape.collectionIds.max(20).optional(),
-    tags: normalizedTags.optional(),
+    tags: tagList(agentString(captureTag)).optional(),
+    sources: captureInput.shape.sources.refine(
+      (sources) =>
+        sources?.every((source) => Object.values(source).every(isValidText)) ??
+        true,
+      invalidText
+    ),
     relationships: relationshipInput
       .omit({ sourceItemId: true })
       .strict()

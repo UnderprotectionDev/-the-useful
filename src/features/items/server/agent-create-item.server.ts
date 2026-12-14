@@ -12,7 +12,7 @@ export const createItemTool = agentCreateProcedure
   .meta(
     mcp.tool({
       description:
-        "Create an Item only on the user's explicit request. For a named Collection, use open_collection to resolve its ID. If the name is ambiguous or no Collection matches, ask the user which Collection to use before calling this tool. If lookup is unavailable, ask the user for the Collection ID. Use collectionId for one destination or collectionIds for multiple destinations. Omit both for Inbox. To attach files, first POST one multipart/form-data batch to /api/agent/uploads on the MCP origin using the same Agent connection's Bearer credential from the environment. Send one text field paths (JSON array of relative paths) and one file field named files for each path, in matching order. Supply the returned uploadBatchId and reference every returned assetId exactly once as a Content entry with kind attachment. A failed transfer requires a fresh complete upload. Tags and outgoing Relationships apply to the new Item only. Set allowDuplicate only when the user explicitly asks for a separate Item after a duplicate Source is reported. Agent descriptions and technical observations are saved with Agent Origin.",
+        "Create an Item only on the user's explicit request. For a named Collection, use open_collection to resolve its ID. If the name is ambiguous or no Collection matches, ask the user which Collection to use before calling this tool. If lookup is unavailable, ask the user for the Collection ID. Use collectionId for one destination or collectionIds for multiple destinations. Omit both for Inbox. Send code as a code Content entry and known provenance as Sources. Copy external content into the Library only when its access permissions and source terms allow storing it; otherwise save a link. To attach files, first POST one multipart/form-data batch to /api/agent/uploads on the MCP origin using the same Agent connection's Bearer credential from the environment. Send one text field paths (JSON array of relative paths) and one file field named files for each path, in matching order. Supply the returned uploadBatchId and reference every returned assetId exactly once as a Content entry with kind attachment. A failed transfer requires a fresh complete upload. Tags and outgoing Relationships apply to the new Item only. Set allowDuplicate only when the user explicitly asks for a separate Item after a duplicate Source is reported. Agent descriptions and technical observations are saved with Agent Origin.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -43,6 +43,7 @@ export const createItemTool = agentCreateProcedure
       collectionIds:
         collectionIds ?? (collectionId === undefined ? [] : [collectionId]),
       tags: input.tags,
+      sources: input.sources,
     };
     const attribution = {
       connectionId: context.connectionId,

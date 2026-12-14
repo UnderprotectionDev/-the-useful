@@ -27,7 +27,6 @@ import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
   CaptureInput,
   DocumentCapture,
-  Origin,
   RelationshipInput,
   StoredContent,
 } from "@/features/items/schemas";
@@ -40,14 +39,13 @@ import {
 } from "./duplicate-source.server";
 import { readLinkMetadata } from "./link-metadata.server";
 import { insertRelationship } from "./relationship-record.server";
+import type { AgentAttribution } from "./relationship-record.server";
 import {
   serializeStoredSource,
   storedSourceFields,
 } from "./stored-source.server";
 
-interface AgentCaptureAttribution {
-  connectionId: string;
-  origin: Extract<Origin, `agent:${string}`>;
+interface AgentCaptureAttribution extends AgentAttribution {
   description?: string;
   observation?: string;
   relationships?: Omit<RelationshipInput, "sourceItemId">[];
@@ -115,12 +113,11 @@ const publishCapture = async (
       agentDescriptionOrigin:
         agent?.description === undefined ? undefined : agent.origin,
       agentObservation: agent?.observation,
-      agentTags: agent === undefined ? undefined : input.tags,
-      agentAssetIds: agent === undefined ? undefined : assetIds,
-      agentContentBlocks:
-        agent === undefined
-          ? undefined
-          : document.doc.content.map((_node, index) => index),
+      ...(agent && {
+        agentTags: input.tags,
+        agentAssetIds: assetIds,
+        agentContentBlocks: document.doc.content.map((_node, index) => index),
+      }),
       // A new Item is unedited, so Updated starts at Created.
       updatedAt: sql`now()`,
     })

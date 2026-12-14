@@ -4,10 +4,11 @@ import {
   captureFileCountLimit,
   captureFileSizeLimit,
   captureTotalFileSizeLimit,
+  relativePath,
 } from "@/features/assets/schemas";
 import { membershipReference } from "@/features/collections/schemas";
 
-import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
+import { contentDocumentShape, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
 
 // Shared Content contract for other layers (database schema and migration).
@@ -82,14 +83,13 @@ export const textContent = z.object({
   kind: z.literal("text"),
   text: copiedText,
 });
-const codeContent = textContent.extend({
+export const codeContent = textContent.extend({
   kind: z.literal("code"),
   language: z.string().max(100).optional(),
   filename: z.string().max(1024).optional(),
   usage: z.string().max(10_000).optional(),
 });
 export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
-export { captureFileSizeLimit } from "@/features/assets/schemas";
 export const captureContentLimit = 20;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
@@ -171,6 +171,12 @@ export const documentCapture = z
     "Enter content."
   );
 export type DocumentCapture = z.infer<typeof documentCapture>;
+export const tagList = (tag: z.ZodType<string, string>) =>
+  z
+    .array(tag)
+    .max(50)
+    .transform((tags) => [...new Set(tags.filter((value) => value !== ""))]);
+export const captureTag = z.string().trim().max(100);
 export const captureInput = z.object({
   derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
@@ -183,11 +189,7 @@ export const captureInput = z.object({
     .refine((ids) => new Set(ids).size === ids.length),
   itemType: z.enum(itemTypes).optional(),
   stance: z.enum(stances).optional(),
-  tags: z
-    .array(z.string().trim().max(100))
-    .max(50)
-    .transform((tags) => [...new Set(tags.filter((tag) => tag !== ""))])
-    .optional(),
+  tags: tagList(captureTag).optional(),
 });
 export type CaptureInput = z.input<typeof captureInput>;
 export const relationshipTypes = [

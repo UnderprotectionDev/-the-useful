@@ -6305,6 +6305,28 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ]);
         expect(response.status).toBe(201);
         const batch = uploadedBatch.parse(await response.json());
+        const snippet = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Agent code with provenance",
+            content: [
+              { kind: "code", text: "x".repeat(20_000), language: "ts" },
+            ],
+            sources: [{ project: "Agent project", commit: "abc123" }],
+          },
+        });
+        expect(
+          await owner.items.detail(
+            z.object({ id: z.uuid() }).parse(snippet.structuredContent)
+          )
+        ).toMatchObject({
+          content: {
+            doc: {
+              content: [{ type: "codeBlock", attrs: { language: "ts" } }],
+            },
+          },
+          sources: [{ project: "Agent project", commit: "abc123" }],
+        });
         const recipe = await agent.callTool({
           name: "create_item",
           arguments: {

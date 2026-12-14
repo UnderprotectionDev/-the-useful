@@ -14,7 +14,6 @@ export const webUrl = z.url({
   protocol: /^https?$/u,
   error: "Enter an HTTP or HTTPS URL.",
 });
-export { relativePath } from "@/features/assets/schemas";
 
 const codeAttrs = z.strictObject({
   language: z.string().max(100).nullish(),

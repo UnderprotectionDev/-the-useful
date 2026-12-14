@@ -246,7 +246,7 @@ export const DetailProperties = ({
                 <p>{formatOrigin(detail.origin)}</p>
                 {detail.createdByConnectionId !== null && (
                   <p className="text-xs text-muted-foreground">
-                    Connection ID {detail.createdByConnectionId}
+                    Agent connection ID {detail.createdByConnectionId}
                   </p>
                 )}
               </Property>

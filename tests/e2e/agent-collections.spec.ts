@@ -375,12 +375,12 @@ test("a child Collection shows its original Agent connection in the web Library"
       guidance.getByText(creator.connection.name, { exact: true })
     ).toBeVisible();
     const creatorId = guidance.getByText(
-      `Connection ID ${creator.connection.id}`,
+      `Agent connection ID ${creator.connection.id}`,
       { exact: true }
     );
     await expect(creatorId).toBeVisible();
     await expect(
-      guidance.getByText(`Connection ID ${second.connection.id}`, {
+      guidance.getByText(`Agent connection ID ${second.connection.id}`, {
         exact: true,
       })
     ).toHaveCount(0);
