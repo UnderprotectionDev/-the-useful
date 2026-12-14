@@ -357,11 +357,14 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
   });
   const path = `${space.name} / ${child.name}`;
   await page.goto("/");
+  const account = page.getByRole("button", { name: "Account", exact: true });
   const newItem = page.getByRole("button", { name: "New Item", exact: true });
   const dialog = page.getByRole("dialog", { name: "New Item", exact: true });
   await expect(newItem).toBeEnabled({ timeout: 15_000 });
   const openCapture = async (target: string) => {
     await page.getByRole("link", { name: "Trash", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(account).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(newItem).toBeFocused();
     await expect(newItem).toHaveAccessibleDescription(`Saves to ${target}`);
