@@ -1,3 +1,4 @@
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
@@ -109,6 +110,9 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     name: "Unreviewed agent items",
   });
   await account.click();
+  await expect(reviewMenuItem).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
   await reviewMenuItem.click();
   await expect(row("Filed")).toHaveCount(1);
   await page.reload();

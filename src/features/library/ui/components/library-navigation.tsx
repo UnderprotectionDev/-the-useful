@@ -11,6 +11,8 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
+import { useRef } from "react";
+import type { RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,14 +40,20 @@ const ReviewLink = ({ count }: { count: number }) => (
   </Link>
 );
 
-const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
+const AccountMenu = ({
+  allReviewed,
+  container,
+}: {
+  allReviewed: boolean;
+  container: RefObject<HTMLElement | null>;
+}) => (
   <DropdownMenu>
     <DropdownMenuTrigger
       render={<Button variant="ghost" size="icon-sm" aria-label="Account" />}
     >
       <UserRound aria-hidden="true" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent align="end" portalContainer={container}>
       <DropdownMenuItem render={<Link to="/unreviewed-agent-items" />}>
         <ListChecks aria-hidden="true" />
         Unreviewed agent items
@@ -58,12 +66,14 @@ const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
 );
 
 export const LibraryTabs = () => {
+  const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
     rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
   );
   const count = isError ? undefined : data;
   return (
     <nav
+      ref={navigation}
       aria-label="Library navigation"
       className="flex flex-wrap items-center gap-1"
     >
@@ -106,7 +116,7 @@ export const LibraryTabs = () => {
         <Trash2 aria-hidden="true" className="size-4" />
         Trash
       </Link>
-      <AccountMenu allReviewed={count === 0} />
+      <AccountMenu allReviewed={count === 0} container={navigation} />
     </nav>
   );
 };
