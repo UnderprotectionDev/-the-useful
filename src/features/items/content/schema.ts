@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { relativePath } from "@/features/assets/schemas";
+
 import {
   highlightColors,
   textAlignments,
@@ -12,21 +14,6 @@ export const webUrl = z.url({
   protocol: /^https?$/u,
   error: "Enter an HTTP or HTTPS URL.",
 });
-export const relativePath = z
-  .string()
-  .max(4096)
-  .refine(
-    (value) =>
-      !value.includes("\\") &&
-      !value.includes(":") &&
-      !value.includes("\0") &&
-      value
-        .split("/")
-        .every(
-          (segment) => segment !== "" && segment !== "." && segment !== ".."
-        ),
-    "Enter a relative file path."
-  );
 
 const codeAttrs = z.strictObject({
   language: z.string().max(100).nullish(),

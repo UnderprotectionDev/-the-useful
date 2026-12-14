@@ -3,16 +3,22 @@ import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, relationship } from "@/db/schema/items";
-import type { RelationshipInput } from "@/features/items/schemas";
+import type { Origin, RelationshipInput } from "@/features/items/schemas";
 
 import type { ItemVisibility } from "./item-record.server";
+
+export interface AgentAttribution {
+  connectionId: string;
+  origin: Extract<Origin, `agent:${string}`>;
+}
 
 // Accept the caller's transaction so a new Item and its Relationship can
 // be published together. Neither endpoint is updated by this operation.
 export const insertRelationship = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: RelationshipInput
+  input: RelationshipInput,
+  agent?: AgentAttribution
 ) => {
   if (input.sourceItemId === input.targetItemId) {
     throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });
@@ -32,7 +38,14 @@ export const insertRelationship = async (
   if (endpoints.length !== 2) {
     throw new ORPCError("NOT_FOUND", { message: "Item not found." });
   }
-  await tx.insert(relationship).values(input).onConflictDoNothing();
+  await tx
+    .insert(relationship)
+    .values({
+      ...input,
+      origin: agent?.origin,
+      createdByConnectionId: agent?.connectionId,
+    })
+    .onConflictDoNothing();
 };
 
 export const relationshipReferences = async (
@@ -40,13 +53,14 @@ export const relationshipReferences = async (
   ownerId: string,
   itemId: string,
   visibility: ItemVisibility
-) =>
-  await tx
+) => {
+  const rows = await tx
     .select({
       sourceItemId: relationship.sourceItemId,
       targetItemId: relationship.targetItemId,
       type: relationship.type,
       origin: relationship.origin,
+      createdByConnectionId: relationship.createdByConnectionId,
       otherItem: {
         id: item.id,
         title: item.title,
@@ -73,3 +87,8 @@ export const relationshipReferences = async (
       )
     )
     .orderBy(asc(item.title), asc(item.id), asc(relationship.type));
+  return rows.map(({ createdByConnectionId, ...reference }) => ({
+    ...reference,
+    ...(createdByConnectionId === null ? {} : { createdByConnectionId }),
+  }));
+};

@@ -86,7 +86,7 @@ export const CollectionGuidanceSection = ({ id }: { id: string }) => {
                 <dd className="text-sm wrap-anywhere">
                   <p>{data.origin.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    Connection ID {data.origin.connectionId}
+                    Agent connection ID {data.origin.connectionId}
                   </p>
                 </dd>
               </div>

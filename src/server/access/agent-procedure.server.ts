@@ -5,6 +5,7 @@ import { logger } from "@/server/logger.server";
 const agentProcedure = os.$context<{
   ownerId: string;
   connectionId: string;
+  connectionName: string;
   scopes: string[];
 }>();
 

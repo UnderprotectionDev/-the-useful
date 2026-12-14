@@ -16,6 +16,7 @@ import {
 import type { Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
+import { captureFileSizeLimit } from "@/features/assets/schemas";
 import {
   classifyText,
   deriveTitle,
@@ -33,10 +34,7 @@ import {
   assetNodeTypes,
   assetReferences,
 } from "@/features/items/content/serialization";
-import {
-  captureContentLimit,
-  captureFileSizeLimit,
-} from "@/features/items/schemas";
+import { captureContentLimit } from "@/features/items/schemas";
 import type { DocumentCapture } from "@/features/items/schemas";
 
 import { SlashMenu } from "./editor-actions";

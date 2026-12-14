@@ -1,8 +1,14 @@
 import { z } from "zod";
 
+import {
+  captureFileCountLimit,
+  captureFileSizeLimit,
+  captureTotalFileSizeLimit,
+  relativePath,
+} from "@/features/assets/schemas";
 import { membershipReference } from "@/features/collections/schemas";
 
-import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
+import { contentDocumentShape, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
 
 // Shared Content contract for other layers (database schema and migration).
@@ -73,19 +79,17 @@ const copiedText = z
   .string()
   .max(1_000_000)
   .refine((value) => value.trim().length > 0, "Enter content.");
-const textContent = z.object({
+export const textContent = z.object({
   kind: z.literal("text"),
   text: copiedText,
 });
-const codeContent = textContent.extend({
+export const codeContent = textContent.extend({
   kind: z.literal("code"),
   language: z.string().max(100).optional(),
   filename: z.string().max(1024).optional(),
   usage: z.string().max(10_000).optional(),
 });
-const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
-export const captureFileSizeLimit = 25 * 1024 * 1024;
-const captureTotalFileSizeLimit = 100 * 1024 * 1024;
+export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureContentLimit = 20;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
@@ -134,7 +138,7 @@ export const documentCapture = z
             .max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
         })
       )
-      .max(captureContentLimit),
+      .max(captureFileCountLimit),
   })
   .refine(
     ({ document }) =>
@@ -167,6 +171,12 @@ export const documentCapture = z
     "Enter content."
   );
 export type DocumentCapture = z.infer<typeof documentCapture>;
+export const tagList = (tag: z.ZodType<string, string>) =>
+  z
+    .array(tag)
+    .max(50)
+    .transform((tags) => [...new Set(tags.filter((value) => value !== ""))]);
+export const captureTag = z.string().trim().max(100);
 export const captureInput = z.object({
   derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
@@ -179,13 +189,24 @@ export const captureInput = z.object({
     .refine((ids) => new Set(ids).size === ids.length),
   itemType: z.enum(itemTypes).optional(),
   stance: z.enum(stances).optional(),
-  tags: z
-    .array(z.string().trim().max(100))
-    .max(50)
-    .transform((tags) => [...new Set(tags.filter((tag) => tag !== ""))])
-    .optional(),
+  tags: tagList(captureTag).optional(),
 });
 export type CaptureInput = z.input<typeof captureInput>;
+export const relationshipTypes = [
+  "related to",
+  "derived from",
+  "implements",
+  "alternative to",
+  "supersedes",
+] as const;
+
+export const relationshipInput = z.object({
+  sourceItemId: z.uuid(),
+  targetItemId: z.uuid(),
+  type: z.enum(relationshipTypes),
+});
+export type RelationshipInput = z.infer<typeof relationshipInput>;
+
 const linkMetadata = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
@@ -205,6 +226,7 @@ const storedContent = z.union([
     relativePath: relativePath.optional(),
     mediaType: z.string(),
     size: z.number().nonnegative(),
+    alt: z.string().max(1024).optional(),
   }),
 ]);
 export type StoredContent = z.infer<typeof storedContent>;
@@ -224,22 +246,10 @@ export const formatOrigin = (value: Origin) => {
   return `${name} (${value.startsWith("agent:") ? "Agent" : "AI service"})`;
 };
 
-export const relationshipTypes = [
-  "related to",
-  "derived from",
-  "implements",
-  "alternative to",
-  "supersedes",
-] as const;
-export const relationshipInput = z.object({
-  sourceItemId: z.uuid(),
-  targetItemId: z.uuid(),
-  type: z.enum(relationshipTypes),
-});
-export type RelationshipInput = z.infer<typeof relationshipInput>;
 const itemLifecycle = z.enum(["active", "archived", "trashed"]);
 const relationshipReference = relationshipInput.extend({
   origin,
+  createdByConnectionId: z.string().optional(),
   otherItem: z.object({
     id: z.uuid(),
     title: z.string(),
@@ -292,14 +302,25 @@ export const itemDetail = capturedItem
   .extend({
     content: contentDocumentShape,
     origin,
+    createdByConnectionId: z.string().nullable(),
     description: z.string().nullable(),
     usage: z.string().nullable(),
     compatibility: z.string().nullable(),
     revision: z.number().int().nonnegative(),
     tags: z.array(z.string()),
+    agentContributions: z
+      .object({
+        connectionId: z.string(),
+        origin,
+        contentBlocks: z.array(z.int().nonnegative()),
+        tags: z.array(z.string()),
+      })
+      .optional(),
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
+    agentObservation: z.string().nullable(),
+    agentObservationOrigin: origin.nullable(),
     verification: recordedVerification.nullable(),
     verificationHistory: z.array(
       recordedVerification.extend({ retiredAt: z.iso.datetime() })

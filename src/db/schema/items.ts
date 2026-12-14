@@ -2,9 +2,9 @@ import { sql } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
 import {
   check,
-  customType,
   date,
   index,
+  integer,
   bigint,
   pgEnum,
   pgTable,
@@ -29,7 +29,8 @@ import type {
 } from "@/features/items/schemas";
 
 import { asset } from "./assets";
-import { user } from "./auth";
+import { apikey, user } from "./auth";
+import { objectJson } from "./object-json";
 import {
   searchText,
   searchVector,
@@ -46,13 +47,6 @@ export const maturity = pgEnum("item_maturity", ["raw", "reviewed"]);
 export const validity = pgEnum("item_validity", validities);
 export const stance = pgEnum("item_stance", stances);
 export const itemType = pgEnum("item_type", itemTypes);
-// Bun.SQL natively encodes object parameters as JSONB. Drizzle's generic
-// jsonb mapper stringifies first, which would store a JSON string instead.
-const objectJson = <T>() =>
-  customType<{ data: T; driverData: T }>({
-    dataType: () => "jsonb",
-  })();
-
 export const itemSearchDocument = (table: {
   title: SQLWrapper;
   description: SQLWrapper;
@@ -81,8 +75,18 @@ export const item = pgTable(
     scope: text(),
     compatibility: text(),
     revision: bigint({ mode: "number" }).notNull().default(0),
+    createdByConnectionId: text("created_by_connection_id").references(
+      () => apikey.id
+    ),
     agentDescription: text("agent_description"),
     agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
+    agentObservation: text("agent_observation"),
+    agentContentBlocks: integer("agent_content_blocks")
+      .array()
+      .notNull()
+      .default([]),
+    agentAssetIds: uuid("agent_asset_ids").array().notNull().default([]),
+    agentTags: text("agent_tags").array().notNull().default([]),
     itemType: itemType("item_type"),
     stance: stance().notNull().default("unspecified"),
     tags: text().array().notNull().default([]),
@@ -222,6 +226,7 @@ export const relationship = pgTable(
       .references(() => item.id, { onDelete: "cascade" }),
     type: relationshipType().notNull(),
     origin: text().$type<Origin>().notNull().default("user"),
+    createdByConnectionId: text("created_by_connection_id"),
   },
   (table) => [
     primaryKey({

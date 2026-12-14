@@ -120,6 +120,27 @@
       "when": 1797088164488,
       "tag": "0016_agent-collection-origin",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797236169407,
+      "tag": "0017_agent-item-origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797237327733,
+      "tag": "0018_agent_file_contributions",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797238283591,
+      "tag": "0019_agent-asset-origin",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,8 @@
 import { mcp } from "@orpc/mcp";
 import { z } from "zod";
 
-import { relativePath, webUrl } from "@/features/items/content/schema";
+import { relativePath } from "@/features/assets/schemas";
+import { webUrl } from "@/features/items/content/schema";
 import {
   assetNodes,
   explicitLinks,

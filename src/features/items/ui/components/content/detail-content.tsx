@@ -1,6 +1,6 @@
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
 import { ExternalLinkIcon, MaximizeIcon } from "lucide-react";
-import { useState } from "react";
+import { Children, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ import type {
   ContentNode,
 } from "@/features/items/content/schema";
 import { originalText } from "@/features/items/content/serialization";
+import { formatOrigin } from "@/features/items/schemas";
+import type { ItemDetail } from "@/features/items/schemas";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
@@ -389,7 +391,37 @@ const contentMapping: Parameters<
 };
 export const DetailContent = ({
   document,
+  contribution,
 }: {
   document: ContentDocument;
-}): ReactNode =>
-  renderJSONContentToReactElement(contentMapping)({ content: document.doc });
+  contribution?: ItemDetail["agentContributions"];
+}): ReactNode => {
+  const mapping =
+    contribution && contribution.contentBlocks.length > 0
+      ? {
+          ...contentMapping,
+          nodeMapping: {
+            ...contentMapping.nodeMapping,
+            doc: ({ children }: { children?: ReactNode }) => (
+              <div className="space-y-4">
+                {/* Keep the Static Renderer's keys when wrapping its opaque children. */}
+                {/* oxlint-disable-next-line react/no-react-children */}
+                {Children.map(children, (child, index): ReactNode =>
+                  contribution.contentBlocks.includes(index) ? (
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        {formatOrigin(contribution.origin)}
+                      </p>
+                      {child}
+                    </div>
+                  ) : (
+                    child
+                  )
+                )}
+              </div>
+            ),
+          },
+        }
+      : contentMapping;
+  return renderJSONContentToReactElement(mapping)({ content: document.doc });
+};

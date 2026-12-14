@@ -2851,7 +2851,7 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
     ).toBeVisible();
     await expect(entry).toHaveCount(0);
     const warning = page.getByRole("alert").filter({
-      hasText: "some unshared files could not yet be removed from storage",
+      hasText: "Some files are awaiting removal from storage.",
     });
     await expect(warning).toBeVisible();
     await page.reload();

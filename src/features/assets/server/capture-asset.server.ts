@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
+import type { PreparedAsset } from "@/features/assets/schemas";
 import { logger } from "@/server/logger.server";
 import {
   isStorageConfigured,
@@ -11,17 +12,47 @@ import {
 
 import { inspectOriginalFile } from "./asset-metadata.server";
 
-interface PreparedAsset {
-  assetId: string;
-  filename: string;
-  size: number;
-  mediaType: string;
-  kind: "image" | "file";
-  sha256: string;
-  encoding: string | null;
-  width: number | null;
-  height: number | null;
-}
+export const stageOriginalAsset = async (
+  assetId: string,
+  file: File,
+  filename = file.name
+): Promise<PreparedAsset> => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const metadata = await inspectOriginalFile(bytes);
+  await storeOriginalFile(assetId, bytes);
+  return { assetId, filename, size: file.size, ...metadata };
+};
+
+export const persistCaptureAssets = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  prepared: PreparedAsset[]
+) => {
+  if (prepared.length > 0) {
+    await tx.insert(asset).values(
+      prepared.map(
+        ({
+          assetId,
+          filename,
+          sha256,
+          mediaType,
+          encoding,
+          width,
+          height,
+        }) => ({
+          id: assetId,
+          ownerId,
+          filename,
+          sha256,
+          mediaType,
+          encoding,
+          width,
+          height,
+        })
+      )
+    );
+  }
+};
 
 export const withCaptureAssets = async <T>(
   ownerId: string,
@@ -42,15 +73,7 @@ export const withCaptureAssets = async <T>(
         if (assetId === undefined) {
           throw new ORPCError("INTERNAL_SERVER_ERROR");
         }
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const metadata = await inspectOriginalFile(bytes);
-        await storeOriginalFile(assetId, bytes);
-        return {
-          assetId,
-          filename: file.name,
-          size: file.size,
-          ...metadata,
-        };
+        return await stageOriginalAsset(assetId, file);
       })
     );
     const prepared = staged.map((result) => {
@@ -60,30 +83,7 @@ export const withCaptureAssets = async <T>(
       return result.value;
     });
     return await publish(prepared, async (tx) => {
-      if (prepared.length > 0) {
-        await tx.insert(asset).values(
-          prepared.map(
-            ({
-              assetId,
-              filename,
-              sha256,
-              mediaType,
-              encoding,
-              width,
-              height,
-            }) => ({
-              id: assetId,
-              ownerId,
-              filename,
-              sha256,
-              mediaType,
-              encoding,
-              width,
-              height,
-            })
-          )
-        );
-      }
+      await persistCaptureAssets(tx, ownerId, prepared);
     });
   } catch (error) {
     if (files.length > 0) {

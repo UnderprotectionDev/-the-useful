@@ -5,12 +5,9 @@ import {
   closingDialogSelector,
   dialogSelector,
 } from "@/components/ui/dialog-state";
+import { captureFileSizeLimit } from "@/features/assets/schemas";
 import { deriveTitle, initialContent } from "@/features/items/content/draft";
-import {
-  captureContentLimit,
-  captureFileSizeLimit,
-  captureInput,
-} from "@/features/items/schemas";
+import { captureContentLimit, captureInput } from "@/features/items/schemas";
 import type { CaptureInput, DocumentCapture } from "@/features/items/schemas";
 
 type DraftSource = NonNullable<CaptureInput["sources"]>[number] & {
