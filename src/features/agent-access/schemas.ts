@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const connectionNameMaxLength = 80;
 
+export const connectionName = (name: string | null) =>
+  name ?? "Unnamed connection";
+
 const connectionPermissions = z.object({
   read: z.boolean(),
   create: z.boolean(),

@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { apikey } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
+import { connectionName } from "@/features/agent-access/schemas";
 import {
   collectionGuidance,
   collectionGuidanceDetail,
@@ -135,7 +136,7 @@ const readGuidance = async (ownerId: string, id: string) => {
   }
   return {
     ...guidance,
-    origin: { ...origin, name: origin.name ?? "Unnamed connection" },
+    origin: { ...origin, name: connectionName(origin.name) },
   };
 };
 

@@ -7,6 +7,7 @@ import { apikey } from "@/db/schema/auth";
 import { getAuthConfig } from "@/env.server";
 import type { AgentConnection } from "@/features/agent-access/schemas";
 import {
+  connectionName,
   createConnectionInput,
   revokeConnectionInput,
   updateConnectionInput,
@@ -24,7 +25,7 @@ const summary = (key: {
   permissions: unknown;
 }): AgentConnection => ({
   id: key.id,
-  name: key.name ?? "Unnamed connection",
+  name: connectionName(key.name),
   ...fromKeyPermissions(key.permissions),
 });
 
