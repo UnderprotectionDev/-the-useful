@@ -1,6 +1,6 @@
 # İncelenmemiş Ajan Kayıtlarını Takip Etme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
