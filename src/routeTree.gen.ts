@@ -24,6 +24,7 @@ import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
 import { Route as OwnerItemsItemIdRouteImport } from './routes/_owner/items.$itemId'
 import { Route as OwnerTrashItemIdRouteImport } from './routes/_owner/trash_.$itemId'
+import { Route as ApiAgentUploadsRouteImport } from './routes/api/agent.uploads'
 import { Route as ApiAssetsAssetIdRouteImport } from './routes/api/assets.$assetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc.$'
@@ -104,6 +105,11 @@ const OwnerTrashItemIdRoute = OwnerTrashItemIdRouteImport.update({
   path: '/trash/$itemId',
   getParentRoute: () => OwnerRouteRoute,
 } as any)
+const ApiAgentUploadsRoute = ApiAgentUploadsRouteImport.update({
+  id: '/api/agent/uploads',
+  path: '/api/agent/uploads',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAssetsAssetIdRoute = ApiAssetsAssetIdRouteImport.update({
   id: '/api/assets/$assetId',
   path: '/api/assets/$assetId',
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/items/$itemId': typeof OwnerItemsItemIdRoute
   '/trash/$itemId': typeof OwnerTrashItemIdRoute
+  '/api/agent/uploads': typeof ApiAgentUploadsRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/items/$itemId': typeof OwnerItemsItemIdRoute
   '/trash/$itemId': typeof OwnerTrashItemIdRoute
+  '/api/agent/uploads': typeof ApiAgentUploadsRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/_owner/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
   '/_owner/items/$itemId': typeof OwnerItemsItemIdRoute
   '/_owner/trash_/$itemId': typeof OwnerTrashItemIdRoute
+  '/api/agent/uploads': typeof ApiAgentUploadsRoute
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/collections/$collectionId'
     | '/items/$itemId'
     | '/trash/$itemId'
+    | '/api/agent/uploads'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -225,6 +235,7 @@ export interface FileRouteTypes {
     | '/collections/$collectionId'
     | '/items/$itemId'
     | '/trash/$itemId'
+    | '/api/agent/uploads'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -246,6 +257,7 @@ export interface FileRouteTypes {
     | '/_owner/collections/$collectionId'
     | '/_owner/items/$itemId'
     | '/_owner/trash_/$itemId'
+    | '/api/agent/uploads'
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
@@ -258,6 +270,7 @@ export interface RootRouteChildren {
   StatusRoute: typeof StatusRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiAgentUploadsRoute: typeof ApiAgentUploadsRoute
   ApiAssetsAssetIdRoute: typeof ApiAssetsAssetIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
@@ -371,6 +384,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerTrashItemIdRouteImport
       parentRoute: typeof OwnerRouteRoute
     }
+    '/api/agent/uploads': {
+      id: '/api/agent/uploads'
+      path: '/api/agent/uploads'
+      fullPath: '/api/agent/uploads'
+      preLoaderRoute: typeof ApiAgentUploadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/assets/$assetId': {
       id: '/api/assets/$assetId'
       path: '/api/assets/$assetId'
@@ -438,6 +458,7 @@ const rootRouteChildren: RootRouteChildren = {
   StatusRoute: StatusRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiAgentUploadsRoute: ApiAgentUploadsRoute,
   ApiAssetsAssetIdRoute: ApiAssetsAssetIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,

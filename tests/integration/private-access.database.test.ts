@@ -22,7 +22,10 @@ import { account, apikey, session, user, verification } from "@/db/schema/auth";
 import { collection, collectionInitialization } from "@/db/schema/collections";
 import { item, itemAsset } from "@/db/schema/items";
 import { serverEnv } from "@/env.server";
-import { downloadAsset } from "@/features/assets/public.server";
+import {
+  downloadAsset,
+  handleAgentUpload,
+} from "@/features/assets/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
 import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
@@ -276,12 +279,38 @@ const expectMcpToolError = (result: unknown, code: string) => {
   expect(readMcpToolError(result).code).toBe(code);
 };
 
+const requestAgentUpload = async (
+  origin: URL,
+  credential: string,
+  paths: string[],
+  files: File[]
+) => {
+  const body = new FormData();
+  body.set("paths", JSON.stringify(paths));
+  for (const file of files) {
+    body.append("files", file);
+  }
+  return await fetch(new URL("/api/agent/uploads", origin), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${credential}` },
+    body,
+  });
+};
+
+const uploadedBatch = z.object({
+  uploadBatchId: z.uuid(),
+  attachments: z.array(
+    z.object({ assetId: z.uuid(), relativePath: z.string() })
+  ),
+});
+
 const serveAgentMedia = () =>
   Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     routes: {
       "/api/mcp": handleMcpRequest,
+      "/api/agent/uploads": { POST: handleAgentUpload },
       "/api/agent/items/:itemId/assets/:assetId": async (request) =>
         await handleAgentAssetDownload(request, request.params),
       "/api/assets/:assetId": async (request) =>
@@ -292,7 +321,7 @@ const serveAgentMedia = () =>
 
 const withAgentClient = async (
   credential: string,
-  run: (agent: Client) => Promise<void>
+  run: (agent: Client, origin: URL) => Promise<void>
 ) => {
   const server = serveAgentMedia();
   const agent = new Client({ name: "agent-item-integration", version: "1" });
@@ -302,7 +331,7 @@ const withAgentClient = async (
         requestInit: { headers: { Authorization: `Bearer ${credential}` } },
       })
     );
-    await run(agent);
+    await run(agent, server.url);
   } finally {
     await agent.close();
     await server.stop(true);
@@ -6185,6 +6214,410 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(source.items.map(({ id }) => id)).toContain(legacyItemId);
       expect(await client.search.origins()).toContain("agent:Codex");
+    });
+    test("an Agent stages a complete private batch with preserved relative paths", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Batch upload Agent",
+        read: false,
+        create: true,
+      });
+      const files = [new File(["fixture bytes"], "example.txt")];
+      await withAgentClient(credential, async (_agent, origin) => {
+        const keysBefore = await fixture.storedKeys();
+        const invalid = await requestAgentUpload(
+          origin,
+          credential,
+          ["../example.txt"],
+          files
+        );
+        expect(invalid.status).toBe(400);
+        expect(await fixture.storedKeys()).toEqual(keysBefore);
+        const response = await requestAgentUpload(
+          origin,
+          credential,
+          ["recipes/example.txt"],
+          files
+        );
+        expect(response.status).toBe(201);
+        const batch = uploadedBatch.parse(await response.json());
+        expect(batch.attachments).toMatchObject([
+          { relativePath: "recipes/example.txt" },
+        ]);
+        const [attachment] = z
+          .tuple([uploadedBatch.shape.attachments.element])
+          .parse(batch.attachments);
+        expect(await fixture.storedKeys()).toContain(attachment.assetId);
+        const ownerGet = await fetch(
+          new URL(`/api/assets/${attachment.assetId}`, origin),
+          {
+            headers: first.headers,
+          }
+        );
+        expect(ownerGet.status).toBe(404);
+      });
+    });
+    test("an Agent publishes a recipe with original files and attributed contributions", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const destination = await owner.collections.create({
+        name: "Agent recipe destination",
+        parentId: null,
+      });
+      const attachmentCollection = await owner.collections.create({
+        name: "Agent recipe attachments",
+        parentId: null,
+      });
+      const target = await owner.items.capture({
+        title: "Agent recipe source",
+        content: { kind: "text", text: "Original recipe" },
+        collectionIds: [],
+      });
+      const previous = await owner.items.detail({ id: target.id });
+      const { connection, credential } = await owner.agentAccess.create({
+        name: "Recipe Agent",
+        create: true,
+        read: true,
+      });
+      const image = await sharp({
+        create: { width: 2, height: 2, channels: 3, background: "teal" },
+      })
+        .png()
+        .toBuffer();
+      const text = Uint8Array.of(239, 187, 191, 65, 13, 10);
+      const binary = Uint8Array.of(0, 255, 65, 13, 10);
+      const paths = [
+        "media/example.png",
+        "recipe/setup.txt",
+        "recipe/original.bin",
+      ];
+      const originals = new Map([
+        ["media/example.png", new Uint8Array(image)],
+        ["recipe/setup.txt", text],
+        ["recipe/original.bin", binary],
+      ]);
+      await withAgentClient(credential, async (agent, origin) => {
+        const response = await requestAgentUpload(origin, credential, paths, [
+          new File([image], "example.png", { type: "text/plain" }),
+          new File([text], "setup.txt"),
+          new File([binary], "original.bin"),
+        ]);
+        expect(response.status).toBe(201);
+        const batch = uploadedBatch.parse(await response.json());
+        const recipe = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Agent recipe with files",
+            itemType: "Recipe",
+            collectionIds: [destination.id, attachmentCollection.id],
+            uploadBatchId: batch.uploadBatchId,
+            content: [
+              {
+                kind: "text",
+                text: "Use the original files to reproduce the recipe.",
+              },
+              ...batch.attachments.map(({ assetId }) => ({
+                kind: "attachment",
+                assetId,
+              })),
+            ],
+            tags: ["file-recipe"],
+            relationships: [{ type: "derived from", targetItemId: target.id }],
+          },
+        });
+        expect(recipe.isError).not.toBe(true);
+        const { id } = z
+          .object({ created: z.literal(true), id: z.uuid() })
+          .parse(recipe.structuredContent);
+        const detail = await owner.items.detail({ id });
+        const contributions = {
+          connectionId: connection.id,
+          origin: "agent:Recipe Agent" as const,
+          contentBlocks: [0, 1, 2, 3],
+          tags: ["file-recipe"],
+        };
+        expect(detail).toMatchObject({
+          createdByConnectionId: connection.id,
+          origin: "agent:Recipe Agent",
+          tags: ["file-recipe"],
+          agentContributions: contributions,
+          memberships: [
+            { collectionId: attachmentCollection.id },
+            { collectionId: destination.id },
+          ],
+          relationships: [
+            {
+              sourceItemId: id,
+              targetItemId: target.id,
+              type: "derived from",
+              origin: "agent:Recipe Agent",
+              createdByConnectionId: connection.id,
+            },
+          ],
+        });
+        const { relationships: incoming, ...unchangedTarget } =
+          await owner.items.detail({ id: target.id });
+        const { relationships: previousEdges, ...previousTarget } = previous;
+        expect(unchangedTarget).toEqual(previousTarget);
+        expect(incoming).toHaveLength(previousEdges.length + 1);
+        const reopened = await agent.callTool({
+          name: "read_item",
+          arguments: { id },
+        });
+        const read = z
+          .object({
+            assets: z.array(
+              z.object({
+                assetId: z.uuid(),
+                relativePath: z.string(),
+                downloadPath: z.string(),
+                kind: z.string(),
+                mediaType: z.string(),
+              })
+            ),
+          })
+          .parse(reopened.structuredContent);
+        expect(reopened.structuredContent).toMatchObject({
+          agentContributions: contributions,
+        });
+        expect(read.assets).toMatchObject([
+          { relativePath: paths[0], kind: "image", mediaType: "image/png" },
+          { relativePath: paths[1], kind: "file", mediaType: "text/plain" },
+          {
+            relativePath: paths[2],
+            kind: "file",
+            mediaType: "application/octet-stream",
+          },
+        ]);
+        expect(assetReferences(detail.content)).toMatchObject(
+          batch.attachments.map(({ assetId }) => ({ assetId }))
+        );
+        await Promise.all(
+          read.assets.map(async ({ assetId, relativePath, downloadPath }) => {
+            const webFile = await fetch(
+              new URL(`/api/assets/${assetId}`, origin),
+              { headers: first.headers }
+            );
+            const agentFile = await fetch(new URL(downloadPath, origin), {
+              headers: { Authorization: `Bearer ${credential}` },
+            });
+            expect(webFile.status).toBe(200);
+            expect(agentFile.status).toBe(200);
+            const original = originals.get(relativePath);
+            if (!original) {
+              throw new Error(`Unexpected relative path ${relativePath}`);
+            }
+            expect(await webFile.bytes()).toEqual(original);
+            expect(await agentFile.bytes()).toEqual(original);
+          })
+        );
+        const [, ...unchangedFiles] = detail.content.doc.content;
+        await owner.items.update({
+          id,
+          revision: detail.revision,
+          tags: ["file-recipe", "owner-added"],
+          content: {
+            document: {
+              version: 1,
+              doc: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      { type: "text", text: "Owner rewrote the instructions." },
+                    ],
+                  },
+                  ...unchangedFiles,
+                ],
+              },
+            },
+            files: [],
+          },
+        });
+        const edited = await owner.items.detail({ id });
+        expect(edited.agentContributions).toEqual({
+          ...contributions,
+          contentBlocks: [1, 2, 3],
+        });
+        await owner.items.update({
+          id,
+          revision: edited.revision,
+          tags: ["owner-added"],
+        });
+        const removedTag = await owner.items.detail({ id });
+        await owner.items.update({
+          id,
+          revision: removedTag.revision,
+          tags: ["owner-added", "file-recipe"],
+        });
+        const readdedTag = await owner.items.detail({ id });
+        expect(readdedTag.agentContributions).toEqual({
+          ...contributions,
+          contentBlocks: [1, 2, 3],
+          tags: [],
+        });
+      });
+    });
+    test("a failed R2 transfer or Relationship rolls back the whole batch and a fresh retry publishes once", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const destination = await owner.collections.create({
+        name: "Atomic recipe destination",
+        parentId: null,
+      });
+      const { credential } = await owner.agentAccess.create({
+        name: "Atomic batch Agent",
+        create: true,
+        read: false,
+      });
+      const other = await owner.agentAccess.create({
+        name: "Other batch Agent",
+        create: true,
+        read: false,
+      });
+      const readOnly = await owner.agentAccess.create({
+        name: "Batch reader",
+        create: false,
+        read: true,
+      });
+      const url = "https://example.test/atomic-recipe";
+      const existing = await owner.items.capture({
+        title: "Original source for atomic recipe",
+        content: { kind: "link", url },
+        collectionIds: [],
+      });
+      const title = "Atomic recipe from Agent";
+      const paths = ["example.txt", "nested/example.bin"];
+      const files = [
+        new File(["hello"], "example.txt"),
+        new File([Uint8Array.of(0, 255)], "example.bin"),
+      ];
+      const putFailure = new URL(
+        "/__test_fail_put?after=1",
+        serverEnv.S3_ENDPOINT
+      );
+      await withAgentClient(credential, async (agent, origin) => {
+        const before = await fixture.storedKeys();
+        expect(
+          await requestAgentUpload(origin, readOnly.credential, paths, files)
+        ).toMatchObject({ status: 403 });
+        await owner.agentAccess.revoke({ id: readOnly.connection.id });
+        expect(
+          await requestAgentUpload(origin, readOnly.credential, paths, files)
+        ).toMatchObject({ status: 401 });
+        expect(await fetch(putFailure, { method: "PUT" })).toMatchObject({
+          status: 204,
+        });
+        try {
+          const failed = await requestAgentUpload(
+            origin,
+            credential,
+            paths,
+            files
+          );
+          expect(failed.status).toBe(503);
+          expect(await failed.text()).toContain("Retry the full upload batch");
+        } finally {
+          await fetch(putFailure, { method: "DELETE" });
+        }
+        const expectNoContribution = async () => {
+          expect(await fixture.storedKeys()).toEqual(before);
+          expect(await owner.search.query({ query: title })).toMatchObject({
+            items: [],
+          });
+          expect(await listCollectionItems(owner, destination.id)).toEqual([]);
+          const target = await owner.items.detail({ id: existing.id });
+          expect(target.relationships).toEqual([]);
+        };
+        await expectNoContribution();
+        const upload = async () => {
+          const response = await requestAgentUpload(
+            origin,
+            credential,
+            paths,
+            files
+          );
+          expect(response.status).toBe(201);
+          const { uploadBatchId, attachments } = uploadedBatch.parse(
+            await response.json()
+          );
+          return {
+            title,
+            uploadBatchId,
+            collectionId: destination.id,
+            tags: ["atomic-recipe"],
+            content: attachments.map(({ assetId }) => ({
+              kind: "attachment",
+              assetId,
+            })),
+          };
+        };
+        const firstBatch = await upload();
+        await withAgentClient(other.credential, async (otherAgent) => {
+          expectMcpToolError(
+            await otherAgent.callTool({
+              name: "create_item",
+              arguments: firstBatch,
+            }),
+            "NOT_FOUND"
+          );
+        });
+        const failed = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            ...firstBatch,
+            relationships: [
+              { type: "implements", targetItemId: existing.id },
+              { type: "implements", targetItemId: crypto.randomUUID() },
+            ],
+          },
+        });
+        expectMcpToolError(failed, "NOT_FOUND");
+        await expectNoContribution();
+        expectMcpToolError(
+          await agent.callTool({ name: "create_item", arguments: firstBatch }),
+          "NOT_FOUND"
+        );
+        const stagedRetry = await upload();
+        const retry = {
+          ...stagedRetry,
+          content: [...stagedRetry.content, { kind: "link", url }],
+          relationships: [{ type: "implements", targetItemId: existing.id }],
+        };
+        const duplicate = await agent.callTool({
+          name: "create_item",
+          arguments: retry,
+        });
+        expect(readMcpToolError(duplicate)).toEqual({
+          code: "CONFLICT",
+          data: { existingItemIds: [existing.id] },
+        });
+        const confirmedRetry = { ...retry, allowDuplicate: true };
+        const publications = await Promise.all([
+          agent.callTool({ name: "create_item", arguments: confirmedRetry }),
+          agent.callTool({ name: "create_item", arguments: confirmedRetry }),
+        ]);
+        expect(
+          publications.filter(({ isError }) => isError === true)
+        ).toHaveLength(1);
+        const created = z.object({ created: z.literal(true), id: z.uuid() });
+        expect(
+          publications.filter(
+            ({ structuredContent }) =>
+              created.safeParse(structuredContent).success
+          )
+        ).toHaveLength(1);
+        const visible = await listCollectionItems(owner, destination.id);
+        expect(visible).toHaveLength(1);
+        const target = await owner.items.detail({ id: existing.id });
+        expect(target.relationships).toHaveLength(1);
+        const stored = await fixture.storedKeys();
+        for (const { assetId } of stagedRetry.content) {
+          expect(stored).toContain(assetId);
+        }
+      });
     });
     test("a create-only Agent publishes a URL Item to the selected Collection", async () => {
       const { first } = await fixture.sessions();

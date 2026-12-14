@@ -1,8 +1,18 @@
 import type { SQLWrapper } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { bigint, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import type { UploadedAttachment } from "@/features/assets/schemas";
 
 import { user } from "./auth";
+import { objectJson } from "./object-json";
 import { searchText, searchVector } from "./search-expressions";
 
 export const assetSearchDocument = (table: { filename: SQLWrapper }) =>
@@ -43,3 +53,20 @@ export const pendingAssetDeletion = pgTable("pending_asset_deletion", {
     .notNull()
     .references(() => user.id),
 });
+
+export const agentUploadBatch = pgTable(
+  "agent_upload_batch",
+  {
+    id: uuid().primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id),
+    connectionId: text("connection_id").notNull(),
+    assetIds: uuid("asset_ids").array().notNull(),
+    prepared: objectJson<{ attachments: UploadedAttachment[] }>(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("agent_upload_batch_expiry_idx").on(table.ownerId, table.expiresAt),
+  ]
+);

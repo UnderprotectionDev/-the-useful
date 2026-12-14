@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  captureFileCountLimit,
+  captureFileSizeLimit,
+  captureTotalFileSizeLimit,
+} from "@/features/assets/schemas";
 import { membershipReference } from "@/features/collections/schemas";
 
 import { contentDocumentShape, relativePath, webUrl } from "./content/schema";
@@ -73,7 +78,7 @@ const copiedText = z
   .string()
   .max(1_000_000)
   .refine((value) => value.trim().length > 0, "Enter content.");
-const textContent = z.object({
+export const textContent = z.object({
   kind: z.literal("text"),
   text: copiedText,
 });
@@ -83,9 +88,8 @@ const codeContent = textContent.extend({
   filename: z.string().max(1024).optional(),
   usage: z.string().max(10_000).optional(),
 });
-const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
-export const captureFileSizeLimit = 25 * 1024 * 1024;
-const captureTotalFileSizeLimit = 100 * 1024 * 1024;
+export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
+export { captureFileSizeLimit } from "@/features/assets/schemas";
 export const captureContentLimit = 20;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
@@ -134,7 +138,7 @@ export const documentCapture = z
             .max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
         })
       )
-      .max(captureContentLimit),
+      .max(captureFileCountLimit),
   })
   .refine(
     ({ document }) =>
@@ -186,31 +190,20 @@ export const captureInput = z.object({
     .optional(),
 });
 export type CaptureInput = z.input<typeof captureInput>;
-const unpairedSurrogate = /[\uD800-\uDFFF]/u;
-const agentString = (schema: z.ZodType<string, string>) =>
-  schema.refine(
-    (value) => !unpairedSurrogate.test(value) && !value.includes("\0"),
-    "Enter valid Unicode text without null characters."
-  );
-const agentAnnotation = agentString(z.string().trim().min(1).max(10_000));
-export const agentCreateItemInput = captureInput
-  .pick({ itemType: true, allowDuplicate: true })
-  .extend({
-    title: agentString(captureInput.shape.title),
-    content: z
-      .array(
-        z.discriminatedUnion("kind", [
-          textContent.strict().extend({ text: agentString(copiedText) }),
-          linkContent.strict().extend({ url: agentString(webUrl) }),
-        ])
-      )
-      .min(1)
-      .max(captureContentLimit),
-    collectionId: z.uuid().optional(),
-    agentDescription: agentAnnotation.optional(),
-    agentObservation: agentAnnotation.optional(),
-  })
-  .strict();
+export const relationshipTypes = [
+  "related to",
+  "derived from",
+  "implements",
+  "alternative to",
+  "supersedes",
+] as const;
+
+export const relationshipInput = z.object({
+  sourceItemId: z.uuid(),
+  targetItemId: z.uuid(),
+  type: z.enum(relationshipTypes),
+});
+export type RelationshipInput = z.infer<typeof relationshipInput>;
 
 const linkMetadata = z.object({
   title: z.string().optional(),
@@ -231,6 +224,7 @@ const storedContent = z.union([
     relativePath: relativePath.optional(),
     mediaType: z.string(),
     size: z.number().nonnegative(),
+    alt: z.string().max(1024).optional(),
   }),
 ]);
 export type StoredContent = z.infer<typeof storedContent>;
@@ -250,22 +244,10 @@ export const formatOrigin = (value: Origin) => {
   return `${name} (${value.startsWith("agent:") ? "Agent" : "AI service"})`;
 };
 
-export const relationshipTypes = [
-  "related to",
-  "derived from",
-  "implements",
-  "alternative to",
-  "supersedes",
-] as const;
-export const relationshipInput = z.object({
-  sourceItemId: z.uuid(),
-  targetItemId: z.uuid(),
-  type: z.enum(relationshipTypes),
-});
-export type RelationshipInput = z.infer<typeof relationshipInput>;
 const itemLifecycle = z.enum(["active", "archived", "trashed"]);
 const relationshipReference = relationshipInput.extend({
   origin,
+  createdByConnectionId: z.string().optional(),
   otherItem: z.object({
     id: z.uuid(),
     title: z.string(),
@@ -324,6 +306,14 @@ export const itemDetail = capturedItem
     compatibility: z.string().nullable(),
     revision: z.number().int().nonnegative(),
     tags: z.array(z.string()),
+    agentContributions: z
+      .object({
+        connectionId: z.string(),
+        origin,
+        contentBlocks: z.array(z.int().nonnegative()),
+        tags: z.array(z.string()),
+      })
+      .optional(),
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),

@@ -1,5 +1,9 @@
 export { downloadAsset, originalAssetResponse } from "./server/download.server";
-export { withCaptureAssets } from "./server/capture-asset.server";
+export { publishAgentUpload } from "./server/agent-upload-batch.server";
+export {
+  persistCaptureAssets,
+  withCaptureAssets,
+} from "./server/capture-asset.server";
 export {
   cleanUpAssets,
   lockItemAssets,
@@ -11,3 +15,4 @@ export {
   hasValidatedImageMetadata,
   validatedImageAssetFilter,
 } from "./server/validated-image.server";
+export { handleAgentUpload } from "./server/agent-upload-http.server";

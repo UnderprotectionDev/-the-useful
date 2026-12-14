@@ -25,6 +25,7 @@ import { contentDocument } from "@/features/items/content/validation";
 import { updateItemInput, updatedItem } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { reconcileAgentContent } from "./content-origin.server";
 import { normalizeSourceUrl } from "./duplicate-source.server";
 import { checkRevision } from "./item-record.server";
 import {
@@ -261,6 +262,21 @@ export const update = ownerProcedure
                 ? { validity: "needs-reverification" as const }
                 : {}),
               ...(document === undefined ? {} : { content: document }),
+              agentContentBlocks:
+                document === undefined ||
+                canonical.agentContentBlocks.length === 0
+                  ? undefined
+                  : reconcileAgentContent(
+                      canonical.content,
+                      document,
+                      canonical.agentContentBlocks
+                    ),
+              agentTags:
+                fields.tags === undefined || canonical.agentTags.length === 0
+                  ? undefined
+                  : canonical.agentTags.filter(
+                      (tag) => fields.tags?.includes(tag) === true
+                    ),
               revision: sql`${item.revision} + 1`,
               updatedAt: sql`clock_timestamp()`,
             })

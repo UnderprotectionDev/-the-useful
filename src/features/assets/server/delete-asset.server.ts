@@ -76,12 +76,21 @@ export const queueUnreferencedAssets = async (
       )
     )
     .returning({ assetId: asset.id });
-  if (deleted.length > 0) {
+  const assetIds = deleted.map(({ assetId }) => assetId);
+  await queueAssetDeletions(tx, ownerId, assetIds);
+  return assetIds;
+};
+
+export const queueAssetDeletions = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  assetIds: string[]
+) => {
+  if (assetIds.length > 0) {
     await tx
       .insert(pendingAssetDeletion)
-      .values(deleted.map(({ assetId }) => ({ assetId, ownerId })));
+      .values(assetIds.map((assetId) => ({ assetId, ownerId })));
   }
-  return deleted.map(({ assetId }) => assetId);
 };
 
 export const pendingAssetDeletions = async (db: Database, ownerId: string) =>

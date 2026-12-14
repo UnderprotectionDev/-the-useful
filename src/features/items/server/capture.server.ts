@@ -5,7 +5,11 @@ import type { z } from "zod";
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
-import { withCaptureAssets } from "@/features/assets/public.server";
+import {
+  persistCaptureAssets,
+  publishAgentUpload,
+  withCaptureAssets,
+} from "@/features/assets/public.server";
 import { addMemberships } from "@/features/collections/public.server";
 import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { ContentDocument } from "@/features/items/content/schema";
@@ -24,10 +28,12 @@ import type {
   CaptureInput,
   DocumentCapture,
   Origin,
+  RelationshipInput,
   StoredContent,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import type { AgentCreateContent } from "./agent-create-input.server";
 import {
   enforceDuplicateSource,
   normalizeSourceUrl,
@@ -44,9 +50,15 @@ interface AgentCaptureAttribution {
   origin: Extract<Origin, `agent:${string}`>;
   description?: string;
   observation?: string;
+  relationships?: Omit<RelationshipInput, "sourceItemId">[];
 }
 
-const prepareSources = async (input: CaptureInput, links: string[]) => {
+type CaptureFields = Omit<z.output<typeof captureInput>, "content">;
+
+const prepareSources = async (
+  input: Pick<CaptureInput, "sources">,
+  links: string[]
+) => {
   const sources = [...(input.sources ?? [])];
   for (const url of links) {
     if (!sources.some((source) => source.url === url)) {
@@ -66,93 +78,98 @@ const prepareSources = async (input: CaptureInput, links: string[]) => {
 };
 
 const publishCapture = async (
+  tx: DatabaseTransaction,
   ownerId: string,
-  input: CaptureInput,
+  input: CaptureFields,
   document: ContentDocument,
   sources: Awaited<ReturnType<typeof prepareSources>>,
   persistAssets: (tx: DatabaseTransaction) => Promise<void>,
   preparedAssetIds: ReadonlySet<string>,
   agent?: AgentCaptureAttribution
 ) => {
-  const db = getDatabase();
-  if (!db) {
+  await enforceDuplicateSource(
+    tx,
+    ownerId,
+    sources.flatMap((source) => (source.url === null ? [] : [source.url])),
+    input.allowDuplicate
+  );
+  assertAllowedAssetReferences(document, preparedAssetIds);
+  const id = crypto.randomUUID();
+  const [created] = await tx
+    .insert(item)
+    .values({
+      id,
+      ownerId,
+      title: input.title,
+      content: document,
+      notes: input.notes,
+      itemType: input.itemType,
+      stance: input.stance,
+      tags: input.tags,
+      origin: agent?.origin,
+      createdByConnectionId: agent?.connectionId,
+      agentDescription: agent?.description,
+      agentDescriptionOrigin:
+        agent?.description === undefined ? undefined : agent.origin,
+      agentObservation: agent?.observation,
+      agentTags: agent === undefined ? undefined : input.tags,
+      agentContentBlocks:
+        agent === undefined
+          ? undefined
+          : document.doc.content.map((_node, index) => index),
+      // A new Item is unedited, so Updated starts at Created.
+      updatedAt: sql`now()`,
+    })
+    .returning();
+  if (!created) {
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
-  return await db.transaction(async (tx) => {
-    await enforceDuplicateSource(
-      tx,
-      ownerId,
-      sources.flatMap((source) => (source.url === null ? [] : [source.url])),
-      input.allowDuplicate
-    );
-    assertAllowedAssetReferences(document, preparedAssetIds);
-    const id = crypto.randomUUID();
-    const [created] = await tx
-      .insert(item)
-      .values({
-        id,
-        ownerId,
-        title: input.title,
-        content: document,
-        notes: input.notes,
-        itemType: input.itemType,
-        stance: input.stance,
-        tags: input.tags,
-        origin: agent?.origin,
-        createdByConnectionId: agent?.connectionId,
-        agentDescription: agent?.description,
-        agentDescriptionOrigin:
-          agent?.description === undefined ? undefined : agent.origin,
-        agentObservation: agent?.observation,
-        // A new Item is unedited, so Updated starts at Created.
-        updatedAt: sql`now()`,
-      })
-      .returning();
-    if (!created) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR");
-    }
-    const collectionIds = await addMemberships(
-      tx,
-      ownerId,
-      id,
-      input.collectionIds
-    );
-    await persistAssets(tx);
-    const assetIds = [
-      ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
-    ];
-    if (assetIds.length) {
-      await tx
-        .insert(itemAsset)
-        .values(assetIds.map((assetId) => ({ itemId: id, assetId })));
-    }
-    const storedSources =
-      sources.length === 0
-        ? []
-        : await tx
-            .insert(itemSource)
-            .values(
-              sources.map((source) => ({
-                ...source,
-                id: crypto.randomUUID(),
-                itemId: id,
-              }))
-            )
-            .returning(storedSourceFields);
-    if (input.derivedFromItemId !== undefined) {
-      await insertRelationship(tx, ownerId, {
-        sourceItemId: id,
-        targetItemId: input.derivedFromItemId,
-        type: "derived from",
-      });
-    }
-    return {
-      ...created,
-      sources: storedSources.map(serializeStoredSource),
-      content: document,
-      collectionIds,
-    };
-  });
+  const collectionIds = await addMemberships(
+    tx,
+    ownerId,
+    id,
+    input.collectionIds
+  );
+  await persistAssets(tx);
+  const assetIds = [
+    ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
+  ];
+  if (assetIds.length) {
+    await tx
+      .insert(itemAsset)
+      .values(assetIds.map((assetId) => ({ itemId: id, assetId })));
+  }
+  const storedSources =
+    sources.length === 0
+      ? []
+      : await tx
+          .insert(itemSource)
+          .values(
+            sources.map((source) => ({
+              ...source,
+              id: crypto.randomUUID(),
+              itemId: id,
+            }))
+          )
+          .returning(storedSourceFields);
+  if (input.derivedFromItemId !== undefined) {
+    await insertRelationship(tx, ownerId, {
+      sourceItemId: id,
+      targetItemId: input.derivedFromItemId,
+      type: "derived from",
+    });
+  }
+  for (const edge of agent?.relationships ?? []) {
+    // The transaction connection serializes queries. Finish each edge before starting the next.
+    // oxlint-disable-next-line no-await-in-loop
+    await insertRelationship(tx, ownerId, { ...edge, sourceItemId: id }, agent);
+  }
+  return {
+    ...created,
+    sources: storedSources.map(serializeStoredSource),
+    content: document,
+    collectionIds,
+  };
 };
 
 // The legacy input remains a boundary adapter for existing callers. Both
@@ -233,13 +250,85 @@ export const captureItem = async (
           ),
         },
       });
+      const db = getDatabase();
+      if (!db) {
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
+      }
+      return await db.transaction(
+        async (tx) =>
+          await publishCapture(
+            tx,
+            ownerId,
+            input,
+            document,
+            sources,
+            persist,
+            new Set(prepared.map(({ assetId }) => assetId)),
+            agent
+          )
+      );
+    }
+  );
+};
+
+export const captureUploadedItem = async (
+  ownerId: string,
+  uploadBatchId: string,
+  content: AgentCreateContent,
+  input: CaptureFields,
+  agent: AgentCaptureAttribution
+) => {
+  const sources = await prepareSources(
+    input,
+    content.flatMap((entry) => (entry.kind === "link" ? [entry.url] : []))
+  );
+  return await publishAgentUpload(
+    { ownerId, connectionId: agent.connectionId },
+    uploadBatchId,
+    async (tx, attachments) => {
+      const byId = new Map(
+        attachments.map((attachment) => [attachment.assetId, attachment])
+      );
+      const referenced = new Set<string>();
+      const entries = content.map((entry): StoredContent => {
+        if (entry.kind !== "attachment") {
+          return entry;
+        }
+        const stored = byId.get(entry.assetId);
+        if (!stored || referenced.has(entry.assetId)) {
+          throw new ORPCError("BAD_REQUEST", {
+            message:
+              "Reference every file from this upload batch exactly once.",
+          });
+        }
+        referenced.add(entry.assetId);
+        const { assetId, kind, filename, size, mediaType, relativePath } =
+          stored;
+        return {
+          assetId,
+          kind,
+          filename,
+          size,
+          mediaType,
+          relativePath,
+          alt: entry.alt,
+        };
+      });
+      if (referenced.size !== byId.size) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Reference every file from this upload batch exactly once.",
+        });
+      }
       return await publishCapture(
+        tx,
         ownerId,
         input,
-        document,
+        fromLegacyContent(entries),
         sources,
-        persist,
-        new Set(prepared.map(({ assetId }) => assetId)),
+        async (transaction) => {
+          await persistCaptureAssets(transaction, ownerId, attachments);
+        },
+        referenced,
         agent
       );
     }

@@ -12,7 +12,11 @@ import type { ItemVisibility } from "./item-record.server";
 export const insertRelationship = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: RelationshipInput
+  input: RelationshipInput,
+  agent?: {
+    origin: typeof relationship.$inferInsert.origin;
+    connectionId: string;
+  }
 ) => {
   if (input.sourceItemId === input.targetItemId) {
     throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });
@@ -32,7 +36,14 @@ export const insertRelationship = async (
   if (endpoints.length !== 2) {
     throw new ORPCError("NOT_FOUND", { message: "Item not found." });
   }
-  await tx.insert(relationship).values(input).onConflictDoNothing();
+  await tx
+    .insert(relationship)
+    .values({
+      ...input,
+      origin: agent?.origin,
+      createdByConnectionId: agent?.connectionId,
+    })
+    .onConflictDoNothing();
 };
 
 export const relationshipReferences = async (
@@ -40,13 +51,14 @@ export const relationshipReferences = async (
   ownerId: string,
   itemId: string,
   visibility: ItemVisibility
-) =>
-  await tx
+) => {
+  const rows = await tx
     .select({
       sourceItemId: relationship.sourceItemId,
       targetItemId: relationship.targetItemId,
       type: relationship.type,
       origin: relationship.origin,
+      createdByConnectionId: relationship.createdByConnectionId,
       otherItem: {
         id: item.id,
         title: item.title,
@@ -73,3 +85,8 @@ export const relationshipReferences = async (
       )
     )
     .orderBy(asc(item.title), asc(item.id), asc(relationship.type));
+  return rows.map(({ createdByConnectionId, ...reference }) => ({
+    ...reference,
+    ...(createdByConnectionId === null ? {} : { createdByConnectionId }),
+  }));
+};

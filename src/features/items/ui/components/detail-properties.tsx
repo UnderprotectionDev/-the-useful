@@ -232,7 +232,15 @@ export const DetailProperties = ({
                 />
               )}
               {detail.tags.length > 0 && (
-                <Property label="Tags">{detail.tags.join(", ")}</Property>
+                <Property label="Tags">
+                  {detail.tags
+                    .map((tag) =>
+                      detail.agentContributions?.tags.includes(tag) === true
+                        ? `${tag} · ${formatOrigin(detail.agentContributions.origin)}`
+                        : tag
+                    )
+                    .join(", ")}
+                </Property>
               )}
               <Property label="Origin">
                 <p>{formatOrigin(detail.origin)}</p>

@@ -71,6 +71,17 @@ const readDetail = async (
         ...entry,
         agentObservationOrigin:
           entry.agentObservation === null ? null : entry.origin,
+        ...(entry.createdByConnectionId !== null &&
+        (entry.agentContentBlocks.length > 0 || entry.agentTags.length > 0)
+          ? {
+              agentContributions: {
+                connectionId: entry.createdByConnectionId,
+                origin: entry.origin,
+                contentBlocks: [...entry.agentContentBlocks],
+                tags: entry.agentTags,
+              },
+            }
+          : {}),
         verification,
         verificationHistory: history.flatMap((evidence) =>
           evidence.retiredAt === null

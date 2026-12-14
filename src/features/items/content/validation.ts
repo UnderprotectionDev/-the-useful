@@ -3,7 +3,7 @@ import type { Node } from "@tiptap/pm/model";
 
 import { contentExtensions } from "./extensions";
 import { contentDocumentShape } from "./schema";
-import type { ContentDocument } from "./schema";
+import type { ContentDocument, ContentNode } from "./schema";
 import { assetReferences } from "./serialization";
 
 const schema = getSchema(contentExtensions);
@@ -29,6 +29,9 @@ export const assertAllowedAssetReferences = (
 
 export const sameContent = (before: ContentDocument, after: ContentDocument) =>
   schema.nodeFromJSON(before.doc).eq(schema.nodeFromJSON(after.doc));
+
+export const sameContentBlock = (before: ContentNode, after: ContentNode) =>
+  schema.nodeFromJSON(before).eq(schema.nodeFromJSON(after));
 
 // The owner can attest to prose corrections, including link text, not changed
 // code, files or link targets.

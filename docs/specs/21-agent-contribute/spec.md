@@ -66,4 +66,4 @@ Ajan açık istek ve yazma izniyle, ikinci web onayı almadan kaydı Aktif, Ham 
 - Kaynak faz: [21-agent-contribute](../../workflow/21-agent-contribute/phase-context.md).
 - PRD izlenebilirliği: FR-08, FR-10, FR-23, FR-26 · V-07, V-08, V-09, V-20. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [41 — Ajanla URL ve metin Item oluşturma](tickets/41-agent-create-basic.md), [42 — Ajanla atomik görsel ve çok dosyalı katkı](tickets/42-agent-create-files.md).
-- Açık teknik kararlar: dosya yükleme hazırlığının Agent connection'a bağlanması, tekrar deneme ve başarısız yükleme temizliğinin uygulanması. PRD §17 ve TECH-STACK açık kararları esas alınır.
+- Agent dosya aktarımı, yayın ve tekrar deneme sözleşmesi [Tech Stack · Medya, dosyalar ve export](../../TECH-STACK.md#medya-dosyalar-ve-export) bölümündedir.

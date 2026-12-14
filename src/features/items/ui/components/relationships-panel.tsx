@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatOrigin } from "@/features/items/schemas";
 import type { RelationshipReference } from "@/features/items/schemas";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
@@ -50,7 +51,7 @@ export const RelationshipsPanel = ({
         ) : (
           <ul className="space-y-2">
             {relationships.map(
-              ({ sourceItemId, targetItemId, type, otherItem }) => (
+              ({ sourceItemId, targetItemId, type, otherItem, origin }) => (
                 <li
                   key={`${sourceItemId}:${targetItemId}:${type}`}
                   className="space-y-1 rounded-md border bg-muted/20 p-3"
@@ -62,6 +63,7 @@ export const RelationshipsPanel = ({
                     <span>
                       {itemId === sourceItemId ? "Outgoing" : "Incoming"}
                     </span>
+                    {origin !== "user" && <span>{formatOrigin(origin)}</span>}
                   </div>
                   <Link
                     to="/items/$itemId"
