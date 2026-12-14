@@ -26,10 +26,10 @@ export const UnreviewedItemsView = () => {
     isFetching,
     refetch,
   } = useSuspenseQuery(rpcQuery.items.review.list.queryOptions());
-  return (
-    <section className="space-y-6">
-      <ReviewHeading />
-      {isRefetchError && (
+  if (isRefetchError) {
+    return (
+      <section className="space-y-6">
+        <ReviewHeading />
         <RetryAlert
           message="Unable to refresh unreviewed agent items."
           pending={isFetching}
@@ -37,7 +37,12 @@ export const UnreviewedItemsView = () => {
             void refetch();
           }}
         />
-      )}
+      </section>
+    );
+  }
+  return (
+    <section className="space-y-6">
+      <ReviewHeading />
       {items.length === 0 ? (
         <Empty className="border bg-card py-8">
           <EmptyHeader>
@@ -54,7 +59,13 @@ export const UnreviewedItemsView = () => {
               <ItemSummaryRow
                 key={item.id}
                 item={item}
-                badges={item.itemType}
+                badges={
+                  item.itemType !== null && (
+                    <span className="text-label text-muted-foreground">
+                      {item.itemType}
+                    </span>
+                  )
+                }
                 actions={
                   <MaturityAction
                     item={{
@@ -62,7 +73,8 @@ export const UnreviewedItemsView = () => {
                       revision: item.revision,
                       maturity: "raw",
                     }}
-                    refreshing={isFetching || isRefetchError}
+                    refreshing={isFetching}
+                    variant="default"
                   />
                 }
               >

@@ -35,7 +35,9 @@ const ReviewLink = ({ count }: { count: number }) => (
   >
     <ListChecks aria-hidden="true" className="size-4" />
     Review
-    <Badge aria-hidden="true">{count}</Badge>
+    <Badge aria-hidden="true" className="bg-warning text-warning-foreground">
+      {count}
+    </Badge>
   </Link>
 );
 
@@ -63,7 +65,10 @@ const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
 );
 
 export const LibraryTabs = () => {
-  const { data: count } = useQuery(rpcQuery.items.review.count.queryOptions());
+  const { data, isError } = useQuery(
+    rpcQuery.items.review.count.queryOptions()
+  );
+  const count = isError ? undefined : data;
   return (
     <nav
       aria-label="Library navigation"

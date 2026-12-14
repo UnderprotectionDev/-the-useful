@@ -24,9 +24,11 @@ const maturityActions: Record<
 export const MaturityAction = ({
   item,
   refreshing = false,
+  variant = "outline",
 }: {
   item: Pick<ItemDetail, "id" | "revision" | "maturity">;
   refreshing?: boolean;
+  variant?: "default" | "outline";
 }) => {
   const hydrated = useHydrated();
   const refresh = useInvalidateItemLifecycle(item.id);
@@ -47,7 +49,7 @@ export const MaturityAction = ({
   return (
     <>
       <Button
-        variant="outline"
+        variant={variant}
         disabled={!hydrated || refreshing || mutation.isPending}
         focusableWhenDisabled
         aria-busy={mutation.isPending}
