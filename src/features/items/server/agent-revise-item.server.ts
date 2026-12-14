@@ -11,7 +11,10 @@ import {
   publishAgentUpload,
 } from "@/features/assets/public.server";
 import type { UploadedAttachment } from "@/features/assets/schemas";
-import { replaceMemberships } from "@/features/collections/public.server";
+import {
+  lockCollectionHierarchy,
+  replaceMemberships,
+} from "@/features/collections/public.server";
 import { assetNodes } from "@/features/items/content/serialization";
 import { sourceInput, updateItemInput } from "@/features/items/schemas";
 import { agentCreateProcedure } from "@/server/access/agent-procedure.server";
@@ -137,6 +140,9 @@ export const reviseItemTool = agentCreateProcedure
       tx: DatabaseTransaction,
       attachments: UploadedAttachment[]
     ) => {
+      if (collectionIds !== undefined) {
+        await lockCollectionHierarchy(tx, ownerId);
+      }
       const entry = await requireEditable(tx);
       let document;
       let contributedAssets;

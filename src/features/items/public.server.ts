@@ -48,7 +48,11 @@ export { createItemTool } from "./server/agent-create-item.server";
 export { reviseItemTool } from "./server/agent-revise-item.server";
 export { registerInspectImage } from "./server/agent-image.server";
 export { readItemTool } from "./server/agent-item.server";
-export { lockItem, recordOwnerItemChange } from "./server/item-record.server";
+export {
+  closeAgentEditsForItems,
+  lockItem,
+  recordOwnerItemChange,
+} from "./server/item-record.server";
 export {
   browseActiveItemSummaries,
   itemPreviewAssetId,

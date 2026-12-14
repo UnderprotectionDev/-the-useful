@@ -10,7 +10,10 @@ import {
   publishAgentUpload,
   withCaptureAssets,
 } from "@/features/assets/public.server";
-import { addMemberships } from "@/features/collections/public.server";
+import {
+  addMemberships,
+  lockCollectionHierarchy,
+} from "@/features/collections/public.server";
 import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { ContentDocument } from "@/features/items/content/schema";
 import {
@@ -86,12 +89,11 @@ const publishCapture = async (
   preparedAssetIds: ReadonlySet<string>,
   agent?: AgentCaptureAttribution
 ) => {
-  await enforceDuplicateSource(
-    tx,
-    ownerId,
-    sources.flatMap((source) => (source.url === null ? [] : [source.url])),
-    input.allowDuplicate
-  );
+  const urls = sources.flatMap(({ url }) => (url === null ? [] : [url]));
+  if (input.collectionIds.length > 0 || urls.length > 0) {
+    await lockCollectionHierarchy(tx, ownerId);
+  }
+  await enforceDuplicateSource(tx, ownerId, urls, input.allowDuplicate);
   assertAllowedAssetReferences(document, preparedAssetIds);
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),

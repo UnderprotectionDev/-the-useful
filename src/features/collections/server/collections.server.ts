@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { apikey } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
+import { membership } from "@/db/schema/memberships";
 import { connectionName } from "@/features/agent-access/schemas";
 import {
   collectionGuidance,
@@ -23,6 +24,7 @@ import {
   updateGuidanceInput,
 } from "@/features/collections/schemas";
 import {
+  closeAgentEditsForItems,
   lockItem,
   recordOwnerItemChange,
 } from "@/features/items/public.server";
@@ -169,8 +171,17 @@ export const collections = {
                   "Deletion impact changed. Review the updated counts and confirm again.",
               });
             }
+            const subtree = descendants(ownerId, input.id);
+            await closeAgentEditsForItems(
+              tx,
+              ownerId,
+              sql`${subtree}
+              SELECT ${membership.itemId}
+              FROM ${membership}
+              JOIN descendants ON ${membership.collectionId} = descendants.id`
+            );
             // The parent FK is checked at statement end; Membership FKs cascade.
-            await tx.execute(sql`${descendants(ownerId, input.id)}
+            await tx.execute(sql`${subtree}
             DELETE FROM collection WHERE id IN (SELECT id FROM descendants)`);
             return { id: input.id };
           }

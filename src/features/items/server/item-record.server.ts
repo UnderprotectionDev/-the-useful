@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item } from "@/db/schema/items";
@@ -47,6 +48,31 @@ export const recordOwnerItemChange = async (
       agentEditLocked: true,
     })
     .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)));
+};
+
+export const closeAgentEditsForItems = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  affectedItemIds: SQL
+) => {
+  // Relationships can lock multiple Items in the same transaction.
+  const targets = tx
+    .select({ id: item.id })
+    .from(item)
+    .where(
+      and(
+        eq(item.ownerId, ownerId),
+        isNotNull(item.createdByConnectionId),
+        eq(item.agentEditLocked, false),
+        inArray(item.id, sql`(${affectedItemIds})`)
+      )
+    )
+    .orderBy(asc(item.id))
+    .for("no key update");
+  await tx
+    .update(item)
+    .set({ agentEditLocked: true })
+    .where(inArray(item.id, targets));
 };
 
 export const checkRevision = (

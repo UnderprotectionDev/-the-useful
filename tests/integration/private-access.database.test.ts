@@ -6492,6 +6492,49 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         }
       });
     });
+    test("deleting a Collection closes Agent edits without changing the Item Revision", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Agent memberships removed with their Collection"
+      );
+      const { credential } = await owner.agentAccess.create({
+        name: "Removed Membership Agent",
+        create: true,
+        read: false,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Agent recipe in a Collection subtree",
+            collectionIds: [design.id, child.id],
+            content: [{ kind: "text", text: "Agent recipe" }],
+          },
+        });
+        const { id, revision } = z
+          .object({ id: z.uuid(), revision: z.number() })
+          .parse(created.structuredContent);
+        const before = await owner.items.detail({ id });
+        const impact = await owner.collections.deleteImpact({ id: child.id });
+        expect(impact.itemCount).toBe(1);
+        await owner.collections.delete({ id: child.id, ...impact });
+        expect(await owner.items.detail({ id })).toEqual({
+          ...before,
+          memberships: before.memberships.filter(
+            ({ collectionId }) => collectionId === design.id
+          ),
+        });
+        expectMcpToolError(
+          await agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision, title: "Overwritten recipe" },
+          }),
+          "ITEM_LOCKED"
+        );
+      });
+    });
     test("Agent revision requires the creator, current create permission, and owner-scoped Item and Collection IDs", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);
@@ -6841,6 +6884,186 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           assets: [
             { assetId: replacement.assetId, relativePath: "test/check.bin" },
           ],
+        });
+      });
+    });
+    test("an Agent preserves an existing image description when adding a file", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Image Revision Agent",
+        read: false,
+        create: true,
+      });
+      await withAgentClient(credential, async (agent, origin) => {
+        const image = await sharp({
+          create: { width: 2, height: 2, channels: 3, background: "teal" },
+        })
+          .png()
+          .toBuffer();
+        const upload = async (file: File) => {
+          const response = await requestAgentUpload(
+            origin,
+            credential,
+            [file.name],
+            [file]
+          );
+          expect(response.status).toBe(201);
+          const batch = uploadedBatch.parse(await response.json());
+          const [attachment] = z
+            .tuple([uploadedBatch.shape.attachments.element])
+            .parse(batch.attachments);
+          return {
+            uploadBatchId: batch.uploadBatchId,
+            attachment: { kind: "attachment", assetId: attachment.assetId },
+          };
+        };
+        const diagram = await upload(new File([image], "dashboard.png"));
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Dashboard instructions",
+            uploadBatchId: diagram.uploadBatchId,
+            content: [{ ...diagram.attachment, alt: "Dashboard overview" }],
+          },
+        });
+        const { id, revision } = z
+          .object({ id: z.uuid(), revision: z.number() })
+          .parse(created.structuredContent);
+        const notes = await upload(
+          new File(["Review checklist"], "checklist.txt")
+        );
+        const revised = await agent.callTool({
+          name: "revise_item",
+          arguments: {
+            id,
+            revision,
+            uploadBatchId: notes.uploadBatchId,
+            content: [diagram.attachment, notes.attachment],
+          },
+        });
+        expect(revised.structuredContent).toEqual({ id, revision: 1 });
+        const preserved = await owner.items.detail({ id });
+        expect(preserved.content.doc.content).toMatchObject([
+          { type: "image", attrs: { alt: "Dashboard overview" } },
+          { type: "file", attrs: { filename: "checklist.txt" } },
+        ]);
+
+        const described = await agent.callTool({
+          name: "revise_item",
+          arguments: {
+            id,
+            revision: 1,
+            content: [
+              { ...diagram.attachment, alt: "Dashboard and filters" },
+              notes.attachment,
+            ],
+          },
+        });
+        expect(described.structuredContent).toEqual({ id, revision: 2 });
+        const changed = await owner.items.detail({ id });
+        expect(changed.content.doc.content[0]).toMatchObject({
+          type: "image",
+          attrs: { alt: "Dashboard and filters" },
+        });
+      });
+    });
+    test("an Agent file revision and an Owner Membership change can both finish", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Concurrent Owner Membership"
+      );
+      const { credential } = await owner.agentAccess.create({
+        name: "Concurrent file Agent",
+        read: false,
+        create: true,
+      });
+      await withAgentClient(credential, async (agent, origin) => {
+        const { structuredContent } = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Recipe with a concurrent file contribution",
+            content: [{ kind: "text", text: "Add a checklist." }],
+          },
+        });
+        const { id, revision } = z
+          .object({ id: z.uuid(), revision: z.number() })
+          .parse(structuredContent);
+        const response = await requestAgentUpload(
+          origin,
+          credential,
+          ["checklist.txt"],
+          [new File(["Verify the result."], "checklist.txt")]
+        );
+        expect(response.status).toBe(201);
+        const { uploadBatchId, attachments } = uploadedBatch.parse(
+          await response.json()
+        );
+        const [attachment] = z
+          .tuple([uploadedBatch.shape.attachments.element])
+          .parse(attachments);
+
+        const waitForBlockedConnection = async (blockingPid: number) => {
+          // Observe PostgreSQL only to arrange the interleaving. Assertions
+          // use the actual MCP call and the Owner's Item detail.
+          const waitLimit = Date.now() + 1750;
+          while (Date.now() < waitLimit) {
+            // oxlint-disable-next-line no-await-in-loop
+            const [blocked] = await fixture.db.execute(sql`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND ${blockingPid} = ANY(pg_blocking_pids(pid))
+            `);
+            if (blocked) {
+              return z.object({ pid: z.number() }).parse(blocked).pid;
+            }
+            // oxlint-disable-next-line no-await-in-loop
+            await Bun.sleep(10);
+          }
+          throw new Error("Expected a waiting PostgreSQL connection");
+        };
+        const pendingWrites = await fixture.db.transaction(async (tx) => {
+          const [barrier] = await tx.execute(
+            sql`SELECT pg_backend_pid() AS pid`
+          );
+          const { pid } = z.object({ pid: z.number() }).parse(barrier);
+          // Hold the file revision after the Item lock, before inserting the Asset.
+          await tx.execute(sql`LOCK TABLE asset IN ACCESS EXCLUSIVE MODE`);
+          const fileRevision = agent.callTool({
+            name: "revise_item",
+            arguments: {
+              id,
+              revision,
+              uploadBatchId,
+              content: [{ kind: "attachment", assetId: attachment.assetId }],
+            },
+          });
+          const writerPid = await waitForBlockedConnection(pid);
+          const membershipChange = safe(
+            owner.collections.addMembership({
+              itemId: id,
+              collectionId: child.id,
+            })
+          );
+          await waitForBlockedConnection(writerPid);
+          return { fileRevision, membershipChange };
+        });
+        const [fileResult, membershipResult] = await Promise.all([
+          pendingWrites.fileRevision,
+          pendingWrites.membershipChange,
+        ]);
+        expect(fileResult.structuredContent).toEqual({ id, revision: 1 });
+        expect(membershipResult.isSuccess).toBe(true);
+        expect(await owner.items.detail({ id })).toMatchObject({
+          revision: 2,
+          memberships: [{ collectionId: child.id }],
+          content: {
+            doc: {
+              content: [{ type: "file", attrs: { filename: "checklist.txt" } }],
+            },
+          },
         });
       });
     });

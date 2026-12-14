@@ -30,7 +30,8 @@ export const resolveAgentContent = (
       continue;
     }
     const { assetId, alt } = entry;
-    const stored = staged.get(assetId) ?? byId.get(assetId);
+    const existing = byId.get(assetId);
+    const stored = staged.get(assetId) ?? existing;
     if (
       !stored ||
       referenced.has(assetId) ||
@@ -46,7 +47,7 @@ export const resolveAgentContent = (
       size,
       mediaType,
       relativePath,
-      alt,
+      alt: alt ?? existing?.alt,
     });
     referenced.add(assetId);
     if (relativePath !== undefined) {
