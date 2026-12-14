@@ -1,4 +1,5 @@
 import { fromKeyPermissions } from "@/features/agent-access/public.server";
+import { connectionName } from "@/features/agent-access/schemas";
 import {
   agentKeyConfigId,
   agentKeyStorageUnavailable,
@@ -37,6 +38,7 @@ export const getAgentAccess = async (headers: Headers) => {
     return {
       status: "allowed" as const,
       connectionId: key.id,
+      connectionName: connectionName(key.name),
       ownerId: key.referenceId,
       token: bearer,
       ...fromKeyPermissions(key.permissions),

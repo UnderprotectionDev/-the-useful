@@ -5,6 +5,7 @@ import { z } from "zod";
 import { toKeyPermissions } from "@/features/agent-access/public.server";
 import { agentCollections } from "@/features/collections/procedures.server";
 import {
+  createItemTool,
   readItemTool,
   registerInspectImage,
 } from "@/features/items/public.server";
@@ -32,12 +33,18 @@ const registrar = new McpRegistrar({
   ...agentCollections,
   search_library: searchLibraryTool,
   read_item: readItemTool,
+  create_item: createItemTool,
 });
 
 const handler = createMcpHandler(
   async ({ authInfo }) => {
     const ownerId = authInfo?.extra?.ownerId;
-    if (typeof ownerId !== "string" || !authInfo) {
+    const connectionName = authInfo?.extra?.connectionName;
+    if (
+      !authInfo ||
+      typeof ownerId !== "string" ||
+      typeof connectionName !== "string"
+    ) {
       throw new Error("Agent connection required");
     }
     const server = new McpServer({
@@ -48,6 +55,7 @@ const handler = createMcpHandler(
       scopes: authInfo.scopes,
       ownerId,
       connectionId: authInfo.clientId,
+      connectionName,
     };
     await registrar.register(server, { context });
     registerInspectImage(server, context);
@@ -71,7 +79,7 @@ export const handleMcpRequest = async (request: Request) => {
       clientId: access.connectionId,
       token: access.token,
       scopes: toKeyPermissions(access).library,
-      extra: { ownerId: access.ownerId },
+      extra: { ownerId: access.ownerId, connectionName: access.connectionName },
     },
   });
   response.headers.set("Cache-Control", "no-store");

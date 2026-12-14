@@ -29,7 +29,7 @@ import type {
 } from "@/features/items/schemas";
 
 import { asset } from "./assets";
-import { user } from "./auth";
+import { apikey, user } from "./auth";
 import {
   searchText,
   searchVector,
@@ -81,8 +81,12 @@ export const item = pgTable(
     scope: text(),
     compatibility: text(),
     revision: bigint({ mode: "number" }).notNull().default(0),
+    createdByConnectionId: text("created_by_connection_id").references(
+      () => apikey.id
+    ),
     agentDescription: text("agent_description"),
     agentDescriptionOrigin: text("agent_description_origin").$type<Origin>(),
+    agentObservation: text("agent_observation"),
     itemType: itemType("item_type"),
     stance: stance().notNull().default("unspecified"),
     tags: text().array().notNull().default([]),

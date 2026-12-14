@@ -214,6 +214,16 @@ export const DetailProperties = ({
                   <p>{detail.agentDescription}</p>
                 </Property>
               )}
+              {detail.agentObservation !== null && (
+                <Property label="Agent technical observation">
+                  {detail.agentObservationOrigin !== null && (
+                    <p className="text-sm text-muted-foreground">
+                      Origin: {formatOrigin(detail.agentObservationOrigin)}
+                    </p>
+                  )}
+                  <p>{detail.agentObservation}</p>
+                </Property>
+              )}
               {!showUsage && (
                 <UsageAndScope
                   usage={detail.usage}
@@ -224,7 +234,14 @@ export const DetailProperties = ({
               {detail.tags.length > 0 && (
                 <Property label="Tags">{detail.tags.join(", ")}</Property>
               )}
-              <Property label="Origin">{formatOrigin(detail.origin)}</Property>
+              <Property label="Origin">
+                <p>{formatOrigin(detail.origin)}</p>
+                {detail.createdByConnectionId !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Connection ID {detail.createdByConnectionId}
+                  </p>
+                )}
+              </Property>
               <Property label="Created">
                 <time dateTime={detail.createdAt}>
                   {dateFormat.format(new Date(detail.createdAt))} UTC

@@ -69,6 +69,8 @@ const readDetail = async (
       );
       return {
         ...entry,
+        agentObservationOrigin:
+          entry.agentObservation === null ? null : entry.origin,
         verification,
         verificationHistory: history.flatMap((evidence) =>
           evidence.retiredAt === null

@@ -258,7 +258,7 @@ const checkMcpPermission = async (
   }
 };
 
-const expectMcpToolError = (result: unknown, code: string) => {
+const readMcpToolError = (result: unknown) => {
   const { content } = z
     .object({
       isError: z.literal(true),
@@ -267,7 +267,13 @@ const expectMcpToolError = (result: unknown, code: string) => {
       ]),
     })
     .parse(result);
-  expect(content[0].text).toContain(`"code":"${code}"`);
+  return z
+    .object({ code: z.string(), data: z.unknown().optional() })
+    .parse(JSON.parse(content[0].text));
+};
+
+const expectMcpToolError = (result: unknown, code: string) => {
+  expect(readMcpToolError(result).code).toBe(code);
 };
 
 const serveAgentMedia = () =>
@@ -283,6 +289,25 @@ const serveAgentMedia = () =>
     },
     fetch: () => new Response("Not found", { status: 404 }),
   });
+
+const withAgentClient = async (
+  credential: string,
+  run: (agent: Client) => Promise<void>
+) => {
+  const server = serveAgentMedia();
+  const agent = new Client({ name: "agent-item-integration", version: "1" });
+  try {
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL("/api/mcp", server.url), {
+        requestInit: { headers: { Authorization: `Bearer ${credential}` } },
+      })
+    );
+    await run(agent);
+  } finally {
+    await agent.close();
+    await server.stop(true);
+  }
+};
 
 describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
   "Owner Library",
@@ -6160,6 +6185,253 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(source.items.map(({ id }) => id)).toContain(legacyItemId);
       expect(await client.search.origins()).toContain("agent:Codex");
+    });
+    test("a create-only Agent publishes a URL Item to the selected Collection", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const target = await owner.collections.create({
+        name: "Agent Item destination",
+        parentId: null,
+      });
+      const { connection, credential } = await owner.agentAccess.create({
+        name: "Basic Item Agent",
+        read: false,
+        create: true,
+      });
+      const url = "https://example.test/agent-item#details";
+      await withAgentClient(credential, async (agent) => {
+        const result = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Agent URL example",
+            collectionId: target.id,
+            content: [{ kind: "link", url }],
+            agentDescription: "Explains the navigation pattern.",
+            agentObservation: "Keyboard navigation worked in my test.",
+          },
+        });
+        expect(result.isError).not.toBe(true);
+        const { id } = z
+          .object({ created: z.literal(true), id: z.uuid() })
+          .parse(result.structuredContent);
+        expect(await owner.items.detail({ id })).toMatchObject({
+          title: "Agent URL example",
+          content: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [{ type: "linkBlock", attrs: { url } }],
+            },
+          },
+          sources: [{ url }],
+          memberships: [{ collectionId: target.id }],
+          lifecycle: "active",
+          maturity: "raw",
+          stance: "unspecified",
+          validity: "unspecified",
+          notes: "",
+          verification: null,
+          verificationHistory: [],
+          origin: "agent:Basic Item Agent",
+          createdByConnectionId: connection.id,
+          agentDescription: "Explains the navigation pattern.",
+          agentDescriptionOrigin: "agent:Basic Item Agent",
+          agentObservation: "Keyboard navigation worked in my test.",
+          agentObservationOrigin: "agent:Basic Item Agent",
+        });
+      });
+    });
+    test("an Agent receives the archived Item ID on a normalized duplicate and can explicitly create a separate Item", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const existing = await owner.items.capture({
+        title: "Archived original URL",
+        content: {
+          kind: "link",
+          url: "https://example.test/agent-duplicate#original",
+        },
+        collectionIds: [],
+      });
+      await owner.items.archive({ id: existing.id });
+      const { credential } = await owner.agentAccess.create({
+        name: "Agent duplicate checker",
+        read: false,
+        create: true,
+      });
+      const url =
+        "https://EXAMPLE.test:443/example/../agent-duplicate#candidate";
+      const args = {
+        title: "Agent duplicate URL candidate",
+        content: [{ kind: "link", url }],
+      };
+      await withAgentClient(credential, async (agent) => {
+        const result = await agent.callTool({
+          name: "create_item",
+          arguments: args,
+        });
+        expect(readMcpToolError(result)).toEqual({
+          code: "CONFLICT",
+          data: { existingItemIds: [existing.id] },
+        });
+        expect(await owner.search.query({ query: args.title })).toMatchObject({
+          items: [],
+        });
+        const override = await agent.callTool({
+          name: "create_item",
+          arguments: { ...args, allowDuplicate: true },
+        });
+        const { id } = z
+          .object({ created: z.literal(true), id: z.uuid() })
+          .parse(override.structuredContent);
+        expect(id).not.toBe(existing.id);
+        expect(await owner.items.detail({ id })).toMatchObject({
+          lifecycle: "active",
+          memberships: [],
+          sources: [{ url }],
+        });
+      });
+    });
+    test("an Agent must clarify ambiguous or missing targets before publishing and can send unassigned text to Inbox", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const parents = await Promise.all(
+        ["Agent routing East", "Agent routing West"].map(
+          async (name) =>
+            await owner.collections.create({ name, parentId: null })
+        )
+      );
+      await Promise.all(
+        parents.map(
+          async ({ id: parentId }) =>
+            await owner.collections.create({
+              name: "Agent routing target",
+              parentId,
+            })
+        )
+      );
+      const { credential } = await owner.agentAccess.create({
+        name: "Agent text routing",
+        read: true,
+        create: true,
+      });
+      const text = "  First line.\r\nSecond line.  ";
+      const input = {
+        title: "Agent text for Inbox",
+        content: [{ kind: "text", text }],
+      };
+      await withAgentClient(credential, async (agent) => {
+        const { tools } = await agent.listTools();
+        const description = tools.find(
+          ({ name }) => name === "create_item"
+        )?.description;
+        expect(description).toContain("ask the user which Collection to use");
+        expect(description).toContain("ask the user for the Collection ID");
+        expectMcpToolError(
+          await agent.callTool({
+            name: "open_collection",
+            arguments: { name: "Agent routing target" },
+          }),
+          "CONFLICT"
+        );
+        expectMcpToolError(
+          await agent.callTool({
+            name: "open_collection",
+            arguments: { name: "Missing Agent routing target" },
+          }),
+          "NOT_FOUND"
+        );
+        expectMcpToolError(
+          await agent.callTool({
+            name: "create_item",
+            arguments: { ...input, collectionId: "Agent routing target" },
+          }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(
+          await agent.callTool({
+            name: "create_item",
+            arguments: { ...input, collectionId: crypto.randomUUID() },
+          }),
+          "NOT_FOUND"
+        );
+        expect(await owner.search.query({ query: input.title })).toMatchObject({
+          items: [],
+        });
+
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: input,
+        });
+        const { id } = z
+          .object({ created: z.literal(true), id: z.uuid() })
+          .parse(created.structuredContent);
+        const inbox = await owner.items.inbox();
+        expect(inbox.map((entry) => entry.id)).toContain(id);
+        expect(await owner.items.detail({ id })).toMatchObject({
+          memberships: [],
+          content: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text }] },
+              ],
+            },
+          },
+        });
+      });
+    });
+    test("Agent Item creation rejects protected fields and requires a current create grant", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { connection, credential } = await owner.agentAccess.create({
+        name: "Agent Item permission boundary",
+        read: true,
+        create: false,
+      });
+      const input = {
+        title: "Rejected Agent Item example",
+        content: [{ kind: "text", text: "A plain paragraph." }],
+      };
+      await withAgentClient(credential, async (agent) => {
+        const create = async (args: Record<string, unknown>) =>
+          await agent.callTool({ name: "create_item", arguments: args });
+        expectMcpToolError(await create(input), "FORBIDDEN");
+        await owner.agentAccess.update({
+          id: connection.id,
+          read: false,
+          create: true,
+        });
+
+        const invalidFields = [
+          { stance: "rule" },
+          { lifecycle: "archived" },
+          { maturity: "reviewed" },
+          { validity: "verified" },
+          { scope: "Project rule" },
+          { notes: "Owner note" },
+          { agentDescriptionOrigin: "user" },
+          { content: [{ kind: "text", text: "Unsupported\0text" }] },
+        ];
+        await Promise.all(
+          invalidFields.map(async (invalid) => {
+            expectMcpToolError(
+              await create({ ...input, ...invalid }),
+              "BAD_REQUEST"
+            );
+          })
+        );
+
+        await owner.agentAccess.revoke({ id: connection.id });
+        const [revoked] = await Promise.allSettled([create(input)]);
+        expect(revoked).toMatchObject({
+          status: "rejected",
+          reason: { data: { status: 401 } },
+        });
+        expect(await owner.search.query({ query: input.title })).toMatchObject({
+          items: [],
+        });
+      });
     });
     test("concurrent Agent requests return the same child Collection identity", async () => {
       const { first } = await fixture.sessions();

@@ -44,6 +44,7 @@ export const items = {
 };
 
 export { handleAgentAssetDownload } from "./server/agent-download.server";
+export { createItemTool } from "./server/agent-create-item.server";
 export { registerInspectImage } from "./server/agent-image.server";
 export { readItemTool } from "./server/agent-item.server";
 export { lockItem, touchItem } from "./server/item-record.server";

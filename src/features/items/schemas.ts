@@ -186,6 +186,32 @@ export const captureInput = z.object({
     .optional(),
 });
 export type CaptureInput = z.input<typeof captureInput>;
+const unpairedSurrogate = /[\uD800-\uDFFF]/u;
+const agentString = (schema: z.ZodType<string, string>) =>
+  schema.refine(
+    (value) => !unpairedSurrogate.test(value) && !value.includes("\0"),
+    "Enter valid Unicode text without null characters."
+  );
+const agentAnnotation = agentString(z.string().trim().min(1).max(10_000));
+export const agentCreateItemInput = captureInput
+  .pick({ itemType: true, allowDuplicate: true })
+  .extend({
+    title: agentString(captureInput.shape.title),
+    content: z
+      .array(
+        z.discriminatedUnion("kind", [
+          textContent.strict().extend({ text: agentString(copiedText) }),
+          linkContent.strict().extend({ url: agentString(webUrl) }),
+        ])
+      )
+      .min(1)
+      .max(captureContentLimit),
+    collectionId: z.uuid().optional(),
+    agentDescription: agentAnnotation.optional(),
+    agentObservation: agentAnnotation.optional(),
+  })
+  .strict();
+
 const linkMetadata = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
@@ -292,6 +318,7 @@ export const itemDetail = capturedItem
   .extend({
     content: contentDocumentShape,
     origin,
+    createdByConnectionId: z.string().nullable(),
     description: z.string().nullable(),
     usage: z.string().nullable(),
     compatibility: z.string().nullable(),
@@ -300,6 +327,8 @@ export const itemDetail = capturedItem
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),
     agentDescriptionOrigin: origin.nullable(),
+    agentObservation: z.string().nullable(),
+    agentObservationOrigin: origin.nullable(),
     verification: recordedVerification.nullable(),
     verificationHistory: z.array(
       recordedVerification.extend({ retiredAt: z.iso.datetime() })

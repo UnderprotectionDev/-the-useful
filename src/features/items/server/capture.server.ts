@@ -23,6 +23,7 @@ import { captureInput, capturedItem } from "@/features/items/schemas";
 import type {
   CaptureInput,
   DocumentCapture,
+  Origin,
   StoredContent,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -37,6 +38,13 @@ import {
   serializeStoredSource,
   storedSourceFields,
 } from "./stored-source.server";
+
+interface AgentCaptureAttribution {
+  connectionId: string;
+  origin: Extract<Origin, `agent:${string}`>;
+  description?: string;
+  observation?: string;
+}
 
 const prepareSources = async (input: CaptureInput, links: string[]) => {
   const sources = [...(input.sources ?? [])];
@@ -63,7 +71,8 @@ const publishCapture = async (
   document: ContentDocument,
   sources: Awaited<ReturnType<typeof prepareSources>>,
   persistAssets: (tx: DatabaseTransaction) => Promise<void>,
-  preparedAssetIds: ReadonlySet<string>
+  preparedAssetIds: ReadonlySet<string>,
+  agent?: AgentCaptureAttribution
 ) => {
   const db = getDatabase();
   if (!db) {
@@ -89,6 +98,12 @@ const publishCapture = async (
         itemType: input.itemType,
         stance: input.stance,
         tags: input.tags,
+        origin: agent?.origin,
+        createdByConnectionId: agent?.connectionId,
+        agentDescription: agent?.description,
+        agentDescriptionOrigin:
+          agent?.description === undefined ? undefined : agent.origin,
+        agentObservation: agent?.observation,
         // A new Item is unedited, so Updated starts at Created.
         updatedAt: sql`now()`,
       })
@@ -133,7 +148,6 @@ const publishCapture = async (
     }
     return {
       ...created,
-      origin: "user" as const,
       sources: storedSources.map(serializeStoredSource),
       content: document,
       collectionIds,
@@ -170,66 +184,75 @@ const captureDocument = (
   return { document: fromLegacyContent(stored), files };
 };
 
+export const captureItem = async (
+  ownerId: string,
+  input: z.output<typeof captureInput>,
+  agent?: AgentCaptureAttribution
+) => {
+  const { document: provisional, files } = captureDocument(input.content);
+  const validated = contentDocument.safeParse(provisional);
+  if (!validated.success) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Invalid Content document structure.",
+    });
+  }
+  const draft = validated.data;
+  const sources = await prepareSources(
+    input,
+    draft.doc.content.flatMap(explicitLinks)
+  );
+  return await withCaptureAssets(
+    ownerId,
+    files.map(({ file }) => file),
+    async (prepared, persist) => {
+      const byDraftId = new Map(
+        files.map(({ assetId }, index) => [assetId, prepared[index]])
+      );
+      const document = contentDocument.parse({
+        ...draft,
+        doc: {
+          ...draft.doc,
+          content: draft.doc.content.map((node) =>
+            mapContentAssets(node, (entry) => {
+              const stored = byDraftId.get(entry.attrs.assetId);
+              if (!stored) {
+                throw new ORPCError("BAD_REQUEST");
+              }
+              return {
+                type: stored.kind,
+                attrs: {
+                  assetId: stored.assetId,
+                  filename: stored.filename,
+                  mediaType: stored.mediaType,
+                  size: stored.size,
+                  relativePath: entry.attrs.relativePath,
+                  alt: entry.attrs.alt,
+                },
+              };
+            })
+          ),
+        },
+      });
+      return await publishCapture(
+        ownerId,
+        input,
+        document,
+        sources,
+        persist,
+        new Set(prepared.map(({ assetId }) => assetId)),
+        agent
+      );
+    }
+  );
+};
+
 export const items = {
   capture: ownerProcedure
     .errors({ CONFLICT: { data: duplicateSourceData } })
     .input(captureInput)
     .output(capturedItem)
-    .handler(async ({ input, context }) => {
-      const ownerId = context.owner.id;
-      const { document: provisional, files } = captureDocument(input.content);
-      const validated = contentDocument.safeParse(provisional);
-      if (!validated.success) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: "Invalid Content document structure.",
-        });
-      }
-      const draft = validated.data;
-      const sources = await prepareSources(
-        input,
-        draft.doc.content.flatMap(explicitLinks)
-      );
-      return await withCaptureAssets(
-        ownerId,
-        files.map(({ file }) => file),
-        async (prepared, persist) => {
-          const byDraftId = new Map(
-            files.map(({ assetId }, index) => [assetId, prepared[index]])
-          );
-          const document = contentDocument.parse({
-            ...draft,
-            doc: {
-              ...draft.doc,
-              content: draft.doc.content.map((node) =>
-                mapContentAssets(node, (entry) => {
-                  const stored = byDraftId.get(entry.attrs.assetId);
-                  if (!stored) {
-                    throw new ORPCError("BAD_REQUEST");
-                  }
-                  return {
-                    type: stored.kind,
-                    attrs: {
-                      assetId: stored.assetId,
-                      filename: stored.filename,
-                      mediaType: stored.mediaType,
-                      size: stored.size,
-                      relativePath: entry.attrs.relativePath,
-                      alt: entry.attrs.alt,
-                    },
-                  };
-                })
-              ),
-            },
-          });
-          return await publishCapture(
-            ownerId,
-            input,
-            document,
-            sources,
-            persist,
-            new Set(prepared.map(({ assetId }) => assetId))
-          );
-        }
-      );
-    }),
+    .handler(async ({ input, context }) => ({
+      ...(await captureItem(context.owner.id, input)),
+      origin: "user" as const,
+    })),
 };
