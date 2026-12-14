@@ -66,7 +66,7 @@ const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
 
 export const LibraryTabs = () => {
   const { data, isError } = useQuery(
-    rpcQuery.items.review.count.queryOptions()
+    rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
   );
   const count = isError ? undefined : data;
   return (

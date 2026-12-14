@@ -25,7 +25,9 @@ export const UnreviewedItemsView = () => {
     isRefetchError,
     isFetching,
     refetch,
-  } = useSuspenseQuery(rpcQuery.items.review.list.queryOptions());
+  } = useSuspenseQuery(
+    rpcQuery.items.review.list.queryOptions({ refetchOnWindowFocus: "always" })
+  );
   if (isRefetchError) {
     return (
       <section className="space-y-6">

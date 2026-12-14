@@ -136,3 +136,57 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     await expect(page.getByText("All reviewed", { exact: true })).toBeVisible();
   }
 });
+
+test("reopening Review shows Items added by an Agent during the Owner session", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const { credential } = await owner.agentAccess.create({
+    name: "New Contribution Agent",
+    create: true,
+    read: false,
+  });
+  const title = `New contribution ${crypto.randomUUID()}`;
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 25_000 });
+  const account = page.getByRole("button", { name: "Account", exact: true });
+  const review = page.getByRole("menuitem", { name: "Unreviewed agent items" });
+  const item = page.getByRole("link", { name: title, exact: true });
+  await account.click();
+  await review.click();
+  await expect(
+    page.getByRole("heading", { name: "Unreviewed agent items" })
+  ).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/u);
+
+  const agent = await connectAgent(baseURL, credential);
+  try {
+    const result = await agent.callTool({
+      name: "create_item",
+      arguments: {
+        title,
+        content: [{ kind: "text", text: "Review this new contribution." }],
+      },
+    });
+    createdItem.parse(result.structuredContent);
+  } finally {
+    await agent.close();
+  }
+
+  await account.click();
+  await review.click();
+  await expect(item).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Review", exact: true })
+  ).toBeVisible();
+});
