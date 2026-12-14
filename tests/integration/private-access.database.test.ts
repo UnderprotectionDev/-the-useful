@@ -6971,6 +6971,82 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
       });
     });
+    test("Source revisions are serialized with duplicate checks during capture", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Concurrent Source Agent",
+        read: true,
+        create: true,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Concurrent Source revision",
+            content: [{ kind: "text", text: "Source fixture" }],
+          },
+        });
+        const { id, revision } = z
+          .object({ id: z.uuid(), revision: z.number() })
+          .parse(created.structuredContent);
+        const url = `https://example.test/${crypto.randomUUID()}`;
+        const waitForBlockedConnection = async (blockingPid: number) => {
+          const waitLimit = Date.now() + 3000;
+          while (Date.now() < waitLimit) {
+            // oxlint-disable-next-line no-await-in-loop
+            const [blocked] = await fixture.db.execute(sql`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND ${blockingPid} = ANY(pg_blocking_pids(pid))
+            `);
+            if (blocked) {
+              return z.object({ pid: z.number() }).parse(blocked).pid;
+            }
+            // oxlint-disable-next-line no-await-in-loop
+            await Bun.sleep(10);
+          }
+          throw new Error("Expected a waiting PostgreSQL connection");
+        };
+        const writes = await fixture.db.transaction(async (tx) => {
+          const [barrier] = await tx.execute(
+            sql`SELECT pg_backend_pid() AS pid`
+          );
+          const { pid } = z.object({ pid: z.number() }).parse(barrier);
+          await tx.execute(
+            sql`LOCK TABLE item_source IN ACCESS EXCLUSIVE MODE`
+          );
+          const revisionWrite = agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision, sources: [{ url }] },
+          });
+          const writerPid = await waitForBlockedConnection(pid);
+          const capture = safe(
+            owner.items.capture({
+              title: "Duplicate Source capture",
+              content: { kind: "text", text: "Duplicate fixture" },
+              collectionIds: [],
+              sources: [{ url }],
+            })
+          );
+          await waitForBlockedConnection(writerPid);
+          return { revisionWrite, capture };
+        });
+        const [revised, captured] = await Promise.all([
+          writes.revisionWrite,
+          writes.capture,
+        ]);
+        expect(revised.structuredContent).toEqual({ id, revision: 1 });
+        expect(captured.error).toMatchObject({ code: "CONFLICT" });
+        expect(captured.error).toMatchObject({
+          data: {
+            matches: [{ id, sourceUrls: [url] }],
+          },
+        });
+        const detail = await owner.items.detail({ id });
+        expect(detail.sources).toMatchObject([{ url }]);
+      });
+    });
     test("an Agent file revision and an Owner Membership change can both finish", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);

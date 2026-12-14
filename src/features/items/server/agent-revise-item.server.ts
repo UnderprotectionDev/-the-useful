@@ -133,7 +133,7 @@ export const reviseItemTool = agentCreateProcedure
       tx: DatabaseTransaction,
       attachments: UploadedAttachment[]
     ) => {
-      if (collectionIds !== undefined) {
+      if (collectionIds !== undefined || sources !== undefined) {
         await lockCollectionHierarchy(tx, ownerId);
       }
       const entry = await requireEditable(tx);
