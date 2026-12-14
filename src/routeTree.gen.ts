@@ -19,6 +19,7 @@ import { Route as OwnerArchiveRouteImport } from './routes/_owner/archive'
 import { Route as OwnerInboxRouteImport } from './routes/_owner/inbox'
 import { Route as OwnerSearchRouteImport } from './routes/_owner/search'
 import { Route as OwnerTrashRouteImport } from './routes/_owner/trash'
+import { Route as OwnerUnreviewedAgentItemsRouteImport } from './routes/_owner/unreviewed-agent-items'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
@@ -79,6 +80,12 @@ const OwnerTrashRoute = OwnerTrashRouteImport.update({
   path: '/trash',
   getParentRoute: () => OwnerRouteRoute,
 } as any)
+const OwnerUnreviewedAgentItemsRoute =
+  OwnerUnreviewedAgentItemsRouteImport.update({
+    id: '/unreviewed-agent-items',
+    path: '/unreviewed-agent-items',
+    getParentRoute: () => OwnerRouteRoute,
+  } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -142,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
   '/trash': typeof OwnerTrashRoute
+  '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
@@ -162,6 +170,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
   '/trash': typeof OwnerTrashRoute
+  '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/': typeof OwnerIndexRoute
@@ -185,6 +194,7 @@ export interface FileRoutesById {
   '/_owner/inbox': typeof OwnerInboxRoute
   '/_owner/search': typeof OwnerSearchRoute
   '/_owner/trash': typeof OwnerTrashRoute
+  '/_owner/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/search'
     | '/trash'
+    | '/unreviewed-agent-items'
     | '/api/health'
     | '/api/mcp'
     | '/collections/$collectionId'
@@ -229,6 +240,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/search'
     | '/trash'
+    | '/unreviewed-agent-items'
     | '/api/health'
     | '/api/mcp'
     | '/'
@@ -251,6 +263,7 @@ export interface FileRouteTypes {
     | '/_owner/inbox'
     | '/_owner/search'
     | '/_owner/trash'
+    | '/_owner/unreviewed-agent-items'
     | '/api/health'
     | '/api/mcp'
     | '/_owner/'
@@ -349,6 +362,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerTrashRouteImport
       parentRoute: typeof OwnerRouteRoute
     }
+    '/_owner/unreviewed-agent-items': {
+      id: '/_owner/unreviewed-agent-items'
+      path: '/unreviewed-agent-items'
+      fullPath: '/unreviewed-agent-items'
+      preLoaderRoute: typeof OwnerUnreviewedAgentItemsRouteImport
+      parentRoute: typeof OwnerRouteRoute
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -429,6 +449,7 @@ interface OwnerRouteRouteChildren {
   OwnerInboxRoute: typeof OwnerInboxRoute
   OwnerSearchRoute: typeof OwnerSearchRoute
   OwnerTrashRoute: typeof OwnerTrashRoute
+  OwnerUnreviewedAgentItemsRoute: typeof OwnerUnreviewedAgentItemsRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerCollectionsCollectionIdRoute: typeof OwnerCollectionsCollectionIdRoute
   OwnerItemsItemIdRoute: typeof OwnerItemsItemIdRoute
@@ -442,6 +463,7 @@ const OwnerRouteRouteChildren: OwnerRouteRouteChildren = {
   OwnerInboxRoute: OwnerInboxRoute,
   OwnerSearchRoute: OwnerSearchRoute,
   OwnerTrashRoute: OwnerTrashRoute,
+  OwnerUnreviewedAgentItemsRoute: OwnerUnreviewedAgentItemsRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerCollectionsCollectionIdRoute: OwnerCollectionsCollectionIdRoute,
   OwnerItemsItemIdRoute: OwnerItemsItemIdRoute,

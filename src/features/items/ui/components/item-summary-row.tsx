@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import {
   itemRowIconClassName,
@@ -8,17 +8,20 @@ import {
 } from "@/components/layout/item-row-styles";
 import {
   Item,
+  ItemActions,
   ItemContent,
   ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import type { BrowseItemSummary } from "@/features/items/schemas";
+import { cn } from "@/lib/utils";
 
 export const ItemSummaryRow = ({
   item,
   badges,
   children,
+  actions,
 }: {
   item: Pick<
     BrowseItemSummary,
@@ -26,10 +29,14 @@ export const ItemSummaryRow = ({
   >;
   badges: ReactNode;
   children: ReactNode;
+  actions?: ReactElement;
 }) => (
   <Item
     render={<li />}
-    className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight"
+    className={cn(
+      "group relative min-w-0 gap-3 rounded-none border-0 p-4 focus-within:bg-highlight hover:bg-highlight",
+      actions === undefined ? "flex-nowrap" : "sm:flex-nowrap"
+    )}
   >
     <ItemMedia variant="icon" className={itemRowIconClassName}>
       {item.previewAssetId === null ? (
@@ -61,5 +68,10 @@ export const ItemSummaryRow = ({
       )}
       {children}
     </ItemContent>
+    {actions !== undefined && (
+      <ItemActions className="relative z-10 w-full flex-wrap justify-end sm:w-auto sm:max-w-44 sm:shrink-0">
+        {actions}
+      </ItemActions>
+    )}
   </Item>
 );

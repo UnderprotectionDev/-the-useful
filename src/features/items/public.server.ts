@@ -19,6 +19,7 @@ import {
   addRelationship,
   relationshipTargets,
 } from "./server/relationships.server";
+import { review } from "./server/review.server";
 import { update } from "./server/update.server";
 import { setValidity } from "./server/verification.server";
 
@@ -29,6 +30,7 @@ export const items = {
   detail,
   inbox,
   allItems,
+  review,
   archive,
   archived,
   restore,

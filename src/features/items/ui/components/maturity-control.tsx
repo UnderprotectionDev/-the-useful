@@ -21,15 +21,15 @@ const maturityActions: Record<
   reviewed: { label: "Reviewed", action: "Mark as raw", next: "raw" },
 };
 
-export const MaturityControl = ({
-  detail,
-  refreshing,
+export const MaturityAction = ({
+  item,
+  refreshing = false,
 }: {
-  detail: ItemDetail;
-  refreshing: boolean;
+  item: Pick<ItemDetail, "id" | "revision" | "maturity">;
+  refreshing?: boolean;
 }) => {
   const hydrated = useHydrated();
-  const refresh = useInvalidateItemLifecycle(detail.id);
+  const refresh = useInvalidateItemLifecycle(item.id);
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: refresh,
@@ -43,8 +43,45 @@ export const MaturityControl = ({
       },
     })
   );
+  const { action, next } = maturityActions[item.maturity];
+  return (
+    <>
+      <Button
+        variant="outline"
+        disabled={!hydrated || refreshing || mutation.isPending}
+        focusableWhenDisabled
+        aria-busy={mutation.isPending}
+        onClick={() => {
+          mutation.mutate({
+            id: item.id,
+            revision: item.revision,
+            maturity: next,
+          });
+        }}
+      >
+        {mutation.isPending ? "Saving…" : action}
+      </Button>
+      {mutation.isError && (
+        <p role="alert" className="basis-full text-sm text-foreground">
+          {lifecycleErrorMessage(
+            mutation.error,
+            "Unable to update Maturity. Try again."
+          )}
+        </p>
+      )}
+    </>
+  );
+};
+
+export const MaturityControl = ({
+  detail,
+  refreshing,
+}: {
+  detail: ItemDetail;
+  refreshing: boolean;
+}) => {
   const raw = detail.maturity === "raw";
-  const { label, action, next } = maturityActions[detail.maturity];
+  const { label } = maturityActions[detail.maturity];
   return (
     <section aria-label="Maturity">
       <Card>
@@ -53,7 +90,7 @@ export const MaturityControl = ({
             <h2>Maturity</h2>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span aria-live="polite">
               <Badge>
@@ -67,31 +104,9 @@ export const MaturityControl = ({
               </Badge>
             </span>
             {detail.lifecycle !== "trashed" && (
-              <Button
-                variant="outline"
-                disabled={!hydrated || refreshing || mutation.isPending}
-                focusableWhenDisabled
-                aria-busy={mutation.isPending}
-                onClick={() => {
-                  mutation.mutate({
-                    id: detail.id,
-                    revision: detail.revision,
-                    maturity: next,
-                  });
-                }}
-              >
-                {mutation.isPending ? "Saving…" : action}
-              </Button>
+              <MaturityAction item={detail} refreshing={refreshing} />
             )}
           </div>
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-foreground">
-              {lifecycleErrorMessage(
-                mutation.error,
-                "Unable to update Maturity. Try again."
-              )}
-            </p>
-          )}
         </CardContent>
       </Card>
     </section>

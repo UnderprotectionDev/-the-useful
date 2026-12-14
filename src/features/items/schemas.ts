@@ -374,6 +374,13 @@ export const allItemPage = browseItemPage.extend({
 });
 export type AllItemSummary = z.infer<typeof allItemSummary>;
 
+export const unreviewedItem = browseItemSummary
+  .omit({ createdAt: true, validity: true })
+  .extend({
+    origin,
+    revision: itemDetail.shape.revision,
+    memberships: membershipReference.array(),
+  });
 export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
 
 // Relationship selection needs location context without expanding general discovery.

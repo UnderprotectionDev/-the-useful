@@ -1,0 +1,114 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  Archive,
+  Cable,
+  Inbox,
+  Layers,
+  List,
+  ListChecks,
+  Search,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DialogTrigger } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { rpcQuery } from "@/lib/orpc/query";
+
+const tabClass =
+  "inline-flex h-8 items-center gap-2 rounded-sm px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring data-[status=active]:bg-selection data-[status=active]:font-semibold data-[status=active]:text-foreground";
+
+const ReviewLink = ({ count }: { count: number }) => (
+  <Link
+    to="/unreviewed-agent-items"
+    aria-label="Review"
+    aria-description={`${count} unreviewed agent ${count === 1 ? "item" : "items"}`}
+    className={tabClass}
+  >
+    <ListChecks aria-hidden="true" className="size-4" />
+    Review
+    <Badge aria-hidden="true">{count}</Badge>
+  </Link>
+);
+
+const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      render={<Button variant="ghost" size="icon-sm" aria-label="Account" />}
+    >
+      <UserRound aria-hidden="true" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem
+        render={<Link to="/unreviewed-agent-items" />}
+        aria-label="Unreviewed agent items"
+        aria-description={allReviewed ? "All reviewed" : undefined}
+      >
+        <ListChecks aria-hidden="true" />
+        Unreviewed agent items
+        {allReviewed && (
+          <span className="ml-2 text-subtle-foreground">All reviewed</span>
+        )}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+export const LibraryTabs = () => {
+  const { data: count } = useQuery(rpcQuery.items.review.count.queryOptions());
+  return (
+    <nav
+      aria-label="Library navigation"
+      className="flex flex-wrap items-center gap-1"
+    >
+      <Link to="/" activeOptions={{ exact: true }} className={tabClass}>
+        <Layers aria-hidden="true" className="size-4" />
+        Library
+      </Link>
+      <DialogTrigger
+        nativeButton={false}
+        render={
+          <Link
+            to="."
+            search={(previous) => ({ ...previous, searchModal: {} })}
+            resetScroll={false}
+            className={tabClass}
+          />
+        }
+      >
+        <Search aria-hidden="true" className="size-4" />
+        Search
+      </DialogTrigger>
+      <Link to="/all-items" className={tabClass}>
+        <List aria-hidden="true" className="size-4" />
+        All Items
+      </Link>
+      <Link to="/inbox" className={tabClass}>
+        <Inbox aria-hidden="true" className="size-4" />
+        Inbox
+      </Link>
+      {count !== undefined && count > 0 && <ReviewLink count={count} />}
+      <Link to="/archive" className={tabClass}>
+        <Archive aria-hidden="true" className="size-4" />
+        Archive
+      </Link>
+      <Link to="/agent-access" className={tabClass}>
+        <Cable aria-hidden="true" className="size-4" />
+        Agent connections
+      </Link>
+      <Link to="/trash" className={tabClass}>
+        <Trash2 aria-hidden="true" className="size-4" />
+        Trash
+      </Link>
+      <AccountMenu allReviewed={count === 0} />
+    </nav>
+  );
+};
