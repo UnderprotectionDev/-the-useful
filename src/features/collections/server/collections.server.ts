@@ -3,9 +3,12 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { DatabaseTransaction } from "@/db/client.server";
+import { apikey } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
+import { connectionName } from "@/features/agent-access/schemas";
 import {
   collectionGuidance,
+  collectionGuidanceDetail,
   collectionId,
   collectionSummary,
   collectionView,
@@ -24,32 +27,32 @@ import { browseItemPage, itemPageInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { browseCollectionItems } from "./collection-browse.server";
+import type { Hierarchy } from "./collection-hierarchy.server";
+import {
+  findSibling,
+  insertCollection,
+  withHierarchyLock,
+} from "./collection-hierarchy.server";
 import {
   ensureInitialSpaces,
-  lockAndInitialize,
+  initializeSpaces,
 } from "./collection-initialization.server";
 import {
   collectionDatabase as database,
   collectionFields,
-  collectionParentFilter,
   guidanceFields,
   requireCollection,
 } from "./collection-lookup.server";
 import { descendants } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
-interface Hierarchy {
-  tx: DatabaseTransaction;
-  ownerId: string;
-}
-
-const withLockedHierarchy = async <T>(
+const withInitializedHierarchy = async <T>(
   ownerId: string,
   operation: (hierarchy: Hierarchy) => Promise<T>
 ) =>
-  await database().transaction(async (tx) => {
-    await lockAndInitialize(tx, ownerId);
-    return await operation({ tx, ownerId });
+  await withHierarchyLock(ownerId, async (hierarchy) => {
+    await initializeSpaces(hierarchy.tx, ownerId);
+    return await operation(hierarchy);
   });
 
 const requirePlacement = async (
@@ -60,17 +63,7 @@ const requirePlacement = async (
   if (parentId !== null) {
     await requireCollection(hierarchy, parentId);
   }
-  const [existing] = await hierarchy.tx
-    .select({ id: collection.id })
-    .from(collection)
-    .where(
-      and(
-        eq(collection.ownerId, hierarchy.ownerId),
-        collectionParentFilter(parentId),
-        eq(collection.name, name)
-      )
-    );
-  if (existing) {
+  if (await findSibling(hierarchy, parentId, name)) {
     throw new ORPCError("CONFLICT", {
       message: "A Collection with this name already exists here.",
     });
@@ -121,13 +114,30 @@ const updateCollection = async (
 
 const readGuidance = async (ownerId: string, id: string) => {
   const [result] = await database()
-    .select(guidanceFields)
+    .select({
+      ...guidanceFields,
+      origin: { connectionId: apikey.id, name: apikey.name },
+    })
     .from(collection)
+    .leftJoin(
+      apikey,
+      and(
+        eq(apikey.id, collection.createdByConnectionId),
+        eq(apikey.referenceId, ownerId)
+      )
+    )
     .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
   if (!result) {
     throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
   }
-  return result;
+  const { origin, ...guidance } = result;
+  if (!origin) {
+    return guidance;
+  }
+  return {
+    ...guidance,
+    origin: { ...origin, name: connectionName(origin.name) },
+  };
 };
 
 export const collections = {
@@ -143,45 +153,51 @@ export const collections = {
     .output(z.object({ id: collectionId }))
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
-          const impact = await readDeleteImpact(tx, ownerId, input.id);
-          if (
-            impact.descendantCount !== input.descendantCount ||
-            impact.itemCount !== input.itemCount
-          ) {
-            throw new ORPCError("CONFLICT", {
-              message:
-                "Deletion impact changed. Review the updated counts and confirm again.",
-            });
-          }
-          // The parent FK is checked at statement end; Membership FKs cascade.
-          await tx.execute(sql`${descendants(ownerId, input.id)}
+        await withInitializedHierarchy(
+          context.owner.id,
+          async ({ tx, ownerId }) => {
+            const impact = await readDeleteImpact(tx, ownerId, input.id);
+            if (
+              impact.descendantCount !== input.descendantCount ||
+              impact.itemCount !== input.itemCount
+            ) {
+              throw new ORPCError("CONFLICT", {
+                message:
+                  "Deletion impact changed. Review the updated counts and confirm again.",
+              });
+            }
+            // The parent FK is checked at statement end; Membership FKs cascade.
+            await tx.execute(sql`${descendants(ownerId, input.id)}
             DELETE FROM collection WHERE id IN (SELECT id FROM descendants)`);
-          return { id: input.id };
-        })
+            return { id: input.id };
+          }
+        )
     ),
   addMembership: ownerProcedure
     .input(membershipInput)
     .output(membershipInput)
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async ({ tx, ownerId }) => {
-          await lockItem(tx, ownerId, input.itemId, "library");
-          const added = await addMemberships(tx, ownerId, input.itemId, [
-            input.collectionId,
-          ]);
-          if (added.length > 0) {
-            await touchItem(tx, ownerId, input.itemId);
+        await withInitializedHierarchy(
+          context.owner.id,
+          async ({ tx, ownerId }) => {
+            await lockItem(tx, ownerId, input.itemId, "library");
+            const added = await addMemberships(tx, ownerId, input.itemId, [
+              input.collectionId,
+            ]);
+            if (added.length > 0) {
+              await touchItem(tx, ownerId, input.itemId);
+            }
+            return input;
           }
-          return input;
-        })
+        )
     ),
   removeMembership: ownerProcedure
     .input(membershipInput)
     .output(membershipInput)
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+        await withInitializedHierarchy(context.owner.id, async (hierarchy) => {
           const { tx, ownerId } = hierarchy;
           await lockItem(tx, ownerId, input.itemId, "library");
           await requireCollection(hierarchy, input.collectionId);
@@ -246,7 +262,7 @@ export const collections = {
     }),
   getGuidance: ownerProcedure
     .input(getGuidanceInput)
-    .output(collectionGuidance)
+    .output(collectionGuidanceDetail)
     .handler(
       async ({ context, input }) =>
         await readGuidance(context.owner.id, input.id)
@@ -285,7 +301,7 @@ export const collections = {
     .input(moveCollectionInput)
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+        await withInitializedHierarchy(context.owner.id, async (hierarchy) => {
           const current = await requireCollection(hierarchy, input.id);
           if (current.parentId === input.parentId) {
             return current;
@@ -311,7 +327,7 @@ export const collections = {
     .input(renameCollectionInput)
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+        await withInitializedHierarchy(context.owner.id, async (hierarchy) => {
           const current = await requireCollection(hierarchy, input.id);
           if (current.name === input.name) {
             return current;
@@ -336,13 +352,9 @@ export const collections = {
     .input(createCollectionInput)
     .handler(
       async ({ context, input }) =>
-        await withLockedHierarchy(context.owner.id, async (hierarchy) => {
+        await withInitializedHierarchy(context.owner.id, async (hierarchy) => {
           await requirePlacement(hierarchy, input.parentId, input.name);
-          const result = { id: crypto.randomUUID(), ...input };
-          await hierarchy.tx
-            .insert(collection)
-            .values({ ...result, ownerId: hierarchy.ownerId });
-          return result;
+          return await insertCollection(hierarchy, input);
         })
     ),
 };

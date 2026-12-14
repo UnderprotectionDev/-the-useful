@@ -1,6 +1,5 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { mcp, McpRegistrar } from "@orpc/mcp";
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { toKeyPermissions } from "@/features/agent-access/public.server";
@@ -11,25 +10,21 @@ import {
 } from "@/features/items/public.server";
 import { searchLibraryTool } from "@/features/search/procedures.server";
 import { authorizeAgentRequest } from "@/server/access/agent-http.server";
-import { agentProcedure } from "@/server/access/agent-procedure.server";
+import {
+  agentCreateProcedure,
+  agentReadProcedure,
+} from "@/server/access/agent-procedure.server";
 import { logger } from "@/server/logger.server";
 
 const testPermission = (permission: "read" | "create") =>
-  agentProcedure
+  (permission === "read" ? agentReadProcedure : agentCreateProcedure)
     .meta(
       mcp.tool({
         description: `Check the connection's ${permission} permission. This test does not read or change Library data. Use only when explicitly requested by the user.`,
       })
     )
     .input(z.object({}))
-    .handler(({ context }) => {
-      if (!context.scopes.includes(permission)) {
-        throw new ORPCError("FORBIDDEN", {
-          message: `${permission} permission required`,
-        });
-      }
-      return { allowed: true };
-    });
+    .handler(() => ({ allowed: true }));
 
 const registrar = new McpRegistrar({
   test_read: testPermission("read"),
@@ -49,7 +44,11 @@ const handler = createMcpHandler(
       name: "the-useful-parts",
       version: "1",
     });
-    const context = { scopes: authInfo.scopes, ownerId };
+    const context = {
+      scopes: authInfo.scopes,
+      ownerId,
+      connectionId: authInfo.clientId,
+    };
     await registrar.register(server, { context });
     registerInspectImage(server, context);
     return server;

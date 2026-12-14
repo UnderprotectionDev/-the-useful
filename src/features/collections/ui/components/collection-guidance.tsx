@@ -77,6 +77,21 @@ export const CollectionGuidanceSection = ({ id }: { id: string }) => {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          {data?.origin && (
+            <dl>
+              <div className="space-y-1">
+                <dt className="text-xs font-medium text-muted-foreground">
+                  Origin
+                </dt>
+                <dd className="text-sm wrap-anywhere">
+                  <p>{data.origin.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Connection ID {data.origin.connectionId}
+                  </p>
+                </dd>
+              </div>
+            </dl>
+          )}
           {editing && (
             <CollectionGuidanceForm
               id={id}

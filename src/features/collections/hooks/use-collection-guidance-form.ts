@@ -28,11 +28,13 @@ export const useCollectionGuidanceForm = ({
   // Keep the edit session's own acknowledged revision, not a background refetch's.
   const acknowledged = useRef(guidance);
   const client = useQueryClient();
-  const queryKey = rpcQuery.collections.getGuidance.queryKey({ input: { id } });
+  const { queryKey } = rpcQuery.collections.getGuidance.queryOptions({
+    input: { id },
+  });
   const mutation = useMutation({
     ...rpcQuery.collections.updateGuidance.mutationOptions(),
     onSuccess: async (saved) => {
-      client.setQueryData(queryKey, saved);
+      client.setQueryData(queryKey, (current) => ({ ...current, ...saved }));
       await client.invalidateQueries({ queryKey: rpcQuery.search.key() });
     },
   });
