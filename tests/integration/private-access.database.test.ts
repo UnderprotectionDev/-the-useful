@@ -6412,10 +6412,53 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
             expect(await agentFile.bytes()).toEqual(original);
           })
         );
-        const [, ...unchangedFiles] = detail.content.doc.content;
+        const [agentInstructions, firstFile, ...otherFiles] =
+          detail.content.doc.content;
+        if (!(agentInstructions && firstFile)) {
+          throw new Error("Missing recipe instructions or attachment");
+        }
+        const updateBlocks = async (
+          revision: number,
+          content: ContentDocument["doc"]["content"]
+        ) =>
+          await owner.items.update({
+            id,
+            revision,
+            content: {
+              document: { version: 1, doc: { type: "doc", content } },
+              files: [],
+            },
+          });
+        const duplicated = await updateBlocks(detail.revision, [
+          agentInstructions,
+          agentInstructions,
+          firstFile,
+          ...otherFiles,
+        ]);
+        const copiedDetail = await owner.items.detail({ id });
+        expect(copiedDetail.agentContributions).toEqual({
+          ...contributions,
+          contentBlocks: [0, 2, 3, 4],
+        });
+        const removed = await updateBlocks(duplicated.revision, [
+          agentInstructions,
+          ...otherFiles,
+        ]);
+        const withoutFile = await owner.items.detail({ id });
+        expect(withoutFile.agentContributions).toEqual({
+          ...contributions,
+          contentBlocks: [0, 1, 2],
+        });
+        const restored = await updateBlocks(removed.revision, [
+          agentInstructions,
+          firstFile,
+          ...otherFiles,
+        ]);
+        const withRestoredFile = await owner.items.detail({ id });
+        expect(withRestoredFile.agentContributions).toEqual(contributions);
         await owner.items.update({
           id,
-          revision: detail.revision,
+          revision: restored.revision,
           tags: ["file-recipe", "owner-added"],
           content: {
             document: {
@@ -6429,7 +6472,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
                       { type: "text", text: "Owner rewrote the instructions." },
                     ],
                   },
-                  ...unchangedFiles,
+                  firstFile,
+                  ...otherFiles,
                 ],
               },
             },
@@ -6458,6 +6502,45 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           contentBlocks: [1, 2, 3],
           tags: [],
         });
+      });
+    });
+    test("failed Agent upload metadata and expired batches can be cleaned without another Agent upload", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Upload cleanup Agent",
+        create: true,
+        read: false,
+      });
+      await withAgentClient(credential, async (_agent, origin) => {
+        const before = await fixture.storedKeys();
+        const files = [new File(["example"], "example.txt")];
+        const upload = async () =>
+          await requestAgentUpload(origin, credential, ["example.txt"], files);
+        // Reject the metadata write after the private storage write succeeds.
+        await fixture.db.execute(sql`ALTER TABLE agent_upload_batch
+          ADD CONSTRAINT test_agent_upload_prepared_write CHECK (prepared IS NULL) NOT VALID`);
+        try {
+          const rejected = await upload();
+          expect(rejected.status).toBe(503);
+          expect(await fixture.storedKeys()).toEqual(before);
+        } finally {
+          await fixture.db.execute(sql`ALTER TABLE agent_upload_batch
+            DROP CONSTRAINT test_agent_upload_prepared_write`);
+        }
+        const response = await upload();
+        expect(response.status).toBe(201);
+        const batch = uploadedBatch.parse(await response.json());
+        await fixture.db.execute(sql`UPDATE agent_upload_batch
+          SET expires_at = clock_timestamp() - interval '1 second'
+          WHERE id = ${batch.uploadBatchId}`);
+        expect(await owner.items.pendingDeletionCleanup()).toEqual({
+          pending: 1,
+        });
+        expect(await owner.items.retryDeletionCleanup()).toEqual({
+          pending: 0,
+        });
+        expect(await fixture.storedKeys()).toEqual(before);
       });
     });
     test("a failed R2 transfer or Relationship rolls back the whole batch and a fresh retry publishes once", async () => {

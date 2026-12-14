@@ -51,7 +51,14 @@ export const RelationshipsPanel = ({
         ) : (
           <ul className="space-y-2">
             {relationships.map(
-              ({ sourceItemId, targetItemId, type, otherItem, origin }) => (
+              ({
+                sourceItemId,
+                targetItemId,
+                type,
+                otherItem,
+                origin,
+                createdByConnectionId,
+              }) => (
                 <li
                   key={`${sourceItemId}:${targetItemId}:${type}`}
                   className="space-y-1 rounded-md border bg-muted/20 p-3"
@@ -63,7 +70,13 @@ export const RelationshipsPanel = ({
                     <span>
                       {itemId === sourceItemId ? "Outgoing" : "Incoming"}
                     </span>
-                    {origin !== "user" && <span>{formatOrigin(origin)}</span>}
+                    {origin !== "user" && (
+                      <span className="wrap-anywhere">
+                        {formatOrigin(origin)}
+                        {createdByConnectionId !== undefined &&
+                          ` · Connection ID ${createdByConnectionId}`}
+                      </span>
+                    )}
                   </div>
                   <Link
                     to="/items/$itemId"

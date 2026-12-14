@@ -6,9 +6,10 @@ import { getDatabase } from "@/db/client.server";
 import { item } from "@/db/schema/items";
 import {
   cleanUpAssets,
+  countPendingAssetCleanup,
   lockItemAssets,
-  pendingAssetDeletions,
   queueUnreferencedAssets,
+  retryPendingAssetCleanup,
 } from "@/features/assets/public.server";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -57,20 +58,14 @@ export const deletePermanently = ownerProcedure
 
 export const pendingDeletionCleanup = ownerProcedure
   .output(cleanupResult)
-  .handler(async ({ context }) => {
-    const entries = await pendingAssetDeletions(database(), context.owner.id);
-    return { pending: entries.length };
-  });
+  .handler(
+    async ({ context }) =>
+      await countPendingAssetCleanup(database(), context.owner.id)
+  );
 
 export const retryDeletionCleanup = ownerProcedure
   .output(cleanupResult)
-  .handler(async ({ context }) => {
-    const db = database();
-    const ownerId = context.owner.id;
-    const entries = await pendingAssetDeletions(db, ownerId);
-    return await cleanUpAssets(
-      db,
-      ownerId,
-      entries.map(({ assetId }) => assetId)
-    );
-  });
+  .handler(
+    async ({ context }) =>
+      await retryPendingAssetCleanup(database(), context.owner.id)
+  );

@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -9,7 +9,12 @@ import { logger } from "@/server/logger.server";
 import { isStorageConfigured } from "@/server/storage/storage.server";
 
 import { stageOriginalAsset } from "./capture-asset.server";
-import { cleanUpAssets, queueAssetDeletions } from "./delete-asset.server";
+import {
+  cleanUpAssets,
+  pendingAssetDeletions,
+  queueExpiredAgentUploads,
+  retireAgentUploadBatches,
+} from "./delete-asset.server";
 
 type UploadOwner = Pick<
   typeof agentUploadBatch.$inferSelect,
@@ -18,47 +23,23 @@ type UploadOwner = Pick<
 
 const batchExpiry = sql`clock_timestamp() + interval '30 minutes'`;
 
-const retireBatches = async (
+const lockAllocatedBatch = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  batches: Pick<typeof agentUploadBatch.$inferSelect, "id" | "assetIds">[]
+  id: string
 ) => {
-  const assetIds = batches.flatMap((batch) => batch.assetIds);
-  if (batches.length > 0) {
-    await tx.delete(agentUploadBatch).where(
-      inArray(
-        agentUploadBatch.id,
-        batches.map(({ id }) => id)
-      )
-    );
-    await queueAssetDeletions(tx, ownerId, assetIds);
-  }
-  return assetIds;
-};
-
-const reapExpiredBatches = async (
-  db: NonNullable<ReturnType<typeof getDatabase>>,
-  ownerId: string
-) => {
-  const retired = await db.transaction(async (tx) => {
-    const expired = await tx
-      .select({
-        id: agentUploadBatch.id,
-        assetIds: agentUploadBatch.assetIds,
-      })
-      .from(agentUploadBatch)
-      .where(
-        and(
-          eq(agentUploadBatch.ownerId, ownerId),
-          lte(agentUploadBatch.expiresAt, sql`clock_timestamp()`)
-        )
-      )
-      .orderBy(agentUploadBatch.expiresAt, agentUploadBatch.id)
-      .limit(4)
-      .for("update", { skipLocked: true });
-    return await retireBatches(tx, ownerId, expired);
-  });
-  await cleanUpAssets(db, ownerId, retired);
+  const [batch] = await tx
+    .select({
+      id: agentUploadBatch.id,
+      assetIds: agentUploadBatch.assetIds,
+      prepared: agentUploadBatch.prepared,
+    })
+    .from(agentUploadBatch)
+    .where(
+      and(eq(agentUploadBatch.id, id), eq(agentUploadBatch.ownerId, ownerId))
+    )
+    .for("update");
+  return batch;
 };
 
 export const stageAgentUpload = async (
@@ -69,7 +50,8 @@ export const stageAgentUpload = async (
   if (!(db && isStorageConfigured())) {
     return null;
   }
-  await reapExpiredBatches(db, ownerId);
+  const expiredAssets = await queueExpiredAgentUploads(db, ownerId);
+  await cleanUpAssets(db, ownerId, expiredAssets);
   const uploadBatchId = crypto.randomUUID();
   const allocated = entries.map((entry) => ({
     ...entry,
@@ -83,17 +65,14 @@ export const stageAgentUpload = async (
     assetIds,
     expiresAt: batchExpiry,
   });
-  const attachments = await db.transaction(async (tx) => {
-    const [batch] = await tx
-      .select({ id: agentUploadBatch.id })
-      .from(agentUploadBatch)
-      .where(eq(agentUploadBatch.id, uploadBatchId))
-      .for("update");
-    if (!batch) {
-      return null;
-    }
-    const prepared: UploadedAttachment[] = [];
-    try {
+  let attachments: UploadedAttachment[] | null;
+  try {
+    attachments = await db.transaction(async (tx) => {
+      const batch = await lockAllocatedBatch(tx, ownerId, uploadBatchId);
+      if (!batch) {
+        return null;
+      }
+      const prepared: UploadedAttachment[] = [];
       // Keep one inspected byte buffer in flight and settle all writes before
       // making these IDs eligible for cleanup.
       for (const { file, relativePath, assetId } of allocated) {
@@ -105,23 +84,37 @@ export const stageAgentUpload = async (
           relativePath,
         });
       }
-    } catch {
-      logger.warn({
-        operation: "agent_upload",
-        code: "ASSET_WRITE_FAILED",
-        uploadBatchId,
-      });
-      await retireBatches(tx, ownerId, [{ id: uploadBatchId, assetIds }]);
+      await tx
+        .update(agentUploadBatch)
+        .set({ prepared: { attachments: prepared }, expiresAt: batchExpiry })
+        .where(eq(agentUploadBatch.id, uploadBatchId));
+      return prepared;
+    });
+  } catch {
+    logger.warn({
+      operation: "agent_upload",
+      code: "ASSET_PREPARATION_FAILED",
+    });
+    // The commit may have succeeded even if the connection reported an error.
+    // Read the committed outcome under the batch lock before retiring any IDs.
+    attachments = await db.transaction(async (tx) => {
+      const batch = await lockAllocatedBatch(tx, ownerId, uploadBatchId);
+      if (batch?.prepared) {
+        return batch.prepared.attachments;
+      }
+      if (batch) {
+        await retireAgentUploadBatches(tx, ownerId, [batch]);
+      }
       return null;
-    }
-    await tx
-      .update(agentUploadBatch)
-      .set({ prepared: { attachments: prepared }, expiresAt: batchExpiry })
-      .where(eq(agentUploadBatch.id, uploadBatchId));
-    return prepared;
-  });
+    });
+  }
   if (attachments === null) {
-    await cleanUpAssets(db, ownerId, assetIds);
+    const queued = await pendingAssetDeletions(db, ownerId, assetIds);
+    await cleanUpAssets(
+      db,
+      ownerId,
+      queued.map(({ assetId }) => assetId)
+    );
     return null;
   }
   return { uploadBatchId, attachments };
@@ -174,7 +167,7 @@ export const publishAgentUpload = async <T>(
       ) {
         throw error;
       }
-      await retireBatches(tx, ownerId, [batch]);
+      await retireAgentUploadBatches(tx, ownerId, [batch]);
       return { published: false as const, error, assetIds: batch.assetIds };
     }
   });

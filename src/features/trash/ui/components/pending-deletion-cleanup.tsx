@@ -34,10 +34,7 @@ export const PendingDeletionCleanup = () => {
   }
   return (
     <div className="space-y-2 rounded-md border p-4">
-      <p role="alert">
-        Items were permanently deleted, but some unshared files could not yet be
-        removed from storage. Retry file cleanup to finish deletion.
-      </p>
+      <p role="alert">Some files are awaiting removal from storage.</p>
       <Button
         variant="outline"
         disabled={!hydrated || retry.isPending || query.isFetching}

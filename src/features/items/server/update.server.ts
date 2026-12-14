@@ -264,13 +264,10 @@ export const update = ownerProcedure
               ...(document === undefined ? {} : { content: document }),
               agentContentBlocks:
                 document === undefined ||
-                canonical.agentContentBlocks.length === 0
+                (canonical.agentContentBlocks.length === 0 &&
+                  canonical.agentAssetIds.length === 0)
                   ? undefined
-                  : reconcileAgentContent(
-                      canonical.content,
-                      document,
-                      canonical.agentContentBlocks
-                    ),
+                  : reconcileAgentContent(canonical, document),
               agentTags:
                 fields.tags === undefined || canonical.agentTags.length === 0
                   ? undefined

@@ -6,9 +6,10 @@ export {
 } from "./server/capture-asset.server";
 export {
   cleanUpAssets,
+  countPendingAssetCleanup,
   lockItemAssets,
-  pendingAssetDeletions,
   queueUnreferencedAssets,
+  retryPendingAssetCleanup,
 } from "./server/delete-asset.server";
 export { retainedAssetMetadata } from "./server/retained-asset.server";
 export {

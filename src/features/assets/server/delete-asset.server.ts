@@ -1,7 +1,11 @@
-import { and, eq, inArray, notExists, or } from "drizzle-orm";
+import { and, eq, inArray, lte, notExists, or, sql } from "drizzle-orm";
 
 import type { DatabaseTransaction, getDatabase } from "@/db/client.server";
-import { asset, pendingAssetDeletion } from "@/db/schema/assets";
+import {
+  agentUploadBatch,
+  asset,
+  pendingAssetDeletion,
+} from "@/db/schema/assets";
 import { itemAsset, itemRetainedAsset } from "@/db/schema/items";
 import { logger } from "@/server/logger.server";
 import { removeStoredFile } from "@/server/storage/storage.server";
@@ -81,7 +85,7 @@ export const queueUnreferencedAssets = async (
   return assetIds;
 };
 
-export const queueAssetDeletions = async (
+const queueAssetDeletions = async (
   tx: DatabaseTransaction,
   ownerId: string,
   assetIds: string[]
@@ -93,11 +97,79 @@ export const queueAssetDeletions = async (
   }
 };
 
-export const pendingAssetDeletions = async (db: Database, ownerId: string) =>
+export const retireAgentUploadBatches = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  batches: Pick<typeof agentUploadBatch.$inferSelect, "id" | "assetIds">[]
+) => {
+  const assetIds = batches.flatMap((batch) => batch.assetIds);
+  if (batches.length > 0) {
+    await tx.delete(agentUploadBatch).where(
+      inArray(
+        agentUploadBatch.id,
+        batches.map(({ id }) => id)
+      )
+    );
+    await queueAssetDeletions(tx, ownerId, assetIds);
+  }
+  return assetIds;
+};
+
+const expiredUploadBatches = (ownerId: string) =>
+  and(
+    eq(agentUploadBatch.ownerId, ownerId),
+    lte(agentUploadBatch.expiresAt, sql`clock_timestamp()`)
+  );
+
+export const queueExpiredAgentUploads = async (db: Database, ownerId: string) =>
+  await db.transaction(async (tx) => {
+    const expired = await tx
+      .select({
+        id: agentUploadBatch.id,
+        assetIds: agentUploadBatch.assetIds,
+      })
+      .from(agentUploadBatch)
+      .where(expiredUploadBatches(ownerId))
+      .orderBy(agentUploadBatch.expiresAt, agentUploadBatch.id)
+      .limit(4)
+      .for("update", { skipLocked: true });
+    return await retireAgentUploadBatches(tx, ownerId, expired);
+  });
+
+export const pendingAssetDeletions = async (
+  db: Database,
+  ownerId: string,
+  assetIds?: string[]
+) =>
   await db
     .select({ assetId: pendingAssetDeletion.assetId })
     .from(pendingAssetDeletion)
-    .where(eq(pendingAssetDeletion.ownerId, ownerId));
+    .where(
+      and(
+        eq(pendingAssetDeletion.ownerId, ownerId),
+        assetIds === undefined
+          ? undefined
+          : inArray(pendingAssetDeletion.assetId, assetIds)
+      )
+    );
+
+export const countPendingAssetCleanup = async (
+  db: Database,
+  ownerId: string
+) => {
+  const [result] = await db
+    .select({
+      pending: sql`(
+        SELECT count(*) FROM ${pendingAssetDeletion}
+        WHERE ${pendingAssetDeletion.ownerId} = ${ownerId}
+      ) + coalesce(sum(cardinality(${agentUploadBatch.assetIds})), 0)`.mapWith(
+        Number
+      ),
+    })
+    .from(agentUploadBatch)
+    .where(expiredUploadBatches(ownerId));
+  return { pending: result?.pending ?? 0 };
+};
 
 export const cleanUpAssets = async (
   db: Database,
@@ -126,4 +198,18 @@ export const cleanUpAssets = async (
     })
   );
   return { pending: results.filter((removed) => !removed).length };
+};
+
+export const retryPendingAssetCleanup = async (
+  db: Database,
+  ownerId: string
+) => {
+  await queueExpiredAgentUploads(db, ownerId);
+  const entries = await pendingAssetDeletions(db, ownerId);
+  await cleanUpAssets(
+    db,
+    ownerId,
+    entries.map(({ assetId }) => assetId)
+  );
+  return await countPendingAssetCleanup(db, ownerId);
 };

@@ -85,6 +85,7 @@ export const item = pgTable(
       .array()
       .notNull()
       .default([]),
+    agentAssetIds: uuid("agent_asset_ids").array().notNull().default([]),
     agentTags: text("agent_tags").array().notNull().default([]),
     itemType: itemType("item_type"),
     stance: stance().notNull().default("unspecified"),

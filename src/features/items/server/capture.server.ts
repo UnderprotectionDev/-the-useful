@@ -94,6 +94,9 @@ const publishCapture = async (
     input.allowDuplicate
   );
   assertAllowedAssetReferences(document, preparedAssetIds);
+  const assetIds = [
+    ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
+  ];
   const id = crypto.randomUUID();
   const [created] = await tx
     .insert(item)
@@ -113,6 +116,7 @@ const publishCapture = async (
         agent?.description === undefined ? undefined : agent.origin,
       agentObservation: agent?.observation,
       agentTags: agent === undefined ? undefined : input.tags,
+      agentAssetIds: agent === undefined ? undefined : assetIds,
       agentContentBlocks:
         agent === undefined
           ? undefined
@@ -131,9 +135,6 @@ const publishCapture = async (
     input.collectionIds
   );
   await persistAssets(tx);
-  const assetIds = [
-    ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
-  ];
   if (assetIds.length) {
     await tx
       .insert(itemAsset)
