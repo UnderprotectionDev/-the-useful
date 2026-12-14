@@ -55,7 +55,7 @@ export const closeAgentEditsForItems = async (
   ownerId: string,
   affectedItemIds: SQL
 ) => {
-  // Relationships can lock multiple Items in the same transaction.
+  // Lock in id order, as Relationship writes do, to avoid deadlocks.
   const targets = tx
     .select({ id: item.id })
     .from(item)

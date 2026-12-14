@@ -6324,7 +6324,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const send = async (description: string) =>
           await agent.callTool({
             name: "revise_item",
-            arguments: { id, revision: 0, description },
+            arguments: { id, revision: 0, agentDescription: description },
           });
         const results = await Promise.all([
           send("First revision"),
@@ -6339,7 +6339,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expectMcpToolError(failure, "STALE_REVISION");
         const current = await owner.items.detail({ id });
         expect(current.revision).toBe(1);
-        expect(current.description).toBe(
+        expect(current.agentDescriptionOrigin).toStartWith("agent:");
+        expect(current.agentDescription).toBe(
           results[0]?.isError === true ? "Second revision" : "First revision"
         );
         const search = await owner.search.query({
@@ -6709,7 +6710,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           revision,
           uploadBatchId,
           title: "Revised file recipe",
-          description: "Tested with a fixture.",
+          agentDescription: "Tested with a fixture.",
           content: [instructions, { kind: "attachment", assetId }],
           tags: ["fixture", "recipe"],
           sources: [{ project: "Fixture project" }],
@@ -6730,7 +6731,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         };
         expect(current).toMatchObject({
           title: "Revised file recipe",
-          description: "Tested with a fixture.",
+          description: null,
+          agentDescription: "Tested with a fixture.",
+          agentDescriptionOrigin: originLabel,
           revision: 1,
           sources: [{ project: "Fixture project" }],
           memberships: [{ collectionId: child.id }],

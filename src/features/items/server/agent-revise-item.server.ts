@@ -21,10 +21,10 @@ import { agentCreateProcedure } from "@/server/access/agent-procedure.server";
 
 import { resolveAgentContent } from "./agent-content.server";
 import {
+  agentAnnotation,
   agentCreateItemInput,
-  agentString,
+  hasValidAgentText,
   invalidAgentText,
-  isValidAgentText,
 } from "./agent-create-input.server";
 import {
   currentItemAssets,
@@ -36,21 +36,13 @@ const reviseItemInput = z.strictObject({
   id: z.uuid(),
   revision: updateItemInput.shape.revision,
   title: agentCreateItemInput.shape.title.optional(),
-  description: agentString(updateItemInput.shape.description.unwrap().unwrap())
-    .nullable()
-    .optional(),
+  agentDescription: agentAnnotation.nullable().optional(),
   content: agentCreateItemInput.shape.content.optional(),
   tags: agentCreateItemInput.shape.tags,
   sources: z
     .array(sourceInput.strict())
     .max(20)
-    .refine(
-      (sources) =>
-        sources.every((source) =>
-          Object.values(source).every(isValidAgentText)
-        ),
-      invalidAgentText
-    )
+    .refine(hasValidAgentText, invalidAgentText)
     .optional(),
   collectionIds: agentCreateItemInput.shape.collectionIds,
   uploadBatchId: agentCreateItemInput.shape.uploadBatchId,
@@ -97,6 +89,7 @@ export const reviseItemTool = agentCreateProcedure
       collectionIds,
       uploadBatchId,
       tags,
+      agentDescription,
       ...fields
     } = input;
     const predicate = and(eq(item.id, id), eq(item.ownerId, ownerId));
@@ -187,6 +180,13 @@ export const reviseItemTool = agentCreateProcedure
         .update(item)
         .set({
           ...fields,
+          ...(agentDescription !== undefined && {
+            agentDescription,
+            agentDescriptionOrigin:
+              agentDescription === null
+                ? null
+                : (`agent:${context.connectionName}` as const),
+          }),
           content: document,
           agentContentBlocks: document?.doc.content.map(
             (_node, index) => index
