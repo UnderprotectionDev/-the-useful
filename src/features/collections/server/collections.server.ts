@@ -22,7 +22,10 @@ import {
   renameCollectionInput,
   updateGuidanceInput,
 } from "@/features/collections/schemas";
-import { lockItem, touchItem } from "@/features/items/public.server";
+import {
+  lockItem,
+  recordOwnerItemChange,
+} from "@/features/items/public.server";
 import { browseItemPage, itemPageInput } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -186,7 +189,7 @@ export const collections = {
               input.collectionId,
             ]);
             if (added.length > 0) {
-              await touchItem(tx, ownerId, input.itemId);
+              await recordOwnerItemChange(tx, ownerId, input.itemId);
             }
             return input;
           }
@@ -207,7 +210,7 @@ export const collections = {
             input.collectionId
           );
           if (removed) {
-            await touchItem(tx, ownerId, input.itemId);
+            await recordOwnerItemChange(tx, ownerId, input.itemId);
           }
           return input;
         })

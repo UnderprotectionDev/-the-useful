@@ -44,7 +44,7 @@ import {
   legacyImageBytes,
   legacyImageId,
   legacyItemId,
-  migrateToLegacyContent,
+  migrateThrough,
   seedLegacyContent,
 } from "./fixtures/legacy-content";
 import { seedRichContent } from "./fixtures/rich-content";
@@ -75,7 +75,7 @@ const setupFixture = async () => {
   ) {
     throw new Error("Configure isolated private-access test services");
   }
-  await migrateToLegacyContent(db);
+  await migrateThrough(db, 6);
   const fixture = betterAuth({
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -175,6 +175,26 @@ const setupFixture = async () => {
   );
   expect(stillUnchanged).toMatchObject({ count: 6 });
   await db.execute(sql`DELETE FROM item_content WHERE id = ${invalidId}`);
+  await migrateThrough(db, 19);
+  const history = await libraryClient(first.headers).agentAccess.create({
+    name: "Historical Revision Agent",
+    create: true,
+    read: false,
+  });
+  const historicalItems = {
+    untouched: crypto.randomUUID(),
+    revisedByOwner: crypto.randomUUID(),
+    nonDefaultState: crypto.randomUUID(),
+    absentConnection: crypto.randomUUID(),
+  };
+  const historicalDocument = sql`'{"version":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Initial steps"}]}]}}'::jsonb`;
+  const historicalOrigin = "agent:Historical Revision Agent";
+  await db.execute(sql`INSERT INTO item (id, owner_id, title, content, origin, created_by_connection_id, revision, stance, updated_at)
+    VALUES
+      (${historicalItems.untouched}, ${owner.id}, 'Historical recipe', ${historicalDocument}, ${historicalOrigin}, ${history.connection.id}, 0, 'unspecified', now()),
+      (${historicalItems.revisedByOwner}, ${owner.id}, 'Restored historical recipe', ${historicalDocument}, ${historicalOrigin}, ${history.connection.id}, 2, 'unspecified', now()),
+      (${historicalItems.nonDefaultState}, ${owner.id}, 'Historical Rule', ${historicalDocument}, ${historicalOrigin}, ${history.connection.id}, 0, 'rule', now()),
+      (${historicalItems.absentConnection}, ${owner.id}, 'Historical recipe without a persisted connection', ${historicalDocument}, ${historicalOrigin}, null, 0, 'unspecified', now())`);
   await migrateDatabase(db.$client);
   const [roots, simultaneousRoots] = await Promise.all([
     libraryClient(first.headers).collections.list(),
@@ -227,6 +247,8 @@ const setupFixture = async () => {
     fileRequest,
     sessions,
     captureTargets,
+    history,
+    historicalItems,
   };
 };
 
@@ -6256,6 +6278,570 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           }
         );
         expect(ownerGet.status).toBe(404);
+      });
+    });
+    test("pre-existing Agent Items retain editability only when the persisted evidence allows it", async () => {
+      await withAgentClient(fixture.history.credential, async (agent) => {
+        const revise = async (id: string, revision: number) =>
+          await agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision, title: "Updated historical recipe" },
+          });
+        const { untouched, revisedByOwner, nonDefaultState, absentConnection } =
+          fixture.historicalItems;
+        const revised = await revise(untouched, 0);
+        expect(revised.structuredContent).toEqual({
+          id: untouched,
+          revision: 1,
+        });
+        expectMcpToolError(await revise(revisedByOwner, 2), "ITEM_LOCKED");
+        expectMcpToolError(await revise(nonDefaultState, 0), "ITEM_LOCKED");
+        expectMcpToolError(await revise(absentConnection, 0), "FORBIDDEN");
+      });
+    });
+    test("an Agent revises its own Item once for each Revision", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Revision Agent",
+        create: true,
+        read: true,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Revision race recipe",
+            content: [{ kind: "text", text: "Original instructions" }],
+          },
+        });
+        const { id } = z
+          .object({ id: z.uuid() })
+          .parse(created.structuredContent);
+        const { tools } = await agent.listTools();
+        expect(tools.map(({ name }) => name)).toContain("revise_item");
+        expect(created.structuredContent).toMatchObject({ revision: 0 });
+        const send = async (description: string) =>
+          await agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision: 0, description },
+          });
+        const results = await Promise.all([
+          send("First revision"),
+          send("Second revision"),
+        ]);
+        expect(
+          results
+            .filter((result) => result.isError !== true)
+            .map((result) => result.structuredContent)
+        ).toEqual([{ id, revision: 1 }]);
+        const failure = results.find((result) => result.isError === true);
+        expectMcpToolError(failure, "STALE_REVISION");
+        const current = await owner.items.detail({ id });
+        expect(current.revision).toBe(1);
+        expect(current.description).toBe(
+          results[0]?.isError === true ? "Second revision" : "First revision"
+        );
+        const search = await owner.search.query({
+          query: "Revision race recipe",
+        });
+        expect(search.items.map((entry) => entry.id)).toEqual([id]);
+        expectMcpToolError(await send("A stale retry"), "STALE_REVISION");
+
+        const [ownerRevision, agentRevision] = await Promise.all([
+          safe(
+            owner.items.update({
+              id,
+              revision: 1,
+              title: "Concurrent owner title",
+            })
+          ),
+          agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision: 1, title: "Concurrent Agent title" },
+          }),
+        ]);
+        const afterRace = await owner.items.detail({ id });
+        expect(afterRace.revision).toBe(2);
+        if (ownerRevision.isSuccess) {
+          expectMcpToolError(agentRevision, "ITEM_LOCKED");
+          expect(afterRace.title).toBe("Concurrent owner title");
+        } else {
+          expect(ownerRevision.error).toMatchObject({ code: "CONFLICT" });
+          expect(agentRevision.structuredContent).toEqual({ id, revision: 2 });
+          expect(afterRace.title).toBe("Concurrent Agent title");
+        }
+      });
+    });
+    test("owner Item changes permanently close Agent edits even after restoring the original state", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Owner Membership lock"
+      );
+      const { credential } = await owner.agentAccess.create({
+        name: "Owner lock Agent",
+        create: true,
+        read: false,
+      });
+      const ownerChanges = {
+        metadata: async (id: string) => {
+          await owner.items.update({
+            id,
+            revision: 0,
+            title: "Owner title",
+            notes: "Owner's notes",
+            stance: "rule",
+          });
+        },
+        content: async (id: string) => {
+          const { content } = await owner.items.detail({ id });
+          const document = {
+            ...content,
+            doc: {
+              ...content.doc,
+              content: [
+                ...content.doc.content,
+                {
+                  type: "paragraph" as const,
+                  content: [
+                    { type: "text" as const, text: "Owner instructions" },
+                  ],
+                },
+              ],
+            },
+          };
+          await owner.items.update({
+            id,
+            revision: 0,
+            content: { document, files: [] },
+          });
+        },
+        membershipAdd: async (id: string) => {
+          await owner.collections.addMembership({
+            itemId: id,
+            collectionId: child.id,
+          });
+        },
+        membershipRemove: async (id: string) => {
+          await owner.collections.removeMembership({
+            itemId: id,
+            collectionId: design.id,
+          });
+        },
+        maturity: async (id: string) => {
+          const { revision } = await owner.items.update({
+            id,
+            revision: 0,
+            maturity: "reviewed",
+          });
+          await owner.items.update({ id, revision, maturity: "raw" });
+        },
+        validity: async (id: string) => {
+          await owner.items.setValidity({
+            id,
+            revision: 0,
+            validity: "deprecated",
+          });
+        },
+        archive: async (id: string) => {
+          await owner.items.archive({ id });
+          await owner.items.unarchive({ id });
+        },
+        trash: async (id: string) => {
+          await owner.items.trash({ id });
+          await owner.items.restore({ id });
+        },
+      };
+      await withAgentClient(credential, async (agent) => {
+        for (const [name, mutate] of Object.entries(ownerChanges)) {
+          // Each mutation must independently close a fresh Item.
+          // oxlint-disable-next-line no-await-in-loop
+          const created = await agent.callTool({
+            name: "create_item",
+            arguments: {
+              title: `Owner lock ${name}`,
+              collectionId: design.id,
+              content: [{ kind: "text", text: "Agent instructions" }],
+            },
+          });
+          const { id } = z
+            .object({ id: z.uuid() })
+            .parse(created.structuredContent);
+          // oxlint-disable-next-line no-await-in-loop
+          await mutate(id);
+          // oxlint-disable-next-line no-await-in-loop
+          const current = await owner.items.detail({ id });
+          expect(current).toMatchObject({
+            lifecycle: "active",
+            maturity: "raw",
+          });
+          // oxlint-disable-next-line no-await-in-loop
+          const rejected = await agent.callTool({
+            name: "revise_item",
+            arguments: {
+              id,
+              revision: current.revision,
+              title: "Agent overwrite",
+            },
+          });
+          expectMcpToolError(rejected, "ITEM_LOCKED");
+          // oxlint-disable-next-line no-await-in-loop
+          expect(await owner.items.detail({ id })).toEqual(current);
+        }
+      });
+    });
+    test("Agent revision requires the creator, current create permission, and owner-scoped Item and Collection IDs", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Agent revision membership boundaries"
+      );
+      const creator = await owner.agentAccess.create({
+        name: "Creator Agent",
+        read: true,
+        create: true,
+      });
+      const other = await owner.agentAccess.create({
+        name: "Other revision Agent",
+        read: true,
+        create: true,
+      });
+      const ownerItem = await owner.items.capture({
+        title: "Owner revision rule",
+        notes: "Keep this note",
+        stance: "rule",
+        collectionIds: [],
+        content: { kind: "text", text: "Owner instructions" },
+      });
+      const foreignItemId = crypto.randomUUID();
+      const foreignCollectionId = crypto.randomUUID();
+      await fixture.db.insert(collection).values({
+        id: foreignCollectionId,
+        ownerId: fixture.otherId,
+        name: "Foreign revision destination",
+      });
+      await fixture.db.insert(item).values({
+        id: foreignItemId,
+        ownerId: fixture.otherId,
+        title: "Foreign revision Item",
+        content: ownerItem.content,
+        createdByConnectionId: creator.connection.id,
+        origin: "agent:Creator Agent",
+      });
+      await withAgentClient(creator.credential, async (agent) => {
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Creator's recipe",
+            collectionId: design.id,
+            content: [{ kind: "text", text: "Original recipe" }],
+          },
+        });
+        const { id } = z
+          .object({ id: z.uuid() })
+          .parse(created.structuredContent);
+        const args = { id, revision: 0, title: "Agent edit" };
+        const revise = async (patch: Record<string, unknown>) =>
+          await agent.callTool({
+            name: "revise_item",
+            arguments: { ...args, ...patch },
+          });
+        await withAgentClient(other.credential, async (otherAgent) => {
+          expectMcpToolError(
+            await otherAgent.callTool({ name: "revise_item", arguments: args }),
+            "FORBIDDEN"
+          );
+        });
+        expectMcpToolError(await revise({ id: ownerItem.id }), "FORBIDDEN");
+        expectMcpToolError(await revise({ id: foreignItemId }), "NOT_FOUND");
+        expectMcpToolError(
+          await revise({ notes: "Overwrite owner notes" }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(
+          await revise({ validity: "verified" }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(
+          await revise({ collectionIds: [child.id, child.id] }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(
+          await revise({ collectionIds: [child.id, foreignCollectionId] }),
+          "NOT_FOUND"
+        );
+        expectMcpToolError(
+          await revise({ collectionIds: [crypto.randomUUID()] }),
+          "NOT_FOUND"
+        );
+        expect(await owner.items.detail({ id })).toMatchObject({
+          revision: 0,
+          title: "Creator's recipe",
+          memberships: [{ collectionId: design.id }],
+        });
+        expect(await owner.items.detail({ id: ownerItem.id })).toMatchObject({
+          revision: 0,
+          notes: "Keep this note",
+          stance: "rule",
+        });
+        // Re-adding the same Membership changes neither the Revision nor edit access.
+        await owner.collections.addMembership({
+          itemId: id,
+          collectionId: design.id,
+        });
+        const unfiled = await revise({ collectionIds: [] });
+        expect(unfiled.structuredContent).toEqual({ id, revision: 1 });
+        const inbox = await owner.items.inbox();
+        expect(inbox.map((entry) => entry.id)).toContain(id);
+        await owner.agentAccess.update({
+          id: creator.connection.id,
+          read: true,
+          create: false,
+        });
+        expectMcpToolError(await revise({ revision: 1 }), "FORBIDDEN");
+        await owner.agentAccess.revoke({ id: creator.connection.id });
+        const [revoked] = await Promise.allSettled([revise({ revision: 1 })]);
+        expect(revoked?.status).toBe("rejected");
+        const reason: unknown =
+          revoked?.status === "rejected" ? revoked.reason : undefined;
+        expect(reason).toBeInstanceOf(Error);
+        expect(reason instanceof Error && reason.message).toContain(
+          "Unauthorized"
+        );
+        expect(await owner.items.detail({ id })).toMatchObject({
+          revision: 1,
+          title: "Agent edit",
+        });
+      });
+    });
+    test("Agent revisions publish original file bytes and retire files staged for a rejected Revision", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Agent Revision destination"
+      );
+      const { connection, credential } = await owner.agentAccess.create({
+        name: "File Revision Agent",
+        read: true,
+        create: true,
+      });
+      await withAgentClient(credential, async (agent, origin) => {
+        const instructions = { kind: "text", text: "Run the tests." };
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Recipe before revision",
+            collectionId: design.id,
+            content: [instructions],
+          },
+        });
+        const { id, revision } = z
+          .object({ id: z.uuid(), revision: z.number() })
+          .parse(created.structuredContent);
+        const original = Uint8Array.of(0, 80, 255, 13, 10);
+        const upload = async (bytes: Uint8Array<ArrayBuffer>) => {
+          const response = await requestAgentUpload(
+            origin,
+            credential,
+            ["test/check.bin"],
+            [new File([bytes], "check.bin")]
+          );
+          expect(response.status).toBe(201);
+          const batch = uploadedBatch.parse(await response.json());
+          const [attachment] = z
+            .tuple([uploadedBatch.shape.attachments.element])
+            .parse(batch.attachments);
+          return {
+            uploadBatchId: batch.uploadBatchId,
+            assetId: attachment.assetId,
+          };
+        };
+        const staged = await upload(original);
+        const argumentsFor = ({ uploadBatchId, assetId }: typeof staged) => ({
+          id,
+          revision,
+          uploadBatchId,
+          title: "Revised file recipe",
+          description: "Tested with a fixture.",
+          content: [instructions, { kind: "attachment", assetId }],
+          tags: ["fixture", "recipe"],
+          sources: [{ project: "Fixture project" }],
+          collectionIds: [child.id],
+        });
+        const revised = await agent.callTool({
+          name: "revise_item",
+          arguments: argumentsFor(staged),
+        });
+        expect(revised.structuredContent).toEqual({ id, revision: 1 });
+        const current = await owner.items.detail({ id });
+        const originLabel = "agent:File Revision Agent";
+        const contributions = {
+          connectionId: connection.id,
+          origin: originLabel,
+          contentBlocks: [0, 1],
+          tags: ["fixture", "recipe"],
+        };
+        expect(current).toMatchObject({
+          title: "Revised file recipe",
+          description: "Tested with a fixture.",
+          revision: 1,
+          sources: [{ project: "Fixture project" }],
+          memberships: [{ collectionId: child.id }],
+          agentContributions: contributions,
+        });
+        const read = async () =>
+          await agent.callTool({ name: "read_item", arguments: { id } });
+        const reopened = await read();
+        expect(reopened.structuredContent).toMatchObject({
+          revision: 1,
+          agentContributions: contributions,
+          assets: [{ assetId: staged.assetId, relativePath: "test/check.bin" }],
+        });
+        const download = async (assetId: string) =>
+          await fetch(
+            new URL(`/api/agent/items/${id}/assets/${assetId}`, origin),
+            { headers: { Authorization: `Bearer ${credential}` } }
+          );
+        const originalDownload = await download(staged.assetId);
+        expect(await originalDownload.bytes()).toEqual(original);
+
+        const keys = await fixture.storedKeys();
+        const rejectedBatch = await upload(Uint8Array.of(0, 42, 255));
+        const stagedDownload = await download(rejectedBatch.assetId);
+        expect(stagedDownload.status).toBe(404);
+        expectMcpToolError(
+          await agent.callTool({
+            name: "revise_item",
+            arguments: argumentsFor(rejectedBatch),
+          }),
+          "STALE_REVISION"
+        );
+        expect(await fixture.storedKeys()).toEqual(keys);
+        expect(await owner.items.detail({ id })).toEqual(current);
+
+        const pending = await upload(Uint8Array.of(0, 47, 255));
+        const cleanupFailure = new URL(
+          "/__test_fail_delete",
+          serverEnv.S3_ENDPOINT
+        );
+        cleanupFailure.searchParams.set("assetId", pending.assetId);
+        await fetch(cleanupFailure, { method: "PUT" });
+        try {
+          expectMcpToolError(
+            await agent.callTool({
+              name: "revise_item",
+              arguments: argumentsFor(pending),
+            }),
+            "STALE_REVISION"
+          );
+          expect(await fixture.storedKeys()).toContain(pending.assetId);
+          const unpublished = await download(pending.assetId);
+          expect(unpublished.status).toBe(404);
+        } finally {
+          await fetch(cleanupFailure, { method: "DELETE" });
+        }
+        expect(await owner.items.retryDeletionCleanup()).toEqual({
+          pending: 0,
+        });
+        expect(await fixture.storedKeys()).toEqual(keys);
+
+        const wrongDestination = await upload(Uint8Array.of(0, 15, 255));
+        expectMcpToolError(
+          await agent.callTool({
+            name: "revise_item",
+            arguments: {
+              ...argumentsFor(wrongDestination),
+              revision: 1,
+              collectionIds: [crypto.randomUUID()],
+            },
+          }),
+          "NOT_FOUND"
+        );
+        expect(await fixture.storedKeys()).toEqual(keys);
+        expect(await owner.items.detail({ id })).toEqual(current);
+
+        const invalid = await upload(Uint8Array.of(1, 2, 3));
+        expectMcpToolError(
+          await agent.callTool({
+            name: "revise_item",
+            arguments: {
+              ...argumentsFor(invalid),
+              revision: 1,
+              content: [instructions],
+            },
+          }),
+          "FILE_ERROR"
+        );
+        expect(await fixture.storedKeys()).toEqual(keys);
+        expect(await owner.items.detail({ id })).toEqual(current);
+
+        const failure = new URL(
+          "/__test_fail_put?after=1",
+          serverEnv.S3_ENDPOINT
+        );
+        await fetch(failure, { method: "PUT" });
+        try {
+          const response = await requestAgentUpload(
+            origin,
+            credential,
+            ["test/check.bin", "test/failure.bin"],
+            [
+              new File(["new original"], "check.bin"),
+              new File(["fail"], "failure.bin"),
+            ]
+          );
+          expect(response.status).toBe(503);
+        } finally {
+          await fetch(failure, { method: "DELETE" });
+        }
+        expect(await fixture.storedKeys()).toEqual(keys);
+        expect(await owner.items.detail({ id })).toEqual(current);
+        const preservedDownload = await download(staged.assetId);
+        expect(await preservedDownload.bytes()).toEqual(original);
+
+        const replacement = await upload(Uint8Array.of(0, 65, 255));
+        const withReplacement = async () =>
+          await agent.callTool({
+            name: "revise_item",
+            arguments: {
+              id,
+              revision: 1,
+              uploadBatchId: replacement.uploadBatchId,
+              content: [
+                instructions,
+                { kind: "attachment", assetId: replacement.assetId },
+              ],
+            },
+          });
+        const results = await Promise.all([
+          withReplacement(),
+          withReplacement(),
+        ]);
+        expect(
+          results
+            .filter((result) => result.isError !== true)
+            .map((result) => result.structuredContent)
+        ).toEqual([{ id, revision: 2 }]);
+        expectMcpToolError(
+          results.find((result) => result.isError === true),
+          "STALE_REVISION"
+        );
+        const oldDownload = await download(staged.assetId);
+        const newDownload = await download(replacement.assetId);
+        expect(oldDownload.status).toBe(404);
+        expect(await newDownload.bytes()).toEqual(Uint8Array.of(0, 65, 255));
+        const replaced = await read();
+        expect(replaced.structuredContent).toMatchObject({
+          revision: 2,
+          agentContributions: contributions,
+          assets: [
+            { assetId: replacement.assetId, relativePath: "test/check.bin" },
+          ],
+        });
       });
     });
     test("an Agent publishes a recipe with original files and attributed contributions", async () => {

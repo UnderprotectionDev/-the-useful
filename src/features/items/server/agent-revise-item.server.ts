@@ -1,0 +1,220 @@
+import { mcp } from "@orpc/mcp";
+import { ORPCError } from "@orpc/server";
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDatabase } from "@/db/client.server";
+import type { DatabaseTransaction } from "@/db/client.server";
+import { item } from "@/db/schema/items";
+import {
+  persistCaptureAssets,
+  publishAgentUpload,
+} from "@/features/assets/public.server";
+import type { UploadedAttachment } from "@/features/assets/schemas";
+import { replaceMemberships } from "@/features/collections/public.server";
+import { assetNodes } from "@/features/items/content/serialization";
+import { sourceInput, updateItemInput } from "@/features/items/schemas";
+import { agentCreateProcedure } from "@/server/access/agent-procedure.server";
+
+import { resolveAgentContent } from "./agent-content.server";
+import {
+  agentCreateItemInput,
+  agentString,
+  invalidAgentText,
+  isValidAgentText,
+} from "./agent-create-input.server";
+import {
+  currentItemAssets,
+  replaceItemAssets,
+} from "./content-asset-records.server";
+import { replaceItemSources } from "./stored-source.server";
+
+const reviseItemInput = z.strictObject({
+  id: z.uuid(),
+  revision: updateItemInput.shape.revision,
+  title: agentCreateItemInput.shape.title.optional(),
+  description: agentString(updateItemInput.shape.description.unwrap().unwrap())
+    .nullable()
+    .optional(),
+  content: agentCreateItemInput.shape.content.optional(),
+  tags: agentCreateItemInput.shape.tags,
+  sources: z
+    .array(sourceInput.strict())
+    .max(20)
+    .refine(
+      (sources) =>
+        sources.every((source) =>
+          Object.values(source).every(isValidAgentText)
+        ),
+      invalidAgentText
+    )
+    .optional(),
+  collectionIds: agentCreateItemInput.shape.collectionIds,
+  uploadBatchId: agentCreateItemInput.shape.uploadBatchId,
+});
+
+export const reviseItemTool = agentCreateProcedure
+  .meta(
+    mcp.tool({
+      description:
+        "Revise an untouched Active Raw Item created by this Agent connection only on the user's explicit request. Supply the current Revision from create_item, read_item or revise_item. Omitted fields are preserved. Provided Content, Tags, Sources and Memberships replace those lists. Use Collection IDs for existing destinations; an empty collectionIds list sends the Item to Inbox. If a name cannot be resolved to one Collection, ask the user for its ID. Existing attachments can be kept by including their current assetId as an attachment Content entry. To add or replace files, POST a complete batch to /api/agent/uploads with this connection, then include the uploadBatchId and reference every uploaded assetId exactly once in Content. For STALE_REVISION, read the Item again before deciding how to proceed. ITEM_LOCKED means Agent revisions are closed. For FILE_ERROR, check the attachments and upload a fresh complete batch if needed.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    })
+  )
+  .errors({
+    FILE_ERROR: {},
+    FORBIDDEN: {},
+    ITEM_LOCKED: {},
+    STALE_REVISION: {},
+  })
+  .input(
+    reviseItemInput.refine(
+      ({ id: _id, revision: _revision, ...patch }) =>
+        Object.values(patch).some((value) => value !== undefined),
+      "Supply at least one field to revise."
+    )
+  )
+  .output(reviseItemInput.pick({ id: true, revision: true }))
+  .handler(async ({ input, context, errors }) => {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const { ownerId, connectionId } = context;
+    const {
+      id,
+      revision,
+      content,
+      sources,
+      collectionIds,
+      uploadBatchId,
+      tags,
+      ...fields
+    } = input;
+    const predicate = and(eq(item.id, id), eq(item.ownerId, ownerId));
+    const requireEditable = async (tx: DatabaseTransaction) => {
+      const [entry] = await tx
+        .select()
+        .from(item)
+        .where(predicate)
+        .for("update");
+      if (!entry || entry.lifecycle === "trashed") {
+        throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+      }
+      if (
+        entry.createdByConnectionId !== connectionId ||
+        !entry.origin.startsWith("agent:")
+      ) {
+        throw errors.FORBIDDEN({
+          message:
+            "Only the Agent connection that created this Item can revise it.",
+        });
+      }
+      if (
+        entry.agentEditLocked ||
+        entry.lifecycle !== "active" ||
+        entry.maturity !== "raw"
+      ) {
+        throw errors.ITEM_LOCKED({
+          message: "This Item is closed to Agent revisions.",
+        });
+      }
+      if (entry.revision !== revision) {
+        throw errors.STALE_REVISION({
+          message:
+            "The Item Revision has changed. Read the current Item before revising it.",
+        });
+      }
+      return entry;
+    };
+
+    const publish = async (
+      tx: DatabaseTransaction,
+      attachments: UploadedAttachment[]
+    ) => {
+      const entry = await requireEditable(tx);
+      let document;
+      let contributedAssets;
+      if (content !== undefined) {
+        const current = await currentItemAssets(tx, id);
+        const available = new Set(current);
+        const existing = assetNodes(entry.content)
+          .filter(({ attrs }) => available.has(attrs.assetId))
+          .map(({ type, attrs }) => ({
+            kind: type,
+            ...attrs,
+            relativePath: attrs.relativePath ?? undefined,
+            alt: attrs.alt ?? undefined,
+          }));
+        const resolved = resolveAgentContent(content, attachments, existing);
+        if (!resolved) {
+          throw errors.FILE_ERROR({
+            message:
+              "Reference each uploaded file exactly once, keep only current Item attachments, and use unique paths within the file size limit.",
+          });
+        }
+        await persistCaptureAssets(tx, ownerId, attachments);
+        await replaceItemAssets(tx, id, current, resolved.assetIds);
+        ({ document } = resolved);
+        // Retained files can be restored by the Owner with their original attribution.
+        contributedAssets = [
+          ...new Set([...entry.agentAssetIds, ...resolved.assetIds]),
+        ];
+      } else if (attachments.length > 0) {
+        throw errors.FILE_ERROR({
+          message:
+            "Include Content referencing each uploaded file exactly once.",
+        });
+      }
+      if (sources !== undefined) {
+        await replaceItemSources(tx, id, sources);
+      }
+      if (collectionIds !== undefined) {
+        await replaceMemberships(tx, ownerId, id, collectionIds);
+      }
+      const [saved] = await tx
+        .update(item)
+        .set({
+          ...fields,
+          content: document,
+          agentContentBlocks: document?.doc.content.map(
+            (_node, index) => index
+          ),
+          agentAssetIds: contributedAssets,
+          tags,
+          agentTags: tags,
+          revision: sql`${item.revision} + 1`,
+          updatedAt: sql`clock_timestamp()`,
+        })
+        .where(predicate)
+        .returning({ id: item.id, revision: item.revision });
+      if (!saved) {
+        throw new ORPCError("INTERNAL_SERVER_ERROR");
+      }
+      return saved;
+    };
+
+    if (uploadBatchId === undefined) {
+      return await db.transaction(async (tx) => await publish(tx, []));
+    }
+    return await publishAgentUpload(
+      { ownerId, connectionId },
+      uploadBatchId,
+      publish,
+      {
+        unavailable: async (tx) => {
+          // A concurrent revision may already have consumed this batch.
+          await requireEditable(tx);
+          throw errors.FILE_ERROR({
+            message:
+              "Upload batch unavailable. Upload the complete file batch again.",
+          });
+        },
+      }
+    );
+  });

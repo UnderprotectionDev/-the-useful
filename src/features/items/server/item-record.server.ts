@@ -34,14 +34,18 @@ export const lockItem = async (
   }
 };
 
-export const touchItem = async (
+export const recordOwnerItemChange = async (
   tx: DatabaseTransaction,
   ownerId: string,
   itemId: string
 ) => {
   await tx
     .update(item)
-    .set({ updatedAt: sql`now()`, revision: sql`${item.revision} + 1` })
+    .set({
+      updatedAt: sql`now()`,
+      revision: sql`${item.revision} + 1`,
+      agentEditLocked: true,
+    })
     .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)));
 };
 

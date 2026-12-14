@@ -89,7 +89,7 @@ export const setValidity = ownerProcedure
         .from(item)
         .where(predicate)
         .for("update");
-      checkRevision(entry, revision);
+      const canonical = checkRevision(entry, revision);
       await retireCurrentVerification(tx, id);
       if (input.validity === "verified") {
         await tx.insert(itemVerification).values({
@@ -103,6 +103,10 @@ export const setValidity = ownerProcedure
         .update(item)
         .set({
           validity,
+          agentEditLocked:
+            validity === "verified" || validity !== canonical.validity
+              ? true
+              : undefined,
           revision: sql`${item.revision} + 1`,
           updatedAt: sql`clock_timestamp()`,
         })

@@ -25,7 +25,13 @@ export const createItemTool = agentCreateProcedure
     CONFLICT: { data: z.object({ existingItemIds: z.array(z.uuid()).min(1) }) },
   })
   .input(agentCreateItemInput)
-  .output(z.object({ created: z.literal(true), id: z.uuid() }))
+  .output(
+    z.object({
+      created: z.literal(true),
+      id: z.uuid(),
+      revision: z.number().int().nonnegative(),
+    })
+  )
   .handler(async ({ input, context, errors }) => {
     const {
       title,
@@ -54,14 +60,14 @@ export const createItemTool = agentCreateProcedure
     };
     try {
       if (uploadBatchId !== undefined) {
-        const { id } = await captureUploadedItem(
+        const { id, revision } = await captureUploadedItem(
           context.ownerId,
           uploadBatchId,
           content,
           fields,
           attribution
         );
-        return { created: true, id };
+        return { created: true, id, revision };
       }
       const basicContent = content.filter(
         (entry) => entry.kind !== "attachment"
@@ -71,12 +77,12 @@ export const createItemTool = agentCreateProcedure
           message: "Upload the complete batch before attaching files.",
         });
       }
-      const { id } = await captureItem(
+      const { id, revision } = await captureItem(
         context.ownerId,
         { ...fields, content: basicContent },
         attribution
       );
-      return { created: true, id };
+      return { created: true, id, revision };
     } catch (error) {
       if (!(error instanceof ORPCError) || error.code !== "CONFLICT") {
         throw error;

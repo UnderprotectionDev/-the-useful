@@ -110,7 +110,7 @@ const sourceFields = z.object({
   commit: z.string().trim().min(1).max(2000).optional(),
   document: z.string().trim().min(1).max(2000).optional(),
 });
-const sourceInput = sourceFields.refine(
+export const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
   "Enter Source information."
 );

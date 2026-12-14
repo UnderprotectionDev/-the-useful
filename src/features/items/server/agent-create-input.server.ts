@@ -13,11 +13,12 @@ import {
 } from "@/features/items/schemas";
 
 const unpairedSurrogate = /[\uD800-\uDFFF]/u;
-const isValidText = (value: string) =>
+export const isValidAgentText = (value: string) =>
   !unpairedSurrogate.test(value) && !value.includes("\0");
-const invalidText = "Enter valid Unicode text without null characters.";
-const agentString = (schema: z.ZodType<string, string>) =>
-  schema.refine(isValidText, invalidText);
+export const invalidAgentText =
+  "Enter valid Unicode text without null characters.";
+export const agentString = (schema: z.ZodType<string, string>) =>
+  schema.refine(isValidAgentText, invalidAgentText);
 const agentAnnotation = agentString(z.string().trim().min(1).max(10_000));
 
 export const agentCreateItemInput = captureInput
@@ -55,9 +56,10 @@ export const agentCreateItemInput = captureInput
     tags: tagList(agentString(captureTag)).optional(),
     sources: captureInput.shape.sources.refine(
       (sources) =>
-        sources?.every((source) => Object.values(source).every(isValidText)) ??
-        true,
-      invalidText
+        sources?.every((source) =>
+          Object.values(source).every(isValidAgentText)
+        ) ?? true,
+      invalidAgentText
     ),
     relationships: relationshipInput
       .omit({ sourceItemId: true })

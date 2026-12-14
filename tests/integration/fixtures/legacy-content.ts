@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { bigint, jsonb, pgTable, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import type { getDatabase } from "@/db/client.server";
+import { migrateDatabase } from "@/db/migrate.server";
 import { asset } from "@/db/schema/assets";
 
 type Database = NonNullable<ReturnType<typeof getDatabase>>;
@@ -58,7 +58,10 @@ export const legacyEntries = [
   },
 ] as const;
 
-export const migrateToLegacyContent = async (database: Database) => {
+export const migrateThrough = async (
+  database: Database,
+  migrationIndex: number
+) => {
   const journal = z
     .object({
       version: z.string(),
@@ -76,7 +79,7 @@ export const migrateToLegacyContent = async (database: Database) => {
     .parse(await Bun.file("drizzle/meta/_journal.json").json());
   const folder = await mkdtemp(path.join(tmpdir(), "legacy-content-"));
   try {
-    const entries = journal.entries.filter(({ idx }) => idx <= 6);
+    const entries = journal.entries.filter(({ idx }) => idx <= migrationIndex);
     await mkdir(path.join(folder, "meta"));
     await Bun.write(
       path.join(folder, "meta", "_journal.json"),
@@ -90,7 +93,7 @@ export const migrateToLegacyContent = async (database: Database) => {
         );
       })
     );
-    await migrate(database, { migrationsFolder: folder });
+    await migrateDatabase(database.$client, folder);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

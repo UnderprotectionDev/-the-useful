@@ -6,6 +6,7 @@ import {
   index,
   integer,
   bigint,
+  boolean,
   pgEnum,
   pgTable,
   text,
@@ -75,6 +76,7 @@ export const item = pgTable(
     scope: text(),
     compatibility: text(),
     revision: bigint({ mode: "number" }).notNull().default(0),
+    agentEditLocked: boolean("agent_edit_locked").notNull().default(false),
     createdByConnectionId: text("created_by_connection_id").references(
       () => apikey.id
     ),

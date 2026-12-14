@@ -32,6 +32,7 @@ import type {
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
+import { resolveAgentContent } from "./agent-content.server";
 import type { AgentCreateContent } from "./agent-create-input.server";
 import {
   enforceDuplicateSource,
@@ -284,35 +285,8 @@ export const captureUploadedItem = async (
     { ownerId, connectionId: agent.connectionId },
     uploadBatchId,
     async (tx, attachments) => {
-      const byId = new Map(
-        attachments.map((attachment) => [attachment.assetId, attachment])
-      );
-      const referenced = new Set<string>();
-      const entries = content.map((entry): StoredContent => {
-        if (entry.kind !== "attachment") {
-          return entry;
-        }
-        const stored = byId.get(entry.assetId);
-        if (!stored || referenced.has(entry.assetId)) {
-          throw new ORPCError("BAD_REQUEST", {
-            message:
-              "Reference every file from this upload batch exactly once.",
-          });
-        }
-        referenced.add(entry.assetId);
-        const { assetId, kind, filename, size, mediaType, relativePath } =
-          stored;
-        return {
-          assetId,
-          kind,
-          filename,
-          size,
-          mediaType,
-          relativePath,
-          alt: entry.alt,
-        };
-      });
-      if (referenced.size !== byId.size) {
+      const resolved = resolveAgentContent(content, attachments);
+      if (!resolved) {
         throw new ORPCError("BAD_REQUEST", {
           message: "Reference every file from this upload batch exactly once.",
         });
@@ -321,12 +295,12 @@ export const captureUploadedItem = async (
         tx,
         ownerId,
         input,
-        fromLegacyContent(entries),
+        resolved.document,
         sources,
         async (transaction) => {
           await persistCaptureAssets(transaction, ownerId, attachments);
         },
-        referenced,
+        new Set(resolved.assetIds),
         agent
       );
     }
