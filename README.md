@@ -119,4 +119,4 @@ Ticket 33 activates the installed shadcn Command (cmdk and Base UI Dialog), the 
 
 Ticket 34 adds the Agent connections screen, including independent permissions and a one-time setup dialog, with the existing shadcn Dialog, Checkbox, Form and Query primitives. The MCP SDK and Better Auth API key plugin are server-only. The client build measured 925,923 gzip bytes (approximately 904.2 KiB); the total asset budget is 905 KiB (926,720 bytes).
 
-Ticket 44 reuses the Item summary row and Maturity action for Unreviewed agent items and activates the installed shadcn Dropdown Menu for Account navigation. The client build measured 940,859 gzip bytes, up 14,249 bytes from its baseline. The total asset budget is 919 KiB (941,056 bytes).
+Ticket 44 reuses the Item summary row and Maturity action for Unreviewed agent items and activates the installed shadcn Dropdown Menu for Account navigation. The client build measured 940,801 gzip bytes, up 14,191 bytes from its baseline. The total asset budget is 919 KiB (941,056 bytes).

@@ -60,10 +60,8 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   }
 
   await page.goto("/");
-  const review = page.getByRole("link", { name: "Review", exact: true });
-  await expect(review).toHaveAccessibleDescription(
-    /^[1-9]\d* unreviewed agent items?$/u
-  );
+  const review = page.getByRole("link", { name: /^Review [1-9]\d*$/u });
+  await expect(review).toHaveAccessibleDescription("Unreviewed agent items");
   await review.click();
   await expect(
     page.getByRole("heading", { name: "Unreviewed agent items" })
@@ -187,6 +185,6 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
   await review.click();
   await expect(item).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Review", exact: true })
+    page.getByRole("link", { name: /^Review [1-9]\d*$/u })
   ).toBeVisible();
 });

@@ -29,15 +29,12 @@ const tabClass =
 const ReviewLink = ({ count }: { count: number }) => (
   <Link
     to="/unreviewed-agent-items"
-    aria-label="Review"
-    aria-description={`${count} unreviewed agent ${count === 1 ? "item" : "items"}`}
+    aria-description="Unreviewed agent items"
     className={tabClass}
   >
     <ListChecks aria-hidden="true" className="size-4" />
     Review
-    <Badge aria-hidden="true" className="bg-warning text-warning-foreground">
-      {count}
-    </Badge>
+    <Badge className="bg-warning text-warning-foreground">{count}</Badge>
   </Link>
 );
 
@@ -49,11 +46,7 @@ const AccountMenu = ({ allReviewed }: { allReviewed: boolean }) => (
       <UserRound aria-hidden="true" />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem
-        render={<Link to="/unreviewed-agent-items" />}
-        aria-label="Unreviewed agent items"
-        aria-description={allReviewed ? "All reviewed" : undefined}
-      >
+      <DropdownMenuItem render={<Link to="/unreviewed-agent-items" />}>
         <ListChecks aria-hidden="true" />
         Unreviewed agent items
         {allReviewed && (
