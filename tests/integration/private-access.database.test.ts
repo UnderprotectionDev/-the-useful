@@ -506,6 +506,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       try {
         await connect(reader, codex.credential);
         await connect(creator, claude.credential);
+        const instructions = reader.getInstructions();
+        expect(instructions).toContain("only when the user explicitly asks");
+        expect(instructions).toContain("open_collection");
+        expect(instructions).toContain("match the full returned path");
+        expect(instructions).toContain("open the matching Collection by ID");
+        expect(instructions).toContain("verification scope");
+        expect(instructions).toContain("STALE_REVISION");
+        expect(instructions).toContain("Empty search results");
+        expect(instructions).toContain("SERVICE_UNAVAILABLE");
+        expect(instructions).toContain("not_found");
+        expect(instructions).toContain("duplicate Source");
+        expect(instructions).toContain("ITEM_LOCKED");
+        expect(creator.getInstructions()).toBe(instructions);
         const { tools } = await reader.listTools();
         const names = tools.map(({ name }) => name);
         expect(names).toContain("test_create");

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgentConnection } from "@/features/agent-access/schemas";
+import { AgentUsageGuide } from "@/features/agent-access/ui/components/agent-usage-guide";
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import { ConnectionDialog } from "@/features/agent-access/ui/forms/connection-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -29,7 +30,14 @@ const Heading = ({ ready = false }: { ready?: boolean }) => (
     icon={Cable}
     title="Agent connections"
     description="Manage separate connections for Codex and Claude Code."
-    actions={ready ? <ConnectionDialog /> : undefined}
+    actions={
+      ready ? (
+        <div className="flex flex-wrap gap-2">
+          <AgentUsageGuide />
+          <ConnectionDialog />
+        </div>
+      ) : undefined
+    }
   />
 );
 

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 
+import { AgentUsageGuide } from "./agent-usage-guide";
 import { connectionSetupCommand } from "./connection-setup-command";
 
 const clients = [
@@ -128,10 +129,7 @@ export const ConnectionSetup = ({
         enabled and consult the Library only when explicitly requested by the
         user.
       </p>
-      <p className="text-sm text-muted-foreground">
-        With Read permission, agents can explore Collections and search the
-        Library.
-      </p>
+      <AgentUsageGuide />
     </div>
   );
 };

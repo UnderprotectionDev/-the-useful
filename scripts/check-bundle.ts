@@ -21,7 +21,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes Command Palette, cmdk and the documented TanStack Hotkeys runtime.
 // Includes the Agent connections screen and one-time setup dialog.
 // Includes the Unreviewed agent items view and the shadcn Account dropdown.
-const limit = 919 * 1024;
+// Includes the Agent usage guide shared by connection setup and MCP.
+const limit = 922 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

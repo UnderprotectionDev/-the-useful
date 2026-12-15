@@ -23,6 +23,54 @@ test("visitors cannot open Agent connections or make unauthenticated MCP request
   expect(response.status()).toBe(401);
 });
 
+test("owner can read the Agent usage guide during setup and reopen it later", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await page.goto("/agent-access");
+  await page.getByRole("button", { name: "New connection" }).click();
+  const form = page.getByRole("dialog", { name: "New connection" });
+  await form
+    .getByLabel("Name", { exact: true })
+    .fill(`Guide ${crypto.randomUUID()}`);
+  await form.getByRole("checkbox", { name: "Read", exact: true }).check();
+  await form.getByRole("button", { name: "Create connection" }).click();
+
+  const setup = page.getByRole("dialog", { name: "Setup instructions" });
+  const trigger = setup.getByRole("button", { name: "Agent usage guide" });
+  await trigger.press("Enter");
+  const guide = page.getByRole("dialog", { name: "Agent usage guide" });
+  await expect(
+    guide.getByRole("heading", { name: "Agent usage guide" })
+  ).toBeFocused();
+  await expect(guide.getByText(/open_collection/u)).toBeVisible();
+  await expect(guide.getByText(/verification scope/u)).toBeVisible();
+  await expect(guide.getByText(/STALE_REVISION/u)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(setup.getByLabel("Connection credential")).toBeVisible();
+  await setup.getByRole("button", { name: "Done" }).click();
+  await expect(setup).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.getByRole("button", { name: "Agent usage guide" }).click();
+  const failureHeading = guide.getByRole("heading", {
+    name: "Handle incomplete results and failures",
+    level: 3,
+  });
+  await failureHeading.scrollIntoViewIfNeeded();
+  await expect(failureHeading).toBeInViewport();
+  await expect(guide.getByRole("button", { name: "Close" })).toBeInViewport();
+  await expect(page.getByLabel("Connection credential")).toHaveCount(0);
+});
+
 test("owner creates separate connections from navigation and changes live permissions", async ({
   page,
   context,
