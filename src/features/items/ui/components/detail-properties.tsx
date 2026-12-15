@@ -139,6 +139,22 @@ const StanceDetails = ({
   </section>
 );
 
+const visibleProperties = (detail: ItemDetail) => {
+  const isReusablePart = detail.itemType === "Reusable Part";
+  const showSources =
+    detail.sources.length > 0 &&
+    (isReusablePart ||
+      containsNodeType(detail.content.doc, "image", "linkBlock"));
+  const usageScope = detail.stance === "rule" ? null : detail.scope;
+  const showUsage =
+    (detail.usage !== null ||
+      usageScope !== null ||
+      detail.compatibility !== null) &&
+    (isReusablePart ||
+      containsNodeType(detail.content.doc, "codeBlock", "file"));
+  return { showSources, showUsage, usageScope };
+};
+
 export const DetailProperties = ({
   detail,
   refreshing = false,
@@ -146,15 +162,7 @@ export const DetailProperties = ({
   detail: ItemDetail;
   refreshing?: boolean;
 }) => {
-  const showSources =
-    detail.sources.length > 0 &&
-    containsNodeType(detail.content.doc, "image", "linkBlock");
-  const usageScope = detail.stance === "rule" ? null : detail.scope;
-  const showUsage =
-    (detail.usage !== null ||
-      usageScope !== null ||
-      detail.compatibility !== null) &&
-    containsNodeType(detail.content.doc, "codeBlock", "file");
+  const { showSources, showUsage, usageScope } = visibleProperties(detail);
   return (
     <>
       <StanceDetails stance={detail.stance} scope={detail.scope} />

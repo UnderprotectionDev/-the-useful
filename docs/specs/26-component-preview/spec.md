@@ -1,6 +1,6 @@
 # Yeniden Kullanılabilir Bileşeni Bağlamıyla İnceleme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
