@@ -2,7 +2,10 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { mcp, McpRegistrar } from "@orpc/mcp";
 import { z } from "zod";
 
-import { toKeyPermissions } from "@/features/agent-access/public.server";
+import {
+  agentUsageInstructions,
+  toKeyPermissions,
+} from "@/features/agent-access/public.server";
 import { agentCollections } from "@/features/collections/procedures.server";
 import {
   createItemTool,
@@ -49,10 +52,10 @@ const handler = createMcpHandler(
     ) {
       throw new Error("Agent connection required");
     }
-    const server = new McpServer({
-      name: "the-useful-parts",
-      version: "1",
-    });
+    const server = new McpServer(
+      { name: "the-useful-parts", version: "1" },
+      { instructions: agentUsageInstructions }
+    );
     const context = {
       scopes: authInfo.scopes,
       ownerId,
