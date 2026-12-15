@@ -1,0 +1,127 @@
+import { ChevronRight, FileIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import type { ContentNode } from "@/features/items/content/schema";
+
+import { FilePreview } from "./file-preview";
+
+type AssetNode = Extract<ContentNode, { type: "file" | "image" }>;
+interface Folder {
+  name: string;
+  children: Entries;
+}
+type Entries = Map<string, Folder | AssetNode>;
+
+const fileKey = ({ attrs: { assetId, relativePath, filename } }: AssetNode) =>
+  `${assetId}/${relativePath ?? filename}`;
+
+const groupFiles = (files: AssetNode[]) => {
+  const root: Entries = new Map();
+  for (const file of files) {
+    const segments = file.attrs.relativePath?.split("/").slice(0, -1) ?? [];
+    let entries = root;
+    for (const name of segments) {
+      const existing = entries.get(name);
+      if (existing && "children" in existing) {
+        entries = existing.children;
+      } else {
+        const folder: Folder = { name, children: new Map() };
+        entries.set(name, folder);
+        entries = folder.children;
+      }
+    }
+    entries.set(fileKey(file), file);
+  }
+  return root;
+};
+
+const row =
+  "h-auto min-h-7 w-full justify-start text-start wrap-anywhere whitespace-normal";
+
+const FileEntries = ({
+  entries,
+  selected,
+  onSelect,
+}: {
+  entries: Entries;
+  selected: string | null;
+  onSelect: (key: string) => void;
+}) => (
+  <ul className="space-y-1">
+    {[...entries].map(([key, entry]) => (
+      <li key={key}>
+        {"children" in entry ? (
+          <Collapsible>
+            <CollapsibleTrigger
+              render={
+                <Button variant="ghost" size="sm" className={`group ${row}`} />
+              }
+            >
+              <ChevronRight
+                aria-hidden="true"
+                className="shrink-0 group-aria-expanded:rotate-90"
+              />
+              {entry.name}
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pl-3">
+              <FileEntries
+                entries={entry.children}
+                selected={selected}
+                onSelect={onSelect}
+              />
+            </CollapsibleContent>
+          </Collapsible>
+        ) : (
+          <Button
+            variant={selected === key ? "secondary" : "ghost"}
+            size="sm"
+            className={row}
+            aria-label={entry.attrs.relativePath ?? entry.attrs.filename}
+            aria-current={selected === key || undefined}
+            onClick={() => {
+              onSelect(key);
+            }}
+          >
+            <FileIcon aria-hidden="true" className="shrink-0" />
+            {entry.attrs.filename}
+          </Button>
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
+export const FileTree = ({ files }: { files: AssetNode[] }) => {
+  const [selected, setSelected] = useState<string | null>(null);
+  const file = files.find((entry) => fileKey(entry) === selected);
+  return (
+    <section aria-label="Files" className="min-w-0 space-y-3">
+      <h2 className="text-title font-semibold">Files</h2>
+      <Card>
+        <CardContent className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="max-h-80 overflow-auto">
+            <FileEntries
+              entries={groupFiles(files)}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </div>
+          {file ? (
+            <FilePreview file={file} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Select a file to preview it.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  );
+};

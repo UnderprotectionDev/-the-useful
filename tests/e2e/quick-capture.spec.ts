@@ -10,6 +10,7 @@ import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import { z } from "zod";
 
 import { test } from "./fixtures/browser";
+import { ownerClient } from "./fixtures/owner-client";
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(
@@ -1145,6 +1146,178 @@ test("folder and equivalent ZIP capture preview and save the same paths and orig
 
   await dropCapturePath(page, zipPath);
   await save("dropped ZIP");
+});
+
+test("owner uses the file tree to copy selected source and download its original", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const filename = "Örnek component.ts";
+  const text = "  const label = 'örnek';\r\n\t// original spaces  \r\n";
+  const bytes = Buffer.concat([
+    Buffer.from([255, 254]),
+    Buffer.from(text, "utf16le"),
+  ]);
+  const other = Buffer.from("other source\n");
+  const files = [bytes, other].map((original) => ({
+    assetId: crypto.randomUUID(),
+    file: new File([original], filename, { type: "text/plain" }),
+  }));
+  const [source, example] = files.map(({ assetId, file }, index) => ({
+    type: "file" as const,
+    attrs: {
+      assetId,
+      filename,
+      mediaType: file.type,
+      size: file.size,
+      relativePath: `Project/${index === 0 ? "src" : "examples"}/${filename}`,
+    },
+  }));
+  if (source === undefined || example === undefined) {
+    throw new Error("Missing test files");
+  }
+  const item = await owner.items.capture({
+    title: `File tree ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [{ type: "blockquote", content: [source] }, example],
+        },
+      },
+      files,
+    },
+  });
+  await page.goto(`/items/${item.id}`);
+
+  const filesView = page.getByRole("region", { name: "Files", exact: true });
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const project = filesView.getByRole("button", {
+    name: "Project",
+    exact: true,
+  });
+  await expect(project).toHaveAttribute("aria-expanded", "false");
+  await project.press("Enter");
+  const src = filesView.getByRole("button", { name: "src", exact: true });
+  await page.keyboard.press("Tab");
+  await expect(src).toBeFocused();
+  await page.keyboard.press("Space");
+  const sourceFile = filesView.getByRole("button", {
+    name: `Project/src/${filename}`,
+    exact: true,
+  });
+  await page.keyboard.press("Tab");
+  await expect(sourceFile).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const selected = filesView.getByRole("region", { name: "Selected file" });
+  await expect(selected.getByRole("heading", { name: filename })).toBeVisible();
+  await expect(selected.getByText(`Project/src/${filename}`)).toBeVisible();
+  await expect(selected.getByText("TypeScript", { exact: true })).toBeVisible();
+  await expect(selected.getByText("const label = 'örnek';")).toBeVisible();
+  const copy = selected.getByRole("button", { name: `Copy ${filename}` });
+  await copy.press("Enter");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe(text);
+
+  const pending = page.waitForEvent("download");
+  await selected
+    .getByRole("button", { name: `Download file: ${filename}` })
+    .press("Enter");
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe(filename);
+  expect(await readFile(await download.path())).toEqual(bytes);
+
+  await filesView
+    .getByRole("button", { name: "examples", exact: true })
+    .press("Space");
+  await filesView
+    .getByRole("button", {
+      name: `Project/examples/${filename}`,
+      exact: true,
+    })
+    .press("Enter");
+  await expect(
+    selected.getByText(`Project/examples/${filename}`)
+  ).toBeVisible();
+  await expect(
+    selected.getByText("other source", { exact: true })
+  ).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+});
+
+test("owner can download a stored binary file from the tree", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const bytes = Buffer.from([0, 255, 65, 13, 10]);
+  const item = await owner.items.capture({
+    title: `Binary file ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: {
+      kind: "file",
+      relativePath: "media/sample.bin",
+      file: new File([bytes], "sample.bin", {
+        type: "application/octet-stream",
+      }),
+    },
+  });
+  await page.goto(`/items/${item.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const tree = page.getByRole("region", { name: "Files", exact: true });
+  await tree.getByRole("button", { name: "media", exact: true }).press("Enter");
+  await tree.getByRole("button", { name: "media/sample.bin" }).press("Enter");
+  const selected = tree.getByRole("region", { name: "Selected file" });
+  await expect(selected.getByText("application/octet-stream")).toBeVisible();
+  await expect(selected.getByRole("button", { name: /Copy/u })).toHaveCount(0);
+  const pending = page.waitForEvent("download");
+  await selected
+    .getByRole("button", { name: "Download file: sample.bin" })
+    .press("Enter");
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("sample.bin");
+  expect(await readFile(await download.path())).toEqual(bytes);
+});
+
+test("an external-only Item offers its link without stored file actions", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const url = "https://files.example.invalid/external.txt";
+  const item = await owner.items.capture({
+    title: `External link ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: { kind: "link", url },
+    allowDuplicate: true,
+  });
+  await page.goto(`/items/${item.id}`);
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(content.getByRole("link", { name: url })).toHaveAttribute(
+    "href",
+    url
+  );
+  await expect(
+    content.getByText("External link · Not stored in Library")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Files", exact: true })
+  ).toHaveCount(0);
+  await expect(
+    content.getByRole("button", { name: /Copy|Download/u })
+  ).toHaveCount(0);
 });
 
 test("ZIP capture keeps the preview and rolls back storage when one upload fails", async ({

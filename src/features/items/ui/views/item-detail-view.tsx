@@ -10,8 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MembershipPanel } from "@/features/collections/public";
+import {
+  assetNodes,
+  isAssetNode,
+} from "@/features/items/content/serialization";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
+import { FileTree } from "@/features/items/ui/components/content/file-tree";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
@@ -62,6 +67,14 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       </RetryAlert>
     );
   }
+  const files = assetNodes(detail.content);
+  const showFileTree =
+    files.length > 1 || files.some(({ attrs }) => Boolean(attrs.relativePath));
+  const filesOnly =
+    showFileTree &&
+    (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
+    detail.content.doc.content.every(isAssetNode) &&
+    files.every(({ attrs }) => Boolean(attrs.relativePath));
   return (
     <article className="space-y-6">
       <PageHeader
@@ -112,17 +125,22 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         }
       />
       <PageColumns>
-        <section aria-label="Content" className="min-w-0 space-y-3">
-          <h2 className="text-title font-semibold">Content</h2>
-          <Card className="min-w-0">
-            <CardContent>
-              <DetailContent
-                document={detail.content}
-                contribution={detail.agentContributions}
-              />
-            </CardContent>
-          </Card>
-        </section>
+        <div className="min-w-0 space-y-6">
+          {showFileTree && <FileTree files={files} />}
+          {!filesOnly && (
+            <section aria-label="Content" className="space-y-3">
+              <h2 className="text-title font-semibold">Content</h2>
+              <Card className="min-w-0">
+                <CardContent>
+                  <DetailContent
+                    document={detail.content}
+                    contribution={detail.agentContributions}
+                  />
+                </CardContent>
+              </Card>
+            </section>
+          )}
+        </div>
         <aside
           aria-label="Item organization and properties"
           className="min-w-0 space-y-4"

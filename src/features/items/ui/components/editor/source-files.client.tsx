@@ -8,12 +8,13 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { decodeOriginalText, textEncodingOf } from "@/features/assets/public";
 import type { AssetAttributes } from "@/features/items/content/schema";
+import { readOriginalText } from "@/features/items/ui/components/content/original-text.client";
 
-const decodeFile = (bytes: Uint8Array) => {
-  const { encoding, bom } = textEncodingOf(bytes);
-  const text = decodeOriginalText(bytes.subarray(bom), encoding, true);
+type OriginalText = Awaited<ReturnType<typeof readOriginalText>>;
+
+const editSource = (original: OriginalText) => {
+  const { text } = original;
   // With an explicit separator CodeMirror won't normalize other newline
   // sequences. Mixed LF/CRLF retains literal CRs and existing lines.
   let separator: "\r\n" | "\r" | "\n" = "\n";
@@ -22,10 +23,10 @@ const decodeFile = (bytes: Uint8Array) => {
   } else if (!text.includes("\n") && text.includes("\r")) {
     separator = "\r";
   }
-  return { text, encoding, separator, bom: bytes.slice(0, bom) };
+  return { ...original, separator };
 };
 
-type DecodedFile = ReturnType<typeof decodeFile>;
+type DecodedFile = ReturnType<typeof editSource>;
 const encodeFile = (text: string, original: DecodedFile, filename: string) => {
   let body: Uint8Array<ArrayBuffer>;
   if (original.encoding === "utf-8") {
@@ -156,13 +157,8 @@ const SourcePanel = ({
   const query = useQuery({
     queryKey: ["source-file", file.assetId],
     staleTime: Infinity,
-    queryFn: async () => {
-      const response = await fetch(`/api/assets/${file.assetId}`);
-      if (!response.ok) {
-        throw new Error("Unable to load original file.");
-      }
-      return decodeFile(new Uint8Array(await response.arrayBuffer()));
-    },
+    queryFn: async ({ signal }) =>
+      editSource(await readOriginalText(file.assetId, signal)),
   });
   if (query.isPending) {
     return <p>Loading source file…</p>;
