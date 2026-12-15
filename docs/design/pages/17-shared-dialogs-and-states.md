@@ -13,9 +13,9 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 **Artboard’lar**
 
-- [ ] `17.1 · Content states · Empty · 1440`
-- [ ] `17.1 · Content states · Loading · 1440`
-- [ ] `17.1 · Content states · Error · 1440`
+- [x] `17.1 · Content states · Empty · 1440`
+- [x] `17.1 · Content states · Loading · 1440`
+- [x] `17.1 · Content states · Error · 1440`
 
 ### İçerik ve eylemler
 
@@ -32,8 +32,8 @@ Empty, Loading, Error, Retry; boş sonuç ile erişim hatası ayrılır; gerçek
 
 **Artboard’lar**
 
-- [ ] `17.2 · Form and save states · Validation · 1440`
-- [ ] `17.2 · Form and save states · Save failed · 1440`
+- [x] `17.2 · Form and save states · Validation · 1440`
+- [x] `17.2 · Form and save states · Save failed · 1440`
 
 ### İçerik ve eylemler
 
@@ -50,8 +50,8 @@ Validation, Saving…, Saved, Save failed, Retry; değerler korunur; autosave ve
 
 **Artboard’lar**
 
-- [ ] `17.3 · Confirmation frame · Standard · 1440`
-- [ ] `17.3 · Confirmation frame · Destructive · 1440`
+- [x] `17.3 · Confirmation frame · Standard · 1440`
+- [x] `17.3 · Confirmation frame · Destructive · 1440`
 
 ### İçerik ve eylemler
 
@@ -68,8 +68,8 @@ Başlık, hedef, etki, Cancel, açık eylem adı; kalıcı silme ayrı onay; ort
 
 **Artboard’lar**
 
-- [ ] `17.4 · Feedback and media states · Success · 1440`
-- [ ] `17.4 · Feedback and media states · Failure · 1440`
+- [x] `17.4 · Feedback and media states · Success · 1440`
+- [x] `17.4 · Feedback and media states · Failure · 1440`
 
 ### İçerik ve eylemler
 
