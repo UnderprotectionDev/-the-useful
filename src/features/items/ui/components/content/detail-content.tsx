@@ -135,7 +135,7 @@ export const StoredImage = ({
   );
 };
 
-const FileContent = ({
+export const FileContent = ({
   node,
 }: {
   node: Extract<ContentNode, { type: "image" | "file" }>;

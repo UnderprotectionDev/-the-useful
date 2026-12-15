@@ -16,7 +16,10 @@ import {
 } from "@/features/items/content/serialization";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
-import { DetailContent } from "@/features/items/ui/components/content/detail-content";
+import {
+  DetailContent,
+  FileContent,
+} from "@/features/items/ui/components/content/detail-content";
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
@@ -75,6 +78,10 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
     detail.content.doc.content.every(isAssetNode) &&
     files.every(({ attrs }) => Boolean(attrs.relativePath));
+  const storedPreviews =
+    filesOnly && detail.itemType === "Reusable Part"
+      ? files.filter((file) => file.type === "image")
+      : [];
   return (
     <article className="space-y-6">
       <PageHeader
@@ -126,6 +133,17 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       />
       <PageColumns>
         <div className="min-w-0 space-y-6">
+          {storedPreviews.length > 0 && (
+            <section aria-label="Stored preview" className="space-y-3">
+              <h2 className="text-title font-semibold">Stored preview</h2>
+              {storedPreviews.map((image, index) => (
+                <FileContent
+                  key={`${image.attrs.assetId}:${index}`}
+                  node={image}
+                />
+              ))}
+            </section>
+          )}
           {showFileTree && (
             <FileTree
               files={files}
