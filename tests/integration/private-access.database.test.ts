@@ -513,6 +513,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(instructions).toContain("open the matching Collection by ID");
         expect(instructions).toContain("verification scope");
         expect(instructions).toContain("STALE_REVISION");
+        expect(instructions).toContain("Empty search results");
+        expect(instructions).toContain("SERVICE_UNAVAILABLE");
+        expect(instructions).toContain("not_found");
+        expect(instructions).toContain("duplicate Source");
+        expect(instructions).toContain("ITEM_LOCKED");
         expect(creator.getInstructions()).toBe(instructions);
         const { tools } = await reader.listTools();
         const names = tools.map(({ name }) => name);
