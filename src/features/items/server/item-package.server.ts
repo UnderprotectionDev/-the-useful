@@ -24,7 +24,7 @@ const unavailable = () =>
 const notFound = () =>
   new Response("Item files not found.", { status: 404, headers });
 const pathConflict = () =>
-  new Response("Rename conflicting or invalid file paths and try again.", {
+  new Response("Rename conflicting file paths and try again.", {
     status: 409,
     headers,
   });
@@ -91,15 +91,14 @@ const planPackagePaths = (references: AssetAttributes[]) => {
   const seen = new Set<string>();
   const displaced: { assetId: string; filename: string }[] = [];
   for (const { assetId, filename } of unpathed) {
-    if (filename.includes("/") || !relativePath.safeParse(filename).success) {
-      return null;
-    }
     const key = `${assetId}/${filename}`;
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
-    if (
+    if (filename.includes("/") || !relativePath.safeParse(filename).success) {
+      displaced.push({ assetId, filename: encodeURIComponent(filename) });
+    } else if (
       folders.has(filename) ||
       (files.has(filename) && files.get(filename) !== assetId)
     ) {
@@ -116,7 +115,14 @@ const planPackagePaths = (references: AssetAttributes[]) => {
     fallback = `_files-${index}`;
   }
   for (const [offset, { assetId, filename }] of displaced.entries()) {
-    files.set(`${fallback}/${offset + 1}/${filename}`, assetId);
+    const directory = `${fallback}/${offset + 1}`;
+    const candidate = `${directory}/${filename}`;
+    files.set(
+      relativePath.safeParse(candidate).success
+        ? candidate
+        : `${directory}/${assetId}`,
+      assetId
+    );
   }
   return files;
 };

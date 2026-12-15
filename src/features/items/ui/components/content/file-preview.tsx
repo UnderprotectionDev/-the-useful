@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
+import { useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { CodeBlock } from "@/components/ui/code-block";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { isTextMediaType } from "@/features/assets/public";
 import type { ContentNode } from "@/features/items/content/schema";
 
@@ -41,6 +42,7 @@ export const FilePreview = ({
 }: {
   file: Extract<ContentNode, { type: "image" | "file" }>;
 }) => {
+  const [showOriginal, setShowOriginal] = useState(false);
   const { assetId, filename, relativePath, mediaType, alt } = file.attrs;
   const textFile = file.type === "file" && isTextMediaType(mediaType);
   const extension = filename.includes(".")
@@ -67,7 +69,13 @@ export const FilePreview = ({
       </div>
       <div className="flex flex-wrap gap-2">
         {text.isSuccess && textFile && (
-          <CopyContent value={text.data} label={`Copy ${filename}`} />
+          <CopyContent
+            value={text.data}
+            label={`Copy ${filename}`}
+            onFailure={() => {
+              setShowOriginal(true);
+            }}
+          />
         )}
         <DownloadContent
           key={assetId}
@@ -89,14 +97,20 @@ export const FilePreview = ({
       {textFile && text.isSuccess && (
         <>
           <CodeBlock>
-            <HighlightedCode
-              text={text.data.slice(0, previewLimit)}
-              language={language === undefined ? "" : extension}
-              label="File preview"
-              className="max-h-96"
-            />
+            {showOriginal ? (
+              <CodeBlockContent aria-label="Original text" className="max-h-96">
+                {text.data}
+              </CodeBlockContent>
+            ) : (
+              <HighlightedCode
+                text={text.data.slice(0, previewLimit)}
+                language={extension}
+                label="File preview"
+                className="max-h-96"
+              />
+            )}
           </CodeBlock>
-          {text.data.length > previewLimit && (
+          {!showOriginal && text.data.length > previewLimit && (
             <p className="text-sm text-muted-foreground">
               Preview shortened. Copy or download the full file.
             </p>

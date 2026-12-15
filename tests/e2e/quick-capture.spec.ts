@@ -1165,7 +1165,8 @@ test("owner uses the file tree to copy selected source and download its original
     Buffer.from([255, 254]),
     Buffer.from(text, "utf16le"),
   ]);
-  const other = Buffer.from("other source\n");
+  const otherSource = `other source\n${"// sample line\n".repeat(1200)}  final line  \r\n`;
+  const other = Buffer.from(otherSource);
   const files = [bytes, other].map((original) => ({
     assetId: crypto.randomUUID(),
     file: new File([original], filename, { type: "text/plain" }),
@@ -1254,8 +1255,25 @@ test("owner uses the file tree to copy selected source and download its original
     selected.getByText(`Project/examples/${filename}`)
   ).toBeVisible();
   await expect(
-    selected.getByText("other source", { exact: true })
+    selected.getByText("Preview shortened. Copy or download the full file.")
   ).toBeVisible();
+  await expect(selected.getByText("final line", { exact: true })).toHaveCount(
+    0
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () =>
+        await Promise.reject(
+          new DOMException("Clipboard denied", "NotAllowedError")
+        ),
+    });
+  });
+  await copy.press("Enter");
+  await expect(page.getByText("Copy failed", { exact: true })).toBeVisible();
+  const originalText = selected.getByLabel("Original text", { exact: true });
+  await expect(originalText).toBeVisible();
+  expect(await originalText.textContent()).toBe(otherSource);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 });
@@ -1390,7 +1408,7 @@ test("owner downloads only the selected Item's original files in one ZIP", async
   expect(trashed.status()).toBe(404);
 });
 
-test("an Archived Item with one unpathed file offers a package beside its inline Content", async ({
+test("an Archived Item with one unpathed file offers copy and package actions", async ({
   page,
   context,
   baseURL,
@@ -1413,10 +1431,19 @@ test("an Archived Item with one unpathed file offers a package beside its inline
   await expect(
     content.getByText("original.txt", { exact: true })
   ).toBeVisible();
-  const pending = page.waitForEvent("download");
-  await content
-    .getByRole("button", { name: "Download package" })
+  const files = page.getByRole("region", { name: "Files", exact: true });
+  await files
+    .getByRole("button", { name: "original.txt", exact: true })
     .press("Enter");
+  await files.getByRole("button", { name: "Copy original.txt" }).press("Enter");
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe("single file\r\n");
+  const pending = page.waitForEvent("download");
+  await files.getByRole("button", { name: "Download package" }).press("Enter");
   const download = await pending;
   const zip = new ZipReader(
     new Uint8ArrayReader(await readFile(await download.path()))
@@ -1479,7 +1506,7 @@ test("a storage read failure leaves no package to download and the owner can ret
   expect(await download.failure()).toBeNull();
 });
 
-test("a package preserves legacy files with colliding names and rejects conflicting explicit paths", async ({
+test("a package preserves legacy files with colliding or invalid names and rejects conflicting explicit paths", async ({
   page,
   context,
   baseURL,
@@ -1500,13 +1527,23 @@ test("a package preserves legacy files with colliding names and rejects conflict
         relativePath: "_files/kept.txt",
         file: new File(["kept"], "kept.txt"),
       },
+      {
+        kind: "file",
+        file: new File(["legacy"], "notes: draft.md"),
+      },
     ],
   });
   await page.goto(`/items/${item.id}`);
   await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
   const action = page.getByRole("button", { name: "Download package" });
+  const endpoint = `/api/items/${item.id}/package`;
+  const originalPackage = page.waitForResponse((entry) =>
+    entry.url().endsWith(endpoint)
+  );
   const pending = page.waitForEvent("download");
   await action.press("Enter");
+  const originalResponse = await originalPackage;
+  expect(originalResponse.status()).toBe(200);
   const download = await pending;
   const zip = new ZipReader(
     new Uint8ArrayReader(await readFile(await download.path()))
@@ -1528,6 +1565,7 @@ test("a package preserves legacy files with colliding names and rejects conflict
       "same.txt": new TextEncoder().encode("explicit"),
       "_files/kept.txt": new TextEncoder().encode("kept"),
       "_files-2/1/same.txt": new TextEncoder().encode("unpathed"),
+      "_files-2/2/notes%3A%20draft.md": new TextEncoder().encode("legacy"),
     });
   } finally {
     await zip.close();
@@ -1557,7 +1595,6 @@ test("a package preserves legacy files with colliding names and rejects conflict
       files: [],
     },
   });
-  const endpoint = `/api/items/${item.id}/package`;
   const responsePending = page.waitForResponse((entry) =>
     entry.url().endsWith(endpoint)
   );
@@ -1565,7 +1602,7 @@ test("a package preserves legacy files with colliding names and rejects conflict
   const response = await responsePending;
   expect(response.status()).toBe(409);
   await expect(
-    page.getByText("Rename conflicting or invalid file paths and try again.")
+    page.getByText("Rename conflicting file paths and try again.")
   ).toBeVisible();
 });
 

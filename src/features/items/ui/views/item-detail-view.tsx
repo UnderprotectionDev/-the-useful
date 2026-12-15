@@ -69,16 +69,12 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     );
   }
   const files = assetNodes(detail.content);
-  const showFileTree =
-    files.length > 1 || files.some(({ attrs }) => Boolean(attrs.relativePath));
+  const showFileTree = files.length > 0;
   const filesOnly =
     showFileTree &&
     (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
     detail.content.doc.content.every(isAssetNode) &&
     files.every(({ attrs }) => Boolean(attrs.relativePath));
-  const packageAction = files.length > 0 && (
-    <DownloadPackage itemId={detail.id} title={detail.title} />
-  );
   return (
     <article className="space-y-6">
       <PageHeader
@@ -130,13 +126,17 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       />
       <PageColumns>
         <div className="min-w-0 space-y-6">
-          {showFileTree && <FileTree files={files} actions={packageAction} />}
+          {showFileTree && (
+            <FileTree
+              files={files}
+              actions={
+                <DownloadPackage itemId={detail.id} title={detail.title} />
+              }
+            />
+          )}
           {!filesOnly && (
             <section aria-label="Content" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-title font-semibold">Content</h2>
-                {!showFileTree && packageAction}
-              </div>
+              <h2 className="text-title font-semibold">Content</h2>
               <Card className="min-w-0">
                 <CardContent>
                   <DetailContent

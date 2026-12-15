@@ -23,7 +23,7 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the Unreviewed agent items view and the shadcn Account dropdown.
 // Includes the Agent usage guide shared by connection setup and MCP.
 // Includes the lazy zip.js reader and folder or ZIP capture preview.
-const limit = 975 * 1024;
+const limit = 976 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

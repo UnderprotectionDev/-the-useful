@@ -12,15 +12,18 @@ export const copyOriginal = async (value: string) => {
 export const CopyContent = ({
   value,
   label,
+  onFailure,
 }: {
   value: string;
   label: string;
+  onFailure?: () => void;
 }) => (
   <Button
     variant="outline"
     aria-label={label}
     onClick={() => {
       copyOriginal(value).catch(() => {
+        onFailure?.();
         toast.add({
           title: "Copy failed",
           description: "Select the original text to copy it manually.",
@@ -83,7 +86,7 @@ const Download = ({
             error: (error: unknown) => ({
               title:
                 error instanceof Error && error.cause === 409
-                  ? "Rename conflicting or invalid file paths and try again."
+                  ? "Rename conflicting file paths and try again."
                   : "Download failed. Try again.",
             }),
           })

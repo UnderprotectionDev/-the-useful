@@ -124,7 +124,7 @@ export const FileTree = ({
             />
           </div>
           {file ? (
-            <FilePreview file={file} />
+            <FilePreview key={fileKey(file)} file={file} />
           ) : (
             <p className="text-sm text-muted-foreground">
               Select a file to preview it.
