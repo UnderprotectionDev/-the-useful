@@ -27,7 +27,7 @@ const droppedPath = (file: File) => {
   return path === "" || path === file.name ? undefined : path;
 };
 
-export const draftFile = (file: File) => {
+export const draftFileAtPath = (file: File, relativePath?: string) => {
   const assetId = crypto.randomUUID();
   const node: ContentNode = {
     type: file.type.startsWith("image/") ? "image" : "file",
@@ -36,11 +36,14 @@ export const draftFile = (file: File) => {
       filename: file.name,
       size: file.size,
       mediaType: file.type || "application/octet-stream",
-      relativePath: droppedPath(file),
+      relativePath,
     },
   };
   return { node, assetId, file };
 };
+
+export const draftFile = (file: File) =>
+  draftFileAtPath(file, droppedPath(file));
 
 export const initialContent = (value: string | File[]): DocumentCapture => {
   if (typeof value === "string") {

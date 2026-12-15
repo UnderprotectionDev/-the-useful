@@ -30,6 +30,27 @@ import { cn } from "@/lib/utils";
 import { CopyContent, DownloadContent } from "./detail-actions";
 import { InspectImage } from "./inspect-image";
 
+export const HighlightedCode = ({
+  text,
+  language,
+  label,
+  className,
+}: {
+  text: string;
+  language: string;
+  label: string;
+  className?: string;
+}) => {
+  const lines = useHighlightedCode(text, language);
+  return (
+    <CodeBlockContent aria-label={label} className={className}>
+      {lines.map((line, index) => (
+        <CodeBlockLine key={index}>{line}</CodeBlockLine>
+      ))}
+    </CodeBlockContent>
+  );
+};
+
 const CodeContent = ({
   node,
   number,
@@ -39,7 +60,6 @@ const CodeContent = ({
 }) => {
   const text = originalText(node);
   const { language, filename, usage } = node.attrs ?? {};
-  const lines = useHighlightedCode(text, language ?? "");
   return (
     <div className="space-y-2">
       <CodeBlock>
@@ -54,11 +74,11 @@ const CodeContent = ({
             <CopyContent value={text} label={`Copy code ${number}`} />
           </CodeBlockActions>
         </CodeBlockHeader>
-        <CodeBlockContent aria-label={filename ?? `Code ${number}`}>
-          {lines.map((line, index) => (
-            <CodeBlockLine key={index}>{line}</CodeBlockLine>
-          ))}
-        </CodeBlockContent>
+        <HighlightedCode
+          text={text}
+          language={language ?? ""}
+          label={filename ?? `Code ${number}`}
+        />
       </CodeBlock>
       {usage !== undefined && usage !== null && (
         <p className="text-sm wrap-break-word whitespace-pre-wrap">{usage}</p>
@@ -67,7 +87,7 @@ const CodeContent = ({
   );
 };
 
-const StoredImage = ({
+export const StoredImage = ({
   assetId,
   filename,
   alt,

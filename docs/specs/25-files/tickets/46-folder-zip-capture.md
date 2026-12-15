@@ -6,11 +6,11 @@
 
 **Blocked by:** [11B — Ortak Tiptap editörü ve New Item](../../05a-shared-editor/tickets/11b-shared-editor.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Klasör ve aynı yapılı ZIP bırakıldığında alınacak içerik ve atlanan .git/, node_modules/, .DS_Store gibi dosyalar kaydetmeden önce gösterilir.
-- [ ] Kalan dosyalar özgün göreli yolları ve baytlarıyla tek Item'a kaydedilir.
-- [ ] Hata durumunda yarım kayıt başarı olarak görünmez.
-- [ ] Klasör/ZIP dosyaları sunucu diskine çıkarılmadan private R2'ye aktarılır; yerel fallback yapılmaz.
+- [x] Klasör ve aynı yapılı ZIP bırakıldığında alınacak içerik ve atlanan .git/, node_modules/, .DS_Store gibi dosyalar kaydetmeden önce gösterilir.
+- [x] Kalan dosyalar özgün göreli yolları ve baytlarıyla tek Item'a kaydedilir.
+- [x] Hata durumunda yarım kayıt başarı olarak görünmez.
+- [x] Klasör/ZIP dosyaları sunucu diskine çıkarılmadan private R2'ye aktarılır; yerel fallback yapılmaz.

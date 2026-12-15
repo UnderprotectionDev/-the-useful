@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { membershipQueryKeys } from "@/features/collections/public";
+import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
 import {
   captureInput,
   documentCapture,
@@ -38,6 +39,7 @@ import type {
   ItemDetail,
 } from "@/features/items/schemas";
 import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
+import { CaptureFileImport } from "@/features/items/ui/components/capture-file-import";
 import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
 import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
@@ -46,6 +48,7 @@ import type {
   CaptureDraft,
   CaptureDefaults,
 } from "@/features/items/ui/forms/capture-draft";
+import type { FileImportSource } from "@/features/items/ui/forms/file-import";
 import { rpcQuery } from "@/lib/orpc/query";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
@@ -230,15 +233,29 @@ const deriveCopy = {
   description: "Create a separate Item without changing the original.",
   submit: "Create Item",
 };
+const importCopy = {
+  title: "Import folder or ZIP",
+  description:
+    "Choose or drop a folder or ZIP to review its files before saving.",
+  submit: "Save",
+};
+const captureDialogCopy = (importing: boolean, deriving: boolean) => {
+  if (importing) {
+    return importCopy;
+  }
+  return deriving ? deriveCopy : captureCopy;
+};
 
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
+  fileImport,
   onClose,
   onSaved,
 }: {
   defaults: CaptureDefaults;
   derivedFrom?: Pick<ItemDetail, "id" | "title">;
+  fileImport?: { source?: FileImportSource };
   onClose: () => void;
   onSaved: (item: SavedItem) => void;
 }) => {
@@ -248,6 +265,10 @@ export const QuickCaptureForm = ({
   const saveRef = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<SharedEditorHandle>(null);
   const [editorReady, setEditorReady] = useState(false);
+  const importing = fileImport !== undefined;
+  const { preview, pending, error, selectSource } = useCaptureFileImport(
+    fileImport?.source
+  );
   useEffect(() => {
     if (editorReady && defaults.metadata.title) {
       saveRef.current?.focus();
@@ -284,11 +305,23 @@ export const QuickCaptureForm = ({
         derivedFromItemId: derivedFrom?.id,
       }),
     onSaved,
-    () => editorRef.current?.snapshot()
+    () => (importing ? preview?.content : editorRef.current?.snapshot())
   );
+  const importTitle = preview?.title;
+  useEffect(() => {
+    if (
+      importTitle !== undefined &&
+      form.getFieldMeta("title")?.isDirty !== true
+    ) {
+      form.setFieldValue("title", importTitle, { dontUpdateMeta: true });
+    }
+  }, [form, importTitle]);
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
-  const copy = derivedFrom ? deriveCopy : captureCopy;
+  const ready = importing
+    ? Boolean(preview?.includedPaths.length)
+    : editorReady;
+  const copy = captureDialogCopy(importing, derivedFrom !== undefined);
   return (
     <Dialog
       open
@@ -323,7 +356,7 @@ export const QuickCaptureForm = ({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (!isSubmitting) {
+            if (!isSubmitting && ready) {
               void form.handleSubmit().catch(() => {
                 /* Query retains the failure. */
               });
@@ -339,7 +372,7 @@ export const QuickCaptureForm = ({
                       <Label htmlFor={`${id}-title`}>Title</Label>
                       <Input
                         id={`${id}-title`}
-                        disabled={isSubmitting || !editorReady}
+                        disabled={isSubmitting || (!importing && !editorReady)}
                         value={field.state.value}
                         onChange={(event) => {
                           field.handleChange(event.target.value);
@@ -351,24 +384,34 @@ export const QuickCaptureForm = ({
                     </div>
                   )}
                 </form.Field>
-                <Suspense fallback={<p>Loading editor…</p>}>
-                  <SharedEditor
-                    ref={editorRef}
-                    initial={defaults.content}
+                {importing ? (
+                  <CaptureFileImport
                     disabled={isSubmitting || duplicate !== null}
-                    autoFocus={!defaults.metadata.title}
-                    onReady={() => {
-                      setEditorReady(true);
-                    }}
-                    onDerivedTitle={(title) => {
-                      if (form.getFieldMeta("title")?.isDirty !== true) {
-                        form.setFieldValue("title", title, {
-                          dontUpdateMeta: true,
-                        });
-                      }
-                    }}
+                    pending={pending}
+                    preview={preview}
+                    error={error}
+                    onSelect={selectSource}
                   />
-                </Suspense>
+                ) : (
+                  <Suspense fallback={<p>Loading editor…</p>}>
+                    <SharedEditor
+                      ref={editorRef}
+                      initial={defaults.content}
+                      disabled={isSubmitting || duplicate !== null}
+                      autoFocus={!defaults.metadata.title}
+                      onReady={() => {
+                        setEditorReady(true);
+                      }}
+                      onDerivedTitle={(title) => {
+                        if (form.getFieldMeta("title")?.isDirty !== true) {
+                          form.setFieldValue("title", title, {
+                            dontUpdateMeta: true,
+                          });
+                        }
+                      }}
+                    />
+                  </Suspense>
+                )}
               </div>
               <aside className="min-w-0 space-y-4 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
                 {derivedFrom && (
@@ -440,9 +483,11 @@ export const QuickCaptureForm = ({
             </p>
           )}
           <div className="flex shrink-0 items-center justify-end gap-2 border-t bg-popover px-5 py-3">
-            <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
-              Paste or drop files to add content
-            </span>
+            {!importing && (
+              <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
+                Paste or drop files to add content
+              </span>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -456,7 +501,7 @@ export const QuickCaptureForm = ({
               ref={saveRef}
               type="submit"
               size="lg"
-              disabled={isSubmitting || !editorReady}
+              disabled={isSubmitting || !ready}
             >
               {isSubmitting ? "Saving…" : copy.submit}
             </Button>

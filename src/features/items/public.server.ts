@@ -50,6 +50,7 @@ export { createItemTool } from "./server/agent-create-item.server";
 export { reviseItemTool } from "./server/agent-revise-item.server";
 export { registerInspectImage } from "./server/agent-image.server";
 export { readItemTool } from "./server/agent-item.server";
+export { downloadItemPackage } from "./server/item-package.server";
 export {
   closeAgentEditsForItems,
   lockItem,

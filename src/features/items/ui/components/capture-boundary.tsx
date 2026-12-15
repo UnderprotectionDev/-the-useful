@@ -20,6 +20,8 @@ import {
   isEditing,
 } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
+import { droppedFileImport } from "@/features/items/ui/forms/file-import";
+import type { FileImportSource } from "@/features/items/ui/forms/file-import";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -50,9 +52,18 @@ export const CaptureBoundary = ({
     currentCollection === undefined
       ? "Inbox"
       : collectionPath(collections, currentCollection);
-  const [draft, setDraft] = useState<CaptureDefaults | null>(null);
+  const [draft, setDraft] = useState<
+    (CaptureDefaults & { fileImport?: { source?: FileImportSource } }) | null
+  >(null);
   const openNewItem = () => {
     setDraft(captureDefaults("", collectionId));
+  };
+  const openFileImport = (source?: FileImportSource) => {
+    const next = {
+      ...captureDefaults("", collectionId),
+      fileImport: { source },
+    };
+    setDraft((current) => current ?? next);
   };
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
@@ -123,6 +134,13 @@ export const CaptureBoundary = ({
               hasActiveDialog()
             ) {
               event.stopPropagation();
+              return;
+            }
+            const source = droppedFileImport(event.dataTransfer);
+            if (source) {
+              event.preventDefault();
+              event.stopPropagation();
+              openFileImport(source);
             }
           },
         })}
@@ -148,9 +166,21 @@ export const CaptureBoundary = ({
               Saves to {destination}
             </TooltipContent>
           </Tooltip>
-          <span className="col-span-2 row-start-2 text-xs text-muted-foreground sm:ml-auto">
-            Paste content or drop files anywhere here to capture.
-          </span>
+          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:ml-auto">
+            <span className="text-xs text-muted-foreground">
+              Paste content or drop files anywhere here to capture.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!hydrated}
+              onClick={() => {
+                openFileImport();
+              }}
+            >
+              Import folder or ZIP
+            </Button>
+          </div>
         </div>
         {children}
       </div>
@@ -158,6 +188,7 @@ export const CaptureBoundary = ({
       {draft && (
         <QuickCaptureForm
           defaults={draft}
+          fileImport={draft.fileImport}
           onClose={() => {
             setDraft(null);
           }}
