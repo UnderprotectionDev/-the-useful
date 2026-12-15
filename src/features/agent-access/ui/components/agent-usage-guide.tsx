@@ -19,24 +19,26 @@ export const AgentUsageGuide = () => {
         Agent usage guide
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
         initialFocus={title}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
           <DialogTitle ref={title} tabIndex={-1}>
             Agent usage guide
           </DialogTitle>
         </DialogHeader>
-        {agentUsageGuide.map(({ heading, steps }) => (
-          <section key={heading} className="space-y-2">
-            <h2 className="font-semibold">{heading}</h2>
-            <ul className="list-disc space-y-2 ps-5">
-              {steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5">
+          {agentUsageGuide.map(({ heading, steps }) => (
+            <section key={heading} className="space-y-2">
+              <h3 className="font-semibold">{heading}</h3>
+              <ul className="list-disc space-y-2 ps-5">
+                {steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       </DialogContent>
     </Dialog>
   );

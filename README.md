@@ -121,4 +121,4 @@ Ticket 34 adds the Agent connections screen, including independent permissions a
 
 Ticket 44 reuses the Item summary row and Maturity action for Unreviewed agent items and activates the installed shadcn Dropdown Menu for Account navigation. The client build measured 940,877 gzip bytes, up 14,267 bytes from its baseline. The total asset budget is 919 KiB (941,056 bytes).
 
-Ticket 45 shows the Agent usage guide in the existing shadcn Dialog and shares its text with MCP initialization. The client build measured 943,117 gzip bytes. The total asset budget is 922 KiB (944,128 bytes).
+Ticket 45 shows the Agent usage guide in the existing shadcn Dialog and shares its text with MCP initialization. The client build measured 943,284 gzip bytes. The total asset budget is 922 KiB (944,128 bytes).

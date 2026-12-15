@@ -20,9 +20,9 @@ export const agentUsageGuide = [
   {
     heading: "Handle incomplete results and failures",
     steps: [
-      "Empty search results mean no matches in that scope. Say so and continue with the project or other appropriate sources. For denied access (401, 403 or FORBIDDEN), report the access problem. For temporary errors (503 or SERVICE_UNAVAILABLE), report the outage and retry later if useful. For 429, respect Retry-After.",
-      "If a stored file is missing or an external source is inaccessible, identify what could not be inspected. A download_required result offers another way to retrieve the original. Base conclusions only on material you could read.",
-      "If no Collection matches or lookup is unavailable, report the issue and ask for the intended Collection ID before writing. If create_collection returns created=false, report the existing Collection and its ID. If create_item reports a duplicate Source, show the existing Item IDs. Set allowDuplicate only after the user explicitly asks for a separate Item.",
+      "Empty search results mean no matches in that scope. Say so and continue with the project or other appropriate sources. Report denied access (401, 403, FORBIDDEN or inspect_image’s forbidden). Report temporary unavailability (503, SERVICE_UNAVAILABLE or inspect_image’s temporarily_unavailable) and retry later if useful. For 429, respect Retry-After.",
+      "If a stored file is missing (such as inspect_image’s not_found) or an external source is inaccessible, identify what could not be inspected. A download_required result offers another way to retrieve the original. Base conclusions only on material you could read.",
+      "If no Collection matches or lookup is unavailable, report the issue and ask for the intended Collection ID before writing. If create_collection returns created=false, report the existing Collection and its ID. If create_item reports a duplicate Source, show the existing Item IDs and ask whether to use an existing Item or create a separate one. Set allowDuplicate only after the user explicitly asks for a separate Item.",
       "Explain why a create or revision failed. If a file transfer or attachment check fails, fix the issue and upload a fresh complete batch before retrying. For STALE_REVISION, read the current Item and reconcile before retrying. An ITEM_LOCKED Item or one created by another connection is closed to this agent’s revisions. If the response to a write is lost, confirm the outcome before retrying or reporting success.",
     ],
   },
