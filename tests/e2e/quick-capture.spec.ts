@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import { z } from "zod";
 
 import { test } from "./fixtures/browser";
@@ -988,12 +990,237 @@ const responseSchema = z.object({
         content: z.array(
           z.object({
             type: z.string(),
-            attrs: z.object({ assetId: z.uuid(), filename: z.string() }),
+            attrs: z.object({
+              assetId: z.uuid(),
+              filename: z.string(),
+              relativePath: z.string().nullish(),
+            }),
           })
         ),
       }),
     }),
   }),
+});
+
+const captureZip = async (files: { path: string; bytes: number[] }[]) => {
+  const archive = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+  });
+  await Promise.all(
+    files.map(async ({ path, bytes }) => {
+      await archive.add(path, new Uint8ArrayReader(Uint8Array.from(bytes)));
+    })
+  );
+  return await archive.close();
+};
+
+const dropCapturePath = async (page: Page, path: string) => {
+  const heading = page.getByRole("heading", { name: "Library", exact: true });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  if (box === null) {
+    throw new Error("Missing Library drop target");
+  }
+  const session = await page.context().newCDPSession(page);
+  const target = {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    data: { items: [], files: [path], dragOperationsMask: 1 },
+  };
+  try {
+    await session.send("Input.dispatchDragEvent", {
+      ...target,
+      type: "dragEnter",
+    });
+    await session.send("Input.dispatchDragEvent", {
+      ...target,
+      type: "dragOver",
+    });
+    await session.send("Input.dispatchDragEvent", { ...target, type: "drop" });
+  } finally {
+    await session.detach();
+  }
+};
+
+test("folder and equivalent ZIP capture preview and save the same paths and original bytes", async ({
+  page,
+  request,
+}, testInfo) => {
+  const folderName = "Example component";
+  const folder = testInfo.outputPath(folderName);
+  const files = [
+    { path: "README.md", bytes: [239, 187, 191, 116, 32, 13, 10] },
+    { path: "media/example.bin", bytes: [0, 13, 255, 42] },
+    { path: ".git/config", bytes: [1] },
+    { path: "node_modules/dependency/index.js", bytes: [2] },
+    { path: "media/.DS_Store", bytes: [3] },
+  ];
+  await Promise.all(
+    files.map(async ({ path: relativePath, bytes }) => {
+      const filename = nodePath.join(folder, relativePath);
+      await mkdir(nodePath.dirname(filename), { recursive: true });
+      await writeFile(filename, Uint8Array.from(bytes));
+    })
+  );
+  const zipPath = testInfo.outputPath(`${folderName}.zip`);
+  await writeFile(
+    zipPath,
+    await captureZip(
+      files.map((file) => ({ ...file, path: `${folderName}/${file.path}` }))
+    )
+  );
+
+  const preview = page.getByRole("dialog", { name: "Import folder or ZIP" });
+  const save = async (method: string, checkAccessibility = false) => {
+    const included = preview.getByRole("list", { name: "Included files" });
+    const skipped = preview.getByRole("list", { name: "Skipped files" });
+    await expect(included.getByRole("listitem")).toHaveText([
+      `${folderName}/README.md`,
+      `${folderName}/media/example.bin`,
+    ]);
+    await expect(skipped.getByRole("listitem")).toHaveText([
+      `${folderName}/.git/`,
+      `${folderName}/media/.DS_Store`,
+      `${folderName}/node_modules/`,
+    ]);
+    const titleInput = preview.getByLabel("Title", { exact: true });
+    await expect(titleInput).toHaveValue(folderName);
+    const title = `${folderName} ${method} ${crypto.randomUUID()}`;
+    await titleInput.fill(title);
+    if (checkAccessibility) {
+      const accessibility = await new AxeBuilder({ page }).analyze();
+      expect(accessibility.violations).toEqual([]);
+    }
+    const response = page.waitForResponse((result) =>
+      result.url().endsWith("/api/rpc/items/capture")
+    );
+    await preview
+      .getByRole("button", { name: "Save", exact: true })
+      .press("Enter");
+    const result = await response;
+    expect(result.ok()).toBe(true);
+    const saved = responseSchema.parse(await result.json()).json;
+    await expect(preview).toHaveCount(0);
+    await page
+      .getByRole("button", { name: `Open Item: ${title}`, exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toBeVisible();
+    const attachments = saved.content.doc.content.map(({ attrs }) => attrs);
+    expect(
+      attachments.map(({ filename, relativePath }) => ({
+        filename,
+        relativePath,
+      }))
+    ).toEqual([
+      { filename: "README.md", relativePath: `${folderName}/README.md` },
+      {
+        filename: "example.bin",
+        relativePath: `${folderName}/media/example.bin`,
+      },
+    ]);
+    const originals = await Promise.all(
+      attachments.map(async ({ assetId }) => {
+        const url = `/api/assets/${assetId}`;
+        const denied = await request.get(url);
+        expect(denied.status()).toBe(401);
+        const original = await page.request.get(url);
+        expect(original.ok()).toBe(true);
+        return [...(await original.body())];
+      })
+    );
+    expect(originals).toEqual(files.slice(0, 2).map((file) => file.bytes));
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+  };
+
+  await page
+    .getByRole("button", { name: "Import folder or ZIP" })
+    .press("Enter");
+  await preview.getByLabel("Choose folder").setInputFiles(folder);
+  await save("picked folder", true);
+
+  await dropCapturePath(page, folder);
+  await save("dropped folder");
+
+  await dropCapturePath(page, zipPath);
+  await save("dropped ZIP");
+});
+
+test("ZIP capture keeps the preview and rolls back storage when one upload fails", async ({
+  page,
+  request,
+}) => {
+  const { S3_BUCKET: bucket, S3_ENDPOINT: endpoint } = process.env;
+  if (bucket === undefined || endpoint === undefined) {
+    throw new Error("Missing isolated storage fixture");
+  }
+  const failure = new URL("/__test_fail_put?after=1", endpoint).href;
+  const listObjects = async () => {
+    const listing = await request.get(
+      new URL(`${bucket}/?list-type=2`, endpoint).href
+    );
+    expect(listing.ok()).toBe(true);
+    const xml = await listing.text();
+    return [...xml.matchAll(/<Key>(?<key>[^<]+)<\/Key>/gu)].map(
+      (match) => match.groups?.key
+    );
+  };
+  const before = await listObjects();
+  const title = `Original files after retry ${crypto.randomUUID()}`;
+  const files = [
+    { path: "README.md", bytes: [13, 10] },
+    { path: "subdir/backup.bin", bytes: [0, 255] },
+  ];
+  await page
+    .getByRole("button", { name: "Import folder or ZIP" })
+    .press("Enter");
+  const preview = page.getByRole("dialog", { name: "Import folder or ZIP" });
+  await preview.getByLabel("Choose ZIP").setInputFiles({
+    name: "Source.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(await captureZip(files)),
+  });
+  await preview.getByLabel("Title", { exact: true }).fill(title);
+  const included = preview
+    .getByRole("list", { name: "Included files" })
+    .getByRole("listitem");
+  const save = preview.getByRole("button", { name: "Save", exact: true });
+  await expect(included).toHaveText(files.map(({ path }) => path));
+  try {
+    const enabledFailure = await request.put(failure);
+    expect(enabledFailure.ok()).toBe(true);
+    await save.click();
+    await expect(preview.getByRole("alert")).toHaveText(
+      "Unable to save Item. Try again."
+    );
+    expect(await listObjects()).toEqual(before);
+  } finally {
+    const disabledFailure = await request.delete(failure);
+    expect(disabledFailure.ok()).toBe(true);
+  }
+  const inbox = await page.context().newPage();
+  try {
+    await inbox.goto("/inbox");
+    await expect(
+      inbox.getByRole("heading", { name: "Inbox", exact: true })
+    ).toBeVisible();
+    await expect(
+      inbox.getByRole("link", { name: title, exact: true })
+    ).toHaveCount(0);
+    await expect(preview.getByLabel("Title", { exact: true })).toHaveValue(
+      title
+    );
+    await expect(included).toHaveText(files.map(({ path }) => path));
+    await save.click();
+    await expect(preview).toHaveCount(0);
+    await inbox.reload();
+    await expect(
+      inbox.getByRole("link", { name: title, exact: true })
+    ).toHaveCount(1);
+  } finally {
+    await inbox.close();
+  }
 });
 const samples = [
   {

@@ -10,10 +10,11 @@ const failedReads = new Set<string>();
 const objects = new Map<string, ArrayBuffer>();
 
 const putObject = async (request: Request, id: string) => {
+  const bytes = await request.arrayBuffer();
   if (failPut || successfulPutsBeforeFailure === 0) {
     return new Response("Access denied", { status: 403 });
   }
-  objects.set(id, await request.arrayBuffer());
+  objects.set(id, bytes);
   if (successfulPutsBeforeFailure !== undefined) {
     successfulPutsBeforeFailure -= 1;
   }
