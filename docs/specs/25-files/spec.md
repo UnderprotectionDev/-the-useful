@@ -1,6 +1,6 @@
 # Çok Dosyalı İçeriği Özgün Yollarıyla Yeniden Kullanma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

@@ -6,10 +6,10 @@
 
 **Blocked by:** [11B — Ortak Tiptap editörü ve New Item](../../05a-shared-editor/tickets/11b-shared-editor.md), [46 — Klasör veya ZIP ile çok dosyalı Item kaydetme](../../25-files/tickets/46-folder-zip-capture.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Dosya ağacında orijinal adlar ve göreli yollar görünür.
-- [ ] Seçilen uygun metin/kod kopyalanır veya özgün saklanan dosya indirilir.
-- [ ] Harici bağlantı saklanan byte gibi sunulmaz.
+- [x] Dosya ağacında orijinal adlar ve göreli yollar görünür.
+- [x] Seçilen uygun metin/kod kopyalanır veya özgün saklanan dosya indirilir.
+- [x] Harici bağlantı saklanan byte gibi sunulmaz.

@@ -6,9 +6,9 @@
 
 **Blocked by:** [47 — Dosya ağacında gezinme ve tekil dosya kopyalama/indirme](../../25-files/tickets/47-file-tree.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Seçili Item'ın bütün saklanan dosyaları tek ZIP içinde özgün klasör düzeniyle indirilir.
-- [ ] ZIP içindeki yollar ve baytlar saklananlarla eşleşir; ilgisiz Item içeriği dahil olmaz.
+- [x] Seçili Item'ın bütün saklanan dosyaları tek ZIP içinde özgün klasör düzeniyle indirilir.
+- [x] ZIP içindeki yollar ve baytlar saklananlarla eşleşir; ilgisiz Item içeriği dahil olmaz.
