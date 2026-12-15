@@ -1,6 +1,6 @@
 # Ajan Kullanım Rehberliği
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
