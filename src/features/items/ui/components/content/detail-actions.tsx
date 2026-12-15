@@ -36,10 +36,10 @@ export const CopyContent = ({
 
 // Fetching first lets a failed download raise the required error toast;
 // a plain attachment link would fail silently.
-const downloadOriginal = async (assetId: string, filename: string) => {
-  const response = await fetch(`/api/assets/${assetId}`);
+const downloadOriginal = async (path: string, filename: string) => {
+  const response = await fetch(path);
   if (!response.ok) {
-    throw new Error("Download failed");
+    throw new Error("Download failed", { cause: response.status });
   }
   const url = URL.createObjectURL(await response.blob());
   try {
@@ -55,30 +55,37 @@ const downloadOriginal = async (assetId: string, filename: string) => {
   }
 };
 
-export const DownloadContent = ({
-  assetId,
+const Download = ({
+  path,
   filename,
-  label = filename,
+  label,
+  text,
 }: {
-  assetId: string;
+  path: string;
   filename: string;
-  label?: string;
+  label: string;
+  text: string;
 }) => {
   const [downloading, setDownloading] = useState(false);
   return (
     <Button
       variant="outline"
-      aria-label={`Download ${label}`}
+      aria-label={label}
       aria-busy={downloading}
       disabled={downloading}
       focusableWhenDisabled
       onClick={() => {
         setDownloading(true);
         void toast
-          .promise(downloadOriginal(assetId, filename), {
+          .promise(downloadOriginal(path, filename), {
             loading: { title: "Downloading…" },
             success: { title: "Download started" },
-            error: { title: "Download failed. Try again." },
+            error: (error: unknown) => ({
+              title:
+                error instanceof Error && error.cause === 409
+                  ? "Rename conflicting or invalid file paths and try again."
+                  : "Download failed. Try again.",
+            }),
           })
           .catch(() => {
             // The shared toast reports the failed file request.
@@ -89,7 +96,39 @@ export const DownloadContent = ({
       }}
     >
       <DownloadIcon aria-hidden="true" />
-      {downloading ? "Downloading…" : "Download"}
+      {downloading ? "Downloading…" : text}
     </Button>
   );
 };
+
+export const DownloadContent = ({
+  assetId,
+  filename,
+  label = filename,
+}: {
+  assetId: string;
+  filename: string;
+  label?: string;
+}) => (
+  <Download
+    path={`/api/assets/${assetId}`}
+    filename={filename}
+    label={`Download ${label}`}
+    text="Download"
+  />
+);
+
+export const DownloadPackage = ({
+  itemId,
+  title,
+}: {
+  itemId: string;
+  title: string;
+}) => (
+  <Download
+    path={`/api/items/${itemId}/package`}
+    filename={`${title}.zip`}
+    label="Download package"
+    text="Download package"
+  />
+);

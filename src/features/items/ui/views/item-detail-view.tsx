@@ -15,6 +15,7 @@ import {
   isAssetNode,
 } from "@/features/items/content/serialization";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
+import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
@@ -75,6 +76,9 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
     detail.content.doc.content.every(isAssetNode) &&
     files.every(({ attrs }) => Boolean(attrs.relativePath));
+  const packageAction = files.length > 0 && (
+    <DownloadPackage itemId={detail.id} title={detail.title} />
+  );
   return (
     <article className="space-y-6">
       <PageHeader
@@ -126,10 +130,13 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       />
       <PageColumns>
         <div className="min-w-0 space-y-6">
-          {showFileTree && <FileTree files={files} />}
+          {showFileTree && <FileTree files={files} actions={packageAction} />}
           {!filesOnly && (
             <section aria-label="Content" className="space-y-3">
-              <h2 className="text-title font-semibold">Content</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-title font-semibold">Content</h2>
+                {!showFileTree && packageAction}
+              </div>
               <Card className="min-w-0">
                 <CardContent>
                   <DetailContent

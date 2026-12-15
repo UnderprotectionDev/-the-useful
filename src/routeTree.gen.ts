@@ -29,6 +29,7 @@ import { Route as ApiAgentUploadsRouteImport } from './routes/api/agent.uploads'
 import { Route as ApiAssetsAssetIdRouteImport } from './routes/api/assets.$assetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc.$'
+import { Route as ApiItemsItemIdPackageRouteImport } from './routes/api/items.$itemId.package'
 import { Route as ApiAgentItemsItemIdAssetsAssetIdRouteImport } from './routes/api/agent.items.$itemId.assets.$assetId'
 
 const OwnerRouteRoute = OwnerRouteRouteImport.update({
@@ -132,6 +133,11 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiItemsItemIdPackageRoute = ApiItemsItemIdPackageRouteImport.update({
+  id: '/api/items/$itemId/package',
+  path: '/api/items/$itemId/package',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentItemsItemIdAssetsAssetIdRoute =
   ApiAgentItemsItemIdAssetsAssetIdRouteImport.update({
     id: '/api/agent/items/$itemId/assets/$assetId',
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
 export interface FileRoutesByTo {
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
 export interface FileRoutesById {
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
 export interface FileRouteTypes {
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   id:
     | '__root__'
@@ -274,6 +285,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesById: FileRoutesById
 }
@@ -287,6 +299,7 @@ export interface RootRouteChildren {
   ApiAssetsAssetIdRoute: typeof ApiAssetsAssetIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiItemsItemIdPackageRoute: typeof ApiItemsItemIdPackageRoute
   ApiAgentItemsItemIdAssetsAssetIdRoute: typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
 
@@ -432,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/items/$itemId/package': {
+      id: '/api/items/$itemId/package'
+      path: '/api/items/$itemId/package'
+      fullPath: '/api/items/$itemId/package'
+      preLoaderRoute: typeof ApiItemsItemIdPackageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agent/items/$itemId/assets/$assetId': {
       id: '/api/agent/items/$itemId/assets/$assetId'
       path: '/api/agent/items/$itemId/assets/$assetId'
@@ -484,6 +504,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssetsAssetIdRoute: ApiAssetsAssetIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiItemsItemIdPackageRoute: ApiItemsItemIdPackageRoute,
   ApiAgentItemsItemIdAssetsAssetIdRoute: ApiAgentItemsItemIdAssetsAssetIdRoute,
 }
 export const routeTree = rootRouteImport

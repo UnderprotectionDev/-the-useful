@@ -6,7 +6,12 @@ import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
+import {
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from "@zip.js/zip.js";
 import { z } from "zod";
 
 import { test } from "./fixtures/browser";
@@ -1253,6 +1258,315 @@ test("owner uses the file tree to copy selected source and download its original
   ).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+});
+
+test("owner downloads only the selected Item's original files in one ZIP", async ({
+  page,
+  context,
+  baseURL,
+  request,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Örnek package ${crypto.randomUUID()}`;
+  const originals = [
+    {
+      path: "Project/src/örnek.txt",
+      bytes: Buffer.from([255, 254, 32, 0, 13, 0, 10, 0]),
+    },
+    { path: "Project/data/örnek.txt", bytes: Buffer.from([0, 255, 13, 10]) },
+  ];
+  const files = [
+    ...originals,
+    { path: "Project/removed.txt", bytes: Buffer.from("retained file") },
+  ].map(({ path, bytes }) => {
+    const assetId = crypto.randomUUID();
+    const file = new File([bytes], nodePath.posix.basename(path), {
+      type: "application/octet-stream",
+    });
+    return {
+      upload: { assetId, file },
+      node: {
+        type: "file" as const,
+        attrs: {
+          assetId,
+          filename: file.name,
+          size: file.size,
+          mediaType: file.type,
+          relativePath: path,
+        },
+      },
+    };
+  });
+  await owner.items.capture({
+    title: `Unrelated package ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: {
+      kind: "file",
+      file: new File(["unrelated"], "unrelated.txt", { type: "text/plain" }),
+    },
+  });
+  const item = await owner.items.capture({
+    title,
+    collectionIds: [],
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            { type: "blockquote", content: files.map(({ node }) => node) },
+            {
+              type: "linkBlock",
+              attrs: { url: `https://example.com/${crypto.randomUUID()}` },
+            },
+          ],
+        },
+      },
+      files: files.map(({ upload }) => upload),
+    },
+  });
+  const detail = await owner.items.detail({ id: item.id });
+  const currentContent = detail.content.doc.content.map((node) =>
+    node.type === "blockquote"
+      ? { ...node, content: node.content?.slice(0, originals.length) }
+      : node
+  );
+  await owner.items.update({
+    id: item.id,
+    revision: detail.revision,
+    content: {
+      document: {
+        ...detail.content,
+        doc: { ...detail.content.doc, content: currentContent },
+      },
+      files: [],
+    },
+  });
+
+  await page.goto(`/items/${item.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const endpoint = `/api/items/${item.id}/package`;
+  const responsePending = page.waitForResponse((entry) =>
+    entry.url().endsWith(endpoint)
+  );
+  const downloadPending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download package" }).press("Enter");
+  const response = await responsePending;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
+  expect(response.headers()["content-type"]).toBe("application/zip");
+  expect(response.headers()["content-disposition"]).toMatch(/^attachment;/u);
+  const download = await downloadPending;
+  expect(download.suggestedFilename()).toBe(`${title}.zip`);
+  const zip = new ZipReader(
+    new Uint8ArrayReader(await readFile(await download.path()))
+  );
+  try {
+    const entries = await zip.getEntries();
+    expect(entries).toHaveLength(originals.length);
+    expect(entries.map(({ filename }) => filename)).toEqual(
+      expect.arrayContaining(originals.map(({ path }) => path))
+    );
+    await Promise.all(
+      entries.map(async (entry) => {
+        if (entry.directory) {
+          throw new Error("Expected a stored file");
+        }
+        const bytes = await entry.getData(new Uint8ArrayWriter(), {
+          checkCrc32: true,
+        });
+        expect(Buffer.from(bytes)).toEqual(
+          originals.find(({ path }) => path === entry.filename)?.bytes
+        );
+      })
+    );
+  } finally {
+    await zip.close();
+  }
+  const anonymous = await request.get(endpoint);
+  expect(anonymous.status()).toBe(401);
+  await owner.items.trash({ id: item.id });
+  const trashed = await page.request.get(endpoint);
+  expect(trashed.status()).toBe(404);
+});
+
+test("an Archived Item with one unpathed file offers a package beside its inline Content", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const item = await owner.items.capture({
+    title: `Single package ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: {
+      kind: "file",
+      file: new File(["single file\r\n"], "original.txt", {
+        type: "text/plain",
+      }),
+    },
+  });
+  await owner.items.archive({ id: item.id });
+  await page.goto(`/items/${item.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByText("original.txt", { exact: true })
+  ).toBeVisible();
+  const pending = page.waitForEvent("download");
+  await content
+    .getByRole("button", { name: "Download package" })
+    .press("Enter");
+  const download = await pending;
+  const zip = new ZipReader(
+    new Uint8ArrayReader(await readFile(await download.path()))
+  );
+  try {
+    const [entry] = await zip.getEntries();
+    expect(entry?.filename).toBe("original.txt");
+  } finally {
+    await zip.close();
+  }
+});
+
+test("a storage read failure leaves no package to download and the owner can retry", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const item = await owner.items.capture({
+    title: `Package retry ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: ["first", "second"].map((name) => ({
+      kind: "file" as const,
+      relativePath: `src/${name}.txt`,
+      file: new File([`${name} file\r\n`], `${name}.txt`, {
+        type: "text/plain",
+      }),
+    })),
+  });
+  const detail = await owner.items.detail({ id: item.id });
+  const failing = detail.content.doc.content.find(
+    (node) =>
+      node.type === "file" && node.attrs.relativePath === "src/second.txt"
+  );
+  if (failing?.type !== "file") {
+    throw new Error("Missing stored test file");
+  }
+  const failure = new URL("/__test_fail_get", process.env.S3_ENDPOINT);
+  failure.searchParams.set("assetId", failing.attrs.assetId);
+  await page.goto(`/items/${item.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const action = page.getByRole("button", { name: "Download package" });
+  const downloads: string[] = [];
+  page.on("download", (download) => {
+    downloads.push(download.suggestedFilename());
+  });
+  const toggle = await fetch(failure, { method: "PUT" });
+  expect(toggle.ok).toBe(true);
+  try {
+    await action.press("Enter");
+    await expect(page.getByText("Download failed. Try again.")).toBeVisible();
+    await expect(action).toBeEnabled();
+    expect(downloads).toEqual([]);
+  } finally {
+    await fetch(failure, { method: "DELETE" });
+  }
+  const pending = page.waitForEvent("download");
+  await action.press("Enter");
+  const download = await pending;
+  expect(await download.failure()).toBeNull();
+});
+
+test("a package preserves legacy files with colliding names and rejects conflicting explicit paths", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const item = await owner.items.capture({
+    title: `Legacy package paths ${crypto.randomUUID()}`,
+    collectionIds: [],
+    content: [
+      { kind: "file", file: new File(["unpathed"], "same.txt") },
+      {
+        kind: "file",
+        relativePath: "same.txt",
+        file: new File(["explicit"], "same.txt"),
+      },
+      {
+        kind: "file",
+        relativePath: "_files/kept.txt",
+        file: new File(["kept"], "kept.txt"),
+      },
+    ],
+  });
+  await page.goto(`/items/${item.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  const action = page.getByRole("button", { name: "Download package" });
+  const pending = page.waitForEvent("download");
+  await action.press("Enter");
+  const download = await pending;
+  const zip = new ZipReader(
+    new Uint8ArrayReader(await readFile(await download.path()))
+  );
+  try {
+    const files = await zip.getEntries();
+    const entries = await Promise.all(
+      files.map(async (entry) => {
+        if (entry.directory) {
+          throw new Error("Expected a stored file");
+        }
+        return [
+          entry.filename,
+          await entry.getData(new Uint8ArrayWriter(), { checkCrc32: true }),
+        ] as const;
+      })
+    );
+    expect(Object.fromEntries(entries)).toEqual({
+      "same.txt": new TextEncoder().encode("explicit"),
+      "_files/kept.txt": new TextEncoder().encode("kept"),
+      "_files-2/1/same.txt": new TextEncoder().encode("unpathed"),
+    });
+  } finally {
+    await zip.close();
+  }
+
+  const detail = await owner.items.detail({ id: item.id });
+  await owner.items.update({
+    id: item.id,
+    revision: detail.revision,
+    content: {
+      document: {
+        ...detail.content,
+        doc: {
+          ...detail.content.doc,
+          content: detail.content.doc.content.map((node) =>
+            node.type === "file" &&
+            (node.attrs.relativePath === undefined ||
+              node.attrs.relativePath === null)
+              ? {
+                  ...node,
+                  attrs: { ...node.attrs, relativePath: "same.txt/child.txt" },
+                }
+              : node
+          ),
+        },
+      },
+      files: [],
+    },
+  });
+  const endpoint = `/api/items/${item.id}/package`;
+  const responsePending = page.waitForResponse((entry) =>
+    entry.url().endsWith(endpoint)
+  );
+  await action.press("Enter");
+  const response = await responsePending;
+  expect(response.status()).toBe(409);
+  await expect(
+    page.getByText("Rename conflicting or invalid file paths and try again.")
+  ).toBeVisible();
 });
 
 test("owner can download a stored binary file from the tree", async ({

@@ -1,5 +1,6 @@
 import { ChevronRight, FileIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -98,12 +99,21 @@ const FileEntries = ({
   </ul>
 );
 
-export const FileTree = ({ files }: { files: AssetNode[] }) => {
+export const FileTree = ({
+  files,
+  actions,
+}: {
+  files: AssetNode[];
+  actions: ReactNode;
+}) => {
   const [selected, setSelected] = useState<string | null>(null);
   const file = files.find((entry) => fileKey(entry) === selected);
   return (
     <section aria-label="Files" className="min-w-0 space-y-3">
-      <h2 className="text-title font-semibold">Files</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-title font-semibold">Files</h2>
+        {actions}
+      </div>
       <Card>
         <CardContent className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div className="max-h-80 overflow-auto">
