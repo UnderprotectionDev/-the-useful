@@ -57,9 +57,9 @@ test("owner can read the Agent usage guide during setup and reopen it later", as
   await expect(trigger).toBeFocused();
   await expect(setup.getByLabel("Connection credential")).toBeVisible();
   await setup.getByRole("button", { name: "Done" }).click();
+  await expect(setup).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 500 });
-  await page.reload();
   await page.getByRole("button", { name: "Agent usage guide" }).click();
   const failureHeading = guide.getByRole("heading", {
     name: "Handle incomplete results and failures",
