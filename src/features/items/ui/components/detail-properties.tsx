@@ -139,7 +139,7 @@ const StanceDetails = ({
   </section>
 );
 
-const relevantProperties = (detail: ItemDetail) => {
+const visibleProperties = (detail: ItemDetail) => {
   const isReusablePart = detail.itemType === "Reusable Part";
   const showSources =
     detail.sources.length > 0 &&
@@ -162,7 +162,7 @@ export const DetailProperties = ({
   detail: ItemDetail;
   refreshing?: boolean;
 }) => {
-  const { showSources, showUsage, usageScope } = relevantProperties(detail);
+  const { showSources, showUsage, usageScope } = visibleProperties(detail);
   return (
     <>
       <StanceDetails stance={detail.stance} scope={detail.scope} />
