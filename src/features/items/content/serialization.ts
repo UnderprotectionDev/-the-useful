@@ -37,6 +37,9 @@ export const assetNodes = (document: ContentDocument) =>
 export const assetReferences = (document: ContentDocument): AssetAttributes[] =>
   assetNodes(document).map(({ attrs }) => attrs);
 
+export const assetPath = ({ relativePath, filename }: AssetAttributes) =>
+  relativePath ?? filename;
+
 export const containsNodeType = (
   node: ContentNode,
   ...types: ContentNode["type"][]

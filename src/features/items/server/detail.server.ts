@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDatabase } from "@/db/client.server";
 import { item, itemSource, itemVerification } from "@/db/schema/items";
 import { membershipReferences } from "@/features/collections/public.server";
+import { findSkillEntry } from "@/features/items/content/skill-entry";
 import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail, trashedItemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -12,6 +13,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 import { visibleIn } from "./item-record.server";
 import type { ItemVisibility } from "./item-record.server";
 import { relationshipReferences } from "./relationship-record.server";
+import { readSkillMetadata } from "./skill-metadata.server";
 import {
   serializeStoredSource,
   storedSourceFields,
@@ -101,16 +103,30 @@ const readDetail = async (
   );
 };
 
-export const readLibraryItemDetail = async (ownerId: string, id: string) =>
-  await readDetail(ownerId, id, "library");
+export const readLibraryItemDetail = async (ownerId: string, id: string) => {
+  const entry = await readDetail(ownerId, id, "library");
+  const skill =
+    entry.itemType === "Reusable Part" || entry.itemType === null
+      ? findSkillEntry(entry.content)
+      : undefined;
+  return { ...entry, ...(skill && { skill }) };
+};
 
 export const detail = ownerProcedure
   .input(z.object({ id: z.uuid() }))
   .output(itemDetail)
-  .handler(
-    async ({ input: { id }, context }) =>
-      await readLibraryItemDetail(context.owner.id, id)
-  );
+  .handler(async ({ input: { id }, context }) => {
+    const entry = await readLibraryItemDetail(context.owner.id, id);
+    if (!entry.skill) {
+      return entry;
+    }
+    const metadata = await readSkillMetadata(
+      context.owner.id,
+      id,
+      entry.skill.entryAssetId
+    );
+    return { ...entry, skill: { ...entry.skill, ...metadata } };
+  });
 
 export const trashedDetail = ownerProcedure
   .input(z.object({ id: z.uuid() }))

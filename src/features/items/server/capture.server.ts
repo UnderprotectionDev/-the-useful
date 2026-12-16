@@ -21,6 +21,7 @@ import {
   explicitLinks,
   mapContentAssets,
 } from "@/features/items/content/serialization";
+import { findSkillEntry } from "@/features/items/content/skill-entry";
 import {
   assertAllowedAssetReferences,
   contentDocument,
@@ -107,7 +108,9 @@ const publishCapture = async (
       title: input.title,
       content: document,
       notes: input.notes,
-      itemType: input.itemType,
+      itemType:
+        input.itemType ??
+        (findSkillEntry(document) ? "Reusable Part" : undefined),
       stance: input.stance,
       tags: input.tags,
       origin: agent?.origin,

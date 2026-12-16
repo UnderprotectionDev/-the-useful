@@ -878,6 +878,112 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await server.stop(true);
       }
     });
+    test("an Agent with Read can retrieve the complete Skill entry and selected supporting files", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const connection = await owner.agentAccess.create({
+        name: "Read Research Skill",
+        read: true,
+        create: false,
+      });
+      const entryPath = "research/SKILL.md";
+      const guidePath = "research/references/guide.md";
+      const originals = new Map([
+        [
+          entryPath,
+          Buffer.from(
+            "\uFEFF---\r\nname: research\r\ndescription: Review claims.\r\n---\r\nRead references/guide.md.  \r\n"
+          ),
+        ],
+        [
+          guidePath,
+          Buffer.from(
+            `${"Reference line.\r\n".repeat(1200)}\r\nLast line.  \r\n`
+          ),
+        ],
+        ["research/examples/example.bin", Buffer.from([0, 255, 13, 10])],
+      ]);
+      const captured = await owner.items.capture({
+        title: "Research Skill",
+        itemType: "Reusable Part",
+        content: [...originals].map(([relativePath, bytes]) => ({
+          kind: "file" as const,
+          relativePath,
+          file: new File(
+            [Uint8Array.from(bytes)],
+            path.posix.basename(relativePath)
+          ),
+        })),
+        collectionIds: [],
+        sources: [{ project: "Research handbook" }],
+      });
+      await withAgentClient(connection.credential, async (agent, origin) => {
+        const { tools } = await agent.listTools();
+        expect(
+          tools.find(({ name }) => name === "read_item")?.description
+        ).toContain("skill.entryAssetId");
+        const read = async () =>
+          await agent.callTool({
+            name: "read_item",
+            arguments: { id: captured.id },
+          });
+        const result = await read();
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          itemType: "Reusable Part",
+          sources: [{ project: "Research handbook" }],
+          skill: { entryPath },
+        });
+        const manifest = z
+          .object({
+            skill: z.object({ entryAssetId: z.uuid() }),
+            assets: z.array(
+              z.object({
+                assetId: z.uuid(),
+                relativePath: z.string(),
+                downloadPath: z.string(),
+              })
+            ),
+          })
+          .parse(result.structuredContent);
+        const entry = manifest.assets.find(
+          ({ assetId }) => assetId === manifest.skill.entryAssetId
+        );
+        const guide = manifest.assets.find(
+          ({ relativePath }) => relativePath === guidePath
+        );
+        expect(entry?.relativePath).toBe(entryPath);
+        if (!(entry && guide)) {
+          throw new Error(
+            "Expected download paths for the Skill entry and guide"
+          );
+        }
+        const headers = { Authorization: `Bearer ${connection.credential}` };
+        await Promise.all(
+          [entry, guide].map(async ({ downloadPath, relativePath }) => {
+            const expected = originals.get(relativePath);
+            if (!expected) {
+              throw new Error(`Unexpected Skill file ${relativePath}`);
+            }
+            const response = await fetch(new URL(downloadPath, origin), {
+              headers,
+            });
+            expect(response.status).toBe(200);
+            expect(Buffer.from(await response.arrayBuffer())).toEqual(expected);
+          })
+        );
+
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: false,
+          create: true,
+        });
+        expectMcpToolError(await read(), "FORBIDDEN");
+        expect(
+          await fetch(new URL(entry.downloadPath, origin), { headers })
+        ).toHaveProperty("status", 403);
+      });
+    });
     test("an Agent download path streams the same original as the owner and rechecks access on each request", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);

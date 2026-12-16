@@ -1020,6 +1020,134 @@ const captureZip = async (files: { path: string; bytes: number[] }[]) => {
   return await archive.close();
 };
 
+for (const method of ["folder", "ZIP"] as const) {
+  test(`owner can reuse a Skill saved from ${method} and download its original files`, async ({
+    page,
+  }, testInfo) => {
+    const title = `Research Skill ${crypto.randomUUID()}`;
+    const usage = "Use when checking claims against primary sources.";
+    const entry = "research/SKILL.md";
+    const guide = "research/references/guide.md";
+    const originals = [
+      {
+        path: entry,
+        bytes: Buffer.from(
+          "\uFEFF---\r\nname: research\r\ndescription: >-\r\n  Use when checking claims\r\n  against primary sources.\r\nmetadata:\r\n  version: '2.04'\r\n---\r\n\r\n# Start with the source\r\n"
+        ),
+      },
+      {
+        path: guide,
+        bytes: Buffer.from("Record the quotation verbatim.  \r\n"),
+      },
+      {
+        path: "research/assets/example.gif",
+        bytes: Buffer.from(
+          "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+          "base64"
+        ),
+      },
+    ];
+    await page
+      .getByRole("button", { name: "Import folder or ZIP" })
+      .press("Enter");
+    const importDialog = page.getByRole("dialog", {
+      name: "Import folder or ZIP",
+    });
+    if (method === "ZIP") {
+      await importDialog.getByLabel("Choose ZIP").setInputFiles({
+        name: "research.zip",
+        mimeType: "application/zip",
+        buffer: Buffer.from(
+          await captureZip(
+            originals.map(({ path, bytes }) => ({ path, bytes: [...bytes] }))
+          )
+        ),
+      });
+    } else {
+      await Promise.all(
+        originals.map(async ({ path, bytes }) => {
+          const filename = testInfo.outputPath(path);
+          await mkdir(nodePath.dirname(filename), { recursive: true });
+          await writeFile(filename, bytes);
+        })
+      );
+      await importDialog
+        .getByLabel("Choose folder")
+        .setInputFiles(testInfo.outputPath("research"));
+    }
+    await expect(
+      importDialog.getByRole("list", { name: "Included files" })
+    ).toContainText(entry);
+    await importDialog.getByLabel("Title", { exact: true }).fill(title);
+    await importDialog.getByText("Source and Notes", { exact: true }).click();
+    await importDialog.getByRole("button", { name: "Add Source" }).click();
+    await importDialog.getByLabel("Project 1").fill("Research handbook");
+    await importDialog
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: `Open Item: ${title}`, exact: true })
+      .click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(
+      page.getByText("Reusable Part", { exact: true })
+    ).toBeVisible();
+    await expect(page.getByText("Skill", { exact: true })).toBeVisible();
+    await expect(page.getByText(usage, { exact: true })).toBeVisible();
+    await expect(page.getByText("2.04", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Research handbook", { exact: true })
+    ).toBeVisible();
+
+    const image = page
+      .getByRole("region", { name: "Stored preview" })
+      .getByRole("img", { name: "example.gif" });
+    await expect(image).toHaveJSProperty("naturalWidth", 1);
+
+    const tree = page.getByRole("region", { name: "Files", exact: true });
+    const entryRow = tree.getByRole("button", { name: entry, exact: true });
+    await expect(entryRow).toContainText("Entry");
+    await entryRow.press("Enter");
+    const preview = tree.getByRole("region", { name: "Selected file" });
+    await expect(preview).toContainText("# Start with the source");
+    await tree
+      .getByRole("button", { name: "references", exact: true })
+      .press("Enter");
+    await tree.getByRole("button", { name: guide, exact: true }).press("Enter");
+    await expect(preview).toContainText("Record the quotation verbatim.");
+    await expect(page.getByText(usage, { exact: true })).toBeVisible();
+
+    const pending = page.waitForEvent("download");
+    await tree.getByRole("button", { name: "Download package" }).press("Enter");
+    const download = await pending;
+    const zip = new ZipReader(
+      new Uint8ArrayReader(await readFile(await download.path()))
+    );
+    try {
+      const entries = await zip.getEntries();
+      expect(entries.map(({ filename }) => filename)).toEqual(
+        expect.arrayContaining(originals.map(({ path }) => path))
+      );
+      expect(entries).toHaveLength(originals.length);
+      await Promise.all(
+        entries.map(async (file) => {
+          if (file.directory) {
+            throw new Error("Expected an original Skill file");
+          }
+          const bytes = await file.getData(new Uint8ArrayWriter(), {
+            checkCrc32: true,
+          });
+          expect(Buffer.from(bytes)).toEqual(
+            originals.find(({ path }) => path === file.filename)?.bytes
+          );
+        })
+      );
+    } finally {
+      await zip.close();
+    }
+  });
+}
+
 const dropCapturePath = async (page: Page, path: string) => {
   const heading = page.getByRole("heading", { name: "Library", exact: true });
   await expect(heading).toBeVisible();
