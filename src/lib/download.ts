@@ -1,8 +1,8 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
 
-export const downloadOriginal = createClientOnlyFn(
+export const downloadFile = createClientOnlyFn(
   async (path: string, filename: string) => {
-    const { downloadOriginal: download } = await import("./download.client");
+    const { downloadFile: download } = await import("./download.client");
     await download(path, filename);
   }
 );

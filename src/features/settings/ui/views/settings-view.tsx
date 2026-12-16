@@ -10,7 +10,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import { downloadOriginal } from "@/lib/download";
+import { downloadFile } from "@/lib/download";
 
 export const SettingsView = () => {
   const [phase, setPhase] = useState<
@@ -21,7 +21,7 @@ export const SettingsView = () => {
   const startExport = async () => {
     setPhase("preparing");
     try {
-      await downloadOriginal("/api/export", "library-export.zip");
+      await downloadFile("/api/export", "library-export.zip");
       setPhase("started");
     } catch {
       setPhase("failed");

@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { downloadOriginal } from "@/lib/download";
+import { downloadFile } from "@/lib/download";
 
 export const copyOriginal = async (value: string) => {
   await navigator.clipboard.writeText(value);
@@ -60,7 +60,7 @@ const Download = ({
       onClick={() => {
         setDownloading(true);
         void toast
-          .promise(downloadOriginal(path, filename), {
+          .promise(downloadFile(path, filename), {
             loading: { title: "Downloading…" },
             success: { title: "Download started" },
             error: (error: unknown) => ({

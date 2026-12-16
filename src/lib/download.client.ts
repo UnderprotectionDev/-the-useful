@@ -1,6 +1,6 @@
 // Fetching first lets a failed download raise the required error toast;
 // a plain attachment link would fail silently.
-export const downloadOriginal = async (path: string, filename: string) => {
+export const downloadFile = async (path: string, filename: string) => {
   const response = await fetch(path);
   if (!response.ok) {
     throw new Error("Download failed", { cause: response.status });
