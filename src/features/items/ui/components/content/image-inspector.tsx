@@ -11,7 +11,7 @@ import { ImageRegionMarkers } from "./image-regions";
 
 import "yet-another-react-lightbox/styles.css";
 
-interface ImageSize {
+export interface ImageSize {
   width: number;
   height: number;
 }

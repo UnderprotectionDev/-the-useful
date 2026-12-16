@@ -22,7 +22,7 @@ import {
   FileContent,
 } from "@/features/items/ui/components/content/detail-content";
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
-import { ImageCommentItem } from "@/features/items/ui/components/content/stored-image";
+import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
@@ -142,7 +142,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           </div>
         }
       />
-      <ImageCommentItem value={detail}>
+      <RegionCommentItemContext value={detail}>
         <PageColumns>
           <div className="min-w-0 space-y-6">
             {storedPreviews.length > 0 && (
@@ -197,7 +197,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             <DetailProperties detail={detail} refreshing={isFetching} />
           </aside>
         </PageColumns>
-      </ImageCommentItem>
+      </RegionCommentItemContext>
     </article>
   );
 };

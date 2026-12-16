@@ -36,10 +36,11 @@ import type {
 } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
+import type { ImageSize } from "./image-inspector";
 import { ImageRegionMarkers, ImageRegionSelection } from "./image-regions";
 import { InspectImage } from "./inspect-image";
 
-export const ImageCommentItem = createContext<Pick<
+export const RegionCommentItemContext = createContext<Pick<
   ItemDetail,
   "id" | "revision" | "regionComments"
 > | null>(null);
@@ -83,7 +84,7 @@ export const StoredImage = ({
   filename: string;
   alt?: string | null;
 }) => {
-  const item = useContext(ImageCommentItem);
+  const item = useContext(RegionCommentItemContext);
   const comments =
     item?.regionComments.filter((comment) => comment.assetId === assetId) ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -92,9 +93,7 @@ export const StoredImage = ({
     revision: number;
     comment?: RegionComment;
   } | null>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null
-  );
+  const [size, setSize] = useState<ImageSize | null>(null);
   const [failed, setFailed] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const editorTrigger = useRef<{
