@@ -6,11 +6,11 @@
 
 **Blocked by:** [43 — Ajanın el değmemiş kendi Item'ını atomik düzeltmesi](../../22-agent-revise/tickets/43-agent-revise.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Kullanıcı aynı dashboard görselinde iki ayrı dikdörtgen seçip kişisel yorum ekler ve birini düzenler.
-- [ ] Asıl görsel baytları değişmez; tam görsele otomatik Stance atanmaz.
-- [ ] MCP her yorumu doğru görsel kimliği ve bölge ile döndürür.
-- [ ] Ajanın yorum oluşturma/düzenleme isteği reddedilir; kullanıcı değişikliği ilgili ajan yazma kilidini korur.
+- [x] Kullanıcı aynı dashboard görselinde iki ayrı dikdörtgen seçip kişisel yorum ekler ve birini düzenler.
+- [x] Asıl görsel baytları değişmez; tam görsele otomatik Stance atanmaz.
+- [x] MCP her yorumu doğru görsel kimliği ve bölge ile döndürür.
+- [x] Ajanın yorum oluşturma/düzenleme isteği reddedilir; kullanıcı değişikliği ilgili ajan yazma kilidini korur.

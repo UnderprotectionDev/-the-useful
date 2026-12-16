@@ -1,0 +1,143 @@
+import { ORPCError } from "@orpc/server";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+
+import { getDatabase } from "@/db/client.server";
+import type { DatabaseTransaction } from "@/db/client.server";
+import { item, itemAsset, itemRegionComment } from "@/db/schema/items";
+import { hasValidatedImageMetadata } from "@/features/assets/public.server";
+import { assetNodes } from "@/features/items/content/serialization";
+import { itemDetail, regionComment } from "@/features/items/schemas";
+import type { ContentDocument } from "@/features/items/schemas";
+import { ownerProcedure } from "@/server/access/owner-procedure.server";
+
+import { findCurrentItemAsset } from "./content-asset-records.server";
+import { checkRevision, recordOwnerItemChange } from "./item-record.server";
+
+const currentImageIds = (content: ContentDocument) =>
+  assetNodes(content).flatMap(({ type, attrs }) =>
+    type === "image" ? [attrs.assetId] : []
+  );
+
+const commentFields = {
+  id: itemRegionComment.id,
+  assetId: itemRegionComment.assetId,
+  text: itemRegionComment.text,
+  x: itemRegionComment.x,
+  y: itemRegionComment.y,
+  width: itemRegionComment.width,
+  height: itemRegionComment.height,
+};
+
+const asRegionComment = ({
+  id,
+  assetId,
+  text,
+  ...region
+}: Pick<
+  typeof itemRegionComment.$inferSelect,
+  keyof typeof commentFields
+>) => ({ id, assetId, text, region });
+
+export const readRegionComments = async (
+  tx: DatabaseTransaction,
+  itemId: string,
+  content: ContentDocument
+) => {
+  const imageIds = currentImageIds(content);
+  if (imageIds.length === 0) {
+    return [];
+  }
+  const comments = await tx
+    .select(commentFields)
+    .from(itemRegionComment)
+    .innerJoin(
+      itemAsset,
+      and(
+        eq(itemAsset.itemId, itemRegionComment.itemId),
+        eq(itemAsset.assetId, itemRegionComment.assetId)
+      )
+    )
+    .where(
+      and(
+        eq(itemRegionComment.itemId, itemId),
+        inArray(itemRegionComment.assetId, imageIds)
+      )
+    )
+    .orderBy(itemRegionComment.createdRevision);
+  return comments.map(asRegionComment);
+};
+
+export const saveRegionComment = ownerProcedure
+  .input(
+    z.strictObject({
+      itemId: z.uuid(),
+      assetId: regionComment.shape.assetId,
+      revision: itemDetail.shape.revision,
+      commentId: regionComment.shape.id.optional(),
+      region: regionComment.shape.region,
+      text: regionComment.shape.text,
+    })
+  )
+  .output(regionComment)
+  .handler(async ({ input, context }) => {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const ownerId = context.owner.id;
+    const { itemId, assetId, revision, commentId, region, text } = input;
+    return await db.transaction(async (tx) => {
+      const [entry] = await tx
+        .select({
+          revision: item.revision,
+          lifecycle: item.lifecycle,
+          content: item.content,
+        })
+        .from(item)
+        .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)))
+        .for("update");
+      const current = checkRevision(entry, revision);
+      const image = await findCurrentItemAsset(ownerId, itemId, assetId, tx);
+      if (
+        !image ||
+        !hasValidatedImageMetadata(image) ||
+        !currentImageIds(current.content).includes(assetId)
+      ) {
+        throw new ORPCError("NOT_FOUND", {
+          message: "Image not found on this Item.",
+        });
+      }
+      const values = { ...region, text };
+      const [saved] =
+        commentId === undefined
+          ? await tx
+              .insert(itemRegionComment)
+              .values({
+                ...values,
+                itemId,
+                assetId,
+                id: crypto.randomUUID(),
+                createdRevision: revision + 1,
+              })
+              .returning(commentFields)
+          : await tx
+              .update(itemRegionComment)
+              .set(values)
+              .where(
+                and(
+                  eq(itemRegionComment.id, commentId),
+                  eq(itemRegionComment.itemId, itemId),
+                  eq(itemRegionComment.assetId, assetId)
+                )
+              )
+              .returning(commentFields);
+      if (!saved) {
+        throw new ORPCError("NOT_FOUND", {
+          message: "Comment not found on this image.",
+        });
+      }
+      await recordOwnerItemChange(tx, ownerId, itemId);
+      return asRegionComment(saved);
+    });
+  });

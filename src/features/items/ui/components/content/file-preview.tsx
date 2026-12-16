@@ -8,7 +8,8 @@ import { isTextMediaType } from "@/features/assets/public";
 import type { ContentNode } from "@/features/items/content/schema";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
-import { HighlightedCode, StoredImage } from "./detail-content";
+import { HighlightedCode } from "./detail-content";
+import { StoredImage } from "./stored-image";
 
 const loadText = createClientOnlyFn(
   async (assetId: string, signal: AbortSignal) => {

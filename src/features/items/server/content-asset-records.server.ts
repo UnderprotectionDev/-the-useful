@@ -1,7 +1,45 @@
 import { and, eq, inArray } from "drizzle-orm";
 
+import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import { itemAsset, itemRetainedAsset } from "@/db/schema/items";
+import { asset } from "@/db/schema/assets";
+import { item, itemAsset, itemRetainedAsset } from "@/db/schema/items";
+
+import { visibleIn } from "./item-record.server";
+
+export const findCurrentItemAsset = async (
+  ownerId: string,
+  itemId: string,
+  assetId: string,
+  tx?: DatabaseTransaction
+) => {
+  const db = tx ?? getDatabase();
+  if (!db) {
+    throw new Error("Library database is unavailable.");
+  }
+  const [entry] = await db
+    .select({
+      id: asset.id,
+      itemId: item.id,
+      filename: asset.filename,
+      mediaType: asset.mediaType,
+      width: asset.width,
+      height: asset.height,
+    })
+    .from(itemAsset)
+    .innerJoin(item, eq(item.id, itemAsset.itemId))
+    .innerJoin(asset, eq(asset.id, itemAsset.assetId))
+    .where(
+      and(
+        eq(item.id, itemId),
+        eq(item.ownerId, ownerId),
+        visibleIn("library"),
+        eq(asset.id, assetId),
+        eq(asset.ownerId, ownerId)
+      )
+    );
+  return entry;
+};
 
 export const currentItemAssets = async (
   tx: DatabaseTransaction,

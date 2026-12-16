@@ -15,6 +15,7 @@ import {
   pendingDeletionCleanup,
   retryDeletionCleanup,
 } from "./server/permanent-delete.server";
+import { saveRegionComment } from "./server/region-comments.server";
 import {
   addRelationship,
   relationshipTargets,
@@ -25,6 +26,7 @@ import { setValidity } from "./server/verification.server";
 
 export const items = {
   update,
+  saveRegionComment,
   setValidity,
   ...captureProcedures,
   detail,

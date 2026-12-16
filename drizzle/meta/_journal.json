@@ -148,6 +148,13 @@
       "when": 1797243020820,
       "tag": "0020_agent_item_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797407788034,
+      "tag": "0021_item_region_comments",
+      "breakpoints": true
     }
   ]
 }

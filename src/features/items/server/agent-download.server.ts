@@ -9,7 +9,7 @@ import {
   startStoredFileStream,
 } from "@/server/storage/storage.server";
 
-import { findCurrentItemAsset } from "./agent-asset.server";
+import { findCurrentItemAsset } from "./content-asset-records.server";
 
 const downloadParams = z.object({ itemId: z.uuid(), assetId: z.uuid() });
 const operation = "agent_download";

@@ -9,10 +9,8 @@ import {
 import { logger } from "@/server/logger.server";
 import { findStoredFile } from "@/server/storage/storage.server";
 
-import {
-  agentAssetDownloadPath,
-  findCurrentItemAsset,
-} from "./agent-asset.server";
+import { agentAssetDownloadPath } from "./agent-asset.server";
+import { findCurrentItemAsset } from "./content-asset-records.server";
 
 const inlineImageLimit = 1024 * 1024;
 const inlineImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);

@@ -4,7 +4,7 @@ import { textEncodingOf } from "@/features/assets/public";
 import { logger } from "@/server/logger.server";
 import { readStoredFilePrefix } from "@/server/storage/storage.server";
 
-import { findCurrentItemAsset } from "./agent-asset.server";
+import { findCurrentItemAsset } from "./content-asset-records.server";
 
 const frontmatterLimit = 16 * 1024;
 const frontmatter =

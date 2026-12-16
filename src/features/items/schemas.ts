@@ -279,6 +279,35 @@ export const capturedItem = z.object({
 
 export type CapturedItem = z.infer<typeof capturedItem>;
 
+const imageFraction = z.number().min(0).max(1);
+export const imageRegion = z
+  .strictObject({
+    x: imageFraction,
+    y: imageFraction,
+    width: imageFraction.positive(),
+    height: imageFraction.positive(),
+  })
+  .refine(
+    ({ x, y, width, height }) => x + width <= 1 && y + height <= 1,
+    "Select a rectangle inside the image."
+  );
+export type ImageRegion = z.infer<typeof imageRegion>;
+
+export const regionCommentTextLimit = 4000;
+export const regionCommentText = z
+  .string()
+  .trim()
+  .min(1, "Enter a comment.")
+  .max(regionCommentTextLimit)
+  .refine((text) => !text.includes("\0"), "Enter valid comment text.");
+export const regionComment = z.object({
+  id: z.uuid(),
+  assetId: z.uuid(),
+  region: imageRegion,
+  text: regionCommentText,
+});
+export type RegionComment = z.infer<typeof regionComment>;
+
 const recordedVerification = verificationEvidence
   .extend({
     origin,
@@ -301,6 +330,7 @@ export const itemDetail = capturedItem
   })
   .extend({
     content: contentDocumentShape,
+    regionComments: regionComment.array(),
     skill: z
       .object({
         entryAssetId: z.uuid(),

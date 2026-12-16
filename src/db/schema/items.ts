@@ -3,6 +3,7 @@ import type { SQLWrapper } from "drizzle-orm";
 import {
   check,
   date,
+  doublePrecision,
   index,
   integer,
   bigint,
@@ -169,6 +170,36 @@ export const itemRetainedAsset = pgTable(
       .references(() => asset.id),
   },
   (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
+);
+
+export const itemRegionComment = pgTable(
+  "item_region_comment",
+  {
+    id: uuid().primaryKey(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => asset.id),
+    x: doublePrecision().notNull(),
+    y: doublePrecision().notNull(),
+    width: doublePrecision().notNull(),
+    height: doublePrecision().notNull(),
+    text: text().notNull(),
+    createdRevision: bigint("created_revision", { mode: "number" }).notNull(),
+  },
+  (table) => [
+    index("item_region_comment_item_idx").on(
+      table.itemId,
+      table.createdRevision
+    ),
+    check(
+      "item_region_comment_bounds",
+      sql`${table.x} >= 0 AND ${table.y} >= 0 AND ${table.width} > 0 AND ${table.height} > 0
+        AND ${table.x} + ${table.width} <= 1 AND ${table.y} + ${table.height} <= 1`
+    ),
+  ]
 );
 export const sourceSearchDocument = (table: {
   url: SQLWrapper;
