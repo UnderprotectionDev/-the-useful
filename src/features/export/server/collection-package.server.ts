@@ -33,6 +33,9 @@ const notFound = () =>
     headers: exportHeaders,
   });
 
+const unauthorized = () =>
+  new Response("Unauthorized", { status: 401, headers: exportHeaders });
+
 const compare = (a: string, b: string) => a.localeCompare(b);
 
 const groupBy = <T, K>(entries: T[], key: (entry: T) => K) => {
@@ -100,6 +103,8 @@ const planFolders = (records: ExportRecords, rootId: string) => {
   const root = records.collections.find(({ id }) => id === rootId);
   return root ? { root: planFolder(root, ""), itemPaths } : null;
 };
+
+type PackagePlan = NonNullable<ReturnType<typeof planFolders>>;
 
 const flatten = (
   folder: Folder,
@@ -182,7 +187,7 @@ const packageMarkdown = function* packageMarkdown(
 // each Collection folder's README and every copy of an Item.
 const packageManifest = (
   records: ExportRecords,
-  plan: NonNullable<ReturnType<typeof planFolders>>,
+  plan: PackagePlan,
   includeArchived: boolean
 ) => {
   const readmePaths = new Map(
@@ -212,10 +217,7 @@ export const downloadCollectionPackage = async (
   try {
     const owner = await getOwner(request.headers);
     if (!owner) {
-      return new Response("Unauthorized", {
-        status: 401,
-        headers: exportHeaders,
-      });
+      return unauthorized();
     }
     const params = collectionParams.safeParse({ collectionId });
     if (!params.success) {
