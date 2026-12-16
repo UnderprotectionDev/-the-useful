@@ -226,7 +226,7 @@ Aşağıdaki MVP gereksinimlerinde temel araçlar mevcut olsa da uygulama sözle
 - `{{name}}` ve `{{name:default}}` biçimleri kullanılır. Adlar harf veya alt çizgiyle başlar. Harf, rakam, alt çizgi ve tire içerebilir. Sözcükleri tek boşluk ayırabilir. Adlar büyük/küçük harfe duyarlıdır. Varsayılan boş olabilir ve süslü ayraç veya satır sonu içermediği sürece aynen kullanılır. `\{{name}}` gibi geçerli bir belirtecin önündeki ters eğik çizgi, doldurulan çıktıda kaldırılır ve belirteç düz metin olarak kalır. Geçersiz belirteçler olduğu gibi kalır.
 - Hızlı yakalamada geçerli değişkenler, sözcük ve son noktalama işaretlerine dayalı kod tahmininden önceliklidir. Kod çitleri, shebang ve açık atama veya import/export sözdizimi kod olarak tanınır. Palette hızlı Copy, değişkenleri ortak ayrıştırıcıyla tanır ve düz metindeki kaçışlı veya geçersiz belirteçleri özgün biçiminde kopyalar.
 - Her hedefte aynı ad tek alan üretir ve tüm tekrarları aynı değerle doldurur. İlk açık varsayılan geçerlidir. Boş veya yalnız whitespace içeren giriş varsa varsayılanı kullanır. Varsayılanı olmayan bir alan boşken doldurulan çıktının kopyalanması kapalıdır. Girilen değerler aynen yerleştirilir ve yeniden ayrıştırılmaz.
-- Değerler formun geçici React durumundadır. Doldurma ve kopyalama sırasında özgün Content ve Item Revision korunur. MCP özgün Content'i, hedef metnini ve değişkenleri varsa varsayılanlarıyla döndürür.
+- Değerler TanStack Form taslağında tutulur. Doldurma ve kopyalama sırasında özgün Content ve Item Revision korunur. MCP özgün Content'i, hedef metnini ve değişkenleri varsa varsayılanlarıyla döndürür.
 
 ## Doğrulama ve açık kararlar
 

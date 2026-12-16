@@ -14,6 +14,7 @@ import {
   assetNodes,
   isAssetNode,
 } from "@/features/items/content/serialization";
+import { templateTitle } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
@@ -147,10 +148,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         <PageColumns>
           <div className="min-w-0 space-y-6">
             {detail.templates?.map((target) => {
-              const title =
-                target.blockIndex === null
-                  ? "Fill template"
-                  : `Fill template · Text ${target.blockIndex + 1}`;
+              const title = templateTitle(target.blockIndex);
               return (
                 <section
                   key={`${detail.revision}:${target.blockIndex}`}

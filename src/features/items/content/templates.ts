@@ -20,6 +20,11 @@ export const templateTarget = z.object({
 
 export type TemplateTarget = z.infer<typeof templateTarget>;
 
+export const templateTitle = (blockIndex: number | null) =>
+  blockIndex === null
+    ? "Fill template"
+    : `Fill template · Text ${blockIndex + 1}`;
+
 const unescapedVariables = function* unescapedVariables(
   source: string
 ): Generator<TemplateVariable> {

@@ -1,3 +1,4 @@
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useHydrated } from "@tanstack/react-router";
 import { CopyIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -10,6 +11,8 @@ import { fillTemplate } from "@/features/items/content/templates";
 import type { TemplateTarget } from "@/features/items/content/templates";
 import { copyOriginal } from "@/features/items/ui/components/content/detail-actions";
 
+const noEntries: Record<string, string> = {};
+
 export const TemplateFillForm = ({
   target,
   autoFocus = false,
@@ -21,39 +24,58 @@ export const TemplateFillForm = ({
 }) => {
   const hydrated = useHydrated();
   const id = useId();
-  const [entries, setEntries] = useState(() => new Map<string, string>());
   const [copyFailed, setCopyFailed] = useState(false);
-  const { complete, output } = fillTemplate(target, entries);
+  const form = useForm({
+    defaultValues: noEntries,
+    onSubmit: async ({ value }) => {
+      const { complete, output } = fillTemplate(
+        target,
+        new Map(Object.entries(value))
+      );
+      if (!complete) {
+        return;
+      }
+      setCopyFailed(false);
+      try {
+        await copyOriginal(output);
+        onCopied?.();
+      } catch {
+        setCopyFailed(true);
+      }
+    },
+  });
+  const values = useSelector(form.store, (state) => state.values);
+  const { complete, output } = fillTemplate(
+    target,
+    new Map(Object.entries(values))
+  );
   return (
     <form
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (complete) {
-          setCopyFailed(false);
-          void copyOriginal(output)
-            .then(onCopied)
-            .catch(() => {
-              setCopyFailed(true);
-            });
-        }
+        void form.handleSubmit();
       }}
     >
       {target.variables.map(({ name, defaultValue }, index) => (
-        <Field key={name}>
-          <FieldLabel htmlFor={`${id}-${index}`}>{name}</FieldLabel>
-          <Input
-            id={`${id}-${index}`}
-            autoFocus={autoFocus && index === 0}
-            disabled={!hydrated}
-            required={defaultValue === undefined}
-            placeholder={defaultValue ?? "Required"}
-            value={entries.get(name) ?? ""}
-            onChange={({ currentTarget: { value } }) => {
-              setEntries((previous) => new Map(previous).set(name, value));
-            }}
-          />
-        </Field>
+        <form.Field key={name} name={name}>
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor={`${id}-${index}`}>{name}</FieldLabel>
+              <Input
+                id={`${id}-${index}`}
+                autoFocus={autoFocus && index === 0}
+                disabled={!hydrated}
+                required={defaultValue === undefined}
+                placeholder={defaultValue ?? "Required"}
+                value={field.state.value}
+                onChange={({ currentTarget: { value } }) => {
+                  field.handleChange(value);
+                }}
+              />
+            </Field>
+          )}
+        </form.Field>
       ))}
       <Field>
         <FieldLabel htmlFor={`${id}-output`}>Filled output</FieldLabel>

@@ -12,6 +12,7 @@ import {
   DownloadContent,
   quickCopyBlocks,
   TemplateFillForm,
+  templateTitle,
 } from "@/features/items/public";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -148,7 +149,12 @@ export const PaletteItemActions = ({
       <p role="alert">This template is no longer available.</p>
     );
   }
-  const blocks = loading ? [] : quickCopyBlocks(result.data.content);
+  const blocks = loading
+    ? []
+    : quickCopyBlocks(
+        result.data.content,
+        result.data.itemType === "Reusable Part"
+      );
   const assets = loading ? [] : assetNodes(result.data.content);
   const templates = loading ? [] : (result.data.templates ?? []);
   // Keep the loading button in the first action's slot so it retains focus
@@ -164,10 +170,7 @@ export const PaletteItemActions = ({
         ...templates.map(({ blockIndex: index }) => ({
           type: "fill" as const,
           blockIndex: index,
-          label:
-            index === null
-              ? "Fill template"
-              : `Fill template · Text ${index + 1}`,
+          label: templateTitle(index),
         })),
       ];
   return (

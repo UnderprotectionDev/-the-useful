@@ -10,6 +10,7 @@ export { useInvalidateItemLifecycle } from "./hooks/use-invalidate-item-lifecycl
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
 export { quickCopyBlocks } from "./content/quick-copy";
+export { templateTitle } from "./content/templates";
 export { assetNodes } from "./content/serialization";
 export {
   copyOriginal,
