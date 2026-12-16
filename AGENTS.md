@@ -8,6 +8,7 @@
 - Collection hierarchy, Item state or Agent write permissions: read the matching [ADR](docs/adr/) before changes.
 - Architecture, module boundaries, file placement and test layout: follow [Structure](structure.md).
 - Domain terminology: use [Glossary](GLOSSARY.md) terms and English UI copy.
+- ui-sdk: use it to complement shadcn/Base UI within the [ui-sdk usage boundary](docs/TECH-STACK.md#ui-ve-editör); the boundary and project rules override upstream skill guidance. Before use, read `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` and `node_modules/@ui-sdk/react/docs/llms.txt`. For custom primitives, also search the relevant headings in `node_modules/@ui-sdk/react/docs/core.md` and read `rendering.md` there.
 - TanStack, Ultracite or other Intent-enabled integrations: run `bun run intent list` and load applicable skills via `bun run intent load <package>#<skill>`. Verify dependency APIs against locked versions.
 
 ## Implementation
