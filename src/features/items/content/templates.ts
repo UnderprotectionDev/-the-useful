@@ -5,6 +5,9 @@ import { originalText } from "./serialization";
 
 const token =
   /(?<!\{)(?<escape>\\)?(?<literal>\{\{(?<name>[\p{L}_][\p{L}\p{N}_-]*(?: [\p{L}\p{N}_-]+)*)(?::(?<defaultValue>[^{}\r\n]*))?\}\})(?!\})/gu;
+const trailingToken = new RegExp(`${token.source}$`, "u");
+
+export const endsInTemplateToken = (text: string) => trailingToken.test(text);
 
 const templateVariable = z.object({
   name: z.string().min(1),

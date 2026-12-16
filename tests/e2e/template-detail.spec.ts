@@ -17,6 +17,36 @@ test.beforeEach(async ({ context }) => {
 const readClipboard = async (page: Page) =>
   await page.evaluate(async () => await navigator.clipboard.readText());
 
+test("the owner can fill a prompt pasted into quick capture that ends in a variable", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await ownerClient(context, baseURL);
+  const source = "Write a brief for {{product}}";
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  await page.evaluate(async (text) => {
+    await navigator.clipboard.writeText(text);
+  }, source);
+  await page.keyboard.press("ControlOrMeta+V");
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByText("Optional properties", { exact: true }).click();
+  await capture.getByLabel("Item type").selectOption("Reusable Part");
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${source}` }).click();
+
+  const form = page.getByRole("region", { name: "Fill template", exact: true });
+  await expect(form).toBeVisible();
+  await form
+    .getByRole("textbox", { name: "product", exact: true })
+    .fill("Notes");
+  await form.getByRole("button", { name: "Copy filled text" }).click();
+  await expect
+    .poll(async () => await readClipboard(page))
+    .toBe("Write a brief for Notes");
+});
+
 test("the owner fills a Reusable Part document and copies it without editing its source", async ({
   page,
   context,
