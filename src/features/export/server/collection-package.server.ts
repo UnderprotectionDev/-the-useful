@@ -31,7 +31,12 @@ const compare = (a: string, b: string) => a.localeCompare(b);
 const groupBy = <T, K>(entries: T[], key: (entry: T) => K) => {
   const groups = new Map<K, T[]>();
   for (const entry of entries) {
-    groups.set(key(entry), [...(groups.get(key(entry)) ?? []), entry]);
+    const group = groups.get(key(entry));
+    if (group) {
+      group.push(entry);
+    } else {
+      groups.set(key(entry), [entry]);
+    }
   }
   return groups;
 };
@@ -78,10 +83,9 @@ const planFolders = (records: ExportRecords, rootId: string) => {
       )
       .map((entry) => {
         const name = names(packageEntryName(entry.title), ".md");
-        itemPaths.set(entry.id, [
-          ...(itemPaths.get(entry.id) ?? []),
-          `${path}${name}`,
-        ]);
+        const paths = itemPaths.get(entry.id) ?? [];
+        paths.push(`${path}${name}`);
+        itemPaths.set(entry.id, paths);
         return { name, entry };
       });
     return { collection, path, subfolders, files };
