@@ -1212,6 +1212,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(await fetch(address, { headers })).toHaveProperty("status", 404);
       } finally {
         await fetch(failures, { method: "DELETE" });
+        await fixture.storage.write(image.assetId, legacyImageBytes);
         await client.close();
         await server.stop(true);
       }

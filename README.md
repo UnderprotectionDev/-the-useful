@@ -134,3 +134,5 @@ With both changes, the client build measured 1,007,499 gzip bytes of JS and CSS.
 Spec 29 adds the shared template form to Item Detail and Command Palette. The template branch measured 1,004,887 gzip bytes before merging the Paper Account screens.
 
 With the Paper Account screens and the template form, the client build measured 1,009,077 gzip bytes of JS and CSS. The total JS/CSS budget is 986 KiB (1,009,664 bytes).
+
+Ticket 54 adds Settings and the Library export action. ZIP generation and Markdown rendering run on the server. The client build measured 1,011,549 gzip bytes of JS and CSS. The total budget is 989 KiB (1,012,736 bytes).

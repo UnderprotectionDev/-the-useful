@@ -50,6 +50,27 @@ export const assetNodes = (document: ContentDocument) =>
 export const assetReferences = (document: ContentDocument): AssetAttributes[] =>
   assetNodes(document).map(({ attrs }) => attrs);
 
+export const contentFilePresentation = (
+  document: ContentDocument,
+  reusablePart: boolean,
+  attributedBlocks: number
+) => {
+  const files = assetNodes(document);
+  const filesOnly =
+    files.length > 0 &&
+    attributedBlocks === 0 &&
+    document.doc.content.every(isAssetNode) &&
+    files.every(({ attrs }) => Boolean(attrs.relativePath));
+  return {
+    files,
+    filesOnly,
+    storedPreviews:
+      filesOnly && reusablePart
+        ? files.filter(({ type }) => type === "image")
+        : [],
+  };
+};
+
 export const assetPath = ({ relativePath, filename }: AssetAttributes) =>
   relativePath ?? filename;
 
