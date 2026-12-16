@@ -1,6 +1,6 @@
 # Görsele Bölge Yorumu Ekleme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

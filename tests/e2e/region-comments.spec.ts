@@ -88,10 +88,15 @@ test("the owner can add and edit two regions across an original dashboard image"
   await expect(second).toBeVisible();
 
   await first.click();
-  await content.getByRole("button", { name: "Edit comment" }).click();
-  await content
-    .getByRole("textbox", { name: "Comment" })
-    .fill("Group totals at the top");
+  const edit = content.getByRole("button", { name: "Edit comment" });
+  await edit.evaluate((button) => {
+    button.scrollIntoView({ block: "end" });
+  });
+  await edit.press("Enter");
+  const comment = content.getByRole("textbox", { name: "Comment" });
+  await expect(comment).toBeFocused();
+  await expect(comment).toBeInViewport();
+  await comment.fill("Group totals at the top");
   await content.getByRole("spinbutton", { name: "Width" }).fill("35");
   await content.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -99,6 +104,7 @@ test("the owner can add and edit two regions across an original dashboard image"
     name: /Group totals at the top/u,
   });
   await expect(edited).toBeVisible();
+  await expect(edit).toBeFocused();
   await page.reload();
   await expect(edited).toBeVisible();
   await expect(second).toBeVisible();

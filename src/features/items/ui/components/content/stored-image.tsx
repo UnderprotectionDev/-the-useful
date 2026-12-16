@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { MouseEvent } from "react";
 import { z } from "zod";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -96,7 +97,10 @@ export const StoredImage = ({
   );
   const [failed, setFailed] = useState(false);
   const [inspecting, setInspecting] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
+  const editorTrigger = useRef<{
+    button: HTMLButtonElement;
+    pointer: boolean;
+  }>(null);
   const fieldId = useId();
   const recordImageSize = useCallback((image: HTMLImageElement | null) => {
     if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
@@ -104,7 +108,7 @@ export const StoredImage = ({
     }
   }, []);
   const focusComment = useCallback((input: HTMLTextAreaElement | null) => {
-    input?.focus({ preventScroll: true });
+    input?.focus({ preventScroll: editorTrigger.current?.pointer });
   }, []);
   const queryClient = useQueryClient();
   const mutation = useMutation(
@@ -118,7 +122,7 @@ export const StoredImage = ({
   );
   const closeEditor = () => {
     setDraft(null);
-    requestAnimationFrame(() => addButton.current?.focus());
+    requestAnimationFrame(() => editorTrigger.current?.button.focus());
   };
   const form = useForm({
     defaultValues: draftValues(draft?.comment),
@@ -145,8 +149,15 @@ export const StoredImage = ({
       closeEditor();
     },
   });
-  const openEditor = (comment?: RegionComment) => {
+  const openEditor = (
+    event: MouseEvent<HTMLButtonElement>,
+    comment?: RegionComment
+  ) => {
     if (item !== null) {
+      editorTrigger.current = {
+        button: event.currentTarget,
+        pointer: event.detail !== 0,
+      };
       mutation.reset();
       form.reset(draftValues(comment));
       setDraft({ revision: item.revision, comment });
@@ -204,11 +215,10 @@ export const StoredImage = ({
             </Button>
             {item !== null && (
               <Button
-                ref={addButton}
                 variant="outline"
                 disabled={size === null || draft !== null}
-                onClick={() => {
-                  openEditor();
+                onClick={(event) => {
+                  openEditor(event);
                 }}
               >
                 Add comment
@@ -218,8 +228,8 @@ export const StoredImage = ({
               <Button
                 variant="outline"
                 disabled={draft !== null}
-                onClick={() => {
-                  openEditor(selected);
+                onClick={(event) => {
+                  openEditor(event, selected);
                 }}
               >
                 Edit comment

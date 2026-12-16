@@ -125,4 +125,4 @@ Ticket 45 shows the Agent usage guide in the existing shadcn Dialog and shares i
 
 Spec 25 loads the ZIP reader on demand for import, reuses the shared file preview and download controls, and writes packages on the server. The client build measured 998,550 gzip bytes. The total asset budget is 976 KiB (999,424 bytes).
 
-Spec 28 adds Region comment drawing and editing to stored images and reuses the existing image inspector to show regions during zoom. The client build measured 1,003,049 gzip bytes. The total asset budget is 980 KiB (1,003,520 bytes).
+Spec 28 adds Region comment drawing and editing to stored images and reuses the existing image inspector to show regions during zoom. The client build measured 1,003,061 gzip bytes. The total asset budget is 980 KiB (1,003,520 bytes).
