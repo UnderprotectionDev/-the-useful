@@ -1,6 +1,6 @@
 # Skill Dosyalarını İnceleme ve Yeniden Kullanma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
