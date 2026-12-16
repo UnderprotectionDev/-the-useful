@@ -22,6 +22,7 @@ import {
   FileContent,
 } from "@/features/items/ui/components/content/detail-content";
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
+import { ImageCommentItem } from "@/features/items/ui/components/content/stored-image";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
@@ -141,60 +142,62 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           </div>
         }
       />
-      <PageColumns>
-        <div className="min-w-0 space-y-6">
-          {storedPreviews.length > 0 && (
-            <section aria-label="Stored preview" className="space-y-3">
-              <h2 className="text-title font-semibold">Stored preview</h2>
-              {storedPreviews.map((image, index) => (
-                <FileContent
-                  key={`${image.attrs.assetId}:${index}`}
-                  node={image}
-                />
-              ))}
-            </section>
-          )}
-          {showFileTree && (
-            <FileTree
-              files={files}
-              entryPath={detail.skill?.entryPath}
-              actions={
-                <DownloadPackage itemId={detail.id} title={detail.title} />
-              }
-            />
-          )}
-          {!filesOnly && (
-            <section aria-label="Content" className="space-y-3">
-              <h2 className="text-title font-semibold">Content</h2>
-              <Card className="min-w-0">
-                <CardContent>
-                  <DetailContent
-                    document={detail.content}
-                    contribution={detail.agentContributions}
+      <ImageCommentItem value={detail}>
+        <PageColumns>
+          <div className="min-w-0 space-y-6">
+            {storedPreviews.length > 0 && (
+              <section aria-label="Stored preview" className="space-y-3">
+                <h2 className="text-title font-semibold">Stored preview</h2>
+                {storedPreviews.map((image, index) => (
+                  <FileContent
+                    key={`${image.attrs.assetId}:${index}`}
+                    node={image}
                   />
-                </CardContent>
-              </Card>
-            </section>
-          )}
-        </div>
-        <aside
-          aria-label="Item organization and properties"
-          className="min-w-0 space-y-4"
-        >
-          <MembershipPanel
-            itemId={detail.id}
-            memberships={detail.memberships}
-            refreshing={isFetching}
-          />
-          <RelationshipsPanel
-            itemId={detail.id}
-            itemTitle={detail.title}
-            relationships={detail.relationships}
-            refreshing={isFetching}
-          />
-          <DetailProperties detail={detail} refreshing={isFetching} />
-        </aside>
-      </PageColumns>
+                ))}
+              </section>
+            )}
+            {showFileTree && (
+              <FileTree
+                files={files}
+                entryPath={detail.skill?.entryPath}
+                actions={
+                  <DownloadPackage itemId={detail.id} title={detail.title} />
+                }
+              />
+            )}
+            {!filesOnly && (
+              <section aria-label="Content" className="space-y-3">
+                <h2 className="text-title font-semibold">Content</h2>
+                <Card className="min-w-0">
+                  <CardContent>
+                    <DetailContent
+                      document={detail.content}
+                      contribution={detail.agentContributions}
+                    />
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+          </div>
+          <aside
+            aria-label="Item organization and properties"
+            className="min-w-0 space-y-4"
+          >
+            <MembershipPanel
+              itemId={detail.id}
+              memberships={detail.memberships}
+              refreshing={isFetching}
+            />
+            <RelationshipsPanel
+              itemId={detail.id}
+              itemTitle={detail.title}
+              relationships={detail.relationships}
+              refreshing={isFetching}
+            />
+            <DetailProperties detail={detail} refreshing={isFetching} />
+          </aside>
+        </PageColumns>
+      </ImageCommentItem>
     </article>
   );
 };

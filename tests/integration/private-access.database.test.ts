@@ -6780,6 +6780,335 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
       });
     });
+    test("Agent reads image-bound Region Comments, cannot write them, and loses revision access after owner intervention", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Region Comment Agent",
+        read: true,
+        create: true,
+      });
+      await withAgentClient(credential, async (agent, origin) => {
+        const { tools } = await agent.listTools();
+        expect(
+          tools.find(({ name }) => name === "read_item")?.description
+        ).toContain("top-left");
+        expect(tools.map(({ name }) => name)).not.toContain(
+          "save_region_comment"
+        );
+
+        const png = await sharp({
+          create: { width: 32, height: 24, channels: 3, background: "#346598" },
+        })
+          .png()
+          .toBuffer();
+        const filenames = ["dashboard.png", "another-dashboard.png"];
+        const uploaded = await requestAgentUpload(
+          origin,
+          credential,
+          filenames,
+          filenames.map(
+            (name) =>
+              new File([new Uint8Array(png)], name, { type: "image/png" })
+          )
+        );
+        expect(uploaded.status).toBe(201);
+        const { uploadBatchId, attachments } = uploadedBatch.parse(
+          await uploaded.json()
+        );
+        const [{ assetId }, { assetId: otherAssetId }] = z
+          .tuple([
+            uploadedBatch.shape.attachments.element,
+            uploadedBatch.shape.attachments.element,
+          ])
+          .parse(attachments);
+        const createArgs = {
+          title: "New Agent dashboard",
+          uploadBatchId,
+          content: [
+            { kind: "attachment", assetId },
+            { kind: "attachment", assetId: otherAssetId },
+          ],
+        };
+        const region = { x: 0.125, y: 0.25, width: 0.375, height: 0.25 };
+        const secondRegion = { x: 0.625, y: 0.5, width: 0.25, height: 0.5 };
+        const agentComment = {
+          assetId,
+          region,
+          text: "An Agent cannot author this",
+        };
+        expectMcpToolError(
+          await agent.callTool({
+            name: "create_item",
+            arguments: { ...createArgs, regionComments: [agentComment] },
+          }),
+          "BAD_REQUEST"
+        );
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: createArgs,
+        });
+        const { id } = z
+          .object({ id: z.uuid() })
+          .parse(created.structuredContent);
+        const revise = async (
+          revision: number,
+          patch: Record<string, unknown> = {}
+        ) =>
+          await agent.callTool({
+            name: "revise_item",
+            arguments: { id, revision, title: "Agent dashboard", ...patch },
+          });
+        expectMcpToolError(
+          await revise(0, { regionComments: [agentComment] }),
+          "BAD_REQUEST"
+        );
+        const revised = await revise(0);
+        expect(revised.structuredContent).toEqual({
+          id,
+          revision: 1,
+        });
+
+        const [saved, conflicting] = await Promise.allSettled([
+          owner.items.saveRegionComment({
+            itemId: id,
+            assetId,
+            revision: 1,
+            region,
+            text: "Use a short summary",
+          }),
+          owner.items.saveRegionComment({
+            itemId: id,
+            assetId,
+            revision: 1,
+            region,
+            text: "Use a concise summary",
+          }),
+        ]);
+        const success = [saved, conflicting].find(
+          (result) => result.status === "fulfilled"
+        );
+        const failure = [saved, conflicting].find(
+          (result) => result.status === "rejected"
+        );
+        expect(failure).toMatchObject({ reason: { code: "CONFLICT" } });
+        if (!success) {
+          throw new Error("A Region Comment must have been saved");
+        }
+        const firstComment = success.value;
+
+        const wrongAssetEdit = owner.items.saveRegionComment({
+          itemId: id,
+          assetId: otherAssetId,
+          commentId: firstComment.id,
+          revision: 2,
+          region,
+          text: "Wrong image",
+        });
+        expect(await safe(wrongAssetEdit)).toMatchObject({
+          error: { code: "NOT_FOUND" },
+        });
+        const secondComment = await owner.items.saveRegionComment({
+          itemId: id,
+          assetId,
+          revision: 2,
+          region: secondRegion,
+          text: "Keep the chart visible",
+        });
+        const edited = await owner.items.saveRegionComment({
+          itemId: id,
+          assetId,
+          commentId: firstComment.id,
+          revision: 3,
+          region,
+          text: "Keep a short summary at the top",
+        });
+
+        const read = await agent.callTool({
+          name: "read_item",
+          arguments: { id },
+        });
+        expect(read.isError).not.toBe(true);
+        expect(read.structuredContent).toMatchObject({
+          revision: 4,
+          stance: "unspecified",
+          maturity: "raw",
+          validity: "unspecified",
+          assets: [
+            { assetId, filename: filenames[0] },
+            { assetId: otherAssetId, filename: filenames[1] },
+          ],
+          regionComments: [
+            {
+              id: firstComment.id,
+              assetId,
+              region,
+              text: "Keep a short summary at the top",
+            },
+            {
+              id: secondComment.id,
+              assetId,
+              region: secondRegion,
+              text: "Keep the chart visible",
+            },
+          ],
+        });
+        const detail = await owner.items.detail({ id });
+        expect(detail.regionComments).toEqual([edited, secondComment]);
+        expectMcpToolError(
+          await revise(4, {
+            regionComments: [{ ...agentComment, id: edited.id }],
+          }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(await revise(4), "ITEM_LOCKED");
+
+        const response = await fetch(
+          new URL(`/api/agent/items/${id}/assets/${assetId}`, origin),
+          {
+            headers: { Authorization: `Bearer ${credential}` },
+          }
+        );
+        expect(response.status).toBe(200);
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+      });
+    });
+    test("MCP Region Comments follow the current original image through replacement and restoration", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Read-only Region Comment Agent",
+        read: true,
+        create: false,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const filename = "dashboard.png";
+        const file = new File([legacyImageBytes], filename, {
+          type: "image/png",
+        });
+        const { id } = await owner.items.capture({
+          title: "Dashboard with a replaceable original",
+          collectionIds: [],
+          content: { kind: "image", file },
+        });
+        const { content } = await owner.items.detail({ id });
+        const [original] = content.doc.content;
+        if (original?.type !== "image") {
+          throw new Error("Missing original image");
+        }
+        const { assetId } = original.attrs;
+        const draft = {
+          itemId: id,
+          assetId,
+          revision: 0,
+          region: { x: 0.125, y: 0.25, width: 0.375, height: 0.5 },
+          text: "A comment on the original",
+        };
+        expect(
+          await safe(
+            owner.items.saveRegionComment({
+              ...draft,
+              region: { ...draft.region, x: 0.875 },
+            })
+          )
+        ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+        const saved = await owner.items.saveRegionComment(draft);
+        const read = async () => {
+          const result = await agent.callTool({
+            name: "read_item",
+            arguments: { id },
+          });
+          expect(result.isError).not.toBe(true);
+          return result.structuredContent;
+        };
+        expect(await read()).toMatchObject({
+          regionComments: [saved],
+          revision: 1,
+        });
+
+        const replacementBytes = await sharp({
+          create: { width: 8, height: 6, channels: 3, background: "#571abc" },
+        })
+          .png()
+          .toBuffer();
+        const replacement = new File(
+          [new Uint8Array(replacementBytes)],
+          filename,
+          { type: "image/png" }
+        );
+        const replacementDraftId = crypto.randomUUID();
+        const replaced = await owner.items.update({
+          id,
+          revision: 1,
+          content: {
+            document: {
+              version: 1,
+              doc: {
+                type: "doc",
+                content: [
+                  {
+                    type: "image",
+                    attrs: {
+                      assetId: replacementDraftId,
+                      filename,
+                      mediaType: replacement.type,
+                      size: replacement.size,
+                    },
+                  },
+                ],
+              },
+            },
+            files: [{ assetId: replacementDraftId, file: replacement }],
+          },
+        });
+        const [{ assetId: replacementId }] = z
+          .tuple([z.object({ assetId: z.uuid() })])
+          .parse(replaced.replacements);
+        expect(replacementId).not.toBe(assetId);
+        expect(
+          await safe(
+            owner.items.saveRegionComment({
+              ...draft,
+              revision: 1,
+              commentId: saved.id,
+            })
+          )
+        ).toMatchObject({ error: { code: "CONFLICT" } });
+        expect(
+          await safe(
+            owner.items.saveRegionComment({
+              ...draft,
+              revision: 2,
+              commentId: saved.id,
+            })
+          )
+        ).toMatchObject({ error: { code: "NOT_FOUND" } });
+        expect(await read()).toMatchObject({
+          revision: 2,
+          assets: [{ assetId: replacementId, filename }],
+          regionComments: [],
+        });
+
+        const restored = await owner.items.update({
+          id,
+          revision: replaced.revision,
+          content: { document: content, files: [] },
+        });
+        await owner.items.archive({ id });
+        const archived = await owner.items.saveRegionComment({
+          ...draft,
+          revision: restored.revision + 1,
+          commentId: saved.id,
+          text: "Updated on the archived original",
+        });
+        expect(await read()).toMatchObject({
+          revision: 5,
+          lifecycle: "archived",
+          assets: [{ assetId, filename }],
+          regionComments: [archived],
+        });
+      });
+    });
     test("Agent revisions publish original file bytes and retire files staged for a rejected Revision", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);

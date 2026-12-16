@@ -12,6 +12,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { visibleIn } from "./item-record.server";
 import type { ItemVisibility } from "./item-record.server";
+import { readRegionComments } from "./region-comments.server";
 import { relationshipReferences } from "./relationship-record.server";
 import { readSkillMetadata } from "./skill-metadata.server";
 import {
@@ -47,6 +48,8 @@ const readDetail = async (
         throw new ORPCError("NOT_FOUND", { message: "Item not found." });
       }
       const { entry, verification } = result;
+      const content = contentDocument.parse(entry.content);
+      const regionComments = await readRegionComments(tx, id, content);
       const history = await tx
         .select()
         .from(itemVerification)
@@ -90,7 +93,8 @@ const readDetail = async (
             ? []
             : [{ ...evidence, retiredAt: evidence.retiredAt.toISOString() }]
         ),
-        content: contentDocument.parse(entry.content),
+        content,
+        regionComments,
         sources: sources.map(serializeStoredSource),
         memberships,
         relationships,
