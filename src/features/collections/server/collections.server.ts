@@ -19,6 +19,7 @@ import {
   deleteCollectionInput,
   getGuidanceInput,
   moveCollectionInput,
+  packageSummary,
   membershipInput,
   renameCollectionInput,
   updateGuidanceInput,
@@ -142,6 +143,29 @@ const readGuidance = async (ownerId: string, id: string) => {
 };
 
 export const collections = {
+  // Counts distinct Items a Collection package contains; Trash is never packaged.
+  packageSummary: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(packageSummary)
+    .handler(async ({ context, input }) => {
+      const ownerId = context.owner.id;
+      const result = await database()
+        .execute(sql`${descendants(ownerId, input.id)}
+        SELECT
+          EXISTS (SELECT 1 FROM descendants) AS "found",
+          count(DISTINCT i.id) FILTER (WHERE i.lifecycle = 'active')::int AS "activeItemCount",
+          count(DISTINCT i.id) FILTER (WHERE i.lifecycle = 'archived')::int AS "archivedItemCount"
+        FROM membership m
+        JOIN descendants d ON m.collection_id = d.id
+        JOIN item i ON i.id = m.item_id AND i.owner_id = ${ownerId}`);
+      const { found, ...summary } = packageSummary
+        .extend({ found: z.boolean() })
+        .parse(result[0]);
+      if (!found) {
+        throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+      }
+      return summary;
+    }),
   deleteImpact: ownerProcedure
     .input(z.object({ id: collectionId }))
     .output(deleteCollectionImpact)
