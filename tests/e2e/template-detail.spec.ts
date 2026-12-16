@@ -17,13 +17,13 @@ test.beforeEach(async ({ context }) => {
 const readClipboard = async (page: Page) =>
   await page.evaluate(async () => await navigator.clipboard.readText());
 
-test("the owner can fill a prompt pasted into quick capture that ends in a variable", async ({
+test("the owner can fill a pasted prompt with code-like words and punctuation", async ({
   page,
   context,
   baseURL,
 }) => {
   await ownerClient(context, baseURL);
-  const source = "Write a brief for {{product}}";
+  const source = "import settings for {{product}};";
   await page.goto("/");
   await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
   await page.evaluate(async (text) => {
@@ -44,7 +44,7 @@ test("the owner can fill a prompt pasted into quick capture that ends in a varia
   await form.getByRole("button", { name: "Copy filled text" }).click();
   await expect
     .poll(async () => await readClipboard(page))
-    .toBe("Write a brief for Notes");
+    .toBe("import settings for Notes;");
 });
 
 test("the owner fills a Reusable Part document and copies it without editing its source", async ({

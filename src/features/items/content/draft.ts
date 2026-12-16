@@ -3,10 +3,11 @@ import type { DocumentCapture } from "@/features/items/schemas";
 import { webUrl } from "./schema";
 import type { ContentNode } from "./schema";
 import { isAssetNode, originalText } from "./serialization";
-import { endsInTemplateToken } from "./templates";
+import { hasTemplateVariables } from "./templates";
 
-const codeStart =
-  /^\s*(?:```|~~~|import\s|export\s|(?:const|let|var|def|function|class)\s|#!)/u;
+const explicitCode =
+  /^(?:```|~~~|#!|(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=|(?:import|export)\s+(?:["']|\S[^\r\n]*?\bfrom\s+["']))/u;
+const codeStart = /^(?:import|export|const|let|var|def|function|class)\s/u;
 const codeEnd = /[{};]$/u;
 
 export const classifyText = (text: string): ContentNode => {
@@ -15,8 +16,9 @@ export const classifyText = (text: string): ContentNode => {
     return { type: "linkBlock", attrs: { url: value } };
   }
   const isCode =
-    codeStart.test(text) ||
-    (codeEnd.test(value) && !endsInTemplateToken(value));
+    explicitCode.test(value) ||
+    ((codeStart.test(value) || codeEnd.test(value)) &&
+      !hasTemplateVariables(value));
   return {
     type: isCode ? "codeBlock" : "paragraph",
     ...(text ? { content: [{ type: "text", text }] } : {}),

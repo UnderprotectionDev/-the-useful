@@ -96,8 +96,13 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
   const suffix = crypto.randomUUID();
   const text = "  A reusable prompt.\nLeave  two spaces.  \n";
   const code = "  const x = 1;\n\n";
+  const literal = "  Keep \\{{example}} and {{123}} as written.  ";
   const cases = [
     { title: `Plain ${suffix}`, content: { kind: "text", text } },
+    {
+      title: `Literal ${suffix}`,
+      content: { kind: "text", text: literal },
+    },
     {
       title: `Code ${suffix}`,
       content: { kind: "code", text: code, language: "typescript" },
@@ -194,6 +199,7 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
     await expect(page).toHaveURL("/");
   };
   await verifyCopy(`Plain ${suffix}`, text);
+  await verifyCopy(`Literal ${suffix}`, literal);
   await verifyCopy(`Code ${suffix}`, code);
   await verifyCopy(`Text with file ${suffix}`, text);
   await verifyCopy(`Rich ${suffix}`, "Bold\n  plain");
@@ -279,23 +285,33 @@ test("owner fills a template from Palette search and copies it with the keyboard
     },
   });
   const before = await client.items.detail({ id });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/rpc/items/detail", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
   await page.goto("/");
 
   const { dialog, input } = await openPalette(page);
-  await page.keyboard.insertText(keyword);
   const match = dialog.getByRole("option", { name: /Palette product brief/u });
-  await expect(match).toBeVisible();
-  await page.keyboard.press("End");
-  await expect(match).toHaveAttribute("aria-selected", "true");
+  const loading = dialog.getByRole("button", { name: "Copy", exact: true });
+  try {
+    await page.keyboard.insertText(keyword);
+    await expect(match).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(match).toHaveAttribute("aria-selected", "true");
+    await expect(loading).toBeDisabled();
+    await input.press("Tab");
+    await expect(loading).toBeFocused();
+  } finally {
+    release.resolve(undefined);
+  }
   const fill = dialog.getByRole("button", {
     name: "Fill template",
     exact: true,
   });
   await expect(fill).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Copy", exact: true })
-  ).toHaveCount(0);
-  await page.keyboard.press("Tab");
+  await expect(loading).toHaveCount(0);
   await expect(fill).toBeFocused();
   await page.keyboard.press("Enter");
 

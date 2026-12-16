@@ -123,6 +123,37 @@ const usePaletteSearchResults = (draft: string, page: number) => {
   };
 };
 
+const PaletteSearchStatus = ({
+  entries,
+  initial,
+  invalid,
+  pending,
+  failed,
+  refetch,
+}: ReturnType<typeof usePaletteSearchResults>) => (
+  <>
+    {initial && <p>Search your Library.</p>}
+    {invalid && (
+      <p role="alert" className="text-destructive">
+        Search query is too long. Enter at most 300 characters after
+        normalization.
+      </p>
+    )}
+    {pending && <output className="block">Searching…</output>}
+    {failed && (
+      <RetryAlert
+        message="Unable to search. Try again."
+        onRetry={() => {
+          refetch().catch(noop);
+        }}
+      />
+    )}
+    {entries &&
+      entries.items.length === 0 &&
+      entries.collections.length === 0 && <p>No results</p>}
+  </>
+);
+
 const PaletteSearch = ({
   onNavigate,
   onClose,
@@ -142,12 +173,12 @@ const PaletteSearch = ({
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState("");
   const [template, setTemplate] = useState<{
-    itemId: string;
+    id: string;
     blockIndex: number | null;
   }>();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const { entries, initial, invalid, pending, failed, refetch } =
-    usePaletteSearchResults(draft, page);
+  const search = usePaletteSearchResults(draft, page);
+  const { entries, invalid } = search;
   const changePage = (nextPage: number) => {
     setSelection("");
     setPage(nextPage);
@@ -156,6 +187,9 @@ const PaletteSearch = ({
   const selectedItem = entries?.items.find(
     ({ id }) => selection === `item:${id}`
   );
+  const actionItemId = (template ?? selectedItem)?.id;
+  const hasActionArea =
+    template !== undefined || Boolean(entries?.items.length);
 
   const openItem = (itemId: string) => {
     const differentTarget = current.itemId !== itemId;
@@ -237,67 +271,13 @@ const PaletteSearch = ({
         </CommandList>
       </Command>
       <div
-        className="space-y-2 px-4 pb-4 text-sm text-muted-foreground"
-        hidden={Boolean(template)}
+        className={
+          template
+            ? "space-y-3 p-4"
+            : "space-y-2 px-4 pb-4 text-sm text-muted-foreground"
+        }
       >
-        {initial && <p>Search your Library.</p>}
-        {invalid && (
-          <p role="alert" className="text-destructive">
-            Search query is too long. Enter at most 300 characters after
-            normalization.
-          </p>
-        )}
-        {pending && <output className="block">Searching…</output>}
-        {failed && (
-          <RetryAlert
-            message="Unable to search. Try again."
-            onRetry={() => {
-              refetch().catch(noop);
-            }}
-          />
-        )}
-        {entries &&
-          entries.items.length === 0 &&
-          entries.collections.length === 0 && <p>No results</p>}
-        {entries && entries.items.length > 0 && (
-          <div className="-mx-1 h-[min(8rem,25dvh)] overflow-y-auto px-1 py-0.5">
-            {selectedItem && (
-              <PaletteItemActions
-                key={selectedItem.id}
-                itemId={selectedItem.id}
-                onCopied={onClose}
-                onFillTemplate={(blockIndex) => {
-                  setTemplate({ itemId: selectedItem.id, blockIndex });
-                }}
-                onOpenImage={onOpenImage}
-              />
-            )}
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            aria-description={`Saves to ${destination}`}
-            onClick={onNewItem}
-          >
-            <Plus aria-hidden="true" />
-            New Item
-          </Button>
-          {selectedItem && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                openItem(selectedItem.id);
-              }}
-            >
-              <FileText aria-hidden="true" />
-              Open Item
-            </Button>
-          )}
-        </div>
-      </div>
-      {template && (
-        <div className="space-y-3 p-4">
+        {template ? (
           <Button
             variant="outline"
             onClick={() => {
@@ -311,9 +291,55 @@ const PaletteSearch = ({
             <ChevronLeft aria-hidden="true" />
             Back
           </Button>
-          <PaletteItemActions {...template} onCopied={onClose} />
-        </div>
-      )}
+        ) : (
+          <PaletteSearchStatus {...search} />
+        )}
+        {hasActionArea && (
+          <div
+            className={
+              template
+                ? undefined
+                : "-mx-1 h-[min(8rem,25dvh)] overflow-y-auto px-1 py-0.5"
+            }
+          >
+            {actionItemId !== undefined && (
+              <PaletteItemActions
+                key={actionItemId}
+                itemId={actionItemId}
+                blockIndex={template?.blockIndex}
+                onCopied={onClose}
+                onFillTemplate={(blockIndex) => {
+                  setTemplate({ id: actionItemId, blockIndex });
+                }}
+                onOpenImage={onOpenImage}
+              />
+            )}
+          </div>
+        )}
+        {!template && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              aria-description={`Saves to ${destination}`}
+              onClick={onNewItem}
+            >
+              <Plus aria-hidden="true" />
+              New Item
+            </Button>
+            {selectedItem && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  openItem(selectedItem.id);
+                }}
+              >
+                <FileText aria-hidden="true" />
+                Open Item
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </>
   );
 };

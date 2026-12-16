@@ -5,9 +5,6 @@ import { containsNodeType, originalText } from "./serialization";
 
 const token =
   /(?<!\{)(?<escape>\\)?(?<literal>\{\{(?<name>[\p{L}_][\p{L}\p{N}_-]*(?: [\p{L}\p{N}_-]+)*)(?::(?<defaultValue>[^{}\r\n]*))?\}\})(?!\})/gu;
-const trailingToken = new RegExp(`${token.source}$`, "u");
-
-export const endsInTemplateToken = (text: string) => trailingToken.test(text);
 
 const templateVariable = z.object({
   name: z.string().min(1),
@@ -23,33 +20,49 @@ export const templateTarget = z.object({
 
 export type TemplateTarget = z.infer<typeof templateTarget>;
 
-const readVariables = (source: string) => {
-  const variables = new Map<string, TemplateVariable>();
+const unescapedVariables = function* unescapedVariables(
+  source: string
+): Generator<TemplateVariable> {
   for (const { groups } of source.matchAll(token)) {
     const { name, escape, defaultValue } = groups ?? {};
-    if (escape !== undefined || name === undefined) {
-      continue;
+    if (name !== undefined && escape === undefined) {
+      yield { name, defaultValue };
     }
+  }
+};
+
+export const hasTemplateVariables = (source: string) =>
+  unescapedVariables(source).next().done === false;
+
+const readVariables = (source: string) => {
+  const variables = new Map<string, TemplateVariable>();
+  for (const variable of unescapedVariables(source)) {
+    const { name } = variable;
     const previous = variables.get(name);
     if (!previous || previous.defaultValue === undefined) {
-      variables.set(name, { name, defaultValue });
+      variables.set(name, variable);
     }
   }
   return [...variables.values()];
 };
 
-const isTemplateText = (node: ContentNode) =>
-  !containsNodeType(node, "codeBlock", "file", "image", "linkBlock");
+const excludedTemplateNodes: readonly ContentNode["type"][] = [
+  "codeBlock",
+  "file",
+  "image",
+  "linkBlock",
+];
 
 export const readTemplateTargets = ({
   doc,
 }: ContentDocument): TemplateTarget[] => {
-  const blocks = isTemplateText(doc) ? [doc] : doc.content;
+  const mixed = containsNodeType(doc, ...excludedTemplateNodes);
+  const blocks = mixed ? doc.content : [doc];
   return blocks.flatMap((node, index) => {
-    if (node.type !== "doc" && !isTemplateText(node)) {
-      return [];
-    }
-    const source = originalText(node);
+    const source = originalText(
+      node,
+      mixed ? excludedTemplateNodes : undefined
+    );
     const variables = readVariables(source);
     const blockIndex = node.type === "doc" ? null : index;
     return variables.length > 0 ? [{ blockIndex, source, variables }] : [];

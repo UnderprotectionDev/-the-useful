@@ -7004,6 +7004,42 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
       const reference = await capture("Reference");
       const template = await capture("Reusable Part");
+      const mixedDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "bulletList",
+              content: [
+                {
+                  type: "listItem",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [
+                        { type: "text", text: "Set {{product:Atlas}}." },
+                      ],
+                    },
+                    {
+                      type: "codeBlock",
+                      content: [
+                        { type: "text", text: 'const x = "{{code}}";' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      } satisfies ContentDocument;
+      const mixed = await owner.items.capture({
+        title: "Discovery PRD with code",
+        itemType: "Reusable Part",
+        collectionIds: [],
+        content: { document: mixedDocument, files: [] },
+      });
 
       await withAgentClient(credential, async (agent) => {
         const read = async (id: string) => {
@@ -7034,6 +7070,17 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
                 { name: "product", defaultValue: "Atlas" },
                 { name: "audience", defaultValue: "designers" },
               ],
+            },
+          ],
+        });
+        expect(await read(mixed.id)).toMatchObject({
+          content: mixedDocument,
+          revision: 0,
+          templates: [
+            {
+              blockIndex: 0,
+              source: "Set {{product:Atlas}}.",
+              variables: [{ name: "product", defaultValue: "Atlas" }],
             },
           ],
         });

@@ -64,7 +64,7 @@ export const TemplateFillForm = ({
         Copy filled text
       </Button>
       {copyFailed && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-foreground">
           Copy failed. Select the filled output to copy it manually.
         </p>
       )}
