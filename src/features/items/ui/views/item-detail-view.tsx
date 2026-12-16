@@ -14,6 +14,7 @@ import {
   assetNodes,
   isAssetNode,
 } from "@/features/items/content/serialization";
+import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
 import {
@@ -32,6 +33,21 @@ const EditItemForm = lazy(async () => {
     await import("@/features/items/ui/forms/edit-item-form");
   return { default: Form };
 });
+
+const ItemBadges = ({
+  itemType,
+  lifecycle,
+  skill,
+}: Pick<ItemDetail, "itemType" | "lifecycle" | "skill">) => {
+  const type = itemType ?? (skill && "Reusable Part");
+  return (
+    <>
+      {type && <span className="text-label text-muted-foreground">{type}</span>}
+      {skill && <Badge variant="secondary">Skill</Badge>}
+      {lifecycle === "archived" && <Badge variant="secondary">Archived</Badge>}
+    </>
+  );
+};
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   const {
@@ -79,7 +95,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     detail.content.doc.content.every(isAssetNode) &&
     files.every(({ attrs }) => Boolean(attrs.relativePath));
   const storedPreviews =
-    filesOnly && detail.itemType === "Reusable Part"
+    filesOnly && detail.itemType === "Reusable Part" && !detail.skill
       ? files.filter((file) => file.type === "image")
       : [];
   return (
@@ -89,16 +105,11 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
         title={detail.title}
         description={detail.description ?? undefined}
         badge={
-          <>
-            {detail.itemType !== null && (
-              <span className="text-label text-muted-foreground">
-                {detail.itemType}
-              </span>
-            )}
-            {detail.lifecycle === "archived" && (
-              <Badge variant="secondary">Archived</Badge>
-            )}
-          </>
+          <ItemBadges
+            itemType={detail.itemType}
+            lifecycle={detail.lifecycle}
+            skill={detail.skill}
+          />
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -146,7 +157,9 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           )}
           {showFileTree && (
             <FileTree
+              key={detail.id}
               files={files}
+              entryPath={detail.skill?.entryPath}
               actions={
                 <DownloadPackage itemId={detail.id} title={detail.title} />
               }

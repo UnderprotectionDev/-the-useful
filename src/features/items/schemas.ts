@@ -301,6 +301,14 @@ export const itemDetail = capturedItem
   })
   .extend({
     content: contentDocumentShape,
+    skill: z
+      .object({
+        entryAssetId: z.uuid(),
+        entryPath: z.string(),
+        usage: z.string().optional(),
+        version: z.string().optional(),
+      })
+      .optional(),
     origin,
     createdByConnectionId: z.string().nullable(),
     description: z.string().nullable(),

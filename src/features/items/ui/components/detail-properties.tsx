@@ -90,9 +90,15 @@ const UsageAndScope = ({
   usage,
   scope,
   compatibility,
-}: Pick<ItemDetail, "usage" | "scope" | "compatibility">) => (
+  skill,
+}: Pick<ItemDetail, "usage" | "scope" | "compatibility" | "skill">) => (
   <>
-    {usage !== null && <Property label="Usage">{usage}</Property>}
+    {usage !== null && (
+      <Property label={skill ? "Usage conditions" : "Usage"}>{usage}</Property>
+    )}
+    {skill?.version !== undefined && (
+      <Property label="Version">{skill.version}</Property>
+    )}
     {scope !== null && <Property label="Scope">{scope}</Property>}
     {compatibility !== null && (
       <Property label="Compatibility">{compatibility}</Property>
@@ -140,19 +146,22 @@ const StanceDetails = ({
 );
 
 const visibleProperties = (detail: ItemDetail) => {
-  const isReusablePart = detail.itemType === "Reusable Part";
+  const isReusablePart =
+    detail.itemType === "Reusable Part" || Boolean(detail.skill);
   const showSources =
     detail.sources.length > 0 &&
     (isReusablePart ||
       containsNodeType(detail.content.doc, "image", "linkBlock"));
   const usageScope = detail.stance === "rule" ? null : detail.scope;
+  const usage = detail.usage ?? detail.skill?.usage ?? null;
   const showUsage =
-    (detail.usage !== null ||
+    (usage !== null ||
+      detail.skill?.version !== undefined ||
       usageScope !== null ||
       detail.compatibility !== null) &&
     (isReusablePart ||
       containsNodeType(detail.content.doc, "codeBlock", "file"));
-  return { showSources, showUsage, usageScope };
+  return { showSources, showUsage, usageScope, usage };
 };
 
 export const DetailProperties = ({
@@ -162,7 +171,8 @@ export const DetailProperties = ({
   detail: ItemDetail;
   refreshing?: boolean;
 }) => {
-  const { showSources, showUsage, usageScope } = visibleProperties(detail);
+  const { showSources, showUsage, usageScope, usage } =
+    visibleProperties(detail);
   return (
     <>
       <StanceDetails stance={detail.stance} scope={detail.scope} />
@@ -180,7 +190,8 @@ export const DetailProperties = ({
               {showUsage && (
                 <dl className="space-y-3">
                   <UsageAndScope
-                    usage={detail.usage}
+                    usage={usage}
+                    skill={detail.skill}
                     scope={usageScope}
                     compatibility={detail.compatibility}
                   />

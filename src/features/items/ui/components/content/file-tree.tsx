@@ -10,12 +10,14 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import type { ContentNode } from "@/features/items/content/schema";
+import { assetPath } from "@/features/items/content/skill-entry";
 
 import { FilePreview } from "./file-preview";
 
 type AssetNode = Extract<ContentNode, { type: "file" | "image" }>;
 interface Folder {
   name: string;
+  path: string;
   children: Entries;
 }
 type Entries = Map<string, Folder | AssetNode>;
@@ -28,12 +30,16 @@ const groupFiles = (files: AssetNode[]) => {
   for (const file of files) {
     const segments = file.attrs.relativePath?.split("/").slice(0, -1) ?? [];
     let entries = root;
-    for (const name of segments) {
+    for (const [index, name] of segments.entries()) {
       const existing = entries.get(name);
       if (existing && "children" in existing) {
         entries = existing.children;
       } else {
-        const folder: Folder = { name, children: new Map() };
+        const folder: Folder = {
+          name,
+          path: segments.slice(0, index + 1).join("/"),
+          children: new Map(),
+        };
         entries.set(name, folder);
         entries = folder.children;
       }
@@ -48,10 +54,12 @@ const row =
 
 const FileEntries = ({
   entries,
+  entryPath,
   selected,
   onSelect,
 }: {
   entries: Entries;
+  entryPath?: string;
   selected: string | null;
   onSelect: (key: string) => void;
 }) => (
@@ -59,7 +67,7 @@ const FileEntries = ({
     {[...entries].map(([key, entry]) => (
       <li key={key}>
         {"children" in entry ? (
-          <Collapsible>
+          <Collapsible defaultOpen={entryPath?.startsWith(`${entry.path}/`)}>
             <CollapsibleTrigger
               render={
                 <Button variant="ghost" size="sm" className={`group ${row}`} />
@@ -74,6 +82,7 @@ const FileEntries = ({
             <CollapsibleContent className="pl-3">
               <FileEntries
                 entries={entry.children}
+                entryPath={entryPath}
                 selected={selected}
                 onSelect={onSelect}
               />
@@ -84,7 +93,10 @@ const FileEntries = ({
             variant={selected === key ? "secondary" : "ghost"}
             size="sm"
             className={row}
-            aria-label={entry.attrs.relativePath ?? entry.attrs.filename}
+            aria-label={assetPath(entry.attrs)}
+            aria-description={
+              entryPath === assetPath(entry.attrs) ? "Skill entry" : undefined
+            }
             aria-current={selected === key || undefined}
             onClick={() => {
               onSelect(key);
@@ -101,9 +113,11 @@ const FileEntries = ({
 
 export const FileTree = ({
   files,
+  entryPath,
   actions,
 }: {
   files: AssetNode[];
+  entryPath?: string;
   actions: ReactNode;
 }) => {
   const [selected, setSelected] = useState<string | null>(null);
@@ -119,6 +133,7 @@ export const FileTree = ({
           <div className="max-h-80 overflow-auto">
             <FileEntries
               entries={groupFiles(files)}
+              entryPath={entryPath}
               selected={selected}
               onSelect={setSelected}
             />
