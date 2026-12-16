@@ -46,6 +46,7 @@ import {
   MoveCollectionForm,
   RenameCollectionForm,
 } from "@/features/collections/ui/forms/collection-form";
+import { CollectionPackageDialog } from "@/features/export/public";
 import { rpcQuery } from "@/lib/orpc/query";
 
 type CollectionAction = "create" | "rename" | "move";
@@ -198,6 +199,11 @@ export const CollectionsView = ({
               <Move aria-hidden="true" />
               Move
             </Button>
+            <CollectionPackageDialog
+              collection={current}
+              collections={collections}
+              path={collectionPath(collections, current)}
+            />
             <DeleteCollectionDialog
               id={current.id}
               path={collectionPath(collections, current)}

@@ -61,6 +61,8 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   ├── server/
 │   │   │   ├── ui/
 │   │   │   │   └── components/
+│   │   │   ├── package-names.ts
+│   │   │   ├── params.ts
 │   │   │   ├── public.ts
 │   │   │   └── public.server.ts
 │   │   ├── inbox/
@@ -130,6 +132,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   ├── assets.$assetId.ts
 │   │   │   ├── assets.upload.ts
 │   │   │   ├── auth.$.ts
+│   │   │   ├── collections.$collectionId.package.ts
 │   │   │   ├── export.ts
 │   │   │   ├── health.ts
 │   │   │   ├── mcp.ts

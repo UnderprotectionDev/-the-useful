@@ -6,11 +6,11 @@
 
 **Blocked by:** [54 — Tüm Library'yi bağımsız pakete dışa aktarma](../../30-library-export/tickets/54-library-export.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Navigation Collection ve alt Collection'ları kendi klasör düzeninde paketlenir; içerik Markdown ve özgün dosyalarla uygulamasız okunur.
-- [ ] Ortak Item her ilgili klasörde bulunur; dizin dosyasında aynı kimlik belirtilir.
-- [ ] Varsayılan paket Archived kayıt içermez; açık seçenekle içerir. Trash her iki pakette de bulunmaz.
-- [ ] Seçili ağacın dışındaki üyelikler ayrı koleksiyonlar olarak pakete dahil olmaz.
+- [x] Navigation Collection ve alt Collection'ları kendi klasör düzeninde paketlenir; içerik Markdown ve özgün dosyalarla uygulamasız okunur.
+- [x] Ortak Item her ilgili klasörde bulunur; dizin dosyasında aynı kimlik belirtilir.
+- [x] Varsayılan paket Archived kayıt içermez; açık seçenekle içerir. Trash her iki pakette de bulunmaz.
+- [x] Seçili ağacın dışındaki üyelikler ayrı koleksiyonlar olarak pakete dahil olmaz.

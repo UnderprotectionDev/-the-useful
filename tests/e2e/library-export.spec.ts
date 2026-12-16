@@ -402,6 +402,8 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     expect(markdown).toContain("An example fence:\n\\`\\`\\`\n\\<example\\>");
     expect(markdown).toContain(`../${previewFile.path}`);
     expect(markdown).toContain("Personal export notes.");
+    // Item copies show their ID only in Collection packages.
+    expect(markdown).not.toContain("Item ID:");
     const templateMarkdown = await requireFile(
       entries,
       archived.markdownPath

@@ -1,95 +1,63 @@
-import { TextReader, ZipWriter } from "@zip.js/zip.js/lib/zip-core.js";
-
 import { getOwner } from "@/server/access/owner.server";
 import { logger } from "@/server/logger.server";
-import { findStoredFile } from "@/server/storage/storage.server";
 
-import { exportMarkdown } from "./export-markdown.server";
+import { libraryMarkdown } from "./export-markdown.server";
 import { readExportSnapshot } from "./export-snapshot.server";
+import type { ExportRecords } from "./export-snapshot.server";
+import {
+  exportHeaders,
+  withRecordPaths,
+  zipResponse,
+} from "./export-zip.server";
 
-const headers = { "Cache-Control": "private, no-store" };
 const unavailableMessage = "Unable to download the Library export. Try again.";
 
-const streamExport = (
-  { manifest, assets }: Awaited<ReturnType<typeof readExportSnapshot>>,
-  signal: AbortSignal
-) => {
-  const output = new TransformStream<Uint8Array, Uint8Array>();
-  const zip = new ZipWriter(output.writable, {
-    useWebWorkers: false,
-    preventClose: true,
-    level: 0,
+const libraryManifest = (records: ExportRecords) => {
+  const collectionIds = new Set(records.collections.map(({ id }) => id));
+  if (
+    records.collections.some(
+      ({ parentId }) => parentId !== null && !collectionIds.has(parentId)
+    )
+  ) {
+    throw new Error("A Collection parent is unavailable.");
+  }
+  return withRecordPaths(records, {
+    collection: ({ id }) => ({ markdownPath: `collections/${id}.md` }),
+    item: ({ id }) => ({ markdownPath: `items/${id}.md` }),
   });
-  const write = async () => {
-    await zip.add(
-      "manifest.json",
-      new TextReader(`${JSON.stringify(manifest, null, 2)}\n`),
-      { signal }
-    );
-    for (const { path, text } of exportMarkdown(manifest)) {
-      signal.throwIfAborted();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
-      await zip.add(path, new TextReader(text), { signal });
-    }
-    for (const [storageId, { path, sha256 }] of assets) {
-      signal.throwIfAborted();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one private object at a time.
-      const file = await findStoredFile(storageId);
-      if (!file) {
-        throw new Error("An original file is unavailable.");
-      }
-      const digest = sha256 === null ? null : new Bun.CryptoHasher("sha256");
-      const bytes = file.stream().pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            digest?.update(chunk);
-            controller.enqueue(chunk);
-          },
-        })
-      );
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
-      const entry = await zip.add(path, bytes, { signal });
-      if (
-        entry.uncompressedSize !== file.size ||
-        (digest !== null && digest.digest("hex") !== sha256)
-      ) {
-        throw new Error("An original file failed integrity verification.");
-      }
-    }
-    await zip.close();
-    await output.writable.close();
-  };
-  void write().catch(async () => {
-    logger.warn({
-      operation: "download_library_export",
-      code: "EXPORT_STREAM_FAILED",
-    });
-    // The response body errors before a partial ZIP can be finalized.
-    await output.writable.abort(new Error(unavailableMessage));
-  });
-  return output.readable;
 };
 
 export const downloadLibraryExport = async (request: Request) => {
   try {
     const owner = await getOwner(request.headers);
     if (!owner) {
-      return new Response("Unauthorized", { status: 401, headers });
+      return new Response("Unauthorized", {
+        status: 401,
+        headers: exportHeaders,
+      });
     }
-    const snapshot = await readExportSnapshot(owner.id);
-    return new Response(streamExport(snapshot, request.signal), {
-      headers: {
-        ...headers,
-        "Content-Type": "application/zip",
-        "Content-Disposition": 'attachment; filename="library-export.zip"',
-        "X-Content-Type-Options": "nosniff",
+    const { records, assets } = await readExportSnapshot(owner.id);
+    const manifest = libraryManifest(records);
+    return zipResponse(
+      {
+        operation: "download_library_export",
+        failure: unavailableMessage,
+        format: "the-useful-parts-library",
+        manifest,
+        markdown: libraryMarkdown(manifest),
+        assets,
       },
-    });
+      "library-export.zip",
+      request.signal
+    );
   } catch {
     logger.warn({
       operation: "download_library_export",
       code: "EXPORT_SNAPSHOT_FAILED",
     });
-    return new Response(unavailableMessage, { headers, status: 503 });
+    return new Response(unavailableMessage, {
+      headers: exportHeaders,
+      status: 503,
+    });
   }
 };

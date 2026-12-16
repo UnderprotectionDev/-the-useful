@@ -28,7 +28,9 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the three Paper Account variants and their shared sign-in controls.
 // Includes the shared template form in Item Detail and Command Palette.
 // Includes Settings and the shared original-download client helper.
-const limit = 989 * 1024;
+// Includes the Collection package dialog and its Switch.
+// Includes the Collection package params module shared with the server.
+const limit = 993 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

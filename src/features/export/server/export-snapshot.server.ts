@@ -4,6 +4,7 @@ import {
   readExportCollections,
   readExportMemberships,
 } from "@/features/collections/public.server";
+import type { ExportScope } from "@/features/collections/public.server";
 import {
   mapContentAssets,
   readExportItems,
@@ -11,17 +12,22 @@ import {
 
 const fileExtension = /\.[a-z\d]{1,16}$/iu;
 
-export const readExportSnapshot = async (ownerId: string) => {
+// Reads the owner's Library, or only the records inside `scope`, from one
+// consistent PostgreSQL snapshot.
+export const readExportSnapshot = async (
+  ownerId: string,
+  scope?: ExportScope
+) => {
   const db = getDatabase();
   if (!db) {
     throw new Error("Library database is unavailable.");
   }
   const snapshot = await db.transaction(
     async (tx) => ({
-      collections: await readExportCollections(tx, ownerId),
-      memberships: await readExportMemberships(tx, ownerId),
-      ...(await readExportItems(tx, ownerId)),
-      assets: await readExportAssets(tx, ownerId),
+      collections: await readExportCollections(tx, ownerId, scope),
+      memberships: await readExportMemberships(tx, ownerId, scope),
+      ...(await readExportItems(tx, ownerId, scope?.items)),
+      assets: await readExportAssets(tx, ownerId, scope?.items),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );
@@ -46,23 +52,9 @@ export const readExportSnapshot = async (ownerId: string) => {
     return entry.id;
   };
 
-  const collections = snapshot.collections.map((entry) => ({
-    ...entry,
-    markdownPath: `collections/${entry.id}.md`,
-  }));
-  const collectionIds = new Set(collections.map(({ id }) => id));
-  if (
-    collections.some(
-      ({ parentId }) => parentId !== null && !collectionIds.has(parentId)
-    )
-  ) {
-    throw new Error("A Collection parent is unavailable.");
-  }
-
   const items = snapshot.items.map(
     ({ content, skill, staticPreviewAssetIds, ...entry }) => ({
       ...entry,
-      markdownPath: `items/${entry.id}.md`,
       staticPreviewAssetIds: staticPreviewAssetIds.map(archiveId),
       skill: skill && { ...skill, entryAssetId: archiveId(skill.entryAssetId) },
       content: {
@@ -83,12 +75,10 @@ export const readExportSnapshot = async (ownerId: string) => {
     })
   );
 
-  const { memberships, relationships, sources, verifications } = snapshot;
+  const { collections, memberships, relationships, sources, verifications } =
+    snapshot;
   return {
-    manifest: {
-      format: "the-useful-parts-library",
-      version: 1,
-      exportedAt: new Date().toISOString(),
+    records: {
       collections,
       items,
       memberships,
@@ -107,6 +97,7 @@ export const readExportSnapshot = async (ownerId: string) => {
   };
 };
 
-export type ExportManifest = Awaited<
-  ReturnType<typeof readExportSnapshot>
->["manifest"];
+export type ExportSnapshot = Awaited<ReturnType<typeof readExportSnapshot>>;
+export type ExportRecords = ExportSnapshot["records"];
+export type ExportItem = ExportRecords["items"][number];
+export type ExportCollection = ExportRecords["collections"][number];

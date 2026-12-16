@@ -14,4 +14,6 @@ export { requireCollection } from "./server/collection-lookup.server";
 export {
   readExportCollections,
   readExportMemberships,
+  subtreeExportScope,
 } from "./server/export-records.server";
+export type { ExportScope } from "./server/export-records.server";

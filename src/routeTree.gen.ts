@@ -31,6 +31,7 @@ import { Route as ApiAgentUploadsRouteImport } from './routes/api/agent.uploads'
 import { Route as ApiAssetsAssetIdRouteImport } from './routes/api/assets.$assetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc.$'
+import { Route as ApiCollectionsCollectionIdPackageRouteImport } from './routes/api/collections.$collectionId.package'
 import { Route as ApiItemsItemIdPackageRouteImport } from './routes/api/items.$itemId.package'
 import { Route as ApiAgentItemsItemIdAssetsAssetIdRouteImport } from './routes/api/agent.items.$itemId.assets.$assetId'
 
@@ -145,6 +146,12 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCollectionsCollectionIdPackageRoute =
+  ApiCollectionsCollectionIdPackageRouteImport.update({
+    id: '/api/collections/$collectionId/package',
+    path: '/api/collections/$collectionId/package',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiItemsItemIdPackageRoute = ApiItemsItemIdPackageRouteImport.update({
   id: '/api/items/$itemId/package',
   path: '/api/items/$itemId/package',
@@ -179,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -204,6 +212,7 @@ export interface FileRoutesByTo {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -231,6 +240,7 @@ export interface FileRoutesById {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -258,6 +268,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesByTo: FileRoutesByTo
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   id:
@@ -309,6 +321,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesById: FileRoutesById
@@ -324,6 +337,7 @@ export interface RootRouteChildren {
   ApiAssetsAssetIdRoute: typeof ApiAssetsAssetIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiCollectionsCollectionIdPackageRoute: typeof ApiCollectionsCollectionIdPackageRoute
   ApiItemsItemIdPackageRoute: typeof ApiItemsItemIdPackageRoute
   ApiAgentItemsItemIdAssetsAssetIdRoute: typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -484,6 +498,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/collections/$collectionId/package': {
+      id: '/api/collections/$collectionId/package'
+      path: '/api/collections/$collectionId/package'
+      fullPath: '/api/collections/$collectionId/package'
+      preLoaderRoute: typeof ApiCollectionsCollectionIdPackageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/items/$itemId/package': {
       id: '/api/items/$itemId/package'
       path: '/api/items/$itemId/package'
@@ -546,6 +567,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssetsAssetIdRoute: ApiAssetsAssetIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiCollectionsCollectionIdPackageRoute:
+    ApiCollectionsCollectionIdPackageRoute,
   ApiItemsItemIdPackageRoute: ApiItemsItemIdPackageRoute,
   ApiAgentItemsItemIdAssetsAssetIdRoute: ApiAgentItemsItemIdAssetsAssetIdRoute,
 }
