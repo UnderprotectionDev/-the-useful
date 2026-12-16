@@ -1,4 +1,5 @@
-import { and, eq, exists, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
@@ -6,9 +7,14 @@ import { item, itemAsset, itemRegionComment } from "@/db/schema/items";
 
 export const readExportAssets = async (
   tx: DatabaseTransaction,
-  ownerId: string
-) =>
-  await tx
+  ownerId: string,
+  itemIds?: SQL
+) => {
+  const referencingItem = and(
+    eq(item.ownerId, ownerId),
+    itemIds && inArray(item.id, itemIds)
+  );
+  return await tx
     .select({
       storageId: asset.id,
       filename: asset.filename,
@@ -28,9 +34,7 @@ export const readExportAssets = async (
               .select({ referenced: sql`1` })
               .from(itemAsset)
               .innerJoin(item, eq(item.id, itemAsset.itemId))
-              .where(
-                and(eq(itemAsset.assetId, asset.id), eq(item.ownerId, ownerId))
-              )
+              .where(and(eq(itemAsset.assetId, asset.id), referencingItem))
           ),
           exists(
             tx
@@ -38,13 +42,11 @@ export const readExportAssets = async (
               .from(itemRegionComment)
               .innerJoin(item, eq(item.id, itemRegionComment.itemId))
               .where(
-                and(
-                  eq(itemRegionComment.assetId, asset.id),
-                  eq(item.ownerId, ownerId)
-                )
+                and(eq(itemRegionComment.assetId, asset.id), referencingItem)
               )
           )
         )
       )
     )
     .orderBy(asset.id);
+};

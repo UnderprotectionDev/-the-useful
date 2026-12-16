@@ -1,4 +1,5 @@
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -49,11 +50,17 @@ const itemFields = {
   updatedAt: item.updatedAt,
 };
 
+// `itemIds` is an optional subquery limiting the export to selected Items.
+// Relationships are kept only when both ends are selected.
 export const readExportItems = async (
   tx: DatabaseTransaction,
-  ownerId: string
+  ownerId: string,
+  itemIds?: SQL
 ) => {
-  const scope = eq(item.ownerId, ownerId);
+  const scope = and(
+    eq(item.ownerId, ownerId),
+    itemIds && inArray(item.id, itemIds)
+  );
   const target = alias(item, "relationship_target");
   const entries = await tx
     .select(itemFields)
@@ -87,7 +94,13 @@ export const readExportItems = async (
     .from(relationship)
     .innerJoin(item, eq(item.id, relationship.sourceItemId))
     .innerJoin(target, eq(target.id, relationship.targetItemId))
-    .where(and(scope, eq(target.ownerId, ownerId)))
+    .where(
+      and(
+        scope,
+        eq(target.ownerId, ownerId),
+        itemIds && inArray(target.id, itemIds)
+      )
+    )
     .orderBy(
       relationship.sourceItemId,
       relationship.targetItemId,

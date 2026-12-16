@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { apikey } from "@/db/schema/auth";
@@ -13,10 +13,29 @@ import {
   collectionOriginMatch,
   guidanceFields,
 } from "./collection-lookup.server";
+import { descendants } from "./descendants.server";
+
+// Subqueries selecting one Collection subtree and the Items filed anywhere in
+// it. Trashed Items are never selected.
+export const subtreeExportScope = (
+  ownerId: string,
+  rootId: string,
+  includeArchived: boolean
+) => ({
+  collections: sql`(${descendants(ownerId, rootId)} SELECT id FROM descendants)`,
+  items: sql`(${descendants(ownerId, rootId)}
+    SELECT m.item_id FROM membership m
+    JOIN descendants d ON m.collection_id = d.id
+    JOIN item i ON i.id = m.item_id
+    WHERE i.owner_id = ${ownerId}
+      AND ${includeArchived ? sql`i.lifecycle IN ('active', 'archived')` : sql`i.lifecycle = 'active'`})`,
+});
+export type ExportScope = ReturnType<typeof subtreeExportScope>;
 
 export const readExportCollections = async (
   tx: DatabaseTransaction,
-  ownerId: string
+  ownerId: string,
+  scope?: ExportScope
 ) => {
   const entries = await tx
     .select({
@@ -27,7 +46,12 @@ export const readExportCollections = async (
     })
     .from(collection)
     .leftJoin(apikey, collectionOriginMatch(ownerId))
-    .where(eq(collection.ownerId, ownerId))
+    .where(
+      and(
+        eq(collection.ownerId, ownerId),
+        scope && inArray(collection.id, scope.collections)
+      )
+    )
     .orderBy(collection.id);
   return entries.map(({ agent, ...entry }) => ({
     ...entry,
@@ -43,7 +67,8 @@ export const readExportCollections = async (
 
 export const readExportMemberships = async (
   tx: DatabaseTransaction,
-  ownerId: string
+  ownerId: string,
+  scope?: ExportScope
 ) =>
   await tx
     .select({
@@ -53,5 +78,12 @@ export const readExportMemberships = async (
     .from(membership)
     .innerJoin(collection, eq(collection.id, membership.collectionId))
     .innerJoin(item, eq(item.id, membership.itemId))
-    .where(and(eq(collection.ownerId, ownerId), eq(item.ownerId, ownerId)))
+    .where(
+      and(
+        eq(collection.ownerId, ownerId),
+        eq(item.ownerId, ownerId),
+        scope && inArray(membership.collectionId, scope.collections),
+        scope && inArray(membership.itemId, scope.items)
+      )
+    )
     .orderBy(membership.collectionId, membership.itemId);
