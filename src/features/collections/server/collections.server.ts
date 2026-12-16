@@ -51,7 +51,7 @@ import {
   guidanceFields,
   requireCollection,
 } from "./collection-lookup.server";
-import { descendants } from "./descendants.server";
+import { descendants, subtreeItems } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
 const withInitializedHierarchy = async <T>(
@@ -150,14 +150,12 @@ export const collections = {
     .handler(async ({ context, input }) => {
       const ownerId = context.owner.id;
       const result = await database()
-        .execute(sql`${descendants(ownerId, input.id)}
+        .execute(sql`${subtreeItems(ownerId, input.id)}
         SELECT
           EXISTS (SELECT 1 FROM descendants) AS "found",
-          count(DISTINCT i.id) FILTER (WHERE i.lifecycle = 'active')::int AS "activeItemCount",
-          count(DISTINCT i.id) FILTER (WHERE i.lifecycle = 'archived')::int AS "archivedItemCount"
-        FROM membership m
-        JOIN descendants d ON m.collection_id = d.id
-        JOIN item i ON i.id = m.item_id AND i.owner_id = ${ownerId}`);
+          count(*) FILTER (WHERE lifecycle = 'active')::int AS "activeItemCount",
+          count(*) FILTER (WHERE lifecycle = 'archived')::int AS "archivedItemCount"
+        FROM subtree_items`);
       const { found, ...summary } = packageSummary
         .extend({ found: z.boolean() })
         .parse(result[0]);

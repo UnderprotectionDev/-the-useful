@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { packageEntryName } from "@/features/export/package-names";
+import { collectionPackagePath } from "@/features/export/params";
 import { downloadFile } from "@/lib/download";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -84,7 +85,7 @@ export const CollectionPackageDialog = ({
     setPhase("preparing");
     try {
       await downloadFile(
-        `/api/collections/${collection.id}/package${includeArchived ? "?archived=true" : ""}`,
+        collectionPackagePath(collection.id, { includeArchived }),
         `${packageEntryName(collection.name)}.zip`
       );
       setPhase("started");

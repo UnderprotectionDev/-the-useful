@@ -12,7 +12,8 @@ const escapeText = (value: string) =>
 export const singleLine = (value: string) =>
   escapeText(value.replaceAll(/\s*\n\s*/gu, " "));
 
-// ZIP paths may contain spaces and parentheses, which end a link destination.
+// Package paths may contain spaces and parentheses, which end a link
+// destination. Library export paths are IDs, which encoding leaves unchanged.
 const destination = (path: string) =>
   path
     .split("/")
@@ -44,11 +45,12 @@ export const collectionGuidanceMarkdown = ({
     textSection("Notes", notes),
   ].join("");
 
-// `assetPrefix` leads from the Markdown file to the archive root.
+// `assetPrefix` leads from the Markdown file to the archive root. Collection
+// packages repeat an Item in several folders, so their copies show its ID.
 export const itemMarkdown = (
   entry: ExportItem,
   assets: Map<string, string>,
-  assetPrefix: string
+  { assetPrefix, showId }: { assetPrefix: string; showId: boolean }
 ) => {
   const content = toMarkdown(entry.content, (id) => {
     const path = assets.get(id);
@@ -58,7 +60,9 @@ export const itemMarkdown = (
     return `${assetPrefix}${path}`;
   });
   return [
-    `# ${singleLine(entry.title)}\n\nItem ID: ${entry.id}\n\nLifecycle: ${entry.lifecycle}\n`,
+    `# ${singleLine(entry.title)}\n`,
+    showId ? `\nItem ID: ${entry.id}\n` : "",
+    `\nLifecycle: ${entry.lifecycle}\n`,
     textSection("Description", entry.description),
     section("Content", content),
     textSection("Usage", entry.usage),
@@ -114,7 +118,10 @@ export const libraryMarkdown = function* libraryMarkdown(
   for (const entry of manifest.items) {
     yield {
       path: entry.markdownPath,
-      text: itemMarkdown(entry, assets, "../"),
+      text: itemMarkdown(entry, assets, {
+        assetPrefix: "../",
+        showId: false,
+      }),
     };
   }
 };

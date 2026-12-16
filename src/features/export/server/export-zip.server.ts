@@ -3,25 +3,57 @@ import { TextReader, ZipWriter } from "@zip.js/zip.js/lib/zip-core.js";
 import { logger } from "@/server/logger.server";
 import { findStoredFile } from "@/server/storage/storage.server";
 
-import type { ExportSnapshot } from "./export-snapshot.server";
+import type {
+  ExportCollection,
+  ExportItem,
+  ExportRecords,
+  ExportSnapshot,
+} from "./export-snapshot.server";
 
 export const exportHeaders = { "Cache-Control": "private, no-store" };
+
+// Adds each format's file paths to the shared Collection and Item records.
+export const withRecordPaths = <C extends object, I extends object>(
+  records: ExportRecords,
+  paths: {
+    collection: (entry: ExportCollection) => C;
+    item: (entry: ExportItem) => I;
+  }
+) => ({
+  ...records,
+  collections: records.collections.map((entry) => ({
+    ...entry,
+    ...paths.collection(entry),
+  })),
+  items: records.items.map((entry) => ({ ...entry, ...paths.item(entry) })),
+});
 
 interface ZipExport {
   operation: string;
   failure: string;
   // Prefixes every entry, e.g. the package root folder.
   root?: string;
-  texts: Iterable<{ path: string; text: string }>;
+  // Written as `manifest.json` after the shared format, version and time.
+  format: string;
+  manifest: object;
+  markdown: Iterable<{ path: string; text: string }>;
   assets: ExportSnapshot["assets"];
 }
 
-// Streams text entries, then each private original once, into a ZIP. Original
+// Streams the manifest and Markdown entries, then each private original once, into a ZIP. Original
 // bytes go straight from storage to the response and are checked against their
 // recorded size and SHA-256. A failure aborts the body before the ZIP's
 // central directory is written.
 const streamZip = (
-  { operation, failure, root = "", texts, assets }: ZipExport,
+  {
+    operation,
+    failure,
+    root = "",
+    format,
+    manifest,
+    markdown,
+    assets,
+  }: ZipExport,
   signal: AbortSignal
 ) => {
   const output = new TransformStream<Uint8Array, Uint8Array>();
@@ -31,7 +63,15 @@ const streamZip = (
     level: 0,
   });
   const write = async () => {
-    for (const { path, text } of texts) {
+    const manifestText = JSON.stringify(
+      { format, version: 1, exportedAt: new Date().toISOString(), ...manifest },
+      null,
+      2
+    );
+    await zip.add(`${root}manifest.json`, new TextReader(`${manifestText}\n`), {
+      signal,
+    });
+    for (const { path, text } of markdown) {
       signal.throwIfAborted();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
       await zip.add(`${root}${path}`, new TextReader(text), { signal });

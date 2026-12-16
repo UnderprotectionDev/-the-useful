@@ -1,7 +1,7 @@
-import { z } from "zod";
-
+import { collectionParams } from "@/features/collections/params";
 import { subtreeExportScope } from "@/features/collections/public.server";
 import { folderNames, packageEntryName } from "@/features/export/package-names";
+import { collectionPackageParams } from "@/features/export/params";
 import { getOwner } from "@/server/access/owner.server";
 import { logger } from "@/server/logger.server";
 
@@ -18,13 +18,20 @@ import type {
   ExportItem,
   ExportRecords,
 } from "./export-snapshot.server";
-import { exportHeaders as headers, zipResponse } from "./export-zip.server";
+import {
+  exportHeaders,
+  withRecordPaths,
+  zipResponse,
+} from "./export-zip.server";
 
 const unavailableMessage =
   "Unable to download the Collection package. Try again.";
 const operation = "download_collection_package";
 const notFound = () =>
-  new Response("Collection not found.", { status: 404, headers });
+  new Response("Collection not found.", {
+    status: 404,
+    headers: exportHeaders,
+  });
 
 const compare = (a: string, b: string) => a.localeCompare(b);
 
@@ -62,7 +69,7 @@ const planFolders = (records: ExportRecords, rootId: string) => {
   );
   const itemPaths = new Map<string, string[]>();
 
-  const plan = (collection: ExportCollection, path: string): Folder => {
+  const planFolder = (collection: ExportCollection, path: string): Folder => {
     const names = folderNames(
       path === ""
         ? ["README.md", "INDEX.md", "manifest.json", "assets"]
@@ -72,7 +79,7 @@ const planFolders = (records: ExportRecords, rootId: string) => {
       // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
       .sort((a, b) => compare(a.name, b.name) || compare(a.id, b.id))
       .map((child) =>
-        plan(child, `${path}${names(packageEntryName(child.name), "")}/`)
+        planFolder(child, `${path}${names(packageEntryName(child.name), "")}/`)
       );
     const files = (filed.get(collection.id) ?? [])
       .flatMap(({ itemId }) => items.get(itemId) ?? [])
@@ -91,7 +98,7 @@ const planFolders = (records: ExportRecords, rootId: string) => {
     return { collection, path, subfolders, files };
   };
   const root = records.collections.find(({ id }) => id === rootId);
-  return root ? { root: plan(root, ""), itemPaths } : null;
+  return root ? { root: planFolder(root, ""), itemPaths } : null;
 };
 
 const flatten = (
@@ -145,10 +152,10 @@ const packageMarkdown = function* packageMarkdown(
       ? "Archived Items are included. Items in Trash are not."
       : "Archived Items and Items in Trash are not included.",
     "## Items",
-    ...items.map(({ title, id, lifecycle, markdownPaths }) =>
+    ...items.map(({ title, id, lifecycle, packagePaths }) =>
       [
         `- ${singleLine(title)} (${lifecycle}) · Item ID: ${id}`,
-        ...markdownPaths.map((path) => `  - ${link(path, path)}`),
+        ...packagePaths.map((path) => `  - ${link(path, path)}`),
       ].join("\n")
     ),
   ];
@@ -164,41 +171,37 @@ const packageMarkdown = function* packageMarkdown(
     for (const { name, entry } of folder.files) {
       yield {
         path: `${folder.path}${name}`,
-        text: itemMarkdown(entry, assets, assetPrefix),
+        text: itemMarkdown(entry, assets, { assetPrefix, showId: true }),
       };
     }
   }
 };
 
+// A subset of the Library export manifest. Collection and Item records keep
+// their Library export fields; the package adds its root, its archive option,
+// each Collection folder's README and every copy of an Item.
 const packageManifest = (
   records: ExportRecords,
   plan: NonNullable<ReturnType<typeof planFolders>>,
   includeArchived: boolean
 ) => {
-  const collectionPaths = new Map(
+  const readmePaths = new Map(
     flatten(plan.root).map(({ folder: { collection, path } }) => [
       collection.id,
       `${path}README.md`,
     ])
   );
-  const { collections, items, ...rest } = records;
   return {
-    format: "the-useful-parts-collection-package",
-    version: 1,
-    exportedAt: new Date().toISOString(),
     rootCollectionId: plan.root.collection.id,
     includeArchived,
-    collections: collections.map((entry) => ({
-      ...entry,
-      // The selected Collection is the root of the package.
-      parentId: entry.id === plan.root.collection.id ? null : entry.parentId,
-      markdownPath: collectionPaths.get(entry.id) ?? "",
-    })),
-    items: items.map((entry) => ({
-      ...entry,
-      markdownPaths: plan.itemPaths.get(entry.id) ?? [],
-    })),
-    ...rest,
+    ...withRecordPaths(records, {
+      collection: ({ id }) => ({ readmePath: readmePaths.get(id) ?? "" }),
+      item: ({ id }) => {
+        // Copies are in folder order, so the first is the canonical copy.
+        const packagePaths = plan.itemPaths.get(id) ?? [];
+        return { markdownPath: packagePaths[0] ?? "", packagePaths };
+      },
+    }),
   };
 };
 
@@ -209,19 +212,26 @@ export const downloadCollectionPackage = async (
   try {
     const owner = await getOwner(request.headers);
     if (!owner) {
-      return new Response("Unauthorized", { status: 401, headers });
+      return new Response("Unauthorized", {
+        status: 401,
+        headers: exportHeaders,
+      });
     }
-    const id = z.uuid().safeParse(collectionId);
-    if (!id.success) {
+    const params = collectionParams.safeParse({ collectionId });
+    if (!params.success) {
       return notFound();
     }
-    const includeArchived =
-      new URL(request.url).searchParams.get("archived") === "true";
+    const id = params.data.collectionId;
+    const search = collectionPackageParams.safeParse(
+      Object.fromEntries(new URL(request.url).searchParams)
+    );
+    // Any other value keeps the default package without Archived Items.
+    const includeArchived = search.success && search.data.archived === "true";
     const { records, assets } = await readExportSnapshot(
       owner.id,
-      subtreeExportScope(owner.id, id.data, includeArchived)
+      subtreeExportScope(owner.id, id, includeArchived)
     );
-    const plan = planFolders(records, id.data);
+    const plan = planFolders(records, id);
     if (!plan) {
       return notFound();
     }
@@ -231,13 +241,9 @@ export const downloadCollectionPackage = async (
         operation,
         failure: unavailableMessage,
         root: `${packageEntryName(plan.root.collection.name)}/`,
-        texts: (function* texts() {
-          yield {
-            path: "manifest.json",
-            text: `${JSON.stringify(manifest, null, 2)}\n`,
-          };
-          yield* packageMarkdown(manifest, plan.root);
-        })(),
+        format: "the-useful-parts-collection-package",
+        manifest,
+        markdown: packageMarkdown(manifest, plan.root),
         assets,
       },
       "collection-package.zip",
@@ -245,6 +251,9 @@ export const downloadCollectionPackage = async (
     );
   } catch {
     logger.warn({ operation, code: "EXPORT_SNAPSHOT_FAILED" });
-    return new Response(unavailableMessage, { headers, status: 503 });
+    return new Response(unavailableMessage, {
+      headers: exportHeaders,
+      status: 503,
+    });
   }
 };

@@ -13,22 +13,18 @@ import {
   collectionOriginMatch,
   guidanceFields,
 } from "./collection-lookup.server";
-import { descendants } from "./descendants.server";
+import { descendants, subtreeItems } from "./descendants.server";
 
-// Subqueries selecting one Collection subtree and the Items filed anywhere in
-// it. Trashed Items are never selected.
+// Subqueries selecting one Collection subtree and its packaged Items.
 export const subtreeExportScope = (
   ownerId: string,
   rootId: string,
   includeArchived: boolean
 ) => ({
   collections: sql`(${descendants(ownerId, rootId)} SELECT id FROM descendants)`,
-  items: sql`(${descendants(ownerId, rootId)}
-    SELECT m.item_id FROM membership m
-    JOIN descendants d ON m.collection_id = d.id
-    JOIN item i ON i.id = m.item_id
-    WHERE i.owner_id = ${ownerId}
-      AND ${includeArchived ? sql`i.lifecycle IN ('active', 'archived')` : sql`i.lifecycle = 'active'`})`,
+  items: sql`(${subtreeItems(ownerId, rootId)}
+    SELECT id FROM subtree_items
+    ${includeArchived ? sql`` : sql`WHERE lifecycle = 'active'`})`,
 });
 export type ExportScope = ReturnType<typeof subtreeExportScope>;
 

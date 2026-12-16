@@ -15,14 +15,19 @@ const manifestShape = z.looseObject({
   rootCollectionId: z.uuid(),
   includeArchived: z.boolean(),
   collections: z.array(
-    z.looseObject({ id: z.uuid(), markdownPath: z.string() })
+    z.looseObject({
+      id: z.uuid(),
+      parentId: z.uuid().nullable(),
+      readmePath: z.string(),
+    })
   ),
   memberships: z.array(z.object({ collectionId: z.uuid(), itemId: z.uuid() })),
   items: z.array(
     z.looseObject({
       id: z.uuid(),
       lifecycle: z.string(),
-      markdownPaths: z.array(z.string()),
+      markdownPath: z.string(),
+      packagePaths: z.array(z.string()),
     })
   ),
   assets: z.array(z.looseObject({ id: z.uuid(), path: z.string() })),
@@ -235,6 +240,14 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
     rootCollectionId: navigation.id,
     includeArchived: false,
   });
+  // The root keeps its stored parent, as in the Library export.
+  expect(manifest.collections).toContainEqual(
+    expect.objectContaining({
+      id: navigation.id,
+      parentId: space.id,
+      readmePath: "README.md",
+    })
+  );
   expect(new Set(manifest.collections.map(({ id }) => id))).toEqual(
     new Set([navigation.id, breadcrumbs.id, tabs.id])
   );
@@ -252,11 +265,14 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   expect(raw).not.toContain(storedImage.attrs.assetId);
 
   const sharedEntry = manifest.items.find(({ id }) => id === shared.id);
-  expect(sharedEntry?.markdownPaths).toEqual([
+  expect(sharedEntry?.markdownPath).toBe(
+    "Breadcrumbs/Accessible breadcrumb.md"
+  );
+  expect(sharedEntry?.packagePaths).toEqual([
     "Breadcrumbs/Accessible breadcrumb.md",
     "Tabs/Accessible breadcrumb.md",
   ]);
-  for (const path of sharedEntry?.markdownPaths ?? []) {
+  for (const path of sharedEntry?.packagePaths ?? []) {
     const copy = text(files, `${root}/${path}`);
     expect(copy).toContain(`Item ID: ${shared.id}`);
     expect(copy).toContain(`../${manifest.assets[0]?.path}`);
@@ -291,7 +307,7 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
     expect.objectContaining({
       id: archived.id,
       lifecycle: "archived",
-      markdownPaths: [`Tabs/Archived tab ${prefix}.md`],
+      packagePaths: [`Tabs/Archived tab ${prefix}.md`],
     })
   );
   expect(text(withArchive, `${root}/manifest.json`)).not.toContain(trashed.id);
@@ -304,4 +320,92 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   await expect(
     page.getByRole("button", { name: "Download package" })
   ).toBeFocused();
+});
+
+test("owner downloads a whole Space as its own package folder", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const prefix = crypto.randomUUID().slice(0, 8);
+  const space = await owner.collections.create({
+    parentId: null,
+    name: `Patterns ${prefix}`,
+  });
+  const forms = await owner.collections.create({
+    parentId: space.id,
+    name: "Forms",
+  });
+  const validation = await owner.collections.create({
+    parentId: forms.id,
+    name: "Validation",
+  });
+  const otherSpace = await owner.collections.create({
+    parentId: null,
+    name: `Elsewhere ${prefix}`,
+  });
+  const overview = await owner.items.capture({
+    title: "Pattern overview",
+    collectionIds: [space.id],
+    content: { kind: "text", text: "Space-level note." },
+  });
+  const inline = await owner.items.capture({
+    title: "Inline errors",
+    collectionIds: [validation.id, otherSpace.id],
+    content: { kind: "text", text: "Show errors next to fields." },
+  });
+
+  await page.goto(`/collections/${space.id}`);
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Download package" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Download package" });
+  await expect(dialog).toContainText("2 Items in this package");
+  const download = await downloadPackage(page, dialog);
+  expect(download.suggestedFilename()).toBe(`Patterns ${prefix}.zip`);
+
+  const root = `Patterns ${prefix}`;
+  const files = await readPackage(download);
+  expect(new Set(files.keys())).toEqual(
+    new Set([
+      `${root}/manifest.json`,
+      `${root}/INDEX.md`,
+      `${root}/README.md`,
+      `${root}/Pattern overview.md`,
+      `${root}/Forms/README.md`,
+      `${root}/Forms/Validation/README.md`,
+      `${root}/Forms/Validation/Inline errors.md`,
+    ])
+  );
+  const manifest = manifestShape.parse(
+    JSON.parse(text(files, `${root}/manifest.json`))
+  );
+  expect(manifest.rootCollectionId).toBe(space.id);
+  expect(manifest.collections).toContainEqual(
+    expect.objectContaining({ id: space.id, parentId: null })
+  );
+  expect(manifest.items).toContainEqual(
+    expect.objectContaining({
+      id: inline.id,
+      markdownPath: "Forms/Validation/Inline errors.md",
+      packagePaths: ["Forms/Validation/Inline errors.md"],
+    })
+  );
+  expect(manifest.items).toContainEqual(
+    expect.objectContaining({
+      id: overview.id,
+      markdownPath: "Pattern overview.md",
+    })
+  );
+  expect(text(files, `${root}/manifest.json`)).not.toContain(otherSpace.id);
+  expect(text(files, `${root}/README.md`)).toContain("Forms/README.md");
+  expect(text(files, `${root}/Forms/Validation/README.md`)).toContain(
+    "[Forms](../README.md)"
+  );
 });

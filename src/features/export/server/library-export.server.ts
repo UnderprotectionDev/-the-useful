@@ -3,13 +3,16 @@ import { logger } from "@/server/logger.server";
 
 import { libraryMarkdown } from "./export-markdown.server";
 import { readExportSnapshot } from "./export-snapshot.server";
-import { exportHeaders as headers, zipResponse } from "./export-zip.server";
+import type { ExportRecords } from "./export-snapshot.server";
+import {
+  exportHeaders,
+  withRecordPaths,
+  zipResponse,
+} from "./export-zip.server";
 
 const unavailableMessage = "Unable to download the Library export. Try again.";
 
-const libraryManifest = (
-  records: Awaited<ReturnType<typeof readExportSnapshot>>["records"]
-) => {
+const libraryManifest = (records: ExportRecords) => {
   const collectionIds = new Set(records.collections.map(({ id }) => id));
   if (
     records.collections.some(
@@ -18,28 +21,20 @@ const libraryManifest = (
   ) {
     throw new Error("A Collection parent is unavailable.");
   }
-  const { collections, items, ...rest } = records;
-  return {
-    format: "the-useful-parts-library",
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    collections: collections.map((entry) => ({
-      ...entry,
-      markdownPath: `collections/${entry.id}.md`,
-    })),
-    items: items.map((entry) => ({
-      ...entry,
-      markdownPath: `items/${entry.id}.md`,
-    })),
-    ...rest,
-  };
+  return withRecordPaths(records, {
+    collection: ({ id }) => ({ markdownPath: `collections/${id}.md` }),
+    item: ({ id }) => ({ markdownPath: `items/${id}.md` }),
+  });
 };
 
 export const downloadLibraryExport = async (request: Request) => {
   try {
     const owner = await getOwner(request.headers);
     if (!owner) {
-      return new Response("Unauthorized", { status: 401, headers });
+      return new Response("Unauthorized", {
+        status: 401,
+        headers: exportHeaders,
+      });
     }
     const { records, assets } = await readExportSnapshot(owner.id);
     const manifest = libraryManifest(records);
@@ -47,13 +42,9 @@ export const downloadLibraryExport = async (request: Request) => {
       {
         operation: "download_library_export",
         failure: unavailableMessage,
-        texts: (function* texts() {
-          yield {
-            path: "manifest.json",
-            text: `${JSON.stringify(manifest, null, 2)}\n`,
-          };
-          yield* libraryMarkdown(manifest);
-        })(),
+        format: "the-useful-parts-library",
+        manifest,
+        markdown: libraryMarkdown(manifest),
         assets,
       },
       "library-export.zip",
@@ -64,6 +55,9 @@ export const downloadLibraryExport = async (request: Request) => {
       operation: "download_library_export",
       code: "EXPORT_SNAPSHOT_FAILED",
     });
-    return new Response(unavailableMessage, { headers, status: 503 });
+    return new Response(unavailableMessage, {
+      headers: exportHeaders,
+      status: 503,
+    });
   }
 };
