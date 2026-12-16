@@ -17,6 +17,36 @@ test.beforeEach(async ({ context }) => {
 const readClipboard = async (page: Page) =>
   await page.evaluate(async () => await navigator.clipboard.readText());
 
+test("the owner can fill a prompt pasted into quick capture that ends in a variable", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await ownerClient(context, baseURL);
+  const source = "Write a brief for {{product}}";
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  await page.evaluate(async (text) => {
+    await navigator.clipboard.writeText(text);
+  }, source);
+  await page.keyboard.press("ControlOrMeta+V");
+  const capture = page.getByRole("dialog", { name: "New Item" });
+  await capture.getByText("Optional properties", { exact: true }).click();
+  await capture.getByLabel("Item type").selectOption("Reusable Part");
+  await capture.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: `Open Item: ${source}` }).click();
+
+  const form = page.getByRole("region", { name: "Fill template", exact: true });
+  await expect(form).toBeVisible();
+  await form
+    .getByRole("textbox", { name: "product", exact: true })
+    .fill("Notes");
+  await form.getByRole("button", { name: "Copy filled text" }).click();
+  await expect
+    .poll(async () => await readClipboard(page))
+    .toBe("Write a brief for Notes");
+});
+
 test("the owner fills a Reusable Part document and copies it without editing its source", async ({
   page,
   context,
@@ -38,10 +68,30 @@ test("the owner fills a Reusable Part document and copies it without editing its
           version: 1,
           doc: {
             type: "doc",
-            content: paragraphs.map((line) => ({
-              type: "paragraph",
-              ...(line && { content: [{ type: "text", text: line }] }),
-            })),
+            content: [
+              ...paragraphs.map((line) => ({
+                type: "paragraph" as const,
+                ...(line && {
+                  content: [{ type: "text" as const, text: line }],
+                }),
+              })),
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [
+                          { type: "text", text: "Confirm {{status:scope}}." },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
           },
         },
         files: [],
@@ -60,18 +110,20 @@ test("the owner fills a Reusable Part document and copies it without editing its
 
   await page.goto(`/items/${template.id}`);
   await expect(page.getByText("Reusable Part", { exact: true })).toBeVisible();
-  await expect(page.getByText(paragraphs[0], { exact: true })).toBeVisible();
-  const product = page.getByRole("textbox", { name: "product", exact: true });
-  const audience = page.getByRole("textbox", { name: "audience", exact: true });
-  const output = page.getByRole("textbox", { name: "Filled output" });
-  const copy = page.getByRole("button", { name: "Copy filled text" });
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(content.getByText(paragraphs[0], { exact: true })).toBeVisible();
+  const form = page.getByRole("region", { name: "Fill template", exact: true });
+  const product = form.getByRole("textbox", { name: "product", exact: true });
+  const audience = form.getByRole("textbox", { name: "audience", exact: true });
+  const output = form.getByRole("textbox", { name: "Filled output" });
+  const copy = form.getByRole("button", { name: "Copy filled text" });
   await expect(copy).toBeDisabled();
   await product.fill("   ");
   await expect(copy).toBeDisabled();
   await expect(audience).toHaveAttribute("placeholder", "designers");
   await product.fill("  $& {{audience}}  ");
   const expected =
-    "  Product brief:   $& {{audience}}    \n\nFor designers; ship   $& {{audience}}  . {{example}}.";
+    "  Product brief:   $& {{audience}}    \n\nFor designers; ship   $& {{audience}}  . {{example}}.\nConfirm scope.";
   await expect(output).toHaveValue(expected);
   await expect(copy).toBeEnabled();
   await product.press("Enter");

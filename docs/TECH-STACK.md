@@ -222,8 +222,9 @@ Aşağıdaki MVP gereksinimlerinde temel araçlar mevcut olsa da uygulama sözle
 
 ### Şablon sözleşmesi
 
-- Yalnız paragraf ve başlıklardan oluşan Content tek hedef olarak okunur (`blockIndex: null`). Tiptap metin düğümlerindeki karakterler korunur. Blok sınırı ve hard break düz metinde LF olur. Karma Content'te üst düzey paragraf ve başlıklar ayrı hedeflerdir (`blockIndex`: sıfır tabanlı Content sırası). Diğer bloklar ve dosyalar kendi eylemlerini korur.
+- Metinsel Content (paragraf, başlık, liste, alıntı veya tablo gibi) tek hedef olarak okunur (`blockIndex: null`). Tiptap metin düğümlerindeki karakterler korunur. Blok sınırı ve hard break düz metinde LF olur. Kod, dosya, görsel veya bağımsız bağlantı bloğu olan karma Content'te her metinsel üst düzey blok ayrı hedeftir (`blockIndex`: sıfır tabanlı Content sırası). Karma bloklar ve dosyalar kendi eylemlerini korur.
 - `{{name}}` ve `{{name:default}}` biçimleri kullanılır. Adlar harf veya alt çizgiyle başlar. Harf, rakam, alt çizgi ve tire içerebilir. Sözcükleri tek boşluk ayırabilir. Adlar büyük/küçük harfe duyarlıdır. Varsayılan boş olabilir ve süslü ayraç veya satır sonu içermediği sürece aynen kullanılır. `\{{name}}` gibi geçerli bir belirtecin önündeki ters eğik çizgi, doldurulan çıktıda kaldırılır ve belirteç düz metin olarak kalır. Geçersiz belirteçler olduğu gibi kalır.
+- Hızlı yakalama, geçerli bir şablon belirteciyle biten metni yalnız kapanış ayraçlarına bakarak kod saymaz. Açık kod başlangıçları mevcut kod sınıflandırmasını korur.
 - Her hedefte aynı ad tek alan üretir ve tüm tekrarları aynı değerle doldurur. İlk açık varsayılan geçerlidir. Boş veya yalnız whitespace içeren giriş varsa varsayılanı kullanır. Varsayılanı olmayan bir alan boşken doldurulan çıktının kopyalanması kapalıdır. Girilen değerler aynen yerleştirilir ve yeniden ayrıştırılmaz.
 - Değerler formun geçici React durumundadır. Doldurma ve kopyalama sırasında özgün Content ve Item Revision korunur. MCP özgün Content'i, hedef metnini ve değişkenleri varsa varsayılanlarıyla döndürür.
 

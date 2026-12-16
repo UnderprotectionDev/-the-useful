@@ -1,10 +1,13 @@
 import { z } from "zod";
 
 import type { ContentDocument, ContentNode } from "./schema";
-import { originalText } from "./serialization";
+import { containsNodeType, originalText } from "./serialization";
 
 const token =
   /(?<!\{)(?<escape>\\)?(?<literal>\{\{(?<name>[\p{L}_][\p{L}\p{N}_-]*(?: [\p{L}\p{N}_-]+)*)(?::(?<defaultValue>[^{}\r\n]*))?\}\})(?!\})/gu;
+const trailingToken = new RegExp(`${token.source}$`, "u");
+
+export const endsInTemplateToken = (text: string) => trailingToken.test(text);
 
 const templateVariable = z.object({
   name: z.string().min(1),
@@ -35,13 +38,13 @@ const readVariables = (source: string) => {
   return [...variables.values()];
 };
 
-const isTemplateText = ({ type }: ContentNode) =>
-  type === "paragraph" || type === "heading";
+const isTemplateText = (node: ContentNode) =>
+  !containsNodeType(node, "codeBlock", "file", "image", "linkBlock");
 
 export const readTemplateTargets = ({
   doc,
 }: ContentDocument): TemplateTarget[] => {
-  const blocks = doc.content.every(isTemplateText) ? [doc] : doc.content;
+  const blocks = isTemplateText(doc) ? [doc] : doc.content;
   return blocks.flatMap((node, index) => {
     if (node.type !== "doc" && !isTemplateText(node)) {
       return [];
