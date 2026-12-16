@@ -82,7 +82,7 @@ test("owner opens the Palette, searches stored Content and opens Item and Collec
   await expect(dialog).toHaveCount(0);
 });
 
-test("Palette copies exact unambiguous text or code in two keyboard actions, identifies mixed blocks and excludes parameterized Content", async ({
+test("Palette copies exact Reference text or code in two keyboard actions and identifies mixed blocks", async ({
   page,
   context,
   baseURL,
@@ -97,6 +97,7 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
   const text = "  A reusable prompt.\nLeave  two spaces.  \n";
   const code = "  const x = 1;\n\n";
   const literal = "  Keep \\{{example}} and {{123}} as written.  ";
+  const parameterized = "Write for {{audience:developers}} {{product}}";
   const cases = [
     { title: `Plain ${suffix}`, content: { kind: "text", text } },
     {
@@ -145,16 +146,18 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
     },
     {
       title: `Parameterized ${suffix}`,
-      content: {
-        kind: "text",
-        text: "Write for {{audience:developers}} {{product}}",
-      },
+      content: { kind: "text", text: parameterized },
     },
   ] satisfies { title: string; content: CaptureInput["content"] }[];
   await Promise.all(
     cases.map(
       async ({ title, content }) =>
-        await client.items.capture({ title, content, collectionIds: [] })
+        await client.items.capture({
+          title,
+          content,
+          itemType: "Reference",
+          collectionIds: [],
+        })
     )
   );
   await page.goto("/");
@@ -166,7 +169,6 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
     ).toHaveAttribute("aria-selected", "true");
     return {
       dialog,
-      input,
       copy: dialog.getByRole("button", { name: "Copy", exact: true }),
     };
   };
@@ -188,21 +190,12 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
       .toBe(expected);
     await expect(page).toHaveURL("/");
   };
-  const verifyNoCopy = async (title: string) => {
-    const { dialog, input, copy } = await select(title);
-    await expect(
-      dialog.getByText("No quick copy for this Content", { exact: true })
-    ).toBeVisible();
-    await expect(copy).toHaveCount(0);
-    await input.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(page).toHaveURL("/");
-  };
   await verifyCopy(`Plain ${suffix}`, text);
   await verifyCopy(`Literal ${suffix}`, literal);
   await verifyCopy(`Code ${suffix}`, code);
   await verifyCopy(`Text with file ${suffix}`, text);
   await verifyCopy(`Rich ${suffix}`, "Bold\n  plain");
+  await verifyCopy(`Parameterized ${suffix}`, parameterized);
   const mixed = await select(`Mixed ${suffix}`);
   const copyText = mixed.dialog.getByRole("button", {
     name: "Copy text 1",
@@ -227,7 +220,6 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
         await page.evaluate(async () => await navigator.clipboard.readText())
     )
     .toBe(code);
-  await verifyNoCopy(`Parameterized ${suffix}`);
   const { dialog, input } = await openPalette(page);
   await input.fill(`Plain ${suffix}`);
   const copy = dialog.getByRole("button", { name: "Copy", exact: true });
