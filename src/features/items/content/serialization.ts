@@ -8,7 +8,13 @@ export const isAssetNode = (node: ContentNode): node is AssetNode =>
 const childrenOf = (node: ContentNode): ContentNode[] =>
   "content" in node ? (node.content ?? []) : [];
 
-export const originalText = (node: ContentNode): string => {
+export const originalText = (
+  node: ContentNode,
+  omitTypes?: readonly ContentNode["type"][]
+): string => {
+  if (omitTypes?.includes(node.type) === true) {
+    return "";
+  }
   if (node.type === "text") {
     return node.text;
   }
@@ -27,7 +33,14 @@ export const originalText = (node: ContentNode): string => {
     node.type === "codeBlock"
       ? ""
       : "\n";
-  return childrenOf(node).map(originalText).join(separator);
+  const children = childrenOf(node);
+  return (
+    omitTypes
+      ? children.filter((child) => !omitTypes.includes(child.type))
+      : children
+  )
+    .map((child) => originalText(child, omitTypes))
+    .join(separator);
 };
 
 const collectAssets = (node: ContentNode): AssetNode[] =>

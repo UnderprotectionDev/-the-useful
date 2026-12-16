@@ -129,4 +129,8 @@ Spec 28 adds Region comment drawing and editing to stored images and reuses the 
 
 The Paper Account screens share the existing sign-in route and load their illustrations as static WebP assets. The client build for those changes measured 1,003,406 gzip bytes of JS and CSS.
 
-With both changes, the client build measured 1,007,499 gzip bytes of JS and CSS. The total JS/CSS budget is 984 KiB (1,007,616 bytes).
+With both changes, the client build measured 1,007,499 gzip bytes of JS and CSS.
+
+Spec 29 adds the shared template form to Item Detail and Command Palette. The template branch measured 1,004,887 gzip bytes before merging the Paper Account screens.
+
+With the Paper Account screens and the template form, the client build measured 1,009,077 gzip bytes of JS and CSS. The total JS/CSS budget is 986 KiB (1,009,664 bytes).

@@ -6,10 +6,10 @@
 
 **Blocked by:** [33 — Command Palette ile arama, açma ve kopyalama](../../16-palette/tickets/33-palette.md), [52 — Parametreli şablonu detail'de doldurup kopyalama](../../29-templates/tickets/52-template-detail.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Ortak aramada parametreli şablon bulunur.
-- [ ] Kullanıcı detail açmadan Palette'te klavyeyle değerleri doldurup sonucu kopyalar.
-- [ ] Varsayılanlar uygulanır ve özgün şablon değişmez.
+- [x] Ortak aramada parametreli şablon bulunur.
+- [x] Kullanıcı detail açmadan Palette'te klavyeyle değerleri doldurup sonucu kopyalar.
+- [x] Varsayılanlar uygulanır ve özgün şablon değişmez.

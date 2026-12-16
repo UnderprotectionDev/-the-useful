@@ -6973,6 +6973,119 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
       });
     });
+    test("authorized MCP reads the original Reusable Part template and its variable definitions", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Read-only Template Agent",
+        read: true,
+        create: false,
+      });
+      const firstLine = "  Plan {{product}} for {{audience:designers}}.  ";
+      const lastLine =
+        "{{product:Atlas}} / {{product:Ignored}} / \\{{example}}";
+      const document = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: firstLine }] },
+            { type: "paragraph" },
+            { type: "paragraph", content: [{ type: "text", text: lastLine }] },
+          ],
+        },
+      } satisfies ContentDocument;
+      const capture = async (itemType: "Reference" | "Reusable Part") =>
+        await owner.items.capture({
+          title: `Discovery PRD ${itemType}`,
+          itemType,
+          collectionIds: [],
+          content: { document, files: [] },
+        });
+      const reference = await capture("Reference");
+      const template = await capture("Reusable Part");
+      const mixedDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "bulletList",
+              content: [
+                {
+                  type: "listItem",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [
+                        { type: "text", text: "Set {{product:Atlas}}." },
+                      ],
+                    },
+                    {
+                      type: "codeBlock",
+                      content: [
+                        { type: "text", text: 'const x = "{{code}}";' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      } satisfies ContentDocument;
+      const mixed = await owner.items.capture({
+        title: "Discovery PRD with code",
+        itemType: "Reusable Part",
+        collectionIds: [],
+        content: { document: mixedDocument, files: [] },
+      });
+
+      await withAgentClient(credential, async (agent) => {
+        const read = async (id: string) => {
+          const result = await agent.callTool({
+            name: "read_item",
+            arguments: { id },
+          });
+          expect(result.isError).not.toBe(true);
+          return result.structuredContent;
+        };
+        const example = await read(reference.id);
+        expect(example).toMatchObject({
+          itemType: "Reference",
+          content: document,
+        });
+        expect(example).not.toHaveProperty("templates");
+
+        expect(await read(template.id)).toMatchObject({
+          id: template.id,
+          itemType: "Reusable Part",
+          content: document,
+          revision: 0,
+          templates: [
+            {
+              blockIndex: null,
+              source: `${firstLine}\n\n${lastLine}`,
+              variables: [
+                { name: "product", defaultValue: "Atlas" },
+                { name: "audience", defaultValue: "designers" },
+              ],
+            },
+          ],
+        });
+        expect(await read(mixed.id)).toMatchObject({
+          content: mixedDocument,
+          revision: 0,
+          templates: [
+            {
+              blockIndex: 0,
+              source: "Set {{product:Atlas}}.",
+              variables: [{ name: "product", defaultValue: "Atlas" }],
+            },
+          ],
+        });
+      });
+    });
     test("MCP Region Comments follow the current original image through replacement and restoration", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);

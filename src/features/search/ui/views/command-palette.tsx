@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
+import { flushSync } from "react-dom";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,37 @@ const usePaletteSearchResults = (draft: string, page: number) => {
   };
 };
 
+const PaletteSearchStatus = ({
+  entries,
+  initial,
+  invalid,
+  pending,
+  failed,
+  refetch,
+}: ReturnType<typeof usePaletteSearchResults>) => (
+  <>
+    {initial && <p>Search your Library.</p>}
+    {invalid && (
+      <p role="alert" className="text-destructive">
+        Search query is too long. Enter at most 300 characters after
+        normalization.
+      </p>
+    )}
+    {pending && <output className="block">Searching…</output>}
+    {failed && (
+      <RetryAlert
+        message="Unable to search. Try again."
+        onRetry={() => {
+          refetch().catch(noop);
+        }}
+      />
+    )}
+    {entries &&
+      entries.items.length === 0 &&
+      entries.collections.length === 0 && <p>No results</p>}
+  </>
+);
+
 const PaletteSearch = ({
   onNavigate,
   onClose,
@@ -140,8 +172,13 @@ const PaletteSearch = ({
   const [draft, setDraft] = useState("");
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState("");
-  const { entries, initial, invalid, pending, failed, refetch } =
-    usePaletteSearchResults(draft, page);
+  const [template, setTemplate] = useState<{
+    id: string;
+    blockIndex: number | null;
+  }>();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const search = usePaletteSearchResults(draft, page);
+  const { entries, invalid } = search;
   const changePage = (nextPage: number) => {
     setSelection("");
     setPage(nextPage);
@@ -150,6 +187,9 @@ const PaletteSearch = ({
   const selectedItem = entries?.items.find(
     ({ id }) => selection === `item:${id}`
   );
+  const actionItemId = (template ?? selectedItem)?.id;
+  const hasActionArea =
+    template !== undefined || Boolean(entries?.items.length);
 
   const openItem = (itemId: string) => {
     const differentTarget = current.itemId !== itemId;
@@ -163,6 +203,7 @@ const PaletteSearch = ({
     <>
       <Command
         className="[&_[data-slot=command-input-wrapper]]:pr-10"
+        hidden={Boolean(template)}
         shouldFilter={false}
         value={selection}
         onValueChange={setSelection}
@@ -170,6 +211,7 @@ const PaletteSearch = ({
         label="Search Items and Collections"
       >
         <CommandInput
+          ref={searchInputRef}
           value={draft}
           onValueChange={(value) => {
             setDraft(value);
@@ -228,59 +270,75 @@ const PaletteSearch = ({
           )}
         </CommandList>
       </Command>
-      <div className="space-y-2 px-4 pb-4 text-sm text-muted-foreground">
-        {initial && <p>Search your Library.</p>}
-        {invalid && (
-          <p role="alert" className="text-destructive">
-            Search query is too long. Enter at most 300 characters after
-            normalization.
-          </p>
-        )}
-        {pending && <output className="block">Searching…</output>}
-        {failed && (
-          <RetryAlert
-            message="Unable to search. Try again."
-            onRetry={() => {
-              refetch().catch(noop);
+      <div
+        className={
+          template
+            ? "space-y-3 p-4"
+            : "space-y-2 px-4 pb-4 text-sm text-muted-foreground"
+        }
+      >
+        {template ? (
+          <Button
+            variant="outline"
+            onClick={() => {
+              // Move focus before the Dialog falls back to focusing its popup.
+              flushSync(() => {
+                setTemplate(undefined);
+              });
+              searchInputRef.current?.focus();
             }}
-          />
+          >
+            <ChevronLeft aria-hidden="true" />
+            Back
+          </Button>
+        ) : (
+          <PaletteSearchStatus {...search} />
         )}
-        {entries &&
-          entries.items.length === 0 &&
-          entries.collections.length === 0 && <p>No results</p>}
-        {entries && entries.items.length > 0 && (
-          <div className="-mx-1 h-[min(8rem,25dvh)] overflow-y-auto px-1 py-0.5">
-            {selectedItem && (
+        {hasActionArea && (
+          <div
+            className={
+              template
+                ? undefined
+                : "-mx-1 h-[min(8rem,25dvh)] overflow-y-auto px-1 py-0.5"
+            }
+          >
+            {actionItemId !== undefined && (
               <PaletteItemActions
-                key={selectedItem.id}
-                itemId={selectedItem.id}
+                key={actionItemId}
+                itemId={actionItemId}
+                blockIndex={template?.blockIndex}
                 onCopied={onClose}
+                onFillTemplate={(blockIndex) => {
+                  setTemplate({ id: actionItemId, blockIndex });
+                }}
                 onOpenImage={onOpenImage}
               />
             )}
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            aria-description={`Saves to ${destination}`}
-            onClick={onNewItem}
-          >
-            <Plus aria-hidden="true" />
-            New Item
-          </Button>
-          {selectedItem && (
+        {!template && (
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => {
-                openItem(selectedItem.id);
-              }}
+              aria-description={`Saves to ${destination}`}
+              onClick={onNewItem}
             >
-              <FileText aria-hidden="true" />
-              Open Item
+              <Plus aria-hidden="true" />
+              New Item
             </Button>
-          )}
-        </div>
+            {selectedItem && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  openItem(selectedItem.id);
+                }}
+              >
+                <FileText aria-hidden="true" />
+                Open Item
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </>
   );
