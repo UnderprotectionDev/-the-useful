@@ -6,6 +6,7 @@ import {
   Link,
   Outlet,
   Scripts,
+  useMatch,
 } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { lazy, Suspense } from "react";
@@ -24,24 +25,27 @@ const Devtools = createIsomorphicFn()
       : null
   )();
 
-const RootDocument = ({ children }: { children: ReactNode }) => (
-  <html lang="en" className="dark">
-    <head>
-      <HeadContent />
-    </head>
-    <body>
-      <AppShell>{children}</AppShell>
-      {Devtools && (
-        <ClientOnly>
-          <Suspense>
-            <Devtools />
-          </Suspense>
-        </ClientOnly>
-      )}
-      <Scripts />
-    </body>
-  </html>
-);
+const RootDocument = ({ children }: { children: ReactNode }) => {
+  const login = useMatch({ from: "/login", shouldThrow: false });
+  return (
+    <html lang="en" className="dark">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <AppShell standalone={Boolean(login)}>{children}</AppShell>
+        {Devtools && (
+          <ClientOnly>
+            <Suspense>
+              <Devtools />
+            </Suspense>
+          </ClientOnly>
+        )}
+        <Scripts />
+      </body>
+    </html>
+  );
+};
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
