@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { textEncodingOf } from "@/features/assets/public";
 import { logger } from "@/server/logger.server";
-import { openStoredFile } from "@/server/storage/storage.server";
+import { readStoredFilePrefix } from "@/server/storage/storage.server";
 
 import { findCurrentItemAsset } from "./agent-asset.server";
 
@@ -16,22 +16,12 @@ const skillFrontmatter = z.object({
   metadata: z.object({ version: metadataText }).optional().catch(undefined),
 });
 
-const readFilePrefix = async (file: ReadableStream<Uint8Array>) => {
-  const bytes = new Uint8Array(frontmatterLimit);
-  let offset = 0;
-  for await (const chunk of file) {
-    const part = chunk.subarray(0, frontmatterLimit - offset);
-    bytes.set(part, offset);
-    offset += part.length;
-    if (offset === frontmatterLimit) {
-      break;
-    }
-  }
+const decodeFilePrefix = (bytes: Uint8Array) => {
   const { encoding, bom } = textEncodingOf(bytes);
   return new TextDecoder(encoding, { fatal: true }).decode(
-    bytes.subarray(bom, offset),
+    bytes.subarray(bom),
     {
-      stream: offset === frontmatterLimit,
+      stream: bytes.length === frontmatterLimit,
     }
   );
 };
@@ -43,11 +33,11 @@ export const readSkillMetadata = async (
 ) => {
   try {
     const asset = await findCurrentItemAsset(ownerId, itemId, assetId);
-    const file = asset && (await openStoredFile(asset.id));
-    if (!file) {
+    if (!asset) {
       return null;
     }
-    const yaml = frontmatter.exec(await readFilePrefix(file))?.groups?.yaml;
+    const bytes = await readStoredFilePrefix(asset.id, frontmatterLimit);
+    const yaml = frontmatter.exec(decodeFilePrefix(bytes))?.groups?.yaml;
     if (yaml === undefined) {
       return null;
     }

@@ -57,6 +57,32 @@ const toggleObjectFailure = (
   return new Response(null, { status: 204 });
 };
 
+const prefixRange = /^bytes=0-(?<end>\d+)$/u;
+
+const serveObject = (request: Request, bytes: ArrayBuffer) => {
+  const headers = new Headers({
+    "Content-Length": String(bytes.byteLength),
+    "Content-Type": "application/octet-stream",
+    ETag: '"stub"',
+    "Last-Modified": new Date().toUTCString(),
+  });
+  if (request.method === "HEAD") {
+    return new Response(null, { headers });
+  }
+  const range = request.headers.get("range");
+  if (range === null) {
+    return new Response(bytes, { headers });
+  }
+  const end = prefixRange.exec(range)?.groups?.end;
+  if (end === undefined || bytes.byteLength === 0) {
+    return new Response(null, { status: 416 });
+  }
+  const length = Math.min(bytes.byteLength, Number(end) + 1);
+  headers.set("Content-Length", String(length));
+  headers.set("Content-Range", `bytes 0-${length - 1}/${bytes.byteLength}`);
+  return new Response(bytes.slice(0, length), { status: 206, headers });
+};
+
 Bun.serve({
   hostname: endpoint.hostname,
   port: Number(endpoint.port),
@@ -102,14 +128,7 @@ Bun.serve({
         if (!bytes) {
           return new Response(null, { status: 404 });
         }
-        return new Response(request.method === "HEAD" ? null : bytes, {
-          headers: {
-            "Content-Length": String(bytes.byteLength),
-            "Content-Type": "application/octet-stream",
-            ETag: '"stub"',
-            "Last-Modified": new Date().toUTCString(),
-          },
-        });
+        return serveObject(request, bytes);
       }
       case "DELETE": {
         if (failedDeletes.has(key)) {

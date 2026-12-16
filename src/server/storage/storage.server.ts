@@ -95,6 +95,14 @@ export const openStoredFile = async (id: string) => {
   return file?.stream() ?? null;
 };
 
+export const readStoredFilePrefix = async (id: string, limit: number) => {
+  const storage = getClient();
+  if (!storage) {
+    throw new Error("Private storage is not configured");
+  }
+  return await storage.file(storageKey(id)).slice(0, limit).bytes();
+};
+
 export const storedFileSize = async (id: string) => {
   const file = await findStoredFile(id);
   if (!file) {

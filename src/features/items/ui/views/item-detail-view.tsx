@@ -38,16 +38,15 @@ const ItemBadges = ({
   itemType,
   lifecycle,
   skill,
-}: Pick<ItemDetail, "itemType" | "lifecycle" | "skill">) => {
-  const type = itemType ?? (skill && "Reusable Part");
-  return (
-    <>
-      {type && <span className="text-label text-muted-foreground">{type}</span>}
-      {skill && <Badge variant="secondary">Skill</Badge>}
-      {lifecycle === "archived" && <Badge variant="secondary">Archived</Badge>}
-    </>
-  );
-};
+}: Pick<ItemDetail, "itemType" | "lifecycle" | "skill">) => (
+  <>
+    {itemType !== null && (
+      <span className="text-label text-muted-foreground">{itemType}</span>
+    )}
+    {skill && <Badge variant="secondary">Skill</Badge>}
+    {lifecycle === "archived" && <Badge variant="secondary">Archived</Badge>}
+  </>
+);
 
 export const ItemDetailView = ({ itemId }: { itemId: string }) => {
   const {
@@ -95,7 +94,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
     detail.content.doc.content.every(isAssetNode) &&
     files.every(({ attrs }) => Boolean(attrs.relativePath));
   const storedPreviews =
-    filesOnly && detail.itemType === "Reusable Part" && !detail.skill
+    filesOnly && detail.itemType === "Reusable Part"
       ? files.filter((file) => file.type === "image")
       : [];
   return (
@@ -157,7 +156,6 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
           )}
           {showFileTree && (
             <FileTree
-              key={detail.id}
               files={files}
               entryPath={detail.skill?.entryPath}
               actions={
