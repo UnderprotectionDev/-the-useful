@@ -27,6 +27,7 @@ import { DetailProperties } from "@/features/items/ui/components/detail-properti
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const EditItemForm = lazy(async () => {
@@ -145,6 +146,26 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       <RegionCommentItemContext value={detail}>
         <PageColumns>
           <div className="min-w-0 space-y-6">
+            {detail.templates?.map((target) => {
+              const title =
+                target.blockIndex === null
+                  ? "Fill template"
+                  : `Fill template · Text ${target.blockIndex + 1}`;
+              return (
+                <section
+                  key={`${detail.revision}:${target.blockIndex}`}
+                  aria-label={title}
+                  className="space-y-3"
+                >
+                  <h2 className="text-title font-semibold">{title}</h2>
+                  <Card>
+                    <CardContent>
+                      <TemplateFillForm target={target} />
+                    </CardContent>
+                  </Card>
+                </section>
+              );
+            })}
             {storedPreviews.length > 0 && (
               <section aria-label="Stored preview" className="space-y-3">
                 <h2 className="text-title font-semibold">Stored preview</h2>

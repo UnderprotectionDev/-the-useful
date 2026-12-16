@@ -6,6 +6,7 @@ import { getDatabase } from "@/db/client.server";
 import { item, itemSource, itemVerification } from "@/db/schema/items";
 import { membershipReferences } from "@/features/collections/public.server";
 import { findSkillEntry } from "@/features/items/content/skill-entry";
+import { readTemplateTargets } from "@/features/items/content/templates";
 import { contentDocument } from "@/features/items/content/validation";
 import { itemDetail, trashedItemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
@@ -113,7 +114,15 @@ export const readLibraryItemDetail = async (ownerId: string, id: string) => {
     entry.itemType === "Reusable Part" || entry.itemType === null
       ? findSkillEntry(entry.content)
       : undefined;
-  return { ...entry, ...(skill && { skill }) };
+  const templates =
+    entry.itemType === "Reusable Part"
+      ? readTemplateTargets(entry.content)
+      : [];
+  return {
+    ...entry,
+    ...(skill && { skill }),
+    ...(templates.length > 0 && { templates }),
+  };
 };
 
 export const detail = ownerProcedure

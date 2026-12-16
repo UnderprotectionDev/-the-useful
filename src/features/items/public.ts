@@ -16,3 +16,5 @@ export {
   DownloadContent,
 } from "./ui/components/content/detail-actions";
 export { InspectImage } from "./ui/components/content/inspect-image";
+/** @public */
+export { TemplateFillForm } from "./ui/forms/template-fill-form";

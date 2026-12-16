@@ -10,6 +10,7 @@ import { membershipReference } from "@/features/collections/schemas";
 
 import { contentDocumentShape, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
+import { templateTarget } from "./content/templates";
 
 // Shared Content contract for other layers (database schema and migration).
 export { webUrl } from "./content/schema";
@@ -331,6 +332,7 @@ export const itemDetail = capturedItem
   .extend({
     content: contentDocumentShape,
     regionComments: regionComment.array(),
+    templates: templateTarget.array().optional(),
     skill: z
       .object({
         entryAssetId: z.uuid(),
