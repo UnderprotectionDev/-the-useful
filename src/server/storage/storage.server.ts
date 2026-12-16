@@ -37,11 +37,16 @@ const storageKey = (id: string) => z.uuid().parse(id);
 
 export const isStorageConfigured = () => getClient() !== null;
 
-export const findStoredFile = async (id: string) => {
+const requireClient = () => {
   const storage = getClient();
   if (!storage) {
     throw new Error("Private storage is not configured");
   }
+  return storage;
+};
+
+export const findStoredFile = async (id: string) => {
+  const storage = requireClient();
   const file = storage.file(storageKey(id));
   try {
     const { size } = await file.stat();
@@ -95,13 +100,8 @@ export const openStoredFile = async (id: string) => {
   return file?.stream() ?? null;
 };
 
-export const readStoredFilePrefix = async (id: string, limit: number) => {
-  const storage = getClient();
-  if (!storage) {
-    throw new Error("Private storage is not configured");
-  }
-  return await storage.file(storageKey(id)).slice(0, limit).bytes();
-};
+export const readStoredFilePrefix = async (id: string, limit: number) =>
+  await requireClient().file(storageKey(id)).slice(0, limit).bytes();
 
 export const storedFileSize = async (id: string) => {
   const file = await findStoredFile(id);

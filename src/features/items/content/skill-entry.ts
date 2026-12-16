@@ -1,10 +1,7 @@
 import { isTextMediaType } from "@/features/assets/public";
 
-import type { AssetAttributes, ContentDocument } from "./schema";
-import { assetNodes } from "./serialization";
-
-export const assetPath = ({ relativePath, filename }: AssetAttributes) =>
-  relativePath ?? filename;
+import type { ContentDocument } from "./schema";
+import { assetNodes, assetPath } from "./serialization";
 
 export const findSkillEntry = (document: ContentDocument) => {
   let entry: { entryAssetId: string; entryPath: string; depth: number } | null =

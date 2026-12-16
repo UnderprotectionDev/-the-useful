@@ -10,7 +10,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import type { ContentNode } from "@/features/items/content/schema";
-import { assetPath } from "@/features/items/content/skill-entry";
+import { assetPath } from "@/features/items/content/serialization";
 
 import { FilePreview } from "./file-preview";
 
@@ -94,9 +94,6 @@ const FileEntries = ({
             size="sm"
             className={row}
             aria-label={assetPath(entry.attrs)}
-            aria-description={
-              entryPath === assetPath(entry.attrs) ? "Skill entry" : undefined
-            }
             aria-current={selected === key || undefined}
             onClick={() => {
               onSelect(key);
@@ -104,6 +101,11 @@ const FileEntries = ({
           >
             <FileIcon aria-hidden="true" className="shrink-0" />
             {entry.attrs.filename}
+            {entryPath === assetPath(entry.attrs) && (
+              <span className="ml-auto text-label text-muted-foreground">
+                Entry
+              </span>
+            )}
           </Button>
         )}
       </li>

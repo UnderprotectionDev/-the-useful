@@ -1105,7 +1105,9 @@ for (const method of ["folder", "ZIP"] as const) {
     await expect(image).toHaveJSProperty("naturalWidth", 1);
 
     const tree = page.getByRole("region", { name: "Files", exact: true });
-    await tree.getByRole("button", { name: entry, exact: true }).press("Enter");
+    const entryRow = tree.getByRole("button", { name: entry, exact: true });
+    await expect(entryRow).toContainText("Entry");
+    await entryRow.press("Enter");
     const preview = tree.getByRole("region", { name: "Selected file" });
     await expect(preview).toContainText("# Start with the source");
     await tree
