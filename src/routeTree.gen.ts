@@ -18,8 +18,10 @@ import { Route as OwnerAllItemsRouteImport } from './routes/_owner/all-items'
 import { Route as OwnerArchiveRouteImport } from './routes/_owner/archive'
 import { Route as OwnerInboxRouteImport } from './routes/_owner/inbox'
 import { Route as OwnerSearchRouteImport } from './routes/_owner/search'
+import { Route as OwnerSettingsRouteImport } from './routes/_owner/settings'
 import { Route as OwnerTrashRouteImport } from './routes/_owner/trash'
 import { Route as OwnerUnreviewedAgentItemsRouteImport } from './routes/_owner/unreviewed-agent-items'
+import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
@@ -76,6 +78,11 @@ const OwnerSearchRoute = OwnerSearchRouteImport.update({
   path: '/search',
   getParentRoute: () => OwnerRouteRoute,
 } as any)
+const OwnerSettingsRoute = OwnerSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => OwnerRouteRoute,
+} as any)
 const OwnerTrashRoute = OwnerTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -87,6 +94,11 @@ const OwnerUnreviewedAgentItemsRoute =
     path: '/unreviewed-agent-items',
     getParentRoute: () => OwnerRouteRoute,
   } as any)
+const ApiExportRoute = ApiExportRouteImport.update({
+  id: '/api/export',
+  path: '/api/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -154,8 +166,10 @@ export interface FileRoutesByFullPath {
   '/archive': typeof OwnerArchiveRoute
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
+  '/settings': typeof OwnerSettingsRoute
   '/trash': typeof OwnerTrashRoute
   '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
@@ -176,8 +190,10 @@ export interface FileRoutesByTo {
   '/archive': typeof OwnerArchiveRoute
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
+  '/settings': typeof OwnerSettingsRoute
   '/trash': typeof OwnerTrashRoute
   '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/': typeof OwnerIndexRoute
@@ -201,8 +217,10 @@ export interface FileRoutesById {
   '/_owner/archive': typeof OwnerArchiveRoute
   '/_owner/inbox': typeof OwnerInboxRoute
   '/_owner/search': typeof OwnerSearchRoute
+  '/_owner/settings': typeof OwnerSettingsRoute
   '/_owner/trash': typeof OwnerTrashRoute
   '/_owner/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -227,8 +245,10 @@ export interface FileRouteTypes {
     | '/archive'
     | '/inbox'
     | '/search'
+    | '/settings'
     | '/trash'
     | '/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/collections/$collectionId'
@@ -249,8 +269,10 @@ export interface FileRouteTypes {
     | '/archive'
     | '/inbox'
     | '/search'
+    | '/settings'
     | '/trash'
     | '/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/'
@@ -273,8 +295,10 @@ export interface FileRouteTypes {
     | '/_owner/archive'
     | '/_owner/inbox'
     | '/_owner/search'
+    | '/_owner/settings'
     | '/_owner/trash'
     | '/_owner/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/_owner/'
@@ -293,6 +317,7 @@ export interface RootRouteChildren {
   OwnerRouteRoute: typeof OwnerRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   StatusRoute: typeof StatusRoute
+  ApiExportRoute: typeof ApiExportRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiAgentUploadsRoute: typeof ApiAgentUploadsRoute
@@ -368,6 +393,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSearchRouteImport
       parentRoute: typeof OwnerRouteRoute
     }
+    '/_owner/settings': {
+      id: '/_owner/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof OwnerSettingsRouteImport
+      parentRoute: typeof OwnerRouteRoute
+    }
     '/_owner/trash': {
       id: '/_owner/trash'
       path: '/trash'
@@ -381,6 +413,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unreviewed-agent-items'
       preLoaderRoute: typeof OwnerUnreviewedAgentItemsRouteImport
       parentRoute: typeof OwnerRouteRoute
+    }
+    '/api/export': {
+      id: '/api/export'
+      path: '/api/export'
+      fullPath: '/api/export'
+      preLoaderRoute: typeof ApiExportRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/health': {
       id: '/api/health'
@@ -468,6 +507,7 @@ interface OwnerRouteRouteChildren {
   OwnerArchiveRoute: typeof OwnerArchiveRoute
   OwnerInboxRoute: typeof OwnerInboxRoute
   OwnerSearchRoute: typeof OwnerSearchRoute
+  OwnerSettingsRoute: typeof OwnerSettingsRoute
   OwnerTrashRoute: typeof OwnerTrashRoute
   OwnerUnreviewedAgentItemsRoute: typeof OwnerUnreviewedAgentItemsRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
@@ -482,6 +522,7 @@ const OwnerRouteRouteChildren: OwnerRouteRouteChildren = {
   OwnerArchiveRoute: OwnerArchiveRoute,
   OwnerInboxRoute: OwnerInboxRoute,
   OwnerSearchRoute: OwnerSearchRoute,
+  OwnerSettingsRoute: OwnerSettingsRoute,
   OwnerTrashRoute: OwnerTrashRoute,
   OwnerUnreviewedAgentItemsRoute: OwnerUnreviewedAgentItemsRoute,
   OwnerIndexRoute: OwnerIndexRoute,
@@ -498,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRouteRoute: OwnerRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   StatusRoute: StatusRoute,
+  ApiExportRoute: ApiExportRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiAgentUploadsRoute: ApiAgentUploadsRoute,

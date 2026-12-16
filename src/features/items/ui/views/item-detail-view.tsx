@@ -10,10 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MembershipPanel } from "@/features/collections/public";
-import {
-  assetNodes,
-  isAssetNode,
-} from "@/features/items/content/serialization";
+import { contentFilePresentation } from "@/features/items/content/serialization";
 import { templateTitle } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
@@ -89,17 +86,12 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       </RetryAlert>
     );
   }
-  const files = assetNodes(detail.content);
+  const { files, filesOnly, storedPreviews } = contentFilePresentation(
+    detail.content,
+    detail.itemType === "Reusable Part",
+    detail.agentContributions?.contentBlocks.length ?? 0
+  );
   const showFileTree = files.length > 0;
-  const filesOnly =
-    showFileTree &&
-    (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
-    detail.content.doc.content.every(isAssetNode) &&
-    files.every(({ attrs }) => Boolean(attrs.relativePath));
-  const storedPreviews =
-    filesOnly && detail.itemType === "Reusable Part"
-      ? files.filter((file) => file.type === "image")
-      : [];
   return (
     <article className="space-y-6">
       <PageHeader

@@ -45,6 +45,8 @@ import {
 import {
   collectionDatabase as database,
   collectionFields,
+  collectionOriginFields,
+  collectionOriginMatch,
   guidanceFields,
   requireCollection,
 } from "./collection-lookup.server";
@@ -121,16 +123,10 @@ const readGuidance = async (ownerId: string, id: string) => {
   const [result] = await database()
     .select({
       ...guidanceFields,
-      origin: { connectionId: apikey.id, name: apikey.name },
+      origin: collectionOriginFields,
     })
     .from(collection)
-    .leftJoin(
-      apikey,
-      and(
-        eq(apikey.id, collection.createdByConnectionId),
-        eq(apikey.referenceId, ownerId)
-      )
-    )
+    .leftJoin(apikey, collectionOriginMatch(ownerId))
     .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
   if (!result) {
     throw new ORPCError("NOT_FOUND", { message: "Collection not found." });

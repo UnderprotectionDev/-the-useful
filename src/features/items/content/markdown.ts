@@ -19,7 +19,10 @@ const destination = (value: string) =>
 // The renderer supplies ordinary heading, paragraph, table, quote and
 // emphasis mappings. Its HTML-backed text escaping, fixed code fences,
 // list numbering/nesting and missing task/asset mappings need overrides.
-export const toMarkdown = (document: ContentDocument) =>
+export const toMarkdown = (
+  document: ContentDocument,
+  assetDestination: (id: string) => string = (id) => `asset:${id}`
+) =>
   renderToMarkdown({
     content: document.doc,
     extensions: contentExtensions,
@@ -41,9 +44,9 @@ export const toMarkdown = (document: ContentDocument) =>
         },
         linkBlock: ({ node }) => `\n<${destination(String(node.attrs.url))}>\n`,
         image: ({ node }) =>
-          `\n![${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](asset:${String(node.attrs.assetId)})\n`,
+          `\n![${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](${destination(assetDestination(String(node.attrs.assetId)))})\n`,
         file: ({ node }) =>
-          `\n[${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](asset:${String(node.attrs.assetId)})\n`,
+          `\n[${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](${destination(assetDestination(String(node.attrs.assetId)))})\n`,
         taskList: ({ children }) =>
           `\n${serializeChildrenToHTMLString(children)}`,
         taskItem: ({ node, children }) => {

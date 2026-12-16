@@ -1,6 +1,6 @@
 # Kütüphanenin Tamamını Dışa Aktarma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

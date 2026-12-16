@@ -19,7 +19,7 @@ const currentImageIds = (content: ContentDocument) =>
     type === "image" ? [attrs.assetId] : []
   );
 
-const commentFields = {
+export const commentFields = {
   id: itemRegionComment.id,
   assetId: itemRegionComment.assetId,
   text: itemRegionComment.text,
@@ -29,7 +29,7 @@ const commentFields = {
   height: itemRegionComment.height,
 };
 
-const asRegionComment = ({
+export const asRegionComment = ({
   id,
   assetId,
   text,

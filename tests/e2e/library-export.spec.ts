@@ -1,0 +1,418 @@
+import { readFile } from "node:fs/promises";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect } from "@playwright/test";
+import {
+  TextWriter,
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+} from "@zip.js/zip.js";
+import type { Entry } from "@zip.js/zip.js";
+import { z } from "zod";
+
+import { test } from "./fixtures/browser";
+import { ownerClient } from "./fixtures/owner-client";
+
+const manifestShape = z.looseObject({
+  items: z.array(
+    z.looseObject({
+      id: z.uuid(),
+      markdownPath: z.string(),
+      staticPreviewAssetIds: z.array(z.uuid()),
+      content: z.object({
+        doc: z.object({
+          content: z.array(
+            z.looseObject({
+              attrs: z.looseObject({ assetId: z.uuid().optional() }).optional(),
+            })
+          ),
+        }),
+      }),
+    })
+  ),
+  assets: z.array(z.looseObject({ id: z.uuid(), path: z.string() })),
+  regionComments: z.array(z.looseObject({ id: z.uuid(), assetId: z.uuid() })),
+});
+const requireFile = (entries: Entry[], path: string) => {
+  const entry = entries.find(({ filename }) => filename === path);
+  if (!entry || entry.directory) {
+    throw new Error(`Missing ZIP file ${path}`);
+  }
+  return entry;
+};
+
+test("Library export requires an owner session", async ({ request }) => {
+  const response = await request.get("/api/export");
+  expect(response.status()).toBe(401);
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
+});
+
+test("owner downloads a portable Library from Settings and can retry an interrupted export", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const prefix = crypto.randomUUID();
+  const collections = await owner.collections.list();
+  const space = collections.find(({ parentId }) => parentId === null);
+  if (!space) {
+    throw new Error("Missing initial Space");
+  }
+  const collection = await owner.collections.create({
+    parentId: space.id,
+    name: `Export Collection ${prefix}`,
+  });
+  await owner.collections.updateGuidance({
+    id: collection.id,
+    revision: 0,
+    purpose: "",
+    notes: "",
+    description: "Portable Collection description.",
+  });
+
+  const imageBytes = Buffer.from(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+    "base64"
+  );
+  const image = new File([imageBytes], "preview.gif", { type: "image/gif" });
+  const previousImage = new File([imageBytes], "previous.gif", {
+    type: "image/gif",
+  });
+  const sourceText =
+    "---\r\nname: example\r\ndescription: A sample Skill\r\n---\r\nOriginal lines.\r\n";
+  const skill = new File([sourceText], "SKILL.md", { type: "text/plain" });
+  const uploads = [image, skill, previousImage].map((file) => ({
+    assetId: crypto.randomUUID(),
+    file,
+  }));
+  const component = await owner.items.capture({
+    title: `Export component ${prefix}`,
+    itemType: "Reusable Part",
+    collectionIds: [space.id, collection.id],
+    notes: "Personal export notes.",
+    stance: "preference",
+    tags: ["portable"],
+    sources: [{ url: `https://example.test/demo/${prefix}` }],
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: uploads.map(({ assetId, file }) => ({
+            type: file === skill ? "file" : "image",
+            attrs: {
+              assetId,
+              filename: file.name,
+              mediaType: file.type,
+              size: file.size,
+              relativePath: `library/${file.name}`,
+            },
+          })),
+        },
+      },
+      files: uploads,
+    },
+  });
+  const captured = await owner.items.detail({ id: component.id });
+  const [imageNode, , previousImageNode] = captured.content.doc.content;
+  if (imageNode?.type !== "image" || previousImageNode?.type !== "image") {
+    throw new Error("Missing captured assets");
+  }
+  const previousComment = await owner.items.saveRegionComment({
+    itemId: component.id,
+    assetId: previousImageNode.attrs.assetId,
+    revision: captured.revision,
+    text: "Earlier preview feedback.",
+    region: { x: 0.2, y: 0.2, width: 0.5, height: 0.5 },
+  });
+  const { revision } = await owner.items.detail({ id: component.id });
+  const prepared = await owner.items.update({
+    id: component.id,
+    revision,
+    description: "An example fence:\n```\n<example>",
+    usage: "Use the sample in the Library layout.",
+    maturity: "reviewed",
+    compatibility: "React 19",
+    content: {
+      document: {
+        ...captured.content,
+        doc: {
+          ...captured.content.doc,
+          content: captured.content.doc.content.slice(0, 2),
+        },
+      },
+      files: [],
+    },
+  });
+  const verified = await owner.items.setValidity({
+    id: component.id,
+    revision: prepared.revision,
+    validity: "verified",
+    evidence: {
+      scope: "Collapsed layout",
+      version: "1.0",
+      conditions: "Desktop",
+      date: "2026-12-01",
+      notes: "Keyboard verification.",
+    },
+  });
+  const comment = await owner.items.saveRegionComment({
+    itemId: component.id,
+    assetId: imageNode.attrs.assetId,
+    revision: verified.revision,
+    text: "Look here.",
+    region: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+  });
+
+  const template = await owner.items.capture({
+    title: `Export template ${prefix}`,
+    itemType: "Reusable Part",
+    collectionIds: [collection.id],
+    content: {
+      kind: "text",
+      text: "A portable note for {{audience:developers}}.",
+    },
+  });
+  await owner.items.addRelationship({
+    sourceItemId: component.id,
+    targetItemId: template.id,
+    type: "derived from",
+  });
+  await owner.items.archive({ id: template.id });
+  const trashed = await owner.items.capture({
+    title: `Export Trash ${prefix}`,
+    collectionIds: [collection.id],
+    content: {
+      kind: "file",
+      relativePath: "library/SKILL.md",
+      file: new File(["different bytes"], "SKILL.md"),
+    },
+  });
+  await owner.items.archive({ id: trashed.id });
+  await owner.items.trash({ id: trashed.id });
+  const deleted = await owner.items.capture({
+    title: `Permanent deletion ${prefix}`,
+    collectionIds: [collection.id],
+    content: { kind: "text", text: "This Item was permanently deleted." },
+  });
+  await owner.items.trash({ id: deleted.id });
+  await owner.items.deletePermanently({ id: deleted.id, confirmed: true });
+
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await page
+    .getByRole("button", { name: "Account", exact: true })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Settings" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Export Library" })
+  ).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  const storageFailure = new URL("/__test_fail_get", process.env.S3_ENDPOINT);
+  storageFailure.searchParams.set("assetId", imageNode.attrs.assetId);
+  const downloads: string[] = [];
+  page.on("download", (download) => {
+    downloads.push(download.suggestedFilename());
+  });
+  const toggle = await fetch(storageFailure, { method: "PUT" });
+  expect(toggle.ok).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Download export" }).press("Enter");
+    await expect(page.getByRole("alert")).toContainText(
+      "Unable to download the Library export."
+    );
+    expect(downloads).toEqual([]);
+  } finally {
+    await fetch(storageFailure, { method: "DELETE" });
+  }
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Retry" }).press("Enter");
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("library-export.zip");
+  expect(await download.failure()).toBeNull();
+  const bytes = await readFile(await download.path());
+  const zip = new ZipReader(new Uint8ArrayReader(bytes));
+  try {
+    const entries = await zip.getEntries();
+    const raw = await requireFile(entries, "manifest.json").getData(
+      new TextWriter()
+    );
+    const manifest = manifestShape.parse(JSON.parse(raw));
+    expect(manifest).toMatchObject({
+      version: 1,
+      collections: expect.arrayContaining([
+        expect.objectContaining({
+          id: collection.id,
+          parentId: space.id,
+          description: "Portable Collection description.",
+        }),
+      ]),
+      memberships: expect.arrayContaining([
+        { collectionId: collection.id, itemId: component.id },
+        { collectionId: space.id, itemId: component.id },
+        { collectionId: collection.id, itemId: trashed.id },
+      ]),
+      relationships: expect.arrayContaining([
+        expect.objectContaining({
+          sourceItemId: component.id,
+          targetItemId: template.id,
+          type: "derived from",
+        }),
+      ]),
+      sources: expect.arrayContaining([
+        expect.objectContaining({
+          itemId: component.id,
+          url: `https://example.test/demo/${prefix}`,
+        }),
+      ]),
+      verifications: expect.arrayContaining([
+        expect.objectContaining({
+          itemId: component.id,
+          date: "2026-12-01",
+          notes: "Keyboard verification.",
+        }),
+      ]),
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          id: component.id,
+          origin: "user",
+          notes: "Personal export notes.",
+          tags: ["portable"],
+          stance: "preference",
+          maturity: "reviewed",
+          validity: "verified",
+          usage: "Use the sample in the Library layout.",
+          compatibility: "React 19",
+          createdAt: captured.createdAt,
+          updatedAt: expect.any(String),
+        }),
+        expect.objectContaining({
+          id: template.id,
+          lifecycle: "archived",
+          templates: [
+            {
+              blockIndex: null,
+              source: "A portable note for {{audience:developers}}.",
+              variables: [{ name: "audience", defaultValue: "developers" }],
+            },
+          ],
+        }),
+        expect.objectContaining({
+          id: trashed.id,
+          lifecycle: "trashed",
+          previousLifecycle: "archived",
+        }),
+      ]),
+    });
+    expect(raw).not.toContain(deleted.id);
+    expect(raw).not.toContain(imageNode.attrs.assetId);
+    expect(raw).not.toContain("storageId");
+    expect(raw).not.toContain("Another user's Item");
+    const exported = manifest.items.find(({ id }) => id === component.id);
+    const archived = manifest.items.find(({ id }) => id === template.id);
+    const inTrash = manifest.items.find(({ id }) => id === trashed.id);
+    const previewId = exported?.staticPreviewAssetIds[0];
+    const skillId = exported?.content.doc.content[1]?.attrs?.assetId;
+    const trashId = inTrash?.content.doc.content[0]?.attrs?.assetId;
+    const previewFile = manifest.assets.find(({ id }) => id === previewId);
+    const skillFile = manifest.assets.find(({ id }) => id === skillId);
+    const trashFile = manifest.assets.find(({ id }) => id === trashId);
+    const previousId = manifest.regionComments.find(
+      ({ id }) => id === previousComment.id
+    )?.assetId;
+    const previousFile = manifest.assets.find(({ id }) => id === previousId);
+    if (
+      !(
+        exported &&
+        archived &&
+        previewFile &&
+        skillFile &&
+        trashFile &&
+        previousFile
+      )
+    ) {
+      throw new Error("Unresolved Item or asset reference");
+    }
+    expect(exported).toMatchObject({
+      content: {
+        doc: {
+          content: [
+            {
+              attrs: {
+                assetId: previewFile.id,
+                relativePath: "library/preview.gif",
+              },
+            },
+            {
+              attrs: {
+                assetId: skillFile.id,
+                relativePath: "library/SKILL.md",
+              },
+            },
+          ],
+        },
+      },
+      skill: { entryAssetId: skillFile.id, entryPath: "library/SKILL.md" },
+    });
+    expect(manifest.regionComments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ...comment,
+          itemId: component.id,
+          assetId: previewFile.id,
+        }),
+        expect.objectContaining({
+          ...previousComment,
+          itemId: component.id,
+          assetId: previousFile.id,
+        }),
+      ])
+    );
+    expect(skillFile.path).not.toBe(trashFile.path);
+    expect(
+      await requireFile(entries, previewFile.path).getData(
+        new Uint8ArrayWriter()
+      )
+    ).toEqual(new Uint8Array(imageBytes));
+    expect(
+      await requireFile(entries, previousFile.path).getData(
+        new Uint8ArrayWriter()
+      )
+    ).toEqual(new Uint8Array(imageBytes));
+    expect(
+      await requireFile(entries, skillFile.path).getData(new Uint8ArrayWriter())
+    ).toEqual(new TextEncoder().encode(sourceText));
+    expect(
+      await requireFile(entries, trashFile.path).getData(new Uint8ArrayWriter())
+    ).toEqual(new TextEncoder().encode("different bytes"));
+    const markdown = await requireFile(entries, exported.markdownPath).getData(
+      new TextWriter()
+    );
+    expect(markdown).toContain("An example fence:\n\\`\\`\\`\n\\<example\\>");
+    expect(markdown).toContain(`../${previewFile.path}`);
+    expect(markdown).toContain("Personal export notes.");
+    const templateMarkdown = await requireFile(
+      entries,
+      archived.markdownPath
+    ).getData(new TextWriter());
+    expect(templateMarkdown).toContain("A portable note for");
+    const collectionMarkdown = await requireFile(
+      entries,
+      `collections/${collection.id}.md`
+    ).getData(new TextWriter());
+    expect(collectionMarkdown).toContain("Portable Collection description.");
+  } finally {
+    await zip.close();
+  }
+});

@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { getDatabase } from "@/db/client.server";
+import { apikey } from "@/db/schema/auth";
 import { collection } from "@/db/schema/collections";
 
 export const collectionDatabase = () => {
@@ -25,6 +26,17 @@ export const guidanceFields = {
   notes: collection.notes,
   revision: collection.guidanceRevision,
 };
+
+export const collectionOriginFields = {
+  connectionId: apikey.id,
+  name: apikey.name,
+};
+
+export const collectionOriginMatch = (ownerId: string) =>
+  and(
+    eq(apikey.id, collection.createdByConnectionId),
+    eq(apikey.referenceId, ownerId)
+  );
 
 export const collectionParentFilter = (parentId: string | null) =>
   parentId === null

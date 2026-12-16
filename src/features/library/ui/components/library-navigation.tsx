@@ -8,6 +8,7 @@ import {
   List,
   ListChecks,
   Search,
+  Settings,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -60,6 +61,10 @@ const AccountMenu = ({
         {allReviewed && (
           <span className="ml-2 text-subtle-foreground">All reviewed</span>
         )}
+      </DropdownMenuItem>
+      <DropdownMenuItem render={<Link to="/settings" />}>
+        <Settings aria-hidden="true" />
+        Settings
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
