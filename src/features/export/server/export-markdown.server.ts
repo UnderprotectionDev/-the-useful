@@ -3,12 +3,18 @@ import { toMarkdown } from "@/features/items/public.server";
 import type { ExportManifest } from "./export-snapshot.server";
 
 const escapeText = (value: string) =>
-  value.replaceAll(/[\\`*_{}[\]<>#|~]/gu, "\\$&").replaceAll(/\s*\n\s*/gu, " ");
+  value.replaceAll(/[\\`*_{}[\]<>#|~&!+=-]/gu, "\\$&");
 
-const link = (label: string, path: string) => `[${escapeText(label)}](${path})`;
+const singleLine = (value: string) =>
+  escapeText(value.replaceAll(/\s*\n\s*/gu, " "));
+
+const link = (label: string, path: string) => `[${singleLine(label)}](${path})`;
 
 const section = (label: string, text: string | null) =>
   text !== null && text !== "" ? `\n## ${label}\n\n${text}\n` : "";
+
+const textSection = (label: string, text: string | null) =>
+  section(label, text === null ? null : escapeText(text));
 
 export const exportMarkdown = function* exportMarkdown(
   manifest: ExportManifest
@@ -43,13 +49,13 @@ export const exportMarkdown = function* exportMarkdown(
     yield {
       path: markdownPath,
       text: [
-        `# ${escapeText(name)}\n`,
+        `# ${singleLine(name)}\n`,
         parent
           ? `\nParent Collection: ${link(parent.name, `../${parent.markdownPath}`)}\n`
           : "",
-        section("Purpose", purpose),
-        section("Description", description),
-        section("Notes", notes),
+        textSection("Purpose", purpose),
+        textSection("Description", description),
+        textSection("Notes", notes),
       ].join(""),
     };
   }
@@ -68,13 +74,13 @@ export const exportMarkdown = function* exportMarkdown(
     yield {
       path: entry.markdownPath,
       text: [
-        `# ${escapeText(entry.title)}\n\nLifecycle: ${entry.lifecycle}\n`,
-        section("Description", entry.description),
+        `# ${singleLine(entry.title)}\n\nLifecycle: ${entry.lifecycle}\n`,
+        textSection("Description", entry.description),
         section("Content", content),
-        section("Usage", entry.usage),
-        section("Scope", entry.scope),
-        section("Compatibility", entry.compatibility),
-        section("Notes", entry.notes),
+        textSection("Usage", entry.usage),
+        textSection("Scope", entry.scope),
+        textSection("Compatibility", entry.compatibility),
+        textSection("Notes", entry.notes),
       ].join(""),
     };
   }

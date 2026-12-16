@@ -1,7 +1,8 @@
-import { Download, Settings } from "lucide-react";
+import { CircleAlert, Download, Settings } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -59,9 +60,12 @@ export const SettingsView = () => {
               {phase === "started" && "Download started."}
             </output>
             {phase === "failed" && (
-              <p role="alert" className="text-sm text-destructive">
-                Unable to download the Library export. Try again.
-              </p>
+              <Alert variant="destructive">
+                <CircleAlert aria-hidden="true" />
+                <AlertDescription>
+                  Unable to download the Library export. Try again.
+                </AlertDescription>
+              </Alert>
             )}
           </CardContent>
         </Card>

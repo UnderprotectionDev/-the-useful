@@ -32,6 +32,7 @@ const manifestShape = z.looseObject({
     })
   ),
   assets: z.array(z.looseObject({ id: z.uuid(), path: z.string() })),
+  regionComments: z.array(z.looseObject({ id: z.uuid(), assetId: z.uuid() })),
 });
 const requireFile = (entries: Entry[], path: string) => {
   const entry = entries.find(({ filename }) => filename === path);
@@ -80,10 +81,13 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     "base64"
   );
   const image = new File([imageBytes], "preview.gif", { type: "image/gif" });
+  const previousImage = new File([imageBytes], "previous.gif", {
+    type: "image/gif",
+  });
   const sourceText =
     "---\r\nname: example\r\ndescription: A sample Skill\r\n---\r\nOriginal lines.\r\n";
   const skill = new File([sourceText], "SKILL.md", { type: "text/plain" });
-  const uploads = [image, skill].map((file) => ({
+  const uploads = [image, skill, previousImage].map((file) => ({
     assetId: crypto.randomUUID(),
     file,
   }));
@@ -101,7 +105,7 @@ test("owner downloads a portable Library from Settings and can retry an interrup
         doc: {
           type: "doc",
           content: uploads.map(({ assetId, file }) => ({
-            type: file === image ? "image" : "file",
+            type: file === skill ? "file" : "image",
             attrs: {
               assetId,
               filename: file.name,
@@ -116,18 +120,35 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     },
   });
   const captured = await owner.items.detail({ id: component.id });
-  const imageNode = captured.content.doc.content.find(
-    ({ type }) => type === "image"
-  );
-  if (imageNode?.type !== "image") {
-    throw new Error("Missing captured image");
+  const [imageNode, , previousImageNode] = captured.content.doc.content;
+  if (imageNode?.type !== "image" || previousImageNode?.type !== "image") {
+    throw new Error("Missing captured assets");
   }
+  const previousComment = await owner.items.saveRegionComment({
+    itemId: component.id,
+    assetId: previousImageNode.attrs.assetId,
+    revision: captured.revision,
+    text: "Earlier preview feedback.",
+    region: { x: 0.2, y: 0.2, width: 0.5, height: 0.5 },
+  });
+  const { revision } = await owner.items.detail({ id: component.id });
   const prepared = await owner.items.update({
     id: component.id,
-    revision: captured.revision,
+    revision,
+    description: "An example fence:\n```\n<example>",
     usage: "Use the sample in the Library layout.",
     maturity: "reviewed",
     compatibility: "React 19",
+    content: {
+      document: {
+        ...captured.content,
+        doc: {
+          ...captured.content.doc,
+          content: captured.content.doc.content.slice(0, 2),
+        },
+      },
+      files: [],
+    },
   });
   const verified = await owner.items.setValidity({
     id: component.id,
@@ -307,7 +328,20 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     const previewFile = manifest.assets.find(({ id }) => id === previewId);
     const skillFile = manifest.assets.find(({ id }) => id === skillId);
     const trashFile = manifest.assets.find(({ id }) => id === trashId);
-    if (!(exported && archived && previewFile && skillFile && trashFile)) {
+    const previousId = manifest.regionComments.find(
+      ({ id }) => id === previousComment.id
+    )?.assetId;
+    const previousFile = manifest.assets.find(({ id }) => id === previousId);
+    if (
+      !(
+        exported &&
+        archived &&
+        previewFile &&
+        skillFile &&
+        trashFile &&
+        previousFile
+      )
+    ) {
       throw new Error("Unresolved Item or asset reference");
     }
     expect(exported).toMatchObject({
@@ -338,11 +372,21 @@ test("owner downloads a portable Library from Settings and can retry an interrup
           itemId: component.id,
           assetId: previewFile.id,
         }),
+        expect.objectContaining({
+          ...previousComment,
+          itemId: component.id,
+          assetId: previousFile.id,
+        }),
       ])
     );
     expect(skillFile.path).not.toBe(trashFile.path);
     expect(
       await requireFile(entries, previewFile.path).getData(
+        new Uint8ArrayWriter()
+      )
+    ).toEqual(new Uint8Array(imageBytes));
+    expect(
+      await requireFile(entries, previousFile.path).getData(
         new Uint8ArrayWriter()
       )
     ).toEqual(new Uint8Array(imageBytes));
@@ -355,6 +399,7 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     const markdown = await requireFile(entries, exported.markdownPath).getData(
       new TextWriter()
     );
+    expect(markdown).toContain("An example fence:\n\\`\\`\\`\n\\<example\\>");
     expect(markdown).toContain(`../${previewFile.path}`);
     expect(markdown).toContain("Personal export notes.");
     const templateMarkdown = await requireFile(

@@ -7,7 +7,12 @@ import { item } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import { connectionName } from "@/features/agent-access/schemas";
 
-import { collectionFields, guidanceFields } from "./collection-lookup.server";
+import {
+  collectionFields,
+  collectionOriginFields,
+  collectionOriginMatch,
+  guidanceFields,
+} from "./collection-lookup.server";
 
 export const readExportCollections = async (
   tx: DatabaseTransaction,
@@ -18,16 +23,10 @@ export const readExportCollections = async (
       ...collectionFields,
       ...guidanceFields,
       defaultView: collection.defaultView,
-      agent: { connectionId: apikey.id, name: apikey.name },
+      agent: collectionOriginFields,
     })
     .from(collection)
-    .leftJoin(
-      apikey,
-      and(
-        eq(apikey.id, collection.createdByConnectionId),
-        eq(apikey.referenceId, ownerId)
-      )
-    )
+    .leftJoin(apikey, collectionOriginMatch(ownerId))
     .where(eq(collection.ownerId, ownerId))
     .orderBy(collection.id);
   return entries.map(({ agent, ...entry }) => ({
