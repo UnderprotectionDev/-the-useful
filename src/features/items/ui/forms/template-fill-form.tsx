@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/components/ui/toast";
 import { fillTemplate } from "@/features/items/content/templates";
 import type { TemplateTarget } from "@/features/items/content/templates";
 import { copyOriginal } from "@/features/items/ui/components/content/detail-actions";
@@ -23,6 +22,7 @@ export const TemplateFillForm = ({
   const hydrated = useHydrated();
   const id = useId();
   const [entries, setEntries] = useState(() => new Map<string, string>());
+  const [copyFailed, setCopyFailed] = useState(false);
   const { complete, output } = fillTemplate(target, entries);
   return (
     <form
@@ -30,14 +30,11 @@ export const TemplateFillForm = ({
       onSubmit={(event) => {
         event.preventDefault();
         if (complete) {
+          setCopyFailed(false);
           void copyOriginal(output)
             .then(onCopied)
             .catch(() => {
-              toast.add({
-                title: "Copy failed",
-                description: "Select the filled output to copy it manually.",
-                type: "error",
-              });
+              setCopyFailed(true);
             });
         }
       }}
@@ -66,6 +63,11 @@ export const TemplateFillForm = ({
         <CopyIcon aria-hidden="true" />
         Copy filled text
       </Button>
+      {copyFailed && (
+        <p role="alert" className="text-destructive">
+          Copy failed. Select the filled output to copy it manually.
+        </p>
+      )}
     </form>
   );
 };

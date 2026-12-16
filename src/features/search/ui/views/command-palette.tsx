@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
+import { flushSync } from "react-dom";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,11 @@ const PaletteSearch = ({
   const [draft, setDraft] = useState("");
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState("");
+  const [template, setTemplate] = useState<{
+    itemId: string;
+    blockIndex: number | null;
+  }>();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { entries, initial, invalid, pending, failed, refetch } =
     usePaletteSearchResults(draft, page);
   const changePage = (nextPage: number) => {
@@ -163,6 +169,7 @@ const PaletteSearch = ({
     <>
       <Command
         className="[&_[data-slot=command-input-wrapper]]:pr-10"
+        hidden={Boolean(template)}
         shouldFilter={false}
         value={selection}
         onValueChange={setSelection}
@@ -170,6 +177,7 @@ const PaletteSearch = ({
         label="Search Items and Collections"
       >
         <CommandInput
+          ref={searchInputRef}
           value={draft}
           onValueChange={(value) => {
             setDraft(value);
@@ -228,7 +236,10 @@ const PaletteSearch = ({
           )}
         </CommandList>
       </Command>
-      <div className="space-y-2 px-4 pb-4 text-sm text-muted-foreground">
+      <div
+        className="space-y-2 px-4 pb-4 text-sm text-muted-foreground"
+        hidden={Boolean(template)}
+      >
         {initial && <p>Search your Library.</p>}
         {invalid && (
           <p role="alert" className="text-destructive">
@@ -255,6 +266,9 @@ const PaletteSearch = ({
                 key={selectedItem.id}
                 itemId={selectedItem.id}
                 onCopied={onClose}
+                onFillTemplate={(blockIndex) => {
+                  setTemplate({ itemId: selectedItem.id, blockIndex });
+                }}
                 onOpenImage={onOpenImage}
               />
             )}
@@ -282,6 +296,24 @@ const PaletteSearch = ({
           )}
         </div>
       </div>
+      {template && (
+        <div className="space-y-3 p-4">
+          <Button
+            variant="outline"
+            onClick={() => {
+              // Move focus before the Dialog falls back to focusing its popup.
+              flushSync(() => {
+                setTemplate(undefined);
+              });
+              searchInputRef.current?.focus();
+            }}
+          >
+            <ChevronLeft aria-hidden="true" />
+            Back
+          </Button>
+          <PaletteItemActions {...template} onCopied={onClose} />
+        </div>
+      )}
     </>
   );
 };

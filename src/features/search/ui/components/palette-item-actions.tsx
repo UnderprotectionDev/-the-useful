@@ -11,6 +11,7 @@ import {
   copyOriginal,
   DownloadContent,
   quickCopyBlocks,
+  TemplateFillForm,
 } from "@/features/items/public";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -78,15 +79,29 @@ export interface ImageTarget {
   filename: string;
 }
 
+type PaletteItemActionProps = {
+  itemId: string;
+  onCopied: () => void;
+} & (
+  | {
+      blockIndex: number | null;
+      onFillTemplate?: never;
+      onOpenImage?: never;
+    }
+  | {
+      blockIndex?: never;
+      onFillTemplate: (blockIndex: number | null) => void;
+      onOpenImage: (image: ImageTarget) => void;
+    }
+);
+
 export const PaletteItemActions = ({
   itemId,
   onCopied,
+  blockIndex,
+  onFillTemplate,
   onOpenImage,
-}: {
-  itemId: string;
-  onCopied: () => void;
-  onOpenImage: (image: ImageTarget) => void;
-}) => {
+}: PaletteItemActionProps) => {
   const options = rpcQuery.items.detail.queryOptions({
     input: { id: itemId },
     retry: false,
@@ -112,15 +127,36 @@ export const PaletteItemActions = ({
   ) {
     return <p>This Item is no longer available in ordinary search.</p>;
   }
+  if (blockIndex !== undefined) {
+    if (loading) {
+      return <output>Loading Content actions…</output>;
+    }
+    const target = result.data.templates?.find(
+      (template) => template.blockIndex === blockIndex
+    );
+    return target ? (
+      <TemplateFillForm
+        key={result.data.revision}
+        target={target}
+        autoFocus
+        onCopied={onCopied}
+      />
+    ) : (
+      <p role="alert">This template is no longer available.</p>
+    );
+  }
   // The placeholder keeps the first Copy button mounted and focusable, so Tab
   // during loading lands on it instead of New Item.
   const blocks = loading
     ? [{ label: "", text: undefined }]
     : quickCopyBlocks(result.data.content);
   const assets = loading ? [] : assetNodes(result.data.content);
+  const templates = loading ? [] : (result.data.templates ?? []);
   return (
     <div className="space-y-2">
-      {blocks.length === 0 && <p>No quick copy for this Content</p>}
+      {blocks.length === 0 && templates.length === 0 && (
+        <p>No quick copy for this Content</p>
+      )}
       {blocks.map(({ label, text }, position) => (
         <CopyAction
           // eslint-disable-next-line react/no-array-index-key
@@ -130,6 +166,20 @@ export const PaletteItemActions = ({
           multiple={blocks.length > 1}
           onCopied={onCopied}
         />
+      ))}
+      {templates.map(({ blockIndex: index }) => (
+        <Button
+          key={index ?? "whole"}
+          variant="outline"
+          className="flex"
+          onClick={() => {
+            onFillTemplate(index);
+          }}
+        >
+          {index === null
+            ? "Fill template"
+            : `Fill template · Text ${index + 1}`}
+        </Button>
       ))}
       {loading && (
         <>

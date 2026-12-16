@@ -256,6 +256,174 @@ test("Palette copies exact unambiguous text or code in two keyboard actions, ide
   ).toBe(code);
 });
 
+test("owner fills a template from Palette search and copies it with the keyboard", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const keyword = `Palette-template-${crypto.randomUUID()}`;
+  await client.collections.create({ name: keyword, parentId: null });
+  const { id } = await client.items.capture({
+    title: "Palette product brief",
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: {
+      kind: "text",
+      text: `Write the ${keyword} for {{product}} and {{audience:designers}}.`,
+    },
+  });
+  const before = await client.items.detail({ id });
+  await page.goto("/");
+
+  const { dialog, input } = await openPalette(page);
+  await page.keyboard.insertText(keyword);
+  const match = dialog.getByRole("option", { name: /Palette product brief/u });
+  await expect(match).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(match).toHaveAttribute("aria-selected", "true");
+  const fill = dialog.getByRole("button", {
+    name: "Fill template",
+    exact: true,
+  });
+  await expect(fill).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(fill).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const product = dialog.getByRole("textbox", { name: "product", exact: true });
+  const back = dialog.getByRole("button", { name: "Back", exact: true });
+  await expect(product).toBeFocused();
+  await page.keyboard.insertText("Draft");
+  await page.keyboard.press("Shift+Tab");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(keyword);
+  await expect(match).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Tab");
+  await expect(fill).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(product).toBeFocused();
+  await expect(product).toHaveValue("");
+  await expect(page).toHaveURL("/");
+
+  const copy = dialog.getByRole("button", { name: "Copy filled text" });
+  await expect(copy).toBeDisabled();
+  await page.keyboard.insertText("Studio");
+  const audience = dialog.getByRole("textbox", {
+    name: "audience",
+    exact: true,
+  });
+  await expect(audience).toHaveAttribute("placeholder", "designers");
+  const expected = `Write the ${keyword} for Studio and designers.`;
+  await expect(
+    dialog.getByRole("textbox", { name: "Filled output" })
+  ).toHaveValue(expected);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe(expected);
+  await expect(page).toHaveURL("/");
+  const after = await client.items.detail({ id });
+  expect(after.content).toEqual(before.content);
+  expect(after.revision).toBe(before.revision);
+});
+
+test("Palette keeps a filled mixed Content block selectable when clipboard access is denied", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const title = `Mixed Palette template ${crypto.randomUUID()}`;
+  await client.items.capture({
+    title,
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: [
+      { kind: "text", text: "Start with {{mode:brief}}." },
+      { kind: "code", text: "const value = 1;" },
+      { kind: "text", text: "Finish in {{mode:review}} mode." },
+    ],
+  });
+  await page.goto("/");
+  const { dialog } = await openPalette(page);
+  await page.keyboard.insertText(title);
+  const quickCopy = dialog.getByRole("button", { name: /^Copy/u });
+  const first = dialog.getByRole("button", { name: "Fill template · Text 1" });
+  const last = dialog.getByRole("button", { name: "Fill template · Text 3" });
+  await expect(first).toBeVisible();
+  await expect(last).toBeVisible();
+  await expect(quickCopy).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(quickCopy).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("textbox", { name: "mode" })).toBeFocused();
+  const output = dialog.getByRole("textbox", { name: "Filled output" });
+  const expected = "Finish in review mode.";
+  await expect(output).toHaveValue(expected);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () =>
+        await Promise.reject(
+          new DOMException("Clipboard denied", "NotAllowedError")
+        ),
+    });
+  });
+  await page.keyboard.press("Tab");
+  await expect(output).toBeFocused();
+  await page.keyboard.press("Tab");
+  const copy = dialog.getByRole("button", { name: "Copy filled text" });
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Copy failed");
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(output).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(
+    await output.evaluate((element: HTMLTextAreaElement) =>
+      element.value.slice(element.selectionStart, element.selectionEnd)
+    )
+  ).toBe(expected);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(navigator.clipboard, "writeText");
+  });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(async () => await navigator.clipboard.readText())
+    )
+    .toBe(expected);
+  await expect(page).toHaveURL("/");
+});
+
 test("Palette result positions and New Item stay stable while hovering Items and loading Content actions", async ({
   page,
   context,
