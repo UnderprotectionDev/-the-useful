@@ -75,8 +75,10 @@ export const closeAgentEditsForItems = async (
     .where(inArray(item.id, targets));
 };
 
-export const checkRevision = (
-  entry: typeof item.$inferSelect | undefined,
+export const checkRevision = <
+  Entry extends Pick<typeof item.$inferSelect, "lifecycle" | "revision">,
+>(
+  entry: Entry | undefined,
   revision: number
 ) => {
   if (!entry || entry.lifecycle === "trashed") {

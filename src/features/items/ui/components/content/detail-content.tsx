@@ -1,9 +1,8 @@
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
-import { ExternalLinkIcon, MaximizeIcon } from "lucide-react";
-import { Children, useState } from "react";
+import { ExternalLinkIcon } from "lucide-react";
+import { Children } from "react";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -28,7 +27,7 @@ import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
-import { InspectImage } from "./inspect-image";
+import { StoredImage } from "./stored-image";
 
 export const HighlightedCode = ({
   text,
@@ -82,54 +81,6 @@ const CodeContent = ({
       </CodeBlock>
       {usage !== undefined && usage !== null && (
         <p className="text-sm wrap-break-word whitespace-pre-wrap">{usage}</p>
-      )}
-    </div>
-  );
-};
-
-export const StoredImage = ({
-  assetId,
-  filename,
-  alt,
-}: {
-  assetId: string;
-  filename: string;
-  alt?: string | null;
-}) => {
-  const [failed, setFailed] = useState(false);
-  const [inspecting, setInspecting] = useState(false);
-  return failed ? (
-    <p role="alert" className="rounded-md bg-muted p-4 text-sm">
-      Preview unavailable. Download the original image to inspect it.
-    </p>
-  ) : (
-    <div className="space-y-3">
-      <img
-        src={`/api/assets/${assetId}?view=inline`}
-        alt={alt ?? filename}
-        className="mx-auto max-h-[75vh] max-w-full rounded-xl object-contain"
-        onError={() => {
-          setFailed(true);
-        }}
-      />
-      <Button
-        variant="outline"
-        aria-label={`Inspect image: ${filename}`}
-        onClick={() => {
-          setInspecting(true);
-        }}
-      >
-        <MaximizeIcon aria-hidden="true" />
-        Inspect image
-      </Button>
-      {inspecting && (
-        <InspectImage
-          assetId={assetId}
-          filename={filename}
-          onClose={() => {
-            setInspecting(false);
-          }}
-        />
       )}
     </div>
   );
