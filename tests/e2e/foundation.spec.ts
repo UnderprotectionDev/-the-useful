@@ -172,3 +172,30 @@ test("design system workshop is not an app route", async ({ page }) => {
     0
   );
 });
+
+test("ui-sdk cascade layer precedes the project's Tailwind layers", async ({
+  page,
+}) => {
+  await page.goto("/status");
+  const readLayers = async () =>
+    await page.evaluate(() => {
+      const names: string[] = [];
+      for (const sheet of document.styleSheets) {
+        for (const rule of sheet.cssRules) {
+          if (rule instanceof CSSLayerStatementRule) {
+            names.push(...rule.nameList);
+          } else if (rule instanceof CSSLayerBlockRule) {
+            names.push(rule.name);
+          }
+        }
+      }
+      return [...new Set(names)];
+    });
+  await expect.poll(readLayers).toContain("utilities");
+  const layers = await readLayers();
+  const uiSdk = layers.indexOf("ui-sdk");
+  expect(uiSdk).toBeGreaterThanOrEqual(0);
+  for (const layer of ["theme", "base", "components", "utilities"]) {
+    expect(layers.indexOf(layer)).toBeGreaterThan(uiSdk);
+  }
+});

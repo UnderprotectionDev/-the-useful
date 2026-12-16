@@ -35,6 +35,8 @@ updates:
             "clsx",
             "lucide-react",
           ]
+      ui-sdk:
+        patterns: ["@ui-sdk/*"]
       quality:
         patterns:
           ["ultracite", "oxlint*", "oxfmt", "knip", "typescript", "@types/bun"]

@@ -24,7 +24,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the Agent usage guide shared by connection setup and MCP.
 // Includes the lazy zip.js reader and folder or ZIP capture preview.
 // Includes editing original image regions and displaying them in the zoom viewer.
-const limit = 980 * 1024;
+// Includes ui-sdk's global cascade layer and its pre-hydration styles.
+const limit = 981 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
