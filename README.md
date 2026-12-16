@@ -127,4 +127,4 @@ Spec 25 loads the ZIP reader on demand for import, reuses the shared file previe
 
 Spec 28 adds Region comment drawing and editing to stored images and reuses the existing image inspector to show regions during zoom. The client build measured 1,003,061 gzip bytes. The total asset budget is 980 KiB (1,003,520 bytes).
 
-Spec 29 adds the shared template form to Item Detail and Command Palette. The integrated client build measured 1,004,811 gzip bytes. The total asset budget is 982 KiB (1,005,568 bytes).
+Spec 29 adds the shared template form to Item Detail and Command Palette. The integrated client build measured 1,004,887 gzip bytes. The total asset budget is 982 KiB (1,005,568 bytes).
