@@ -68,10 +68,30 @@ test("the owner fills a Reusable Part document and copies it without editing its
           version: 1,
           doc: {
             type: "doc",
-            content: paragraphs.map((line) => ({
-              type: "paragraph",
-              ...(line && { content: [{ type: "text", text: line }] }),
-            })),
+            content: [
+              ...paragraphs.map((line) => ({
+                type: "paragraph" as const,
+                ...(line && {
+                  content: [{ type: "text" as const, text: line }],
+                }),
+              })),
+              {
+                type: "bulletList",
+                content: [
+                  {
+                    type: "listItem",
+                    content: [
+                      {
+                        type: "paragraph",
+                        content: [
+                          { type: "text", text: "Confirm {{status:scope}}." },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
           },
         },
         files: [],
@@ -90,18 +110,20 @@ test("the owner fills a Reusable Part document and copies it without editing its
 
   await page.goto(`/items/${template.id}`);
   await expect(page.getByText("Reusable Part", { exact: true })).toBeVisible();
-  await expect(page.getByText(paragraphs[0], { exact: true })).toBeVisible();
-  const product = page.getByRole("textbox", { name: "product", exact: true });
-  const audience = page.getByRole("textbox", { name: "audience", exact: true });
-  const output = page.getByRole("textbox", { name: "Filled output" });
-  const copy = page.getByRole("button", { name: "Copy filled text" });
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(content.getByText(paragraphs[0], { exact: true })).toBeVisible();
+  const form = page.getByRole("region", { name: "Fill template", exact: true });
+  const product = form.getByRole("textbox", { name: "product", exact: true });
+  const audience = form.getByRole("textbox", { name: "audience", exact: true });
+  const output = form.getByRole("textbox", { name: "Filled output" });
+  const copy = form.getByRole("button", { name: "Copy filled text" });
   await expect(copy).toBeDisabled();
   await product.fill("   ");
   await expect(copy).toBeDisabled();
   await expect(audience).toHaveAttribute("placeholder", "designers");
   await product.fill("  $& {{audience}}  ");
   const expected =
-    "  Product brief:   $& {{audience}}    \n\nFor designers; ship   $& {{audience}}  . {{example}}.";
+    "  Product brief:   $& {{audience}}    \n\nFor designers; ship   $& {{audience}}  . {{example}}.\nConfirm scope.";
   await expect(output).toHaveValue(expected);
   await expect(copy).toBeEnabled();
   await product.press("Enter");
