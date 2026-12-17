@@ -158,10 +158,14 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
   await expect(page.getByText(guidance.purpose, { exact: true })).toBeVisible({
     timeout: 20_000,
   });
+  await page.getByRole("button", { name: "Collection actions" }).click();
+  await page.getByRole("menuitem", { name: "Collection guidance" }).click();
+  const sheet = page.getByRole("dialog", { name: "Collection guidance" });
   await expect(
-    page.getByText(guidance.description, { exact: true })
+    sheet.getByText(guidance.description, { exact: true })
   ).toBeVisible();
-  await expect(page.getByText(guidance.notes, { exact: true })).toBeVisible();
+  await expect(sheet.getByText(guidance.notes, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByText("Default view: Gallery")).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Collection Items" }).getByRole("link")
@@ -366,7 +370,13 @@ test("a child Collection shows its original Agent connection in the web Library"
     );
     await page.goto(`/collections/${parent.id}`);
     await page.getByRole("link", { name, exact: true }).click();
-    const guidance = page.getByRole("region", { name: "Collection guidance" });
+    await expect(page).toHaveURL(`/collections/${child.id}`);
+    await expect(
+      page.getByRole("heading", { name, exact: true })
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Collection actions" }).click();
+    await page.getByRole("menuitem", { name: "Collection guidance" }).click();
+    const guidance = page.getByRole("dialog", { name: "Collection guidance" });
     await expect(
       guidance.getByText(description, { exact: true })
     ).toBeVisible();
@@ -385,9 +395,13 @@ test("a child Collection shows its original Agent connection in the web Library"
       })
     ).toHaveCount(0);
 
-    await guidance.getByRole("button", { name: "Edit", exact: true }).click();
+    await guidance
+      .getByRole("button", { name: "Edit guidance", exact: true })
+      .click();
     await guidance.getByLabel("Description").fill("Updated guidance.");
-    await guidance.getByRole("button", { name: "Save", exact: true }).click();
+    await guidance
+      .getByRole("button", { name: "Save guidance", exact: true })
+      .click();
     await expect(guidance.getByText("Updated guidance.")).toBeVisible();
     await expect(
       guidance.getByText(creator.connection.name, { exact: true })

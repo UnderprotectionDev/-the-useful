@@ -1,8 +1,9 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useHydrated, useNavigate } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { useRef } from "react";
+import type { RefObject } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import {
@@ -11,42 +12,80 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
 import { membershipQueryKeys } from "@/features/collections/membership-queries";
+import type {
+  CollectionSummary,
+  CollectionDeletionConsequences,
+} from "@/features/collections/schemas";
+import { CollectionFolder } from "@/features/collections/ui/components/collection-folder";
+import {
+  CollectionSheetBody,
+  CollectionSheetFooter,
+  collectionSheetClass,
+} from "@/features/collections/ui/components/collection-sheet";
 import { rpcQuery } from "@/lib/orpc/query";
 
-export const DeleteCollectionDialog = ({
-  id,
-  path,
+const DeletionOutcomes = ({
+  counts,
 }: {
-  id: string;
-  path: string;
+  counts: CollectionDeletionConsequences;
 }) => {
-  const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
+  const outcomes = [
+    [counts.otherCollections, "stay in their other Collections"],
+    [counts.inbox, "return to Inbox"],
+    [counts.archived, "stay archived"],
+    [counts.trashed, "stay in Trash"],
+  ] as const;
+  return outcomes
+    .filter(([count]) => count > 0)
+    .map(([count, label]) => (
+      <p key={label} className="flex gap-3 text-body-sm text-muted-foreground">
+        <strong className="w-8 text-right text-foreground">{count}</strong>{" "}
+        {label}
+      </p>
+    ));
+};
+
+export const DeleteCollectionDialog = ({
+  current,
+  path,
+  childNames,
+  previews,
+  viewingId,
+  returnFocus,
+  onClose,
+}: {
+  current: CollectionSummary;
+  path: string;
+  childNames: string[];
+  previews?: string[];
+  viewingId: string;
+  returnFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) => {
+  const { id, name, parentId } = current;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const impact = useQuery({
-    ...rpcQuery.collections.deleteImpact.queryOptions({ input: { id } }),
-    enabled: open,
-    staleTime: 0,
-  });
+  const impact = useQuery(
+    rpcQuery.collections.deleteImpact.queryOptions({
+      input: { id },
+      staleTime: 0,
+    })
+  );
   const mutation = useMutation(
     rpcQuery.collections.delete.mutationOptions({
       onError: async (error) => {
         if (error instanceof ORPCError && error.code === "CONFLICT") {
           await impact.refetch();
+          await client.invalidateQueries({
+            queryKey: rpcQuery.collections.list.key(),
+          });
         }
       },
       onSuccess: async () => {
-        // Cancel pre-delete reads and mark their caches stale without
-        // refetching the deleted route. The next route loads fresh data.
         const keys = [rpcQuery.collections.key(), ...membershipQueryKeys()];
         await Promise.all(
           keys.map(async (queryKey) => {
@@ -54,80 +93,123 @@ export const DeleteCollectionDialog = ({
             await client.invalidateQueries({ queryKey, refetchType: "none" });
           })
         );
-        // Any unsaved guidance belongs to the now-deleted Collection.
-        await navigate({ to: "/", replace: true, ignoreBlocker: true });
+        onClose();
+        if (viewingId === id) {
+          const options = { replace: true, ignoreBlocker: true };
+          await navigate(
+            parentId === null
+              ? { ...options, to: "/" }
+              : {
+                  ...options,
+                  to: "/collections/$collectionId",
+                  params: { collectionId: parentId },
+                }
+          );
+        }
+        await Promise.all(
+          keys.map(async (queryKey) => {
+            await client.invalidateQueries({ queryKey });
+          })
+        );
       },
     })
   );
   const { data: counts } = impact;
   const { error } = mutation;
+  const collectionCount = (counts?.descendantCount ?? 0) + 1;
+  const confirmLabel =
+    collectionCount === 1
+      ? "Delete Collection"
+      : `Delete ${collectionCount} Collections`;
   return (
     <AlertDialog
-      open={open}
+      open
       onOpenChange={(next, details) => {
         if (mutation.isPending) {
           details.cancel();
-          return;
+        } else if (!next) {
+          onClose();
         }
-        if (next) {
-          mutation.reset();
-        }
-        setOpen(next);
       }}
     >
-      <AlertDialogTrigger
-        className={buttonVariants({
-          variant: "destructive",
-          className: "ml-auto",
-        })}
-        disabled={!hydrated}
-      >
-        <Trash2 aria-hidden="true" />
-        Delete Collection
-      </AlertDialogTrigger>
       <AlertDialogContent
+        side="right"
         initialFocus={cancelRef}
-        className="max-h-[90vh] overflow-y-auto"
+        finalFocus={returnFocus}
+        className={collectionSheetClass}
       >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete Collection</AlertDialogTitle>
-          <AlertDialogDescription>
-            Delete <strong className="break-words">{path}</strong> and its
-            descendant Collections? Their Memberships will be removed. Items are
-            kept, including their Content and other Memberships. Active Items
-            without Memberships return to Inbox. This cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {impact.isFetching && <output>Loading deletion impact…</output>}
-        {impact.isError && (
-          <RetryAlert
-            message="Unable to load deletion impact."
-            onRetry={() => {
-              void impact.refetch();
-            }}
-          />
-        )}
-        {counts && !impact.isError && (
-          <div aria-live="polite" className="space-y-1 text-sm">
-            <p>
-              {counts.descendantCount} descendant{" "}
-              {counts.descendantCount === 1 ? "Collection" : "Collections"}
-            </p>
-            <p>
-              {counts.itemCount} affected{" "}
-              {counts.itemCount === 1 ? "Item" : "Items"}
-            </p>
-          </div>
-        )}
-        {mutation.isError && (
-          <p role="alert" className="text-sm text-foreground">
-            {error instanceof ORPCError &&
-            (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-              ? error.message
-              : "Unable to delete Collection. Try again."}
+        <div className="space-y-0.5 p-6 pr-16">
+          <AlertDialogTitle>Delete Collection?</AlertDialogTitle>
+          <p className="text-body-sm wrap-anywhere text-muted-foreground">
+            {path}
           </p>
-        )}
-        <AlertDialogFooter>
+          <AlertDialogDescription className="sr-only">
+            Delete {path} and its descendant Collections? Their Memberships will
+            be removed. Items are kept. This cannot be undone.
+          </AlertDialogDescription>
+          <AlertDialogCancel
+            size="icon-sm"
+            variant="ghost"
+            className="absolute top-6 right-6"
+            aria-label="Close"
+            disabled={mutation.isPending}
+          >
+            <X aria-hidden="true" />
+          </AlertDialogCancel>
+        </div>
+        <CollectionSheetBody className="pt-3">
+          <div className="flex items-center gap-4">
+            <CollectionFolder previews={previews} />
+            <div className="min-w-0 wrap-anywhere">
+              <h3 className="text-[22px] font-semibold">{name}</h3>
+              {counts && counts.descendantCount > 0 && (
+                <p className="text-body-sm text-muted-foreground">
+                  + {counts.descendantCount} child{" "}
+                  {counts.descendantCount === 1 ? "Collection" : "Collections"}
+                </p>
+              )}
+            </div>
+          </div>
+          {impact.isFetching && <output>Loading deletion impact…</output>}
+          {impact.isError && (
+            <RetryAlert
+              message="Unable to load deletion impact."
+              onRetry={() => {
+                void impact.refetch();
+              }}
+            />
+          )}
+          {counts && !impact.isError && (
+            <div
+              aria-live="polite"
+              className="divide-y divide-divider rounded-lg border"
+            >
+              {childNames.length > 0 && (
+                <div className="space-y-1.5 p-4">
+                  <h3 className="text-label font-semibold">Also removed</h3>
+                  <p className="text-body-sm wrap-anywhere text-muted-foreground">
+                    {new Intl.ListFormat("en").format(childNames)}
+                  </p>
+                </div>
+              )}
+              <div className="space-y-2.5 p-4">
+                <h3 className="flex justify-between gap-3 text-body font-semibold">
+                  Items kept in your Library <span>{counts.itemCount}</span>
+                </h3>
+                <DeletionOutcomes counts={counts} />
+              </div>
+            </div>
+          )}
+          {mutation.isError && (
+            <p role="alert" className="text-sm">
+              {error instanceof ORPCError &&
+              (error.code === "CONFLICT" || error.code === "NOT_FOUND")
+                ? error.message
+                : "Unable to delete Collection. Try again."}
+            </p>
+          )}
+        </CollectionSheetBody>
+        <CollectionSheetFooter>
           <AlertDialogCancel ref={cancelRef} disabled={mutation.isPending}>
             Cancel
           </AlertDialogCancel>
@@ -141,13 +223,17 @@ export const DeleteCollectionDialog = ({
             }
             onClick={() => {
               if (counts) {
-                mutation.mutate({ id, ...counts });
+                mutation.mutate({
+                  id,
+                  descendantCount: counts.descendantCount,
+                  itemCount: counts.itemCount,
+                });
               }
             }}
           >
-            {mutation.isPending ? "Deleting…" : "Delete"}
+            {mutation.isPending ? "Deleting…" : confirmLabel}
           </AlertDialogAction>
-        </AlertDialogFooter>
+        </CollectionSheetFooter>
       </AlertDialogContent>
     </AlertDialog>
   );

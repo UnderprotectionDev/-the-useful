@@ -102,6 +102,10 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await page.getByRole("link", { name: space.name, exact: true }).click();
   await page.getByRole("link", { name: collection.name, exact: true }).click();
   await page.getByRole("link", { name: title("Filed"), exact: true }).click();
+  await page
+    .getByRole("dialog", { name: title("Filed") })
+    .getByRole("link", { name: "Open as page" })
+    .click();
   const maturity = page.getByRole("region", { name: "Maturity" });
   await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
   await maturity.getByRole("button", { name: "Mark as raw" }).click();
@@ -128,6 +132,8 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await review.click();
 
   await markReviewed("Filed").click();
+  // Row actions are disabled while the list refreshes.
+  await expect(row("Filed")).toHaveCount(0);
   await markReviewed("Unfiled").click();
   await expect(row("Unfiled")).toHaveCount(0);
   // The shared owner fixture can contain Agent Items from other scenarios.

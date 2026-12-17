@@ -63,7 +63,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   });
   await page.goto(`/collections/${parent.id}`);
   const scopeTrigger = page.getByRole("button", {
-    name: "Search this Collection",
+    name: /^Search in /u,
   });
   const searchTrigger = page.getByRole("button", {
     name: "Search",
@@ -133,6 +133,8 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await input.press("Enter");
   await item.focus();
   await item.press("Enter");
+  // Results open in the Item modal; "Open as page" replaces it with the page.
+  await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
   await page.goBack();
   const collectionResult = dialog.getByRole("link", {
@@ -184,6 +186,8 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   // The same search is still cached when returning from a real UI mutation.
   // Invalidation must refresh it without waiting for the freshness window.
   await item.press("Enter");
+  // Results open in the Item modal; "Open as page" replaces it with the page.
+  await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page
@@ -233,6 +237,8 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await expect(deprecatedFilter).toBeChecked();
   await expect(item).toBeVisible();
   await item.press("Enter");
+  // Results open in the Item modal; "Open as page" replaces it with the page.
+  await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
   await page
     .getByRole("button", { name: "Move to Trash", exact: true })
@@ -397,6 +403,8 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await archivedRow.getByRole("link").press("Enter");
+  // Results open in the Item modal; "Open as page" replaces it with the page.
+  await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${archived.id}`);
   await page.goBack();
   await expect(archivedFilter).toBeChecked();

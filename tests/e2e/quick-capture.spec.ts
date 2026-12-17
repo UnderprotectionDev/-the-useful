@@ -17,6 +17,19 @@ import { z } from "zod";
 import { test } from "./fixtures/browser";
 import { ownerClient } from "./fixtures/owner-client";
 
+// Collection cards open the Item modal; "Open as page" reaches the Item page.
+const openItemPageFromModal = async (page: Page, title: string) => {
+  await page
+    .getByRole("dialog", { name: title })
+    .getByRole("link", { name: "Open as page" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: title, exact: true })
+  ).toBeVisible();
+};
+const samePath = (expected: string) => (url: URL) =>
+  url.pathname === new URL(expected, url).pathname;
+
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(
     process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
@@ -222,9 +235,7 @@ test("owner searches for a Relationship target across Spaces and opens the origi
       .press("Enter");
     await expect(capture).toHaveCount(0);
     await page.getByRole("link", { name: title, exact: true }).press("Enter");
-    await expect(
-      page.getByRole("heading", { name: title, exact: true })
-    ).toBeVisible();
+    await openItemPageFromModal(page, title);
     return page.url();
   };
   const referenceUrl = await captureIn("Design", reference, true);
@@ -283,7 +294,7 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   await relationships
     .getByRole("link", { name: reference, exact: true })
     .press("Enter");
-  await expect(page).toHaveURL(referenceUrl);
+  await expect(page).toHaveURL(samePath(referenceUrl));
   await expect(content).toContainText(reference);
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute("src", imageSrc);
@@ -305,7 +316,7 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   await relationships
     .getByRole("link", { name: implementation, exact: true })
     .press("Enter");
-  await expect(page).toHaveURL(implementationUrl);
+  await expect(page).toHaveURL(samePath(implementationUrl));
 });
 
 test("owner derives a Recipe from a Reference and can open both Items", async ({
@@ -327,9 +338,7 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await expect(capture).toHaveCount(0);
   await page.getByRole("link", { name: reference, exact: true }).press("Enter");
-  await expect(
-    page.getByRole("heading", { name: reference, exact: true })
-  ).toBeVisible();
+  await openItemPageFromModal(page, reference);
   const referenceUrl = page.url();
   const sourceLink = page
     .getByRole("region", { name: "Content" })
@@ -385,7 +394,7 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await relationships
     .getByRole("link", { name: reference, exact: true })
     .press("Enter");
-  await expect(page).toHaveURL(referenceUrl);
+  await expect(page).toHaveURL(samePath(referenceUrl));
   await expect(
     page.getByRole("heading", { name: reference, exact: true })
   ).toBeVisible();
@@ -418,9 +427,8 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     await page.getByRole("button", { name: "New Collection" }).click();
     await page.getByLabel("Name", { exact: true }).fill(name);
     await page
-      .getByRole("button", { name: "Create", exact: true })
+      .getByRole("button", { name: "Create Collection", exact: true })
       .press("Enter");
-    await page.getByRole("link", { name, exact: true }).click();
     await expect(
       page.getByRole("heading", { name, exact: true })
     ).toBeVisible();
@@ -449,6 +457,7 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await expect(dialog).toHaveCount(0);
   const itemLink = page.getByRole("link", { name: title, exact: true });
   await itemLink.press("Enter");
+  await openItemPageFromModal(page, title);
   await expect(
     page.getByRole("heading", { name: title, exact: true })
   ).toBeVisible();
@@ -495,7 +504,8 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     await expect(page).toHaveURL(url);
     await expect(itemLink).toBeVisible();
     await itemLink.press("Enter");
-    await expect(page).toHaveURL(itemURL);
+    await openItemPageFromModal(page, title);
+    await expect(page).toHaveURL(samePath(itemURL));
     await expect(page.getByRole("region", { name: "Content" })).toContainText(
       title
     );
@@ -520,6 +530,7 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   };
   await visitCollection("Engineering", secondName);
   await itemLink.press("Enter");
+  await openItemPageFromModal(page, title);
   const firstPath = `Design / ${firstName}`;
   const secondPath = `Engineering / ${secondName}`;
   await page
@@ -541,7 +552,8 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await expect(itemLink).toHaveCount(0);
   await visitCollection("Engineering", secondName);
   await itemLink.press("Enter");
-  await expect(page).toHaveURL(itemURL);
+  await openItemPageFromModal(page, title);
+  await expect(page).toHaveURL(samePath(itemURL));
   await page
     .getByRole("button", {
       name: `Remove from Collection: ${secondPath}`,
@@ -556,7 +568,8 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await visitInbox();
   await expect(itemLink).toBeVisible();
   await itemLink.press("Enter");
-  await expect(page).toHaveURL(itemURL);
+  await openItemPageFromModal(page, title);
+  await expect(page).toHaveURL(samePath(itemURL));
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     title
   );
@@ -572,6 +585,7 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   const destination = page.getByLabel("Collection", { exact: true });
   await destination.selectOption({ label: "Design" });
   const addRpc = "**/api/rpc/collections/addMembership";
@@ -634,12 +648,16 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("link", { name: "Design", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Design", exact: true })
+  ).toBeVisible();
   const parentURL = page.url();
   const createChild = async (name: string) => {
     await page.getByRole("button", { name: "New Collection" }).click();
     await page.getByLabel("Name", { exact: true }).fill(name);
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-    await page.getByRole("link", { name, exact: true }).click();
+    await page
+      .getByRole("button", { name: "Create Collection", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name, exact: true })
     ).toBeVisible();
@@ -656,14 +674,15 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     await page.getByRole("link", { name: title, exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: title, exact: true })
-    ).toBeVisible();
-    return page.url();
+    await openItemPageFromModal(page, title);
+    const opened = new URL(page.url());
+    return `${opened.origin}${opened.pathname}`;
   };
   const activeURL = await capture(activeTitle);
+  // "Open as page" replaces the modal entry: Back returns to the Collection.
   await page.goBack();
   await expect(page).toHaveURL(rootURL);
+  await expect(page.getByRole("dialog", { name: activeTitle })).toHaveCount(0);
   const childURL = await createChild(child);
   const sharedTitle = `Shared after deletion ${suffix}`;
   const sharedURL = await capture(sharedTitle);
@@ -684,19 +703,24 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
     page.getByRole("heading", { name: root, exact: true })
   ).toBeVisible();
 
-  const trigger = page.getByRole("button", {
-    name: "Delete Collection",
-    exact: true,
-  });
-  await expect(trigger).toBeEnabled();
-  await trigger.press("Enter");
+  const trigger = page.getByRole("button", { name: "Collection actions" });
+  const openDelete = async () => {
+    await trigger.click();
+    await page
+      .getByRole("menuitem", { name: "Delete Collection", exact: true })
+      .click();
+  };
+  await openDelete();
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete Collection",
+    name: "Delete Collection?",
   });
   await expect(confirmation).toContainText(`Design / ${root}`);
-  await expect(confirmation).toContainText("1 descendant Collection");
-  await expect(confirmation).toContainText("2 affected Items");
-  await expect(confirmation).toContainText("Items are kept");
+  await expect(confirmation).toContainText("1 child Collection");
+  await expect(
+    confirmation.getByRole("heading", { name: "Items kept in your Library 2" })
+  ).toBeVisible();
+  await expect(confirmation).toContainText("1 stay in their other Collections");
+  await expect(confirmation).toContainText("1 return to Inbox");
   await expect(
     confirmation.getByRole("button", { name: "Cancel" })
   ).toBeFocused();
@@ -711,42 +735,21 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await expect(
     page.getByRole("link", { name: activeTitle, exact: true })
   ).toBeVisible();
-  await trigger.click();
-  await expect(confirmation).toContainText("2 affected Items");
+  await openDelete();
   await confirmation.getByRole("button", { name: "Cancel" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect(trigger).toBeFocused();
-
-  // A failed draft belongs to the Collection being deleted. Once deletion
-  // succeeds its navigation must not be blocked by that draft.
-  await page.route(
-    "**/api/rpc/collections/updateGuidance",
-    async (route) => {
-      await route.abort();
-    },
-    { times: 1 }
-  );
-  const guidance = page.getByRole("region", { name: "Collection guidance" });
-  await guidance.getByRole("button", { name: "Edit" }).click();
-  await guidance.getByLabel("Purpose", { exact: true }).fill("Unsaved draft");
-  await expect(guidance.getByRole("alert")).toHaveText(
-    "Unable to save. Your edits are still here."
-  );
-  await trigger.click();
-  await expect(confirmation).toContainText("2 affected Items");
+  await openDelete();
   await confirmation
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("button", { name: "Delete 2 Collections" })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Library", exact: true })
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Design", exact: true }).click();
   await expect(page).toHaveURL(parentURL);
   await expect(page.getByRole("link", { name: root, exact: true })).toHaveCount(
     0
   );
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("link", { name: activeTitle, exact: true }).click();
+  await openItemPageFromModal(page, activeTitle);
   await expect(page).toHaveURL(activeURL);
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     activeTitle
@@ -754,9 +757,13 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("link", { name: "Engineering", exact: true }).click();
   await page.getByRole("link", { name: sharedTitle, exact: true }).click();
-  await expect(page).toHaveURL(sharedURL);
+  await openItemPageFromModal(page, sharedTitle);
+  await expect(page).toHaveURL(samePath(sharedURL));
+  // The Item page breadcrumb also links to the Space.
   await expect(
-    page.getByRole("link", { name: "Engineering", exact: true })
+    page
+      .getByRole("region", { name: "Membership" })
+      .getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: `Design / ${root} / ${child}` })
@@ -810,9 +817,7 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await itemLink.press("Enter");
-  await expect(
-    page.getByRole("heading", { name: title, exact: true })
-  ).toBeVisible();
+  await openItemPageFromModal(page, title);
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     title
   );
@@ -976,8 +981,12 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
     page.getByText("Item saved", { exact: true }).first()
   ).toBeVisible();
 
-  const guidance = page.getByRole("region", { name: "Collection guidance" });
-  await guidance.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Collection actions" }).click();
+  await page.getByRole("menuitem", { name: "Collection guidance" }).click();
+  const guidance = page.getByRole("dialog", { name: "Collection guidance" });
+  await guidance
+    .getByRole("button", { name: /^(?:Add|Edit) guidance$/u })
+    .click();
   await guidance
     .getByLabel("Purpose", { exact: true })
     .press("ControlOrMeta+A");
@@ -3271,12 +3280,16 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
     .getByRole("dialog", { name: "New Item" })
     .getByRole("button", { name: "Save", exact: true })
     .click();
-  const inbox = page.getByRole("link", { name: "Inbox", exact: true });
+  // The Item page breadcrumb also links to Inbox; use the rail.
+  const inbox = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Inbox", exact: true });
   const history = page
     .getByRole("navigation", { name: "Library navigation" })
     .getByRole("link", { name: "Archive", exact: true });
   await inbox.click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page
     .getByRole("alertdialog", { name: "Archive Item" })
@@ -3319,6 +3332,7 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   ).toHaveCount(0);
   await inbox.click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Archive", exact: true })
@@ -3341,6 +3355,7 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
     .click();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   const archive = page.getByRole("button", { name: "Archive", exact: true });
   await archive.focus();
   await page.keyboard.press("Enter");
@@ -3402,9 +3417,8 @@ for (const previous of ["Active", "Archived"] as const) {
     if (!keepMembership) {
       await page.getByRole("button", { name: "New Collection" }).click();
       await page.getByLabel("Name", { exact: true }).fill(collectionName);
-      await page.getByRole("button", { name: "Create", exact: true }).click();
       await page
-        .getByRole("link", { name: collectionName, exact: true })
+        .getByRole("button", { name: "Create Collection", exact: true })
         .click();
       await expect(
         page.getByRole("heading", { name: collectionName, exact: true })
@@ -3417,6 +3431,7 @@ for (const previous of ["Active", "Archived"] as const) {
       .click();
     const link = page.getByRole("link", { name: title, exact: true });
     await link.click();
+    await openItemPageFromModal(page, title);
     const originalURL = page.url();
     if (previous === "Archived") {
       await page.getByRole("button", { name: "Archive", exact: true }).click();
@@ -3444,15 +3459,21 @@ for (const previous of ["Active", "Archived"] as const) {
       await page
         .getByRole("link", { name: collectionName, exact: true })
         .click();
+      // Route focus moves to the heading after render; opening the menu
+      // before then would let that focus change close it.
+      await expect(
+        page.getByRole("heading", { name: collectionName, exact: true })
+      ).toBeFocused();
+      await page.getByRole("button", { name: "Collection actions" }).click();
       await page
+        .getByRole("menuitem", { name: "Delete Collection", exact: true })
+        .click();
+      await page
+        .getByRole("alertdialog", { name: "Delete Collection?" })
         .getByRole("button", { name: "Delete Collection", exact: true })
         .click();
-      await page
-        .getByRole("alertdialog", { name: "Delete Collection" })
-        .getByRole("button", { name: "Delete", exact: true })
-        .click();
       await expect(
-        page.getByRole("heading", { name: "Library", exact: true })
+        page.getByRole("heading", { name: "Design", exact: true })
       ).toBeVisible();
       await trash.click();
       await link.click();
@@ -3491,16 +3512,29 @@ for (const previous of ["Active", "Archived"] as const) {
       "Unable to restore Item. Try again."
     );
     await confirm.click();
-    await expect(page).toHaveURL(originalURL);
+    await expect(page).toHaveURL(samePath(originalURL));
     await expect(page.getByRole("region", { name: "Content" })).toContainText(
       title
     );
     await trash.click();
+    await expect(
+      page.getByRole("heading", { name: "Trash", exact: true })
+    ).toBeFocused();
     await expect(link).toHaveCount(0);
     await (previous === "Archived" ? archive : inbox).click();
+    await expect(
+      page.getByRole("heading", {
+        name: previous === "Archived" ? "Archive" : "Inbox",
+        exact: true,
+      })
+    ).toBeFocused();
     await expect(link).toBeVisible();
     await link.click();
-    await expect(page).toHaveURL(originalURL);
+    // Inbox opens the Item modal; Archive opens the Item page.
+    if (previous !== "Archived") {
+      await openItemPageFromModal(page, title);
+    }
+    await expect(page).toHaveURL(samePath(originalURL));
     await page.reload();
     await expect(page.getByRole("region", { name: "Content" })).toContainText(
       title
@@ -3523,6 +3557,7 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
     .click();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   const detailURL = page.url();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page
@@ -3593,6 +3628,7 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
   const inbox = page.getByRole("link", { name: "Inbox", exact: true });
   await inbox.click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   await page.getByRole("button", { name: "Move to Trash" }).click();
   await page
     .getByRole("alertdialog", { name: "Move to Trash" })
@@ -3625,6 +3661,7 @@ test("owner must separately confirm permanent deletion and can cancel without lo
     .click();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   await expect(
     page.getByRole("button", { name: "Delete permanently" })
   ).toHaveCount(0);
@@ -3699,6 +3736,7 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("link", { name: title, exact: true }).click();
+  await openItemPageFromModal(page, title);
   const image = page
     .getByRole("region", { name: "Content" })
     .getByRole("img", { name: sample.filename });

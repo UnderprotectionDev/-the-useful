@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { FolderInput, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
@@ -24,15 +24,18 @@ import { droppedFileImport } from "@/features/items/ui/forms/file-import";
 import type { FileImportSource } from "@/features/items/ui/forms/file-import";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
 export const CaptureBoundary = ({
   collectionId: routeCollectionId,
-  toolbar,
+  libraryShell,
+  renderToolbar,
   renderActions,
   children,
 }: {
   collectionId?: string;
-  toolbar: ReactNode;
+  libraryShell: boolean;
+  renderToolbar: (captureActions: ReactNode) => ReactNode;
   renderActions: (actions: {
     destination: string;
     openNewItem: () => void;
@@ -122,11 +125,64 @@ export const CaptureBoundary = ({
       document.removeEventListener("paste", paste);
     };
   }, [collectionId, draft]);
+  const compact = libraryShell;
+  const captureActions = (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              className={cn(
+                "transition-colors",
+                compact ? "rounded-xl" : "col-start-2 row-start-1 sm:order-last"
+              )}
+              size={compact ? "icon-lg" : "lg"}
+              aria-description={`Saves to ${destination}`}
+              disabled={!hydrated}
+              onClick={openNewItem}
+            />
+          }
+        >
+          <Plus aria-hidden="true" />
+          <span className={compact ? "sr-only" : undefined}>New Item</span>
+        </TooltipTrigger>
+        <TooltipContent role="tooltip">Saves to {destination}</TooltipContent>
+      </Tooltip>
+      <div
+        className={
+          compact
+            ? undefined
+            : "col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:ml-auto"
+        }
+      >
+        <span className={compact ? "sr-only" : "text-xs text-muted-foreground"}>
+          Paste content or drop files anywhere here to capture.
+        </span>
+        <Button
+          type="button"
+          variant={compact ? "ghost" : "outline"}
+          size={compact ? "icon-lg" : "default"}
+          title={compact ? "Import folder or ZIP" : undefined}
+          disabled={!hydrated}
+          onClick={() => {
+            openFileImport();
+          }}
+        >
+          {compact && <FolderInput aria-hidden="true" />}
+          <span className={compact ? "sr-only" : undefined}>
+            Import folder or ZIP
+          </span>
+        </Button>
+      </div>
+    </>
+  );
   return (
     <Toaster>
       <div
         {...dropzone.getRootProps({
-          className: "min-h-[70vh] space-y-6",
+          className: compact
+            ? "relative min-h-screen bg-sidebar pb-2 pl-[60px] pr-2"
+            : "min-h-[70vh] space-y-6",
           onDrop: (event) => {
             if (
               isEditing(event.target) ||
@@ -145,44 +201,22 @@ export const CaptureBoundary = ({
           },
         })}
       >
-        <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex">
-          {toolbar}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  className="col-start-2 row-start-1 transition-colors sm:order-last"
-                  size="lg"
-                  aria-description={`Saves to ${destination}`}
-                  disabled={!hydrated}
-                  onClick={openNewItem}
-                />
-              }
-            >
-              <Plus aria-hidden="true" />
-              New Item
-            </TooltipTrigger>
-            <TooltipContent role="tooltip">
-              Saves to {destination}
-            </TooltipContent>
-          </Tooltip>
-          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:ml-auto">
-            <span className="text-xs text-muted-foreground">
-              Paste content or drop files anywhere here to capture.
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!hydrated}
-              onClick={() => {
-                openFileImport();
-              }}
-            >
-              Import folder or ZIP
-            </Button>
-          </div>
+        <div
+          className={
+            compact
+              ? "h-14"
+              : "grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex"
+          }
+        >
+          {renderToolbar(captureActions)}
         </div>
-        {children}
+        {compact ? (
+          <div className="min-h-[calc(100vh-64px)] rounded-2xl bg-background px-4 pt-5 pb-6 md:px-7 md:pt-6">
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </div>
       {renderActions({ destination, openNewItem })}
       {draft && (

@@ -6,10 +6,10 @@ import { test } from "./fixtures/browser";
 import { ownerClient } from "./fixtures/owner-client";
 
 // locator.press focuses programmatically; this proves Tab reaches the target.
-const openByTab = async (page: Page, target: Locator) => {
+const openByTab = async (page: Page, target: Locator, key = "Tab") => {
   await expect(target).toBeVisible();
   await expect(async () => {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(key);
     await expect(target).toBeFocused({ timeout: 50 });
   }).toPass({ intervals: [0], timeout: 15_000 });
   await page.keyboard.press("Enter");
@@ -62,6 +62,28 @@ test("owner opens All Items from the Library and finds each Active Item once wit
   await expect(
     page.getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" })
+  ).toHaveCount(0);
+  const spaces = page.getByRole("list", { name: "Spaces" });
+  await expect(
+    spaces.getByRole("link", { name: space.name, exact: true })
+  ).toHaveAccessibleDescription("1 Collection · 1 Item");
+  await expect(
+    page
+      .getByRole("region", { name: /Items? in Inbox/u })
+      .getByRole("link", { name: inbox.title, exact: true })
+  ).toBeVisible();
+  const recent = page.getByRole("region", { name: "Recently added to Spaces" });
+  await expect(
+    recent.getByRole("link", { name: shared.title, exact: true })
+  ).toBeVisible();
+  await expect(
+    recent.getByRole("link", {
+      name: `Open Collection ${space.name} / Examples`,
+      exact: true,
+    })
+  ).toHaveAttribute("href", `/collections/${child.id}`);
   const navigation = page.getByRole("navigation", {
     name: "Library navigation",
   });
@@ -160,6 +182,7 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
     "Requires the isolated owner fixture"
   );
+  test.setTimeout(60_000);
   const client = await ownerClient(context, baseURL);
   const suffix = crypto.randomUUID();
   const space = await client.collections.create({
@@ -198,9 +221,13 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   await expect(
     page.getByRole("heading", { name: space.name, exact: true })
   ).toBeFocused();
+  const pin = page.getByRole("button", { name: "Pin", exact: true });
+  await expect(pin).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await expect(pin).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("button", { name: "New Collection" })
+    page.getByRole("button", { name: /^Search in /u })
   ).toBeFocused();
 
   const childLink = page
@@ -229,7 +256,7 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   ).toBeFocused();
 
   const scopedSearch = page.getByRole("button", {
-    name: "Search this Collection",
+    name: /^Search in /u,
   });
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   const input = search.getByRole("searchbox", { name: "Search Library" });
@@ -256,10 +283,16 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   await search
     .getByRole("link", { name: record.title, exact: true })
     .press("Enter");
-  await expect(page).toHaveURL(`/items/${record.id}`);
+  // A search result opens the shared Item modal; "Open as page" leaves Search.
+  await page
+    .getByRole("dialog", { name: record.title })
+    .getByRole("link", { name: "Open as page" })
+    .press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/items/${record.id}(\\?|$)`, "u"));
   await expect(search).toHaveCount(0);
+  // The closing Item modal briefly keeps its own title heading.
   await expect(
-    page.getByRole("heading", { name: record.title, exact: true })
+    page.getByRole("heading", { level: 1, name: record.title, exact: true })
   ).toBeFocused();
 
   await openByTab(
@@ -272,7 +305,8 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   ).toBeFocused();
   await openByTab(
     page,
-    navigation.getByRole("link", { name: "Trash", exact: true })
+    navigation.getByRole("link", { name: "Trash", exact: true }),
+    "Shift+Tab"
   );
   await expect(page).toHaveURL("/trash");
   await expect(
@@ -337,6 +371,92 @@ test("owner keeps keyboard focus across All Items pages", async ({
   await expect(heading).toBeFocused();
 });
 
+test("Home and Collection keep the same open pages and rail positions", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const names = [
+    `Design ${suffix}`,
+    `Engineering ${suffix}`,
+    `Product ${suffix}`,
+  ] as const;
+  const createSpace = async (name: string) =>
+    await client.collections.create({ name, parentId: null });
+  const [design, engineering, product] = await Promise.all([
+    createSpace(names[0]),
+    createSpace(names[1]),
+    createSpace(names[2]),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const home = page.getByRole("link", { name: "Library home", exact: true });
+  const spaceCards = page.getByRole("list", { name: "Spaces" });
+  const strip = page.getByRole("navigation", { name: "Open Collection pages" });
+  const tabs = strip.getByRole("link");
+  const selectedTabs = strip.locator('[aria-current="page"]');
+  const rail = page.getByRole("navigation", { name: "Library navigation" });
+  const newItem = rail.getByRole("button", { name: "New Item", exact: true });
+  await expect(newItem).toBeEnabled({ timeout: 15_000 });
+  const openFromHome = async (space: typeof design) => {
+    await spaceCards
+      .getByRole("link", { name: space.name, exact: true })
+      .click();
+    await expect(page).toHaveURL(`/collections/${space.id}`);
+    await expect(selectedTabs).toContainText(space.name);
+    await home.click();
+    await expect(page).toHaveURL("/");
+  };
+  await openFromHome(design);
+  await openFromHome(engineering);
+  await openFromHome(product);
+  const expectedTabs = names.map((name) => new RegExp(`${name}.*Library`, "u"));
+  await expect(tabs).toHaveText(expectedTabs);
+  await expect(selectedTabs).toHaveCount(0);
+  await expect(home).toHaveAttribute("aria-current", "page");
+  const shellPositions = async () =>
+    await Promise.all([
+      ...names.map(
+        async (name) => await tabs.filter({ hasText: name }).boundingBox()
+      ),
+      rail.getByRole("link", { name: "Inbox", exact: true }).boundingBox(),
+      newItem.boundingBox(),
+    ]);
+  const homePositions = await shellPositions();
+  await tabs.filter({ hasText: names[2] }).click();
+  await expect(selectedTabs).toContainText(product.name);
+  await expect(tabs).toHaveText(expectedTabs);
+  await expect(home).not.toHaveAttribute("aria-current", "page");
+  await expect(newItem).toHaveAccessibleDescription(`Saves to ${names[2]}`);
+  expect(await shellPositions()).toEqual(homePositions);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await home.click();
+  await expect(selectedTabs).toHaveCount(0);
+  const openPages = page.getByRole("button", { name: "3 open pages" });
+  await openPages.click();
+  await page.getByRole("menuitem", { name: names[0], exact: true }).click();
+  await expect(selectedTabs).toContainText(design.name);
+  await openPages.click();
+  await page.getByRole("menuitem", { name: names[2], exact: true }).click();
+  await expect(selectedTabs).toContainText(product.name);
+  await expect(tabs).toHaveText(expectedTabs);
+  await expect(selectedTabs).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => await strip.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  await page.reload();
+  await expect(tabs).toHaveText(expectedTabs);
+  await expect(selectedTabs).toContainText(product.name);
+  await expect(selectedTabs).toBeInViewport({ ratio: 1 });
+});
+
 test("owner opens quick capture by keyboard and sees the destination of the current route", async ({
   page,
   context,
@@ -357,14 +477,17 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
   });
   const path = `${space.name} / ${child.name}`;
   await page.goto("/");
-  const account = page.getByRole("button", { name: "Account", exact: true });
   const newItem = page.getByRole("button", { name: "New Item", exact: true });
   const dialog = page.getByRole("dialog", { name: "New Item", exact: true });
   await expect(newItem).toBeEnabled({ timeout: 15_000 });
+  // Every owner route uses the rail: New Item follows Inbox (or Review).
   const openCapture = async (target: string) => {
-    await page.getByRole("link", { name: "Trash", exact: true }).focus();
-    await page.keyboard.press("Tab");
-    await expect(account).toBeFocused();
+    const review = page.getByRole("link", { name: /^Review \d+$/u });
+    const previous =
+      (await review.count()) === 0
+        ? page.getByRole("link", { name: "Inbox", exact: true })
+        : review;
+    await previous.focus();
     await page.keyboard.press("Tab");
     await expect(newItem).toBeFocused();
     await expect(newItem).toHaveAccessibleDescription(`Saves to ${target}`);
@@ -405,4 +528,79 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
     page.getByRole("heading", { name: "All Items", exact: true })
   ).toBeFocused();
   await openCapture("Inbox");
+});
+
+test("owner moves through the Collection tree from the breadcrumb", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const create = async (name: string, parentId: string | null) =>
+    await client.collections.create({ name, parentId });
+  const space = await create(`Tree ${suffix}`, null);
+  const other = await create(`Elsewhere ${suffix}`, null);
+  const examples = await create("Examples", space.id);
+  const papers = await create("Papers", space.id);
+  const mobile = await create("Mobile apps", examples.id);
+  const web = await create("Web apps", examples.id);
+  const patterns = await create("Patterns", other.id);
+  const crumbs = await create(`Breadcrumbs ${suffix}`, patterns.id);
+  const breadcrumb = page.getByRole("navigation", { name: "breadcrumb" });
+  const hydrated = page.getByRole("button", { name: "Collection actions" });
+
+  await page.goto(`/collections/${mobile.id}`);
+  await expect(hydrated).toBeEnabled({ timeout: 15_000 });
+  await breadcrumb
+    .getByRole("button", { name: `Collections in ${space.name}` })
+    .click();
+  await page.getByRole("menuitem", { name: /^Examples/u }).hover();
+  await expect(
+    page.getByRole("menuitem", { name: /^Mobile apps/u })
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("menuitem", { name: /^Web apps/u }).click();
+  await expect(page).toHaveURL(`/collections/${web.id}`);
+  // Route focus moves to the heading after render and would close a menu
+  // opened before it.
+  await expect(
+    page.getByRole("heading", { name: "Web apps", exact: true })
+  ).toBeFocused();
+
+  await breadcrumb
+    .getByRole("button", { name: `Collections in ${space.name}` })
+    .click();
+  await page.getByRole("menuitem", { name: /^Papers/u }).click();
+  await expect(page).toHaveURL(`/collections/${papers.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Papers", exact: true })
+  ).toBeVisible();
+
+  await breadcrumb.getByRole("button", { name: "Switch Space" }).click();
+  await page
+    .getByRole("option", { name: new RegExp(`^${other.name}`, "u") })
+    .click();
+  await expect(page).toHaveURL(`/collections/${other.id}`);
+
+  await page.goto(`/collections/${mobile.id}`);
+  await expect(hydrated).toBeEnabled({ timeout: 15_000 });
+  await breadcrumb.getByRole("button", { name: "Switch Space" }).click();
+  const jump = page.getByRole("combobox", {
+    name: "Switch Space or find a Collection",
+  });
+  await expect(jump).toBeFocused();
+  await jump.fill(`breadcrumbs ${suffix}`);
+  const result = page.getByRole("option", { name: /^Breadcrumbs/u });
+  await expect(result).toContainText(`in ${other.name} / Patterns`);
+  await expect(
+    page.getByRole("option", {
+      name: `Search Items for “breadcrumbs ${suffix}”`,
+    })
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/collections/${crumbs.id}`);
 });

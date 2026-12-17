@@ -46,11 +46,13 @@ const Results = ({
   invalidated,
   input,
   onPage,
+  onOpenItem,
 }: {
   result: UseQueryResult<SearchResult>;
   invalidated: boolean;
   input: SearchInput;
   onPage: (page: number) => void;
+  onOpenItem?: (id: string) => void;
 }) => {
   const hydrated = useHydrated();
   if (!hasSearchCriteria(input)) {
@@ -75,7 +77,7 @@ const Results = ({
   return (
     <div className="space-y-5">
       {collections.length > 0 && <CollectionResults entries={collections} />}
-      {items.length > 0 && <ItemResults entries={items} />}
+      {items.length > 0 && <ItemResults entries={items} onOpen={onOpenItem} />}
       {items.length === 0 && collections.length === 0 && (
         <SearchEmpty initial={false} />
       )}
@@ -115,10 +117,12 @@ export const SearchView = ({
   input,
   update,
   onClear,
+  onOpenItem,
 }: {
   input: SearchInput;
   update: (patch: Partial<SearchInput>) => void;
   onClear: () => void;
+  onOpenItem?: (id: string) => void;
 }) => {
   const hydrated = useHydrated();
   const [draft, setDraft] = useState<{ query: string; value: string } | null>(
@@ -167,6 +171,7 @@ export const SearchView = ({
         onPage={(page) => {
           update({ page });
         }}
+        onOpenItem={onOpenItem}
       />
     </section>
   );

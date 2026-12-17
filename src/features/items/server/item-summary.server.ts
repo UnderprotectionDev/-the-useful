@@ -1,10 +1,11 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
-import { item, itemAsset } from "@/db/schema/items";
+import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { validatedImageAssetFilter } from "@/features/assets/public.server";
+import { itemPageSize } from "@/features/items/schemas";
 
 const discoveryScope = (
   ownerId: string,
@@ -55,7 +56,8 @@ export const listActiveItemSummaries = async (
 // Correlated with the outer Item row.
 export const itemPreviewAssetId = (
   db: Pick<DatabaseTransaction, "select">,
-  ownerId: string
+  ownerId: string,
+  itemId: SQLWrapper = item.id
 ) =>
   sql<string | null>`(${db
     .select({ id: asset.id })
@@ -63,7 +65,7 @@ export const itemPreviewAssetId = (
     .innerJoin(asset, eq(asset.id, itemAsset.assetId))
     .where(
       and(
-        eq(itemAsset.itemId, item.id),
+        eq(itemAsset.itemId, itemId),
         eq(asset.ownerId, ownerId),
         validatedImageAssetFilter
       )
@@ -75,9 +77,9 @@ export const browseActiveItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
   scope: ((itemId: SQLWrapper) => SQL) | undefined,
-  page: number
+  page: number,
+  pageSize = itemPageSize
 ) => {
-  const pageSize = 24;
   const entries = await db
     .select({
       id: item.id,
@@ -97,4 +99,67 @@ export const browseActiveItemSummaries = async (
     items: entries.slice(0, pageSize).map(serializeSummary),
     hasNext: entries.length > pageSize,
   };
+};
+
+export const readGalleryItemPreviews = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  ids: string[],
+  includeGalleryDetails = false
+) => {
+  if (ids.length === 0) {
+    return [];
+  }
+  const codeBlock = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "codeBlock")')`;
+  const firstSource = db
+    .select({ url: itemSource.url })
+    .from(itemSource)
+    .where(and(eq(itemSource.itemId, item.id), isNotNull(itemSource.url)))
+    .orderBy(itemSource.id)
+    .limit(1);
+  const files = db
+    .select({ filename: asset.filename })
+    .from(itemAsset)
+    .innerJoin(asset, eq(asset.id, itemAsset.assetId))
+    .where(and(eq(itemAsset.itemId, item.id), eq(asset.ownerId, ownerId)))
+    .orderBy(sql`lower(${asset.filename})`, asset.id);
+  const relatedItems = sql<string[]>`ARRAY(
+    SELECT linked.id FROM item linked WHERE linked.owner_id = ${ownerId}
+    AND linked.lifecycle = 'active' AND linked.id IN (
+      SELECT target_item_id FROM relationship WHERE source_item_id = ${item.id}
+      UNION SELECT source_item_id FROM relationship WHERE target_item_id = ${item.id}
+    ) ORDER BY linked.created_at DESC, linked.id
+  )`;
+  const relatedPreviews = sql<string[]>`ARRAY(
+    SELECT preview FROM (
+      SELECT ${itemPreviewAssetId(db, ownerId, sql`linked.id`)} AS preview
+      FROM unnest(${relatedItems}) WITH ORDINALITY AS linked(id, position)
+      ORDER BY linked.position
+    ) AS previews WHERE preview IS NOT NULL LIMIT 3
+  )`;
+  const heading = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "heading")')`;
+  const paragraph = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "paragraph")')`;
+  return await db
+    .select({
+      id: item.id,
+      excerpt: sql<string>`left(coalesce(nullif(${item.description}, ''), ${paragraph} #>> '{content,0,text}', library_search_content(${item.content}), ''), 360)`,
+      code: sql<string | null>`left(${codeBlock} #>> '{content,0,text}', 480)`,
+      filename: sql<string | null>`${codeBlock} #>> '{attrs,filename}'`,
+      language: sql<string | null>`${codeBlock} #>> '{attrs,language}'`,
+      heading: sql<string | null>`left(${heading} #>> '{content,0,text}', 100)`,
+      files: includeGalleryDetails
+        ? sql<string[]>`ARRAY(${files})`
+        : sql<string[]>`ARRAY[]::text[]`,
+      relatedCount: includeGalleryDetails
+        ? sql<number>`CASE WHEN ${item.itemType} = 'Principle' THEN cardinality(${relatedItems}) ELSE 0 END`
+        : sql<number>`0`,
+      relatedPreviewIds: includeGalleryDetails
+        ? sql<
+            string[]
+          >`CASE WHEN ${item.itemType} = 'Principle' THEN ${relatedPreviews} ELSE ARRAY[]::uuid[] END`
+        : sql<string[]>`ARRAY[]::uuid[]`,
+      url: sql<string | null>`(${firstSource})`,
+    })
+    .from(item)
+    .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
 };

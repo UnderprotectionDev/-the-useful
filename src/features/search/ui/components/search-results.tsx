@@ -24,8 +24,10 @@ import type { SearchResult } from "@/features/search/schemas";
 
 export const ItemResults = ({
   entries,
+  onOpen,
 }: {
   entries: SearchResult["items"];
+  onOpen?: (id: string) => void;
 }) => (
   <section aria-label="Item results" className="space-y-2">
     <h2 className="text-title font-semibold">Items</h2>
@@ -35,6 +37,7 @@ export const ItemResults = ({
           <ItemSummaryRow
             key={entry.id}
             item={entry}
+            onOpen={onOpen}
             badges={
               <>
                 {entry.itemType !== null && (

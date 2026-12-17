@@ -25,12 +25,22 @@ export const renameCollectionInput = z.object({
 export const moveCollectionInput = z.object({
   id: collectionId,
   parentId: collectionId.nullable(),
+  name: collectionName.optional(),
 });
 
-export const deleteCollectionImpact = z.object({
+const deleteCollectionImpact = z.object({
   descendantCount: z.int().nonnegative(),
   itemCount: z.int().nonnegative(),
 });
+export const deleteCollectionConsequences = deleteCollectionImpact.extend({
+  otherCollections: z.int().nonnegative(),
+  inbox: z.int().nonnegative(),
+  archived: z.int().nonnegative(),
+  trashed: z.int().nonnegative(),
+});
+export type CollectionDeletionConsequences = z.infer<
+  typeof deleteCollectionConsequences
+>;
 export const deleteCollectionInput = deleteCollectionImpact.extend({
   id: collectionId,
 });
@@ -53,14 +63,7 @@ export const collectionGuidance = z.object({
   notes: z.string(),
   revision: z.int().nonnegative(),
 });
-export const collectionGuidanceDetail = collectionGuidance.extend({
-  origin: z.object({ connectionId: z.string(), name: z.string() }).optional(),
-});
 export const getGuidanceInput = z.object({ id: collectionId });
-export const updateGuidanceInput = collectionGuidance.extend({
-  id: collectionId,
-});
-export type CollectionGuidance = z.infer<typeof collectionGuidance>;
 export const guidanceFields = [
   { name: "purpose", label: "Purpose" },
   { name: "description", label: "Description" },
@@ -77,3 +80,34 @@ export const membershipReference = z.object({
   path: z.string(),
 });
 export type MembershipReference = z.infer<typeof membershipReference>;
+
+// A selection is bounded so one atomic Membership write stays reasonable.
+export const itemSelectionLimit = 5000;
+const itemSelection = z
+  .array(z.uuid())
+  .min(1)
+  .max(itemSelectionLimit)
+  .refine((ids) => new Set(ids).size === ids.length, "Items must be unique.");
+export const addItemsInput = z.object({
+  itemIds: itemSelection,
+  collectionId,
+});
+export const moveItemsInput = z
+  .object({
+    itemIds: itemSelection,
+    fromCollectionId: collectionId,
+    toCollectionId: collectionId,
+  })
+  .refine(
+    ({ fromCollectionId, toCollectionId }) =>
+      fromCollectionId !== toCollectionId,
+    "Choose a different Collection."
+  );
+// The Memberships one move actually changed, so Undo restores exactly them.
+export const itemMoveResult = z.object({
+  fromCollectionId: collectionId,
+  toCollectionId: collectionId,
+  added: z.uuid().array().max(itemSelectionLimit),
+  removed: z.uuid().array().max(itemSelectionLimit),
+});
+export type ItemMoveResult = z.infer<typeof itemMoveResult>;

@@ -6,17 +6,17 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
 import sharp from "sharp";
 
 import type { rpcRouter } from "@/server/orpc/router.server";
 
 import { test } from "./fixtures/browser";
 
-test("owner browses the same direct Items in Gallery and List and saves a Collection default", async ({
-  page,
-  context,
-  baseURL,
-}) => {
+const ownerSession = async (
+  context: BrowserContext,
+  baseURL: string | undefined
+): Promise<RouterClient<typeof rpcRouter>> => {
   test.skip(
     process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
     "Requires the isolated owner fixture"
@@ -37,9 +37,17 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
       url: baseURL,
     },
   ]);
-  const client: RouterClient<typeof rpcRouter> = createORPCClient(
+  return createORPCClient(
     new RPCLink({ origin: baseURL, url: "/api/rpc", headers: { cookie } })
   );
+};
+
+test("owner browses the same direct Items in Gallery and List and saves a Collection default", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const client = await ownerSession(context, baseURL);
   const collection = await client.collections.create({
     name: `Browse ${crypto.randomUUID()}`,
     parentId: null,
@@ -98,7 +106,10 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
   await expect(
     page.getByRole("link", { name: "Nested Collection", exact: true })
   ).toBeVisible();
-  await expect(link).toHaveAttribute("href", `/items/${visual.id}`);
+  await expect(link).toHaveAttribute(
+    "href",
+    `/items/${visual.id}?from=${collection.id}`
+  );
   await expect(list.getByText("Deprecated", { exact: true })).toBeVisible();
   await expect(list.getByText("Reference", { exact: true })).toBeVisible();
   await expect(list.getByText("Visual description")).toBeVisible();
@@ -212,5 +223,110 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
   await link.press("Enter");
   await expect(
     page.getByRole("heading", { name: "Visual example" })
+  ).toBeVisible();
+});
+
+test("owner opens a Collection Item over the Collection, steps through Items and opens it as a page", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const client = await ownerSession(context, baseURL);
+  const name = `Item modal ${crypto.randomUUID()}`;
+  const collection = await client.collections.create({ name, parentId: null });
+  await Promise.all(
+    Array.from(
+      { length: 25 },
+      async (_, index) =>
+        await client.items.capture({
+          title: `Modal Item ${index}`,
+          content: { kind: "text", text: `Modal Item ${index}` },
+          collectionIds: [collection.id],
+        })
+    )
+  );
+  const url = `/collections/${collection.id}`;
+  await page.goto(url);
+  const list = page.getByRole("list", { name: "Collection Items" });
+  const links = list.getByRole("link");
+  await expect(links).toHaveCount(24);
+  const titles = await links.allTextContents();
+  const first = links.first();
+  await expect(first).toHaveAttribute("href", /\?from=/u);
+
+  // A plain click on the hydrated page opens the Item modal over the Collection.
+  await expect(
+    page
+      .getByRole("region", { name: "Items", exact: true })
+      .getByRole("button", { name: "Gallery", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await first.click();
+  const firstDialog = page.getByRole("dialog", { name: titles[0] });
+  await expect(firstDialog).toBeVisible();
+  await expect(page).toHaveURL(/[?&]item=/u);
+  await expect(page).toHaveURL(new RegExp(`^[^?]*${url}\\?`, "u"));
+  const pager = page.getByRole("navigation", {
+    name: "Items in this Collection",
+  });
+  await expect(pager).toHaveText("1 of 25");
+  await expect(firstDialog.getByText("In 1 Collection")).toBeVisible();
+  await expect(firstDialog.getByText("Opened from")).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("dialog", { name: titles[1] })).toBeVisible();
+  await expect(pager).toHaveText("2 of 25");
+  await pager.getByRole("button", { name: "Previous Item" }).click();
+  await expect(firstDialog).toBeVisible();
+  await expect(pager).toHaveText("1 of 25");
+  await expect(
+    pager.getByRole("button", { name: "Previous Item" })
+  ).toBeDisabled();
+
+  // Refresh keeps the modal; Escape closes it and returns focus to the card.
+  await page.reload();
+  await expect(firstDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(url);
+
+  await first.click();
+  await expect(firstDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+
+  // Next steps across the browse page edge onto the second page.
+  await links.last().click();
+  await expect(page.getByRole("dialog", { name: titles[23] })).toBeVisible();
+  await expect(pager).toHaveText("24 of 25");
+  await pager.getByRole("button", { name: "Next Item" }).click();
+  await expect(pager).toHaveText("25 of 25");
+  await expect(page).toHaveURL(/[?&]page=1/u);
+  await expect(pager.getByRole("button", { name: "Next Item" })).toBeDisabled();
+  const lastTitle = await page
+    .getByRole("dialog")
+    .getByRole("heading")
+    .first()
+    .textContent();
+
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Open as page" })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/items/[^?]+\\?from=${collection.id}&fromPage=1$`, "u")
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: lastTitle ?? "" })
+  ).toBeVisible();
+  const pagePager = page.getByRole("navigation", {
+    name: "Items in this Collection",
+  });
+  await expect(pagePager).toHaveText(`25 of 25 in ${name}`);
+  await pagePager.getByRole("link", { name: "Previous Item" }).click();
+  await expect(pagePager).toHaveText(`24 of 25 in ${name}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: titles[23] })
   ).toBeVisible();
 });

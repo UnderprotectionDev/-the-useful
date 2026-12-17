@@ -1,5 +1,10 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { noop, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  getRouteApi,
+  Link,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowLeft,
@@ -36,6 +41,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemDialog, opensInPlace } from "@/features/items/public";
 import type { ItemSummary } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -52,13 +58,16 @@ const itemIcons = {
   Note: FileText,
 } satisfies Record<NonNullable<ItemSummary["itemType"]>, typeof FileText>;
 
+const inboxRoute = getRouteApi("/_owner/inbox");
+
 const InboxItemRow = ({
   id,
   title,
   itemType,
   description,
   createdAt,
-}: ItemSummary) => {
+  onOpen,
+}: ItemSummary & { onOpen: (id: string) => void }) => {
   const Icon = itemType === null ? FileText : itemIcons[itemType];
   return (
     <Item
@@ -73,8 +82,15 @@ const InboxItemRow = ({
           <ItemTitle className="line-clamp-none flex w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
             <Link
               className={itemRowLinkClassName}
+              data-item-card={id}
               params={{ itemId: id }}
               to="/items/$itemId"
+              onClick={(event) => {
+                if (opensInPlace(event)) {
+                  event.preventDefault();
+                  onOpen(id);
+                }
+              }}
             >
               {title}
             </Link>
@@ -163,7 +179,59 @@ const InboxLoadError = ({
   </section>
 );
 
+// Inbox Items open in the modal over the list, paging through the Inbox.
+const InboxItemDialog = ({
+  items,
+  open,
+}: {
+  items: ItemSummary[];
+  open: (id: string | undefined, replace?: boolean) => void;
+}) => {
+  const { item } = inboxRoute.useSearch();
+  const index = items.findIndex((entry) => entry.id === item);
+  const step = (offset: number) => {
+    const target = index === -1 ? undefined : items.at(index + offset);
+    return index + offset >= 0 && target
+      ? () => {
+          open(target.id, true);
+        }
+      : undefined;
+  };
+  return (
+    <ItemDialog
+      itemId={item}
+      origin={
+        <>
+          <span className="text-foreground">Inbox</span> · No Collections
+        </>
+      }
+      pager={
+        index === -1
+          ? undefined
+          : {
+              name: "Items in Inbox",
+              label: `${index + 1} of ${items.length}`,
+              previous: step(-1),
+              next: step(1),
+            }
+      }
+      onClose={() => {
+        open(undefined);
+      }}
+    />
+  );
+};
+
 export const InboxView = () => {
+  const navigate = useNavigate();
+  const open = (id: string | undefined, replace = false) => {
+    navigate({
+      to: "/inbox",
+      search: { item: id },
+      replace,
+      resetScroll: false,
+    }).catch(noop);
+  };
   const {
     data: items,
     isRefetchError,
@@ -183,6 +251,7 @@ export const InboxView = () => {
   return (
     <section className="space-y-6">
       <InboxHeading count={items.length} />
+      <InboxItemDialog items={items} open={open} />
       {items.length === 0 ? (
         <Empty className="min-h-64 border bg-card py-12">
           <EmptyHeader>
@@ -210,7 +279,7 @@ export const InboxView = () => {
           </div>
           <ul className="divide-y" aria-label="Inbox Items">
             {items.map((item) => (
-              <InboxItemRow key={item.id} {...item} />
+              <InboxItemRow key={item.id} {...item} onOpen={open} />
             ))}
           </ul>
         </div>

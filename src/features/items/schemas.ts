@@ -13,7 +13,7 @@ import { assetReferences, originalText } from "./content/serialization";
 import { templateTarget } from "./content/templates";
 
 // Shared Content contract for other layers (database schema and migration).
-export { webUrl } from "./content/schema";
+export { contentDocumentShape, webUrl } from "./content/schema";
 export type { ContentDocument } from "./content/schema";
 
 export const itemTypes = [
@@ -398,11 +398,27 @@ const browseItemSummary = itemSummary.extend({
   previewAssetId: z.uuid().nullable(),
 });
 export type BrowseItemSummary = z.infer<typeof browseItemSummary>;
+export const galleryItemPreview = z.object({
+  id: z.uuid(),
+  excerpt: z.string(),
+  code: z.string().nullable(),
+  filename: z.string().nullable(),
+  language: z.string().nullable(),
+  heading: z.string().nullable(),
+  files: z.string().array(),
+  relatedCount: z.int().nonnegative(),
+  relatedPreviewIds: z.uuid().array(),
+  url: z.string().nullable(),
+});
+export type GalleryItemPreview = z.infer<typeof galleryItemPreview>;
+
 export const browseItemPage = z.object({
   items: browseItemSummary.array(),
   hasNext: z.boolean(),
 });
 
+// Browse pages share one size so clients can place an Item in the full order.
+export const itemPageSize = 24;
 export const itemPageInput = z.object({
   page: z.int().min(0).max(1_000_000).default(0),
 });
@@ -422,6 +438,17 @@ export const unreviewedItem = browseItemSummary
     memberships: membershipReference.array(),
   });
 export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
+
+// A pinned Item is a top-bar destination; `path` is its first Membership, the
+// Space that colours its pin, or null while the Item sits in Inbox.
+export const pinnedItem = itemDetail.pick({ id: true, title: true }).extend({
+  path: z.string().nullable(),
+});
+export type PinnedItem = z.infer<typeof pinnedItem>;
+export const setItemPinnedInput = z.object({
+  id: z.uuid(),
+  pinned: z.boolean(),
+});
 
 // Relationship selection needs location context without expanding general discovery.
 export const relationshipTarget = itemSummary.extend({
@@ -493,4 +520,19 @@ export const updatedItem = z.object({
   revision: z.number().int().nonnegative(),
   replacements: z.array(z.object({ draftId: z.uuid(), assetId: z.uuid() })),
   content: contentDocumentShape.optional(),
+});
+
+// Bounded so one all-or-nothing batch stays reasonable.
+const itemBatchLimit = 5000;
+export const itemTagLimit = 50;
+export const itemBatchInput = z.object({
+  ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(itemBatchLimit)
+    .refine((ids) => new Set(ids).size === ids.length, "Items must be unique."),
+});
+export const itemBatchResult = z.object({ ids: z.uuid().array() });
+export const addTagsInput = itemBatchInput.extend({
+  tags: tagList(captureTag).pipe(z.array(z.string()).min(1, "Enter a Tag.")),
 });

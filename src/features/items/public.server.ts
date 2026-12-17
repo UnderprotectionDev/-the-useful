@@ -2,6 +2,7 @@ import { allItems } from "./server/all-items.server";
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
 import { inbox } from "./server/inbox.server";
+import { addTags, restoreMany, trashMany } from "./server/item-batch.server";
 import {
   archive,
   archived,
@@ -15,6 +16,7 @@ import {
   pendingDeletionCleanup,
   retryDeletionCleanup,
 } from "./server/permanent-delete.server";
+import { listPinned, setPinned } from "./server/pins.server";
 import { saveRegionComment } from "./server/region-comments.server";
 import {
   addRelationship,
@@ -38,6 +40,9 @@ export const items = {
   restore,
   unarchive,
   trash,
+  trashMany,
+  restoreMany,
+  addTags,
   trashed,
   trashedDetail,
   deletePermanently,
@@ -45,6 +50,8 @@ export const items = {
   retryDeletionCleanup,
   addRelationship,
   relationshipTargets,
+  listPinned,
+  setPinned,
 };
 
 export { handleAgentAssetDownload } from "./server/agent-download.server";
@@ -56,12 +63,21 @@ export { downloadItemPackage } from "./server/item-package.server";
 export {
   closeAgentEditsForItems,
   lockItem,
+  lockItems,
   recordOwnerItemChange,
+  recordOwnerItemChanges,
 } from "./server/item-record.server";
 export {
   browseActiveItemSummaries,
   itemPreviewAssetId,
+  readGalleryItemPreviews,
 } from "./server/item-summary.server";
+
+export { contentDocument } from "./content/validation";
+export {
+  assetReferences,
+  mapContentAssets,
+  originalText,
+} from "./content/serialization";
 export { readExportItems } from "./server/export-records.server";
 export { toMarkdown } from "./content/markdown";
-export { mapContentAssets } from "./content/serialization";

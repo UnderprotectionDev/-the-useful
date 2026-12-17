@@ -6,23 +6,37 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
-import {
-  guidanceFields,
-  updateGuidanceInput,
-} from "@/features/collections/schemas";
-import type { CollectionGuidance } from "@/features/collections/schemas";
+import type { EditableCollectionGuidance } from "@/features/collections/guidance-schemas";
+import { guidanceFields } from "@/features/collections/schemas";
+import { contentDocumentShape } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
-const sameText = (a: CollectionGuidance, b: CollectionGuidance) =>
-  guidanceFields.every(({ name }) => a[name] === b[name]);
+const serializeGuidance = (data: EditableCollectionGuidance) => ({
+  purpose: data.purpose,
+  description: data.description,
+  notes: data.notes,
+  richNotes: data.notesDocument ? JSON.stringify(data.notesDocument) : "",
+  noteItemIds: data.noteItemIds ?? [],
+});
 
+const sameGuidance = (
+  values: ReturnType<typeof serializeGuidance>,
+  saved: EditableCollectionGuidance
+) => {
+  const baseline = serializeGuidance(saved);
+  return (
+    guidanceFields.every(({ name }) => values[name] === baseline[name]) &&
+    values.richNotes === baseline.richNotes &&
+    values.noteItemIds.join(",") === baseline.noteItemIds.join(",")
+  );
+};
 export const useCollectionGuidanceForm = ({
   id,
   guidance,
   onClose,
 }: {
   id: string;
-  guidance: CollectionGuidance;
+  guidance: EditableCollectionGuidance;
   onClose: () => void;
 }) => {
   // Keep the edit session's own acknowledged revision, not a background refetch's.
@@ -34,8 +48,18 @@ export const useCollectionGuidanceForm = ({
   const mutation = useMutation({
     ...rpcQuery.collections.updateGuidance.mutationOptions(),
     onSuccess: async (saved) => {
-      client.setQueryData(queryKey, (current) => ({ ...current, ...saved }));
+      client.setQueryData(
+        queryKey,
+        (current) =>
+          current && {
+            ...current,
+            ...saved,
+            notesDocument: saved.notesDocument,
+            noteItemIds: saved.noteItemIds,
+          }
+      );
       await client.invalidateQueries({ queryKey: rpcQuery.search.key() });
+      await client.invalidateQueries({ queryKey });
     },
   });
   // The form is created after these hooks, so each queued item carries its own submit call.
@@ -70,8 +94,7 @@ export const useCollectionGuidanceForm = ({
     })
   );
   const form = useForm({
-    defaultValues: { id, ...guidance },
-    validators: { onSubmit: updateGuidanceInput },
+    defaultValues: serializeGuidance(guidance),
     onSubmitMeta: { close: false },
     listeners: {
       onChange: ({ formApi }) => {
@@ -85,13 +108,22 @@ export const useCollectionGuidanceForm = ({
       },
     },
     onSubmit: async ({ value, formApi, meta }) => {
-      if (!sameText(value, acknowledged.current)) {
+      if (!sameGuidance(value, acknowledged.current)) {
+        const { richNotes, ...fields } = value;
         acknowledged.current = await mutation.mutateAsync({
-          ...value,
+          ...fields,
+          id,
+          notesDocument:
+            richNotes === ""
+              ? undefined
+              : contentDocumentShape.parse(JSON.parse(richNotes)),
           revision: acknowledged.current.revision,
         });
       }
-      if (meta.close && sameText(formApi.state.values, acknowledged.current)) {
+      if (
+        meta.close &&
+        sameGuidance(formApi.state.values, acknowledged.current)
+      ) {
         onClose();
       }
     },
@@ -103,7 +135,7 @@ export const useCollectionGuidanceForm = ({
   }, [start, stop]);
   const busy = queue.state.hasWork || debounce.state.isPending;
   const hasUnsavedChanges = () =>
-    !sameText(form.state.values, acknowledged.current);
+    !sameGuidance(form.state.values, acknowledged.current);
   const blocker = useBlocker({
     withResolver: true,
     shouldBlockFn: () => hasUnsavedChanges() || queue.state.hasWork,
@@ -125,6 +157,7 @@ export const useCollectionGuidanceForm = ({
   };
   return {
     form,
+    waiting: debounce.state.isPending,
     busy,
     conflict,
     failed: mutation.isError,

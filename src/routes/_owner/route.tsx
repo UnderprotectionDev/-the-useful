@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 
 import { useRouteHeadingFocus } from "@/components/layout/route-focus";
+import { ItemDragProvider } from "@/features/collections/public";
 import { CaptureBoundary } from "@/features/items/public";
 import { LibraryTabs } from "@/features/library/ui/components/library-navigation";
 import { searchModalParams } from "@/features/search/params";
@@ -18,17 +19,26 @@ const OwnerLayout = () => {
   const { collectionId } = useParams({ strict: false });
   useRouteHeadingFocus();
   return (
-    <SearchBoundary>
-      <CaptureBoundary
-        collectionId={collectionId}
-        toolbar={<LibraryTabs />}
-        renderActions={({ destination, openNewItem }) => (
-          <CommandPalette destination={destination} onNewItem={openNewItem} />
-        )}
-      >
-        <Outlet />
-      </CaptureBoundary>
-    </SearchBoundary>
+    <ItemDragProvider>
+      <SearchBoundary>
+        <CaptureBoundary
+          collectionId={collectionId}
+          libraryShell
+          renderToolbar={(captureActions) => (
+            <LibraryTabs
+              captureActions={captureActions}
+              collectionId={collectionId}
+              libraryShell
+            />
+          )}
+          renderActions={({ destination, openNewItem }) => (
+            <CommandPalette destination={destination} onNewItem={openNewItem} />
+          )}
+        >
+          <Outlet />
+        </CaptureBoundary>
+      </SearchBoundary>
+    </ItemDragProvider>
   );
 };
 
@@ -58,6 +68,12 @@ export const Route = createFileRoute("/_owner")({
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.query(rpcQuery.collections.list.queryOptions()),
+      context.queryClient
+        .query(rpcQuery.collections.listPinned.queryOptions())
+        .catch(() => null),
+      context.queryClient
+        .query(rpcQuery.items.listPinned.queryOptions())
+        .catch(() => null),
       context.queryClient
         .query(rpcQuery.items.review.count.queryOptions())
         .catch(() => null),

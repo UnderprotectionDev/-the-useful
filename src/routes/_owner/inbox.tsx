@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { inboxSearch } from "@/features/inbox/params";
 import {
   InboxError,
   InboxLoading,
@@ -8,6 +9,7 @@ import {
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const Route = createFileRoute("/_owner/inbox")({
+  validateSearch: inboxSearch,
   loader: async ({ context }) => {
     await context.queryClient.query(rpcQuery.items.inbox.queryOptions());
   },

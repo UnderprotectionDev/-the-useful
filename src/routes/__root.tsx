@@ -27,13 +27,17 @@ const Devtools = createIsomorphicFn()
 
 const RootDocument = ({ children }: { children: ReactNode }) => {
   const login = useMatch({ from: "/login", shouldThrow: false });
+  const owner = useMatch({ from: "/_owner", shouldThrow: false });
+  const libraryShell = Boolean(owner);
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className={libraryShell ? "dark scrollbar-none" : "dark"}>
       <head>
         <HeadContent />
       </head>
       <body>
-        <AppShell standalone={Boolean(login)}>{children}</AppShell>
+        <AppShell standalone={Boolean(login) || libraryShell}>
+          {children}
+        </AppShell>
         {Devtools && (
           <ClientOnly>
             <Suspense>

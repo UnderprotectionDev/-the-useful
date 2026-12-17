@@ -1,199 +1,201 @@
 import type { InferClientInputs } from "@orpc/client";
 import { useSelector } from "@tanstack/react-form";
-import { useHydrated } from "@tanstack/react-router";
-import { useId } from "react";
-import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Layers, Check } from "lucide-react";
+import { useId, useRef } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import {
-  collectionPath,
-  moveDestinations,
-} from "@/features/collections/hierarchy";
+import { Sheet, SheetClose } from "@/components/ui/sheet";
+import { collectionPath } from "@/features/collections/hierarchy";
 import { useCollectionWriteForm } from "@/features/collections/hooks/use-collection-write-form";
 import {
+  collectionName,
   createCollectionInput,
   moveCollectionInput,
   renameCollectionInput,
 } from "@/features/collections/schemas";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { CollectionDestinationTree } from "@/features/collections/ui/components/collection-destination-tree";
+import {
+  CollectionSheet,
+  CollectionSheetBody,
+  CollectionSheetFooter,
+} from "@/features/collections/ui/components/collection-sheet";
 import type { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
 type CollectionInputs = InferClientInputs<typeof rpc>["collections"];
 interface FormProps {
   collections: CollectionSummary[];
-  current?: CollectionSummary;
   onClose: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
 }
 type ExistingCollectionProps = FormProps & { current: CollectionSummary };
-interface FormStatus {
-  isSubmitting: boolean;
-  error?: string;
-  onSubmit: () => Promise<void>;
-}
 
 const CollectionFormLayout = ({
   title,
   submitLabel,
   path,
-  isSubmitting,
+  summary,
+  disabled,
+  busy,
   error,
+  initialFocus,
+  returnFocus,
   onSubmit,
   onClose,
   children,
-}: FormStatus & {
+}: {
   title: string;
   submitLabel: string;
-  path?: string;
+  path: string;
+  summary: ReactNode;
+  disabled?: boolean;
+  busy: boolean;
+  error?: string;
+  initialFocus?: RefObject<HTMLInputElement | null>;
+  returnFocus: FormProps["returnFocus"];
   onClose: () => void;
+  onSubmit: () => Promise<void>;
   children: ReactNode;
-}) => {
-  const hydrated = useHydrated();
-  return (
-    <form
-      aria-label={title}
-      className="max-w-md space-y-4 rounded-md border p-4"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!hydrated || isSubmitting) {
-          return;
-        }
-        void onSubmit().catch(() => {
-          // Query retains RPC failures; the form stays open with its values.
-        });
-      }}
+}) => (
+  <Sheet
+    open
+    onOpenChange={(open, details) => {
+      if (!open && busy) {
+        details.cancel();
+      } else if (!open) {
+        onClose();
+      }
+    }}
+  >
+    <CollectionSheet
+      title={title}
+      path={path}
+      initialFocus={initialFocus}
+      finalFocus={returnFocus}
+      showCloseButton={!busy}
     >
-      <h2 className="font-semibold">{title}</h2>
-      {path !== undefined && (
-        <p className="text-sm text-muted-foreground">{path}</p>
-      )}
-      {children}
-      {error !== undefined && (
-        <p role="alert" className="text-sm text-foreground">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={!hydrated || isSubmitting}>
-          {submitLabel}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSubmitting}
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
-      </div>
-    </form>
-  );
-};
+      <form
+        aria-label={title}
+        className="flex min-h-0 flex-1 flex-col"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && disabled !== true) {
+            void onSubmit().catch(() => {
+              // Query retains the error and the form stays open.
+            });
+          }
+        }}
+      >
+        <CollectionSheetBody>
+          {children}
+          {error !== undefined && (
+            <p role="alert" className="text-sm">
+              {error}
+            </p>
+          )}
+        </CollectionSheetBody>
+        <CollectionSheetFooter summary={summary}>
+          <SheetClose
+            render={<Button variant="outline" size="lg" />}
+            disabled={busy}
+          >
+            Cancel
+          </SheetClose>
+          <Button type="submit" size="lg" disabled={busy || disabled}>
+            {submitLabel}
+          </Button>
+        </CollectionSheetFooter>
+      </form>
+    </CollectionSheet>
+  </Sheet>
+);
 
-interface FormField<TValue> {
+interface NameInputField {
   name: string;
   state: {
-    value: TValue;
+    value: string | undefined;
     meta: { errors: ({ message: string } | undefined)[] };
   };
-  handleChange: (value: TValue) => void;
+  handleChange: (value: string) => void;
   handleBlur: () => void;
 }
 
-const FieldShell = ({
-  label,
-  error,
-  children,
+const NameField = ({
+  field,
+  label = "Name",
+  help,
+  conflict,
+  inputRef,
 }: {
-  label: string;
-  error?: string;
-  children: (control: {
-    id: string;
-    "aria-invalid": boolean;
-    "aria-describedby": string | undefined;
-  }) => ReactNode;
+  field: NameInputField;
+  label?: string;
+  help?: string;
+  conflict?: string;
+  inputRef: RefObject<HTMLInputElement | null>;
 }) => {
   const id = useId();
-  const errorId = error === undefined ? undefined : `${id}-error`;
+  const error = field.state.meta.errors[0]?.message ?? conflict;
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      {children({
-        id,
-        "aria-invalid": error !== undefined,
-        "aria-describedby": errorId,
-      })}
-      {error !== undefined && (
-        <p id={errorId} role="alert" className="text-sm text-foreground">
-          {error}
+      <Input
+        ref={inputRef}
+        id={id}
+        name={field.name}
+        required
+        aria-invalid={error !== undefined}
+        aria-describedby={
+          (error ?? help) === undefined ? undefined : `${id}-status`
+        }
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(event) => {
+          field.handleChange(event.target.value);
+        }}
+        className="h-9 bg-background aria-invalid:focus-visible:outline-none"
+      />
+      {(error ?? help) !== undefined && (
+        <p
+          id={`${id}-status`}
+          role={error === undefined ? undefined : "alert"}
+          className="text-xs text-muted-foreground"
+        >
+          {error ?? help}
         </p>
       )}
     </div>
   );
 };
 
-const NameField = ({ field }: { field: FormField<string> }) => (
-  <FieldShell label="Name" error={field.state.meta.errors[0]?.message}>
-    {(control) => (
-      <Input
-        {...control}
-        name={field.name}
-        required
-        value={field.state.value}
-        onBlur={field.handleBlur}
-        onChange={(event) => {
-          field.handleChange(event.target.value);
-        }}
-      />
-    )}
-  </FieldShell>
-);
-
-const CollectionSelectField = ({
-  label,
-  field,
-  collections,
-  options,
-}: {
-  label: string;
-  field: FormField<string | null>;
-  collections: CollectionSummary[];
-  options: CollectionSummary[];
-}) => (
-  <FieldShell label={label} error={field.state.meta.errors[0]?.message}>
-    {(control) => (
-      <NativeSelect
-        {...control}
-        name={field.name}
-        value={field.state.value ?? ""}
-        onBlur={field.handleBlur}
-        onChange={(event) => {
-          field.handleChange(event.target.value || null);
-        }}
-      >
-        <NativeSelectOption value="">No parent (Space)</NativeSelectOption>
-        {options.map((entry) => (
-          <NativeSelectOption key={entry.id} value={entry.id}>
-            {collectionPath(collections, entry)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    )}
-  </FieldShell>
-);
+const nameConflict = (
+  collections: CollectionSummary[],
+  name: string,
+  parentId: string | null,
+  parentName: string,
+  exclude?: string
+) =>
+  collections.some(
+    (entry) =>
+      entry.id !== exclude && entry.name === name && entry.parentId === parentId
+  )
+    ? `${name} already exists ${parentId === null ? "at the top level" : `in ${parentName}`}. Choose another name.`
+    : undefined;
 
 export const CreateCollectionForm = ({
   collections,
   current,
   onClose,
-}: FormProps) => {
+  returnFocus,
+}: FormProps & { current?: CollectionSummary }) => {
+  const nameRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
   const defaultValues: CollectionInputs["create"] = {
     name: "",
     parentId: current?.id ?? null,
@@ -202,31 +204,97 @@ export const CreateCollectionForm = ({
     defaultValues,
     schema: createCollectionInput,
     mutationOptions: rpcQuery.collections.create.mutationOptions(),
-    onClose,
+    onSaved: async ({ id }) => {
+      onClose();
+      await navigate({
+        to: "/collections/$collectionId",
+        params: { collectionId: id },
+      });
+    },
   });
-  const parentId = useSelector(form.store, (state) => state.values.parentId);
+  const { parentId, name: rawName } = useSelector(
+    form.store,
+    (state) => state.values
+  );
+  const name = collectionName.safeParse(rawName).data;
+  const parent = collections.find((entry) => entry.id === parentId);
+  const parentPath = parent ? collectionPath(collections, parent) : "Library";
+  const entryType = parentId === null ? "Space" : "Collection";
+  const conflict =
+    name === undefined
+      ? undefined
+      : nameConflict(collections, name, parentId, parent?.name ?? "");
   return (
     <CollectionFormLayout
-      title={parentId === null ? "New Space" : "New Collection"}
-      submitLabel="Create"
+      title={`New ${entryType}`}
+      submitLabel={`Create ${entryType}`}
+      path={parentPath}
+      summary={
+        <div className="space-y-1 text-body-sm wrap-anywhere">
+          <p>
+            {parentPath}
+            {name !== undefined && (
+              <>
+                {" "}
+                / <strong>{name}</strong>
+              </>
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            The new {entryType} opens after creation.
+          </p>
+        </div>
+      }
+      busy={isSubmitting}
+      disabled={Boolean(conflict)}
       error={error}
-      isSubmitting={isSubmitting}
       onSubmit={submit}
       onClose={onClose}
+      initialFocus={nameRef}
+      returnFocus={returnFocus}
     >
       <form.Field name="name">
-        {(field) => <NameField field={field} />}
-      </form.Field>
-      <form.Field name="parentId">
         {(field) => (
-          <CollectionSelectField
-            label="Parent"
+          <NameField
             field={field}
-            collections={collections}
-            options={collections}
+            inputRef={nameRef}
+            conflict={conflict}
+            help={
+              name === undefined
+                ? undefined
+                : `Name available ${parent ? `in ${parent.name}` : "at the top level"}`
+            }
           />
         )}
       </form.Field>
+      {current ? (
+        <form.Field name="parentId">
+          {(field) => (
+            <CollectionDestinationTree
+              label="Create inside"
+              collections={collections}
+              initialParent={current}
+              value={field.state.value}
+              onChange={field.handleChange}
+              draftName={conflict === undefined ? name : undefined}
+            />
+          )}
+        </form.Field>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-label">Parent</p>
+          <div className="flex items-center gap-3 rounded-sm border border-border-raised bg-selection px-4 py-2.5">
+            <Layers aria-hidden="true" className="size-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-body font-semibold">Top level</p>
+              <p className="text-body-sm text-muted-foreground">
+                Alongside your other Spaces
+              </p>
+            </div>
+            <Check aria-hidden="true" className="size-4 shrink-0" />
+          </div>
+        </div>
+      )}
     </CollectionFormLayout>
   );
 };
@@ -235,30 +303,67 @@ export const RenameCollectionForm = ({
   collections,
   current,
   onClose,
+  returnFocus,
 }: ExistingCollectionProps) => {
-  const defaultValues: CollectionInputs["rename"] = {
-    id: current.id,
-    name: current.name,
-  };
+  const nameRef = useRef<HTMLInputElement>(null);
   const { form, isSubmitting, error, submit } = useCollectionWriteForm({
-    defaultValues,
+    defaultValues: {
+      id: current.id,
+      name: current.name,
+    } satisfies CollectionInputs["rename"],
     schema: renameCollectionInput,
     mutationOptions: rpcQuery.collections.rename.mutationOptions(),
-    onClose,
+    onSaved: onClose,
   });
+  const rawName = useSelector(form.store, (state) => state.values.name);
+  const name = collectionName.safeParse(rawName).data;
+  const parent = collections.find((entry) => entry.id === current.parentId);
+  const path = collectionPath(collections, current);
+  const parentPath = parent ? collectionPath(collections, parent) : "Top level";
+  const conflict =
+    name === undefined
+      ? undefined
+      : nameConflict(
+          collections,
+          name,
+          current.parentId,
+          parent?.name ?? "",
+          current.id
+        );
   return (
     <CollectionFormLayout
-      title="Rename"
-      submitLabel="Save"
-      path={collectionPath(collections, current)}
+      title="Rename Collection"
+      submitLabel="Save name"
+      path={path}
+      summary={
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">
+          Current path&nbsp; {path}
+        </p>
+      }
+      busy={isSubmitting}
       error={error}
-      isSubmitting={isSubmitting}
+      disabled={Boolean(conflict) || name === current.name}
       onSubmit={submit}
       onClose={onClose}
+      initialFocus={nameRef}
+      returnFocus={returnFocus}
     >
       <form.Field name="name">
-        {(field) => <NameField field={field} />}
+        {(field) => (
+          <NameField
+            field={field}
+            label="Collection name"
+            conflict={conflict}
+            inputRef={nameRef}
+          />
+        )}
       </form.Field>
+      <div className="space-y-2">
+        <p className="text-label">Parent</p>
+        <p className="border-t border-divider pt-2.5 text-body-sm wrap-anywhere">
+          {parentPath}
+        </p>
+      </div>
     </CollectionFormLayout>
   );
 };
@@ -267,34 +372,95 @@ export const MoveCollectionForm = ({
   collections,
   current,
   onClose,
+  returnFocus,
 }: ExistingCollectionProps) => {
-  const defaultValues: CollectionInputs["move"] = {
-    id: current.id,
-    parentId: current.parentId,
-  };
   const { form, isSubmitting, error, submit } = useCollectionWriteForm({
-    defaultValues,
+    defaultValues: {
+      id: current.id,
+      parentId: current.parentId,
+      name: current.name,
+    } satisfies CollectionInputs["move"],
     schema: moveCollectionInput,
     mutationOptions: rpcQuery.collections.move.mutationOptions(),
-    onClose,
+    onSaved: onClose,
   });
+  const { parentId, name: rawName } = useSelector(
+    form.store,
+    (state) => state.values
+  );
+  const name = collectionName.safeParse(rawName).data;
+  const renamed = name !== undefined && name !== current.name;
+  const moved = parentId !== current.parentId;
+  const nameRef = useRef<HTMLInputElement>(null);
+  let submitLabel = "Move Collection";
+  if (renamed) {
+    submitLabel = moved ? "Move & rename" : "Save name";
+  }
+  const parent = collections.find((entry) => entry.id === parentId);
+  const path = collectionPath(collections, current);
+  const conflict =
+    name === undefined
+      ? undefined
+      : nameConflict(
+          collections,
+          name,
+          parentId,
+          parent?.name ?? "",
+          current.id
+        );
+  const overview = useQuery(
+    rpcQuery.collections.listItems.queryOptions({
+      input: { id: current.id, page: 0 },
+    })
+  ).data?.overview;
   return (
     <CollectionFormLayout
-      title="Move"
-      submitLabel="Move"
-      path={collectionPath(collections, current)}
+      title="Rename and move"
+      submitLabel={submitLabel}
+      path={path}
+      summary={
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm wrap-anywhere">
+          <dt className="text-muted-foreground">From</dt>
+          <dd>{path}</dd>
+          <dt className="text-muted-foreground">To</dt>
+          <dd>
+            {parent ? collectionPath(collections, parent) : "Top level"} /{" "}
+            <strong>{name ?? current.name}</strong>
+          </dd>
+          <dd className="col-start-2 text-xs text-muted-foreground">
+            {overview
+              ? `${overview.children.length} child Collections and ${overview.totalItems} Items move with it.`
+              : "Child Collections and Items move with it."}
+          </dd>
+        </dl>
+      }
+      busy={isSubmitting}
+      disabled={Boolean(conflict) || (!moved && rawName === current.name)}
       error={error}
-      isSubmitting={isSubmitting}
       onSubmit={submit}
       onClose={onClose}
+      returnFocus={returnFocus}
+      initialFocus={nameRef}
     >
+      <form.Field name="name">
+        {(field) => (
+          <NameField
+            field={field}
+            label="Collection name"
+            conflict={conflict}
+            inputRef={nameRef}
+          />
+        )}
+      </form.Field>
       <form.Field name="parentId">
         {(field) => (
-          <CollectionSelectField
-            label="Destination Collection"
-            field={field}
+          <CollectionDestinationTree
+            label="Choose a destination"
             collections={collections}
-            options={moveDestinations(collections, current)}
+            initialParent={current}
+            value={field.state.value}
+            moving={current}
+            onChange={field.handleChange}
           />
         )}
       </form.Field>

@@ -36,18 +36,23 @@ const AlertDialogOverlay = ({
 const AlertDialogContent = ({
   className,
   size = "default",
+  side = "center",
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: "default" | "sm";
+  side?: "center" | "right";
 }) => (
   <AlertDialogPortal>
     <DialogHotkeyScope>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay forceRender={side === "right"} />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          "group/alert-dialog-content data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-1/2 left-1/2 z-70 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-popover p-5 text-popover-foreground shadow-popover duration-(--duration-fast) outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm",
+          "group/alert-dialog-content fixed z-70 outline-none",
+          side === "right"
+            ? "inset-y-0 right-0 flex w-full max-w-[480px] flex-col bg-popover transition duration-(--duration-base) ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full"
+            : "group/alert-dialog-content data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-1/2 left-1/2 z-70 grid w-full -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-popover p-5 text-popover-foreground shadow-popover duration-(--duration-fast) outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm",
           className
         )}
         {...props}
