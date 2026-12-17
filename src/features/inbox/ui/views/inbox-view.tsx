@@ -1,243 +1,898 @@
-import { noop, useSuspenseQuery } from "@tanstack/react-query";
 import {
-  getRouteApi,
-  Link,
-  useNavigate,
-  useRouter,
-} from "@tanstack/react-router";
+  noop,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import {
-  ArrowDown,
-  ArrowLeft,
-  BookOpen,
-  Bookmark,
-  Box,
-  ChevronRight,
-  CircleAlert,
-  FileText,
+  ArrowDownUp,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
   Inbox,
-  ListChecks,
+  Plus,
+  SquareArrowOutUpRight,
 } from "lucide-react";
+import { useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
-  itemRowIconClassName,
-  itemRowLinkClassName,
-} from "@/components/layout/item-row-styles";
-import { PageHeader } from "@/components/layout/page-header";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ItemDialog, opensInPlace } from "@/features/items/public";
-import type { ItemSummary } from "@/features/items/schemas";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { toast } from "@/components/ui/toast";
+import {
+  collectionLineage,
+  collectionPath,
+  membershipQueryKeys,
+  spaceColor,
+} from "@/features/collections/public";
+import type { CollectionSummary } from "@/features/collections/schemas";
+import {
+  InboxHeading,
+  InboxLoadError,
+} from "@/features/inbox/ui/components/inbox-states";
+import {
+  GalleryPreview,
+  ItemDialog,
+  ItemThumbnail,
+  itemAge,
+  itemSourceLabel,
+  useNewItem,
+} from "@/features/items/public";
+import { stanceLabels } from "@/features/items/schemas";
+import type { InboxItem, Origin } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
-
-const dateFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-
-const itemIcons = {
-  Reference: Bookmark,
-  Recipe: ListChecks,
-  "Reusable Part": Box,
-  Principle: BookOpen,
-  Note: FileText,
-} satisfies Record<NonNullable<ItemSummary["itemType"]>, typeof FileText>;
+import { cn } from "@/lib/utils";
 
 const inboxRoute = getRouteApi("/_owner/inbox");
 
-const InboxItemRow = ({
-  id,
+type SpaceInk = CSSProperties & { "--space-ink": string };
+
+// "You" for Items you saved, else the connection or service that saved them.
+const originName = (origin: Origin) =>
+  origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
+
+const savedBy = (origin: Origin) =>
+  origin === "user" ? "Saved by you" : `Saved by ${originName(origin)}`;
+
+const inkOf = (collections: CollectionSummary[], entry: CollectionSummary) =>
+  spaceColor(collectionLineage(collections, entry)[0]?.name ?? "");
+
+interface Receipt {
+  itemIds: string[];
+  title: string;
+  collections: CollectionSummary[];
+}
+
+const settle = async (
+  writes: Promise<unknown>[],
+  refresh: () => Promise<void>,
+  failure: string
+) => {
+  const succeeded = await Promise.all(writes)
+    .then(() => true)
+    .catch(() => false);
+  await refresh();
+  if (!succeeded) {
+    toast.add({ title: failure, type: "error" });
+  }
+  return succeeded;
+};
+
+// Adds the chosen Items to every checked Collection, then reports what was
+// added so it can be undone.
+const useAddToCollections = (onAdded: (receipt: Receipt) => void) => {
+  const client = useQueryClient();
+  const refresh = async () => {
+    await Promise.all(
+      membershipQueryKeys().map(async (queryKey) => {
+        await client.invalidateQueries({ queryKey });
+      })
+    );
+  };
+  const add = useMutation(rpcQuery.collections.addItems.mutationOptions());
+  const remove = useMutation(
+    rpcQuery.collections.removeMembership.mutationOptions()
+  );
+  return {
+    pending: add.isPending || remove.isPending,
+    add: async (receipt: Receipt) => {
+      const added = await settle(
+        receipt.collections.map(
+          async (target) =>
+            await add.mutateAsync({
+              itemIds: receipt.itemIds,
+              collectionId: target.id,
+            })
+        ),
+        refresh,
+        "Unable to add to Collection"
+      );
+      if (added) {
+        onAdded(receipt);
+      }
+      return added;
+    },
+    undo: async (receipt: Receipt) =>
+      await settle(
+        receipt.collections.flatMap((target) =>
+          receipt.itemIds.map(
+            async (itemId) =>
+              await remove.mutateAsync({ itemId, collectionId: target.id })
+          )
+        ),
+        refresh,
+        "Unable to undo"
+      ),
+  };
+};
+
+const AddToCollection = ({
+  itemIds,
   title,
-  itemType,
-  description,
-  createdAt,
-  onOpen,
-}: ItemSummary & { onOpen: (id: string) => void }) => {
-  const Icon = itemType === null ? FileText : itemIcons[itemType];
+  pending,
+  label = "Add to Collection",
+  onAdd,
+}: {
+  itemIds: string[];
+  title: string;
+  pending: boolean;
+  label?: string;
+  onAdd: (receipt: Receipt) => Promise<boolean>;
+}) => {
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const { data: collections = [] } = useQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const chosen = checked.flatMap((id) => {
+    const entry = collections.find((collection) => collection.id === id);
+    return entry ? [entry] : [];
+  });
+  const [first] = chosen;
+  let confirm = "Choose a Collection";
+  if (first && chosen.length === 1) {
+    confirm = `Add to ${collectionPath(collections, first)}`;
+  } else if (chosen.length > 1) {
+    confirm = `Add to ${chosen.length} Collections`;
+  }
+  const toggle = (id: string) => {
+    setChecked((previous) =>
+      previous.includes(id)
+        ? previous.filter((entry) => entry !== id)
+        : [...previous, id]
+    );
+  };
   return (
-    <Item
-      render={<li />}
-      className="group relative min-w-0 flex-nowrap gap-3 rounded-none border-0 px-4 py-3.5 focus-within:bg-highlight hover:bg-highlight sm:gap-4 sm:px-5"
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) {
+          setChecked([]);
+          setQuery("");
+        }
+      }}
     >
-      <ItemMedia variant="icon" className={itemRowIconClassName}>
-        <Icon aria-hidden="true" className="size-4.5" />
-      </ItemMedia>
-      <ItemContent className="min-w-0 sm:flex-row sm:items-center sm:gap-5">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <ItemTitle className="line-clamp-none flex w-auto min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-base">
-            <Link
-              className={itemRowLinkClassName}
-              data-item-card={id}
-              params={{ itemId: id }}
-              to="/items/$itemId"
-              onClick={(event) => {
-                if (opensInPlace(event)) {
-                  event.preventDefault();
-                  onOpen(id);
+      <PopoverTrigger
+        disabled={itemIds.length === 0}
+        render={
+          <Button
+            variant="outline"
+            className="h-8 gap-1.5 border-border-strong px-2.5 font-sans data-popup-open:bg-selection data-popup-open:inset-ring-1 data-popup-open:inset-ring-ring"
+          />
+        }
+      >
+        <Plus aria-hidden="true" />
+        {label}
+        <ChevronDown aria-hidden="true" className="text-subtle-foreground" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label="Add to Collection"
+        className="w-84 gap-0 rounded-md p-1.5 font-sans"
+      >
+        <Command className="bg-transparent p-0" shouldFilter>
+          <CommandInput
+            placeholder="Find a Collection"
+            value={query}
+            onValueChange={setQuery}
+          />
+          <CommandList className="max-h-72">
+            <CommandEmpty>No matching Collections.</CommandEmpty>
+            <CommandGroup heading={query === "" ? "Collections" : "Matches"}>
+              {collections.map((entry) => {
+                const path = collectionPath(collections, entry);
+                const isChecked = checked.includes(entry.id);
+                const ink: SpaceInk = {
+                  "--space-ink": inkOf(collections, entry),
+                };
+                return (
+                  <CommandItem
+                    key={entry.id}
+                    value={`${path} ${entry.id}`}
+                    data-checked={isChecked ? "" : undefined}
+                    aria-selected={isChecked}
+                    style={ink}
+                    className="h-12 gap-3 rounded-sm px-2.5"
+                    onSelect={() => {
+                      toggle(entry.id);
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "grid size-4 shrink-0 place-items-center rounded-xs border border-input",
+                        isChecked &&
+                          "border-foreground bg-foreground text-background"
+                      )}
+                    >
+                      {isChecked && <Check className="size-3 stroke-[2.5]" />}
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-body-sm font-medium">
+                        {entry.name}
+                      </span>
+                      <span className="truncate text-caption text-(--space-ink)">
+                        {path}
+                      </span>
+                    </span>
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+        <div className="mt-1.5 flex flex-col gap-2 border-t border-divider px-1 pt-2.5">
+          <Button
+            disabled={chosen.length === 0 || pending}
+            className="h-8 w-full"
+            onClick={() => {
+              void onAdd({ itemIds, title, collections: chosen }).then(
+                (added) => {
+                  if (added) {
+                    setOpen(false);
+                    setChecked([]);
+                  }
+                  return added;
                 }
-              }}
-            >
-              {title}
-            </Link>
-            {itemType !== null && (
-              <span className="text-label text-muted-foreground">
-                {itemType}
-              </span>
-            )}
-          </ItemTitle>
-          {description !== null && description !== "" && (
-            <ItemDescription className="wrap-break-word whitespace-pre-wrap">
-              {description}
-            </ItemDescription>
-          )}
+              );
+            }}
+          >
+            <span className="min-w-0 truncate">{confirm}</span>
+          </Button>
+          <p className="truncate pb-1 text-center text-caption text-subtle-foreground">
+            Leaves the Inbox once added · {title}
+          </p>
         </div>
-        <time
-          className="shrink-0 font-mono text-mono-sm whitespace-nowrap text-muted-foreground sm:w-28 sm:text-right"
-          dateTime={createdAt}
-        >
-          {dateFormat.format(new Date(createdAt))}
-        </time>
-      </ItemContent>
-      <ItemActions>
-        <ChevronRight
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-        />
-      </ItemActions>
-    </Item>
+      </PopoverContent>
+    </Popover>
   );
 };
 
-const InboxHeading = ({ count }: { count?: number }) => (
-  <PageHeader
-    icon={Inbox}
-    title="Inbox"
-    description="Items saved without a Collection, ready to organize when you are."
-    badge={
-      count !== undefined && (
-        <Badge className="gap-1.5">
-          <span className="font-mono text-mono-sm text-subtle-foreground">
-            {count}
-          </span>
-          {count === 1 ? "Item" : "Items"}
-        </Badge>
-      )
-    }
-    actions={
-      <Link
-        to="/"
-        className={buttonVariants({ variant: "outline", size: "lg" })}
+const AddTags = ({ itemId }: { itemId: string }) => {
+  const client = useQueryClient();
+  const [value, setValue] = useState("");
+  const [open, setOpen] = useState(false);
+  const addTags = useMutation(
+    rpcQuery.items.addTags.mutationOptions({
+      onSuccess: async () => {
+        setValue("");
+        setOpen(false);
+        await client.invalidateQueries({
+          queryKey: rpcQuery.items.detail.key({ input: { id: itemId } }),
+        });
+      },
+      onError: () => {
+        toast.add({ title: "Unable to add Tags", type: "error" });
+      },
+    })
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={<Button variant="ghost" className="h-8 px-2.5 font-sans" />}
       >
-        <ArrowLeft aria-hidden="true" />
-        Back to Library
-      </Link>
-    }
-  />
+        Tags
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 gap-2 p-3 font-sans">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const tags = value
+              .split(",")
+              .map((tag) => tag.trim())
+              .filter(Boolean);
+            if (tags.length > 0) {
+              addTags.mutate({ ids: [itemId], tags });
+            }
+          }}
+        >
+          <Input
+            aria-label="Add Tags"
+            placeholder="Tags, separated by commas"
+            value={value}
+            autoFocus
+            onChange={(event) => {
+              setValue(event.target.value);
+            }}
+          />
+          <Button type="submit" disabled={addTags.isPending}>
+            Add
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const PropertyRow = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) => (
+  <div className="flex min-h-8 items-center gap-3">
+    <span className="w-22 shrink-0 text-body-sm text-subtle-foreground">
+      {label}
+    </span>
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm">
+      {children}
+    </div>
+  </div>
 );
 
-const InboxLoadError = ({
-  onRetry,
-  retrying = false,
+const InboxPane = ({
+  entry,
+  pending,
+  onAdd,
+  onOpen,
+  now,
 }: {
-  onRetry: () => void;
-  retrying?: boolean;
-}) => (
-  <section className="space-y-6">
-    <InboxHeading />
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border bg-card p-5">
-      <div className="flex min-w-0 items-start gap-3" role="alert">
-        <CircleAlert
-          aria-hidden="true"
-          className="mt-0.5 size-5 shrink-0 text-destructive"
-        />
-        <div className="space-y-1">
-          <h2 className="font-semibold">Unable to load Inbox</h2>
-          <p className="text-sm text-muted-foreground">
-            The list could not be refreshed. Try again to see your Items.
-          </p>
+  entry: InboxItem;
+  pending: boolean;
+  onAdd: (receipt: Receipt) => Promise<boolean>;
+  onOpen: () => void;
+  now: number;
+}) => {
+  const detail = useQuery(
+    rpcQuery.items.detail.queryOptions({ input: { id: entry.id } })
+  );
+  const host = URL.parse(entry.preview.url ?? "")?.hostname.replace(
+    /^www\./u,
+    ""
+  );
+  const notes = detail.data?.notes.trim() ?? "";
+  return (
+    <article
+      aria-label={entry.title}
+      className="flex min-w-0 flex-1 flex-col gap-5 border-t border-divider pt-5 lg:border-t-0 lg:pl-8"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className="min-w-0 font-sans text-2xl leading-8 font-semibold tracking-h2 wrap-anywhere">
+          {entry.title}
+        </h2>
+        <div className="flex flex-wrap items-center gap-1">
+          <AddTags itemId={entry.id} />
+          <Button
+            variant="ghost"
+            className="h-8 px-2.5 font-sans"
+            onClick={onOpen}
+          >
+            Edit Item
+          </Button>
+          <Link
+            to="/items/$itemId"
+            params={{ itemId: entry.id }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-border-strong px-2.5 font-sans text-label font-medium outline-none hover:bg-highlight focus-visible:focus-ring"
+          >
+            <SquareArrowOutUpRight aria-hidden="true" className="size-3.5" />
+            Open
+          </Link>
+          <AddToCollection
+            itemIds={[entry.id]}
+            title={entry.title}
+            pending={pending}
+            onAdd={onAdd}
+          />
         </div>
       </div>
-      <Button disabled={retrying} onClick={onRetry} variant="outline">
-        {retrying ? "Retrying…" : "Retry"}
+      <div className="-mt-3 flex flex-wrap items-center gap-2 font-sans text-body-sm">
+        <span className="text-muted-foreground">
+          {entry.itemType ?? "No type"}
+        </span>
+        {host !== undefined && host !== "" && entry.preview.url !== null && (
+          <>
+            <span aria-hidden="true" className="text-subtle-foreground">
+              ·
+            </span>
+            <a
+              href={entry.preview.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground"
+            >
+              {host}
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+          </>
+        )}
+        <span aria-hidden="true" className="text-subtle-foreground">
+          ·
+        </span>
+        <span className="text-subtle-foreground">{savedBy(entry.origin)}</span>
+        <span aria-hidden="true" className="text-subtle-foreground">
+          ·
+        </span>
+        <time dateTime={entry.createdAt} className="text-subtle-foreground">
+          {itemAge(entry.createdAt, now)} ago
+        </time>
+      </div>
+      <div className="flex flex-col gap-9">
+        <GalleryPreview
+          key={entry.id}
+          entry={entry}
+          preview={entry.preview}
+          large
+          className="aspect-auto h-80 rounded-md border border-divider bg-code"
+        />
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <h3 className="text-caption font-medium tracking-caption text-subtle-foreground">
+              Description
+            </h3>
+            <p className="font-sans text-body leading-6">
+              {entry.description ?? "No description yet."}
+            </p>
+          </div>
+          {notes !== "" && (
+            <aside className="flex w-85 shrink-0 flex-col gap-2 rounded-md bg-card px-4 pt-3.5 pb-4">
+              <h3 className="flex items-center gap-2 text-body-sm font-medium">
+                <span
+                  aria-hidden="true"
+                  className="grid size-5 place-items-center rounded-full bg-selection text-[9px] font-semibold"
+                >
+                  {originName(entry.origin).slice(0, 2).toUpperCase()}
+                </span>
+                Your note
+              </h3>
+              <p className="line-clamp-6 text-sm leading-[21px] whitespace-pre-wrap">
+                {notes}
+              </p>
+            </aside>
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5 border-t border-divider pt-4 pb-8">
+          <PropertyRow label="Collections">
+            <span className="text-muted-foreground">None yet</span>
+          </PropertyRow>
+          <PropertyRow label="Tags">
+            {detail.data && detail.data.tags.length > 0 ? (
+              detail.data.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="flex h-6 items-center rounded-sm bg-secondary px-2 text-xs"
+                >
+                  {tag}
+                </span>
+              ))
+            ) : (
+              <span className="text-muted-foreground">
+                {detail.isPending ? "Loading…" : "None yet"}
+              </span>
+            )}
+          </PropertyRow>
+          <PropertyRow label="Stance">
+            <span className="text-muted-foreground">
+              {detail.data ? stanceLabels[detail.data.stance] : "…"}
+            </span>
+          </PropertyRow>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+type Order = "oldest" | "newest";
+
+type AddActions = ReturnType<typeof useAddToCollections>;
+
+const ReceiptRow = ({
+  receipt,
+  collections,
+  pending,
+  onUndo,
+}: {
+  receipt: Receipt;
+  collections: CollectionSummary[];
+  pending: boolean;
+  onUndo: () => void;
+}) => {
+  const [target] = receipt.collections;
+  if (!target) {
+    return null;
+  }
+  const ink: SpaceInk = { "--space-ink": inkOf(collections, target) };
+  return (
+    <output
+      className="flex h-13 items-center gap-3.5 rounded-md border border-dashed border-border px-2"
+      style={ink}
+    >
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary">
+        <Check aria-hidden="true" className="size-3.5" />
+      </span>
+      <p className="min-w-0 flex-1 truncate font-sans text-body-sm text-muted-foreground">
+        {receipt.title} · added to{" "}
+        <span className="text-(--space-ink)">
+          {receipt.collections.length === 1
+            ? collectionPath(collections, target)
+            : `${receipt.collections.length} Collections`}
+        </span>
+      </p>
+      <Button
+        variant="secondary"
+        className="h-7 px-2.5 text-xs"
+        disabled={pending}
+        onClick={onUndo}
+      >
+        Undo
+      </Button>
+    </output>
+  );
+};
+
+const InboxWorkbench = ({
+  items,
+  now,
+  receipt,
+  actions,
+  onUndo,
+}: {
+  items: InboxItem[];
+  now: number;
+  receipt: Receipt | null;
+  actions: AddActions;
+  onUndo: () => void;
+}) => {
+  const navigate = useNavigate();
+  const { item: selectedId, open } = inboxRoute.useSearch();
+  const [origin, setOrigin] = useState<string | null>(null);
+  const [order, setOrder] = useState<Order>("oldest");
+  const [selecting, setSelecting] = useState(false);
+  const [checked, setChecked] = useState<string[]>([]);
+  const { data: collections = [] } = useQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const origins = [
+    ...new Set(items.map((entry) => originName(entry.origin))),
+    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
+  ].sort((a, b) => {
+    if (a === "You" || b === "You") {
+      return a === "You" ? -1 : 1;
+    }
+    return a.localeCompare(b);
+  });
+  const shown = items
+    .filter((entry) => origin === null || originName(entry.origin) === origin)
+    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
+    .sort((a, b) =>
+      order === "oldest"
+        ? a.createdAt.localeCompare(b.createdAt)
+        : b.createdAt.localeCompare(a.createdAt)
+    );
+  const selected =
+    shown.find((entry) => entry.id === selectedId) ?? shown.at(0) ?? null;
+  const select = (id: string | undefined, openDialog = false) => {
+    navigate({
+      to: "/inbox",
+      search: { item: id, open: openDialog || undefined },
+      replace: true,
+      resetScroll: false,
+    }).catch(noop);
+  };
+  const add = async (next: Receipt) => {
+    const added = await actions.add(next);
+    if (added) {
+      setChecked([]);
+      setSelecting(false);
+    }
+    return added;
+  };
+  const tab = (value: string | null, label: string, count: number) => (
+    <button
+      key={label}
+      type="button"
+      aria-pressed={origin === value}
+      className={cn(
+        "flex h-7 items-center gap-1.5 rounded-sm px-2.5 font-sans text-body-sm text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring",
+        origin === value &&
+          "bg-selection font-medium text-foreground hover:bg-selection"
+      )}
+      onClick={() => {
+        setOrigin(value);
+      }}
+    >
+      {label}
+      <span className="font-mono text-xs leading-4 text-subtle-foreground">
+        {count}
+      </span>
+    </button>
+  );
+  return (
+    <div className="flex min-h-[640px] flex-col border-t border-divider lg:flex-row">
+      <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
+        <div className="flex flex-col gap-2">
+          <fieldset className="flex flex-wrap items-center gap-1">
+            <legend className="sr-only">Saved by</legend>
+            {tab(null, "All", items.length)}
+            {origins.map((name) =>
+              tab(
+                name,
+                name,
+                items.filter((entry) => originName(entry.origin) === name)
+                  .length
+              )
+            )}
+          </fieldset>
+          <div className="flex items-center justify-between pl-2.5">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    className="-ml-2.5 h-7 gap-1.5 px-2.5 font-sans font-normal text-muted-foreground"
+                  />
+                }
+              >
+                <ArrowDownUp aria-hidden="true" className="size-3.5" />
+                {order === "oldest" ? "Oldest first" : "Newest first"}
+                <ChevronDown aria-hidden="true" className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-44">
+                <DropdownMenuRadioGroup
+                  value={order}
+                  onValueChange={(value: Order) => {
+                    setOrder(value);
+                  }}
+                >
+                  <DropdownMenuRadioItem value="oldest">
+                    Oldest first
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="newest">
+                    Newest first
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {selecting ? (
+              <div className="flex items-center gap-1">
+                <AddToCollection
+                  itemIds={checked}
+                  title={`${checked.length} ${checked.length === 1 ? "Item" : "Items"}`}
+                  label={`Add ${checked.length}`}
+                  pending={actions.pending}
+                  onAdd={add}
+                />
+                <Button
+                  variant="ghost"
+                  className="h-7 px-2.5 font-sans font-normal"
+                  onClick={() => {
+                    setSelecting(false);
+                    setChecked([]);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="ghost"
+                className="h-7 px-2.5 font-sans font-normal text-muted-foreground"
+                onClick={() => {
+                  setSelecting(true);
+                }}
+              >
+                Select
+              </Button>
+            )}
+          </div>
+        </div>
+        {receipt && (
+          <ReceiptRow
+            receipt={receipt}
+            collections={collections}
+            pending={actions.pending}
+            onUndo={onUndo}
+          />
+        )}
+        {selecting ? (
+          <Listbox
+            key="select"
+            multiple
+            aria-label="Inbox Items"
+            value={checked}
+            onValueChange={(value: string[]) => {
+              setChecked(value);
+            }}
+            className="flex flex-col gap-0.5 outline-none"
+          >
+            {shown.map((entry) => (
+              <InboxRow key={entry.id} entry={entry} now={now} checkbox />
+            ))}
+          </Listbox>
+        ) : (
+          <Listbox
+            key="browse"
+            aria-label="Inbox Items"
+            value={selected?.id ?? null}
+            onValueChange={(value: string | null) => {
+              if (value !== null) {
+                select(value);
+              }
+            }}
+            className="flex flex-col gap-0.5 outline-none"
+          >
+            {shown.map((entry) => (
+              <InboxRow key={entry.id} entry={entry} now={now} />
+            ))}
+          </Listbox>
+        )}
+      </div>
+      {selected && (
+        <InboxPane
+          key={selected.id}
+          entry={selected}
+          pending={actions.pending}
+          now={now}
+          onAdd={add}
+          onOpen={() => {
+            select(selected.id, true);
+          }}
+        />
+      )}
+      <ItemDialog
+        itemId={open === true && selected ? selected.id : undefined}
+        origin={
+          <>
+            <span className="text-foreground">Inbox</span> · No Collections
+          </>
+        }
+        onClose={() => {
+          select(selected?.id);
+        }}
+      />
+    </div>
+  );
+};
+
+const InboxRow = ({
+  entry,
+  now,
+  checkbox = false,
+}: {
+  entry: InboxItem;
+  now: number;
+  checkbox?: boolean;
+}) => {
+  const source = itemSourceLabel(entry.preview);
+  return (
+    <ListboxItem
+      value={entry.id}
+      label={entry.title}
+      className="group/row flex h-21 cursor-default items-center gap-3.5 rounded-md p-2 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:bg-selection data-selected:inset-ring-1 data-selected:inset-ring-ring"
+    >
+      {checkbox && (
+        <span
+          aria-hidden="true"
+          className="grid size-4 shrink-0 place-items-center rounded-xs border border-input group-data-selected/row:border-foreground group-data-selected/row:bg-foreground group-data-selected/row:text-background"
+        >
+          <Check className="hidden size-3 stroke-[2.5] group-data-selected/row:block" />
+        </span>
+      )}
+      <ItemThumbnail
+        entry={entry}
+        preview={entry.preview}
+        className="h-16 w-20"
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-sans">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 flex-1 truncate text-body-sm font-medium">
+            {entry.title}
+          </span>
+          <time
+            dateTime={entry.createdAt}
+            className="w-7 shrink-0 text-right font-mono text-caption text-subtle-foreground"
+          >
+            {itemAge(entry.createdAt, now)}
+          </time>
+        </span>
+        {entry.description !== null && entry.description !== "" && (
+          <span className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+            {entry.description}
+          </span>
+        )}
+        <span className="truncate text-caption text-subtle-foreground">
+          {[entry.itemType, source, originName(entry.origin)]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+    </ListboxItem>
+  );
+};
+
+const InboxEmpty = () => {
+  const newItem = useNewItem();
+  return (
+    <div className="flex min-h-[520px] flex-col items-center justify-center gap-4 border-t border-divider pb-16 text-center font-sans">
+      <Inbox aria-hidden="true" className="size-8 text-subtle-foreground" />
+      <div className="flex flex-col gap-1">
+        <h2 className="text-title font-semibold">Inbox is clear</h2>
+        <p className="w-110 max-w-full text-body text-muted-foreground">
+          New Items without a Collection, saved by you, Claude Code or Codex,
+          land here until you add them to a Collection.
+        </p>
+      </div>
+      <Button
+        disabled={newItem === null}
+        className="h-8 gap-1.5 px-3 font-semibold"
+        onClick={() => newItem?.()}
+      >
+        <Plus aria-hidden="true" />
+        New Item
       </Button>
     </div>
-  </section>
-);
-
-// Inbox Items open in the modal over the list, paging through the Inbox.
-const InboxItemDialog = ({
-  items,
-  open,
-}: {
-  items: ItemSummary[];
-  open: (id: string | undefined, replace?: boolean) => void;
-}) => {
-  const { item } = inboxRoute.useSearch();
-  const index = items.findIndex((entry) => entry.id === item);
-  const step = (offset: number) => {
-    const target = index === -1 ? undefined : items.at(index + offset);
-    return index + offset >= 0 && target
-      ? () => {
-          open(target.id, true);
-        }
-      : undefined;
-  };
-  return (
-    <ItemDialog
-      itemId={item}
-      origin={
-        <>
-          <span className="text-foreground">Inbox</span> · No Collections
-        </>
-      }
-      pager={
-        index === -1
-          ? undefined
-          : {
-              name: "Items in Inbox",
-              label: `${index + 1} of ${items.length}`,
-              previous: step(-1),
-              next: step(1),
-            }
-      }
-      onClose={() => {
-        open(undefined);
-      }}
-    />
   );
 };
 
 export const InboxView = () => {
-  const navigate = useNavigate();
-  const open = (id: string | undefined, replace = false) => {
-    navigate({
-      to: "/inbox",
-      search: { item: id },
-      replace,
-      resetScroll: false,
-    }).catch(noop);
-  };
   const {
     data: items,
+    dataUpdatedAt,
     isRefetchError,
     isFetching,
     refetch,
   } = useSuspenseQuery(rpcQuery.items.inbox.queryOptions());
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const actions = useAddToCollections(setReceipt);
+  const { data: collections = [] } = useQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const undo = () => {
+    if (receipt) {
+      void actions.undo(receipt).then((undone) => {
+        if (undone) {
+          setReceipt(null);
+        }
+        return undone;
+      });
+    }
+  };
   if (isRefetchError) {
     return (
       <InboxLoadError
@@ -249,68 +904,31 @@ export const InboxView = () => {
     );
   }
   return (
-    <section className="space-y-6">
+    <section aria-label="Inbox" className="flex flex-col">
       <InboxHeading count={items.length} />
-      <InboxItemDialog items={items} open={open} />
       {items.length === 0 ? (
-        <Empty className="min-h-64 border bg-card py-12">
-          <EmptyHeader>
-            <EmptyMedia
-              variant="icon"
-              className="size-14 text-muted-foreground"
-            >
-              <Inbox aria-hidden="true" className="size-6" />
-            </EmptyMedia>
-            <EmptyTitle>Inbox is empty</EmptyTitle>
-            <EmptyDescription>
-              Items saved without a Collection appear here. Use New Item, paste
-              content, or drop a file to get started.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <>
+          {receipt && (
+            <div className="w-full pb-3 lg:w-104">
+              <ReceiptRow
+                receipt={receipt}
+                collections={collections}
+                pending={actions.pending}
+                onUndo={undo}
+              />
+            </div>
+          )}
+          <InboxEmpty />
+        </>
       ) : (
-        <div className="overflow-hidden rounded-md border bg-card shadow-xs">
-          <div className="flex items-center justify-between gap-2 border-b bg-muted/35 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:px-5">
-            <span>Item</span>
-            <span className="inline-flex items-center gap-1.5">
-              <ArrowDown aria-hidden="true" className="size-3.5" />
-              Newest first
-            </span>
-          </div>
-          <ul className="divide-y" aria-label="Inbox Items">
-            {items.map((item) => (
-              <InboxItemRow key={item.id} {...item} onOpen={open} />
-            ))}
-          </ul>
-        </div>
+        <InboxWorkbench
+          items={items}
+          now={dataUpdatedAt}
+          receipt={receipt}
+          actions={actions}
+          onUndo={undo}
+        />
       )}
     </section>
-  );
-};
-
-export const InboxLoading = () => (
-  <section className="space-y-6">
-    <InboxHeading />
-    <output className="sr-only">Loading Inbox…</output>
-    <div
-      aria-hidden="true"
-      className="space-y-3 rounded-md border bg-card p-4 sm:p-5"
-    >
-      <Skeleton className="h-5 w-24 motion-reduce:animate-none" />
-      <Skeleton className="h-14 w-full motion-reduce:animate-none" />
-      <Skeleton className="h-14 w-full motion-reduce:animate-none" />
-      <Skeleton className="h-14 w-full motion-reduce:animate-none" />
-    </div>
-  </section>
-);
-
-export const InboxError = () => {
-  const router = useRouter();
-  return (
-    <InboxLoadError
-      onRetry={() => {
-        void router.invalidate();
-      }}
-    />
   );
 };

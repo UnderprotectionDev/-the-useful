@@ -391,7 +391,6 @@ export const itemSummary = itemDetail.pick({
   description: true,
   createdAt: true,
 });
-export type ItemSummary = z.infer<typeof itemSummary>;
 
 const browseItemSummary = itemSummary.extend({
   validity: itemDetail.shape.validity,
@@ -422,13 +421,41 @@ export const itemPageSize = 24;
 export const itemPageInput = z.object({
   page: z.int().min(0).max(1_000_000).default(0),
 });
+export const itemOrder = z.enum(["newest", "oldest"]);
+export type ItemOrder = z.infer<typeof itemOrder>;
+// All Items shows current Items by type; Deprecated Items are listed apart.
+export const allItemsFilter = z.enum([...itemTypes, "deprecated"]);
+export type AllItemsFilter = z.infer<typeof allItemsFilter>;
+export const allItemsInput = itemPageInput.extend({
+  type: allItemsFilter.optional(),
+  order: itemOrder.default("newest"),
+});
 const allItemSummary = browseItemSummary.extend({
   memberships: membershipReference.array(),
 });
+const count = z.int().nonnegative();
+const allItemCounts = z.object({
+  // Every Active Item, Deprecated included.
+  total: count,
+  // Active Items that are not Deprecated, the "All" filter.
+  current: count,
+  deprecated: count,
+  types: z.record(z.enum(itemTypes), count),
+});
+export type AllItemCounts = z.infer<typeof allItemCounts>;
 export const allItemPage = browseItemPage.extend({
   items: allItemSummary.array(),
+  gallery: galleryItemPreview.array(),
+  counts: allItemCounts,
 });
 export type AllItemSummary = z.infer<typeof allItemSummary>;
+
+// Inbox rows carry their Origin and the card preview of their Content.
+export const inboxItem = browseItemSummary.extend({
+  origin,
+  preview: galleryItemPreview,
+});
+export type InboxItem = z.infer<typeof inboxItem>;
 
 export const unreviewedItem = browseItemSummary
   .omit({ createdAt: true, validity: true })

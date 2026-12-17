@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -6,6 +6,7 @@ import { asset } from "@/db/schema/assets";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { validatedImageAssetFilter } from "@/features/assets/public.server";
 import { itemPageSize } from "@/features/items/schemas";
+import type { ItemOrder } from "@/features/items/schemas";
 
 const discoveryScope = (
   ownerId: string,
@@ -19,6 +20,7 @@ const discoveryScope = (
   );
 
 const discoveryOrder = [desc(item.createdAt), desc(item.id)];
+const oldestOrder = [asc(item.createdAt), asc(item.id)];
 const serializeSummary = <T extends { createdAt: Date }>({
   createdAt,
   ...entry
@@ -78,7 +80,8 @@ export const browseActiveItemSummaries = async (
   ownerId: string,
   scope: ((itemId: SQLWrapper) => SQL) | undefined,
   page: number,
-  pageSize = itemPageSize
+  pageSize = itemPageSize,
+  order: ItemOrder = "newest"
 ) => {
   const entries = await db
     .select({
@@ -92,7 +95,7 @@ export const browseActiveItemSummaries = async (
     })
     .from(item)
     .where(discoveryScope(ownerId, "active", scope))
-    .orderBy(...discoveryOrder)
+    .orderBy(...(order === "oldest" ? oldestOrder : discoveryOrder))
     .limit(pageSize + 1)
     .offset(page * pageSize);
   return {
@@ -162,4 +165,37 @@ export const readGalleryItemPreviews = async (
     })
     .from(item)
     .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
+};
+
+// Every unfiled Active Item, newest first, with its Origin and card preview.
+export const listInboxItems = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  scope: (itemId: SQLWrapper) => SQL
+) => {
+  const entries = await db
+    .select({
+      id: item.id,
+      title: item.title,
+      itemType: item.itemType,
+      description: sql<string | null>`left(${item.description}, 500)`,
+      createdAt: item.createdAt,
+      validity: item.validity,
+      origin: item.origin,
+      previewAssetId: itemPreviewAssetId(db, ownerId),
+    })
+    .from(item)
+    .where(discoveryScope(ownerId, "active", scope))
+    .orderBy(...discoveryOrder);
+  const gallery = await readGalleryItemPreviews(
+    db,
+    ownerId,
+    entries.map(({ id }) => id),
+    true
+  );
+  const previews = new Map(gallery.map((preview) => [preview.id, preview]));
+  return entries.flatMap((entry) => {
+    const preview = previews.get(entry.id);
+    return preview ? [{ ...serializeSummary(entry), preview }] : [];
+  });
 };

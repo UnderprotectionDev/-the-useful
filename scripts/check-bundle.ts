@@ -35,7 +35,9 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the Collection package dialog and its Switch.
 // Includes the Collection package params module shared with the server.
 // Combines the Collections shell work with main's templates, Settings and Collection package.
-const limit = 1120 * 1024;
+// Includes the 03 Library & Browse screens: date-grouped All Items, folder
+// Collections, the two-pane Inbox with UI SDK Listbox and its route-split states.
+const limit = 1150 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

@@ -1,7 +1,14 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { FolderInput, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 
@@ -25,6 +32,11 @@ import type { FileImportSource } from "@/features/items/ui/forms/file-import";
 import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
+
+// Pages open New Item for the current destination through the boundary.
+const NewItemContext = createContext<(() => void) | null>(null);
+
+export const useNewItem = () => use(NewItemContext);
 
 export const CaptureBoundary = ({
   collectionId: routeCollectionId,
@@ -58,9 +70,9 @@ export const CaptureBoundary = ({
   const [draft, setDraft] = useState<
     (CaptureDefaults & { fileImport?: { source?: FileImportSource } }) | null
   >(null);
-  const openNewItem = () => {
+  const openNewItem = useCallback(() => {
     setDraft(captureDefaults("", collectionId));
-  };
+  }, [collectionId]);
   const openFileImport = (source?: FileImportSource) => {
     const next = {
       ...captureDefaults("", collectionId),
@@ -176,48 +188,54 @@ export const CaptureBoundary = ({
       </div>
     </>
   );
+  const newItem = useMemo(
+    () => (hydrated ? openNewItem : null),
+    [hydrated, openNewItem]
+  );
   return (
     <Toaster>
-      <div
-        {...dropzone.getRootProps({
-          className: compact
-            ? "relative min-h-screen bg-sidebar pb-2 pl-[60px] pr-2"
-            : "min-h-[70vh] space-y-6",
-          onDrop: (event) => {
-            if (
-              isEditing(event.target) ||
-              isEditing(document.activeElement) ||
-              hasActiveDialog()
-            ) {
-              event.stopPropagation();
-              return;
-            }
-            const source = droppedFileImport(event.dataTransfer);
-            if (source) {
-              event.preventDefault();
-              event.stopPropagation();
-              openFileImport(source);
-            }
-          },
-        })}
-      >
+      <NewItemContext value={newItem}>
         <div
-          className={
-            compact
-              ? "h-14"
-              : "grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex"
-          }
+          {...dropzone.getRootProps({
+            className: compact
+              ? "relative min-h-screen bg-sidebar pb-2 pl-[60px] pr-2"
+              : "min-h-[70vh] space-y-6",
+            onDrop: (event) => {
+              if (
+                isEditing(event.target) ||
+                isEditing(document.activeElement) ||
+                hasActiveDialog()
+              ) {
+                event.stopPropagation();
+                return;
+              }
+              const source = droppedFileImport(event.dataTransfer);
+              if (source) {
+                event.preventDefault();
+                event.stopPropagation();
+                openFileImport(source);
+              }
+            },
+          })}
         >
-          {renderToolbar(captureActions)}
-        </div>
-        {compact ? (
-          <div className="min-h-[calc(100vh-64px)] rounded-2xl bg-background px-4 pt-5 pb-6 md:px-7 md:pt-6">
-            {children}
+          <div
+            className={
+              compact
+                ? "h-14"
+                : "grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-b pb-4 sm:flex"
+            }
+          >
+            {renderToolbar(captureActions)}
           </div>
-        ) : (
-          children
-        )}
-      </div>
+          {compact ? (
+            <div className="min-h-[calc(100vh-64px)] rounded-lg bg-background px-4 pt-5 pb-6 md:px-8 md:pt-7 md:pb-8">
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+        </div>
+      </NewItemContext>
       {renderActions({ destination, openNewItem })}
       {draft && (
         <QuickCaptureForm

@@ -2319,12 +2319,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const inbox = await reader.items.inbox();
       const detail = await reader.items.detail({ id: unfiled.id });
       expect(inbox.map(({ id }) => id)).not.toContain(foreignId);
-      expect(inbox).toContainEqual({
-        id: unfiled.id,
+      expect(inbox.find(({ id }) => id === unfiled.id)).toMatchObject({
         title: "Unfiled note",
         itemType: null,
         description: null,
         createdAt: detail.createdAt,
+        origin: "user",
       });
       for (const excluded of [space, nested, multiple, archived, trashed]) {
         expect(inbox.map(({ id }) => id)).not.toContain(excluded.id);

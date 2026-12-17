@@ -97,7 +97,7 @@ export const readCollectionOverview = async (
           ) candidate WHERE candidate.id IS NOT NULL
           GROUP BY candidate.id
           ORDER BY created_at DESC, candidate.id
-          LIMIT 2
+          LIMIT 3
         ) preview
       ) previews ON true), '[]'::jsonb) AS children
   `);

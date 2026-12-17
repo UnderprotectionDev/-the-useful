@@ -181,11 +181,12 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
   await items
     .getByRole("button", { name: "Gallery", exact: true })
     .press("Enter");
-  await items.getByRole("button", { name: "Set as default" }).press("Enter");
+  await items.getByRole("button", { name: /^Default view/u }).press("Enter");
+  await page
+    .getByRole("menuitemradio", { name: "Gallery", exact: true })
+    .press("Enter");
+  await page.keyboard.press("Escape");
   await expect(items.getByText("Default view: Gallery")).toBeVisible();
-  await expect(
-    items.getByRole("button", { name: "Set as default" })
-  ).toBeDisabled();
   // Revisiting the cached first page must not reinstate the old preference
   // while its refresh is waiting for the network.
   const release = Promise.withResolvers<undefined>();
@@ -199,9 +200,6 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
     await expect(items.getByText("Default view: Gallery")).toBeVisible({
       timeout: 2000,
     });
-    await expect(
-      items.getByRole("button", { name: "Set as default" })
-    ).toBeDisabled();
   } finally {
     release.resolve(undefined);
     await page.unrouteAll({ behavior: "wait" });

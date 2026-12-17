@@ -13,7 +13,14 @@ import {
   useHydrated,
   useNavigate,
 } from "@tanstack/react-router";
-import { ChevronRight, FileText, GalleryHorizontal, List } from "lucide-react";
+import {
+  ChevronDown,
+  FolderPlus,
+  LayoutGrid,
+  List,
+  Plus,
+  Search,
+} from "lucide-react";
 import {
   createContext,
   use,
@@ -24,29 +31,20 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import {
-  itemRowIconClassName,
-  itemRowLinkClassName,
-} from "@/components/layout/item-row-styles";
+import { itemRowLinkClassName } from "@/components/layout/item-row-styles";
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import {
-  Item,
-  ItemContent,
-  ItemMedia,
-  ItemTitle,
-  ItemDescription,
-} from "@/components/ui/item";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useItemActions } from "@/features/collections/hooks/use-item-actions";
 import type {
@@ -63,7 +61,7 @@ import {
 } from "@/features/collections/ui/components/item-drag";
 import { ItemMenu } from "@/features/collections/ui/components/item-menu";
 import { ItemSelectionBar } from "@/features/collections/ui/components/item-selection-bar";
-import { GalleryPreview } from "@/features/items/public";
+import { HighlightedCode, useNewItem } from "@/features/items/public";
 import type {
   BrowseItemSummary,
   GalleryItemPreview,
@@ -73,10 +71,6 @@ import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
 const viewLabels = { list: "List", gallery: "Gallery" } as const;
-const DeprecatedBadge = ({ entry }: { entry: BrowseItemSummary }) =>
-  entry.validity === "deprecated" ? (
-    <Badge variant="secondary">{validityLabels.deprecated}</Badge>
-  ) : null;
 
 const collectionRoute = getRouteApi("/_owner/collections/$collectionId");
 
@@ -225,6 +219,124 @@ const SelectableItem = ({
   );
 };
 
+// "Reference · linear.app", "Reusable Part · 3 files".
+const itemMeta = (
+  entry: BrowseItemSummary,
+  preview: GalleryItemPreview | undefined
+) => {
+  const parts: string[] = [entry.itemType ?? "No type"];
+  const host = URL.parse(preview?.url ?? "")?.hostname.replace(/^www\./u, "");
+  const files = new Set(preview?.files);
+  const filename = preview?.filename;
+  if (filename !== undefined && filename !== null && filename !== "") {
+    files.add(filename);
+  }
+  if (host !== undefined && host !== "") {
+    parts.push(host);
+  } else if (entry.itemType === "Reusable Part" && files.size > 0) {
+    parts.push(`${files.size} ${files.size === 1 ? "file" : "files"}`);
+  } else if (preview && preview.relatedCount > 0) {
+    parts.push(
+      `${preview.relatedCount} ${preview.relatedCount === 1 ? "Item" : "Items"}`
+    );
+  }
+  if (entry.validity === "verified") {
+    parts.push("Verified");
+  }
+  return parts.join(" · ");
+};
+
+const DeprecatedPill = ({ entry }: { entry: BrowseItemSummary }) =>
+  entry.validity === "deprecated" ? (
+    <span className="flex h-5 shrink-0 items-center rounded-full border border-border-badge px-2 text-caption font-medium text-muted-foreground">
+      {validityLabels.deprecated}
+    </span>
+  ) : null;
+
+// The card's preview: saved image, code with its filename, or the opening
+// text under the Item type.
+const CardPreview = ({
+  entry,
+  preview,
+  className,
+}: {
+  entry: BrowseItemSummary;
+  preview: GalleryItemPreview | undefined;
+  className?: string;
+}) => {
+  const [failed, setFailed] = useState(false);
+  const frame = cn(
+    "h-32 overflow-hidden rounded-md",
+    entry.validity === "deprecated" && "opacity-70",
+    className
+  );
+  if (entry.previewAssetId !== null && !failed) {
+    return (
+      <div className={cn(frame, "bg-card")}>
+        <img
+          alt={`Preview of ${entry.title}`}
+          className="size-full object-cover"
+          loading="lazy"
+          src={`/api/assets/${entry.previewAssetId}?view=thumbnail`}
+          onError={() => {
+            setFailed(true);
+          }}
+        />
+      </div>
+    );
+  }
+  if (preview?.code !== null && preview?.code !== undefined) {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(frame, "flex flex-col gap-2 bg-code p-3.5")}
+      >
+        <span className="truncate text-body-sm text-muted-foreground">
+          {preview.filename ?? "Code"}
+        </span>
+        <HighlightedCode
+          text={preview.code}
+          language={preview.language ?? ""}
+          label={entry.title}
+          preview
+          className="min-h-0 overflow-hidden border-0 bg-transparent p-0 font-mono text-body leading-5 whitespace-pre"
+        />
+      </div>
+    );
+  }
+  if (preview && preview.excerpt !== "") {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(frame, "flex flex-col justify-center gap-2 bg-card p-4")}
+      >
+        <p className="text-body-sm text-muted-foreground">
+          {entry.itemType ?? "Item"}
+        </p>
+        <p className="truncate text-title font-semibold">
+          {preview.heading ?? entry.title}
+        </p>
+        <p className="line-clamp-2 text-body leading-5 text-muted-foreground">
+          {preview.excerpt}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(frame, "flex flex-col justify-end gap-1 bg-card p-4")}
+    >
+      <p className="text-body-sm text-subtle-foreground">
+        {entry.itemType ?? "Item"}
+      </p>
+      <p className="truncate text-title font-semibold text-subtle-foreground">
+        {entry.title}
+      </p>
+    </div>
+  );
+};
+
 const GalleryItems = ({
   items,
   gallery,
@@ -236,24 +348,10 @@ const GalleryItems = ({
   return (
     <ul
       aria-label="Collection Items"
-      className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[1.43fr_1fr_1fr]"
     >
       {items.map((entry) => {
         const preview = previews.get(entry.id);
-        const url = preview?.url ?? undefined;
-        const host =
-          url === undefined
-            ? undefined
-            : URL.parse(url)?.hostname.replace(/^www\./u, "");
-        const filenames = new Set(preview?.files);
-        if (
-          preview?.filename !== undefined &&
-          preview.filename !== null &&
-          preview.filename !== ""
-        ) {
-          filenames.add(preview.filename);
-        }
-        const fileCount = filenames.size;
         return (
           <SelectableItem
             key={entry.id}
@@ -262,47 +360,35 @@ const GalleryItems = ({
             menuClassName="top-2 right-2"
           >
             {({ selected, dragged, handleOpenMenu }) => (
-              <Card
+              <div
                 className={cn(
-                  "relative h-full gap-0 overflow-visible rounded-xl border-0 bg-transparent py-0 shadow-none ring-0",
+                  "flex min-w-0 flex-col gap-1.5",
                   dragged && "opacity-30"
                 )}
               >
-                <GalleryPreview
+                <CardPreview
                   key={entry.previewAssetId}
                   entry={entry}
                   preview={preview}
-                  cornerControl
                   className={cn(
                     selected &&
                       "shadow-[0_0_0_3px_var(--background),0_0_0_5px_var(--foreground)]"
                   )}
                 />
-                <CardContent className="space-y-0.5 px-0 pt-2.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <ItemCardLink
-                    className={`${itemRowLinkClassName} block text-body-sm font-semibold`}
+                    className={`${itemRowLinkClassName} block truncate text-title font-semibold`}
                     entry={entry}
                     onOpenMenu={handleOpenMenu}
                   />
-                  <div className="flex flex-wrap items-center gap-2">
-                    {entry.itemType !== null && (
-                      <span className="text-xs text-muted-foreground">
-                        {entry.itemType}
-                        {host !== undefined && ` · ${host}`}
-                        {entry.itemType === "Reusable Part" &&
-                          fileCount > 0 &&
-                          ` · ${fileCount} ${fileCount === 1 ? "file" : "files"}`}
-                        {entry.itemType === "Principle" &&
-                          preview &&
-                          preview.relatedCount > 0 &&
-                          ` · ${preview.relatedCount} ${preview.relatedCount === 1 ? "Item" : "Items"}`}
-                        {entry.validity === "verified" && " · Verified"}
-                      </span>
-                    )}
-                    <DeprecatedBadge entry={entry} />
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-body-sm text-muted-foreground">
+                      {itemMeta(entry, preview)}
+                    </span>
+                    <DeprecatedPill entry={entry} />
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
           </SelectableItem>
         );
@@ -311,95 +397,135 @@ const GalleryItems = ({
   );
 };
 
-const ListItems = ({ items }: { items: BrowseItemSummary[] }) => (
-  <Card className="py-0">
-    <ul className="divide-y" aria-label="Collection Items">
-      {items.map((entry) => (
-        <SelectableItem
-          key={entry.id}
-          entry={entry}
-          checkboxClassName="top-1/2 left-1.5 -translate-y-1/2"
-          menuClassName="top-1/2 right-10 -translate-y-1/2"
-        >
-          {({ selected, dragged, handleOpenMenu }) => (
-            <Item
-              render={<div />}
-              className={cn(
-                "min-w-0 flex-nowrap gap-3 rounded-none border-0 p-4 pl-9 focus-within:bg-highlight hover:bg-highlight",
-                selected &&
-                  "bg-selection outline-2 -outline-offset-2 outline-foreground",
-                dragged && "opacity-30"
-              )}
-            >
-              <ItemMedia variant="icon" className={itemRowIconClassName}>
-                <FileText aria-hidden="true" />
-              </ItemMedia>
-              <ItemContent className="min-w-0">
-                <ItemTitle className="line-clamp-none flex w-full min-w-0 flex-wrap gap-2">
-                  <ItemCardLink
-                    className={itemRowLinkClassName}
-                    entry={entry}
-                    onOpenMenu={handleOpenMenu}
-                  />
-                  {entry.itemType !== null && (
-                    <span className="text-label text-muted-foreground">
-                      {entry.itemType}
-                    </span>
-                  )}
-                  <DeprecatedBadge entry={entry} />
-                </ItemTitle>
-                {entry.description !== null && entry.description !== "" && (
-                  <ItemDescription className="wrap-break-word">
-                    {entry.description}
-                  </ItemDescription>
+const listDate = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+const ListItems = ({
+  items,
+  gallery,
+}: {
+  items: BrowseItemSummary[];
+  gallery: GalleryItemPreview[];
+}) => {
+  const previews = new Map(gallery.map((preview) => [preview.id, preview]));
+  return (
+    <ul aria-label="Collection Items" className="flex flex-col">
+      {items.map((entry) => {
+        const deprecated = entry.validity === "deprecated";
+        return (
+          <SelectableItem
+            key={entry.id}
+            entry={entry}
+            className="border-t border-border"
+            checkboxClassName="top-1/2 -left-7 -translate-y-1/2"
+            menuClassName="top-1/2 right-16 -translate-y-1/2"
+          >
+            {({ selected, dragged, handleOpenMenu }) => (
+              <div
+                className={cn(
+                  "flex min-h-13 items-center gap-4 py-1 focus-within:bg-highlight hover:bg-highlight",
+                  selected && "bg-selection",
+                  dragged && "opacity-30"
                 )}
-              </ItemContent>
-              <ChevronRight
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-              />
-            </Item>
-          )}
-        </SelectableItem>
-      ))}
+              >
+                <div className="flex w-80 shrink-0 flex-col">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ItemCardLink
+                      className={cn(
+                        itemRowLinkClassName,
+                        "truncate text-title leading-6 font-semibold",
+                        deprecated && "text-muted-foreground"
+                      )}
+                      entry={entry}
+                      onOpenMenu={handleOpenMenu}
+                    />
+                    <DeprecatedPill entry={entry} />
+                  </div>
+                  <span className="truncate text-body-sm leading-4 text-muted-foreground">
+                    {itemMeta(entry, previews.get(entry.id))}
+                  </span>
+                </div>
+                <p
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-body leading-5",
+                    deprecated
+                      ? "text-subtle-foreground"
+                      : "text-muted-foreground"
+                  )}
+                >
+                  {entry.description}
+                </p>
+                <time
+                  dateTime={entry.createdAt}
+                  className="w-12 shrink-0 text-right font-mono text-body-sm text-muted-foreground"
+                >
+                  {listDate.format(new Date(entry.createdAt))}
+                </time>
+              </div>
+            )}
+          </SelectableItem>
+        );
+      })}
     </ul>
-  </Card>
-);
+  );
+};
 
 const BrowseResults = ({
   items,
   gallery,
   view,
   page,
+  name,
+  onNewCollection,
 }: {
   items: BrowseItemSummary[];
   gallery: GalleryItemPreview[];
   view: CollectionView;
   page: number;
+  name: string;
+  onNewCollection: () => void;
 }) => {
+  const newItem = useNewItem();
   if (items.length > 0) {
     return view === "gallery" ? (
       <GalleryItems items={items} gallery={gallery} />
     ) : (
-      <ListItems items={items} />
+      <ListItems items={items} gallery={gallery} />
     );
   }
   if (page > 0) {
     return <p>No Items on this page.</p>;
   }
   return (
-    <Empty className="border bg-card py-8">
-      <EmptyHeader>
-        <EmptyMedia variant="icon" className="size-12 text-muted-foreground">
-          <FileText aria-hidden="true" className="size-6" />
-        </EmptyMedia>
-        <EmptyTitle>No Items yet</EmptyTitle>
-        <EmptyDescription>
-          Use New Item, paste content, or drop a file here to start this
-          Collection.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <div className="flex flex-col items-center gap-5 pt-12 pb-40 text-center">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-title font-semibold">No Items in {name} yet</h2>
+        <p className="text-body text-muted-foreground">
+          Items appear here once you add them to this Collection.
+        </p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          disabled={newItem === null}
+          className="h-8 gap-1.5 px-3 font-semibold"
+          onClick={() => newItem?.()}
+        >
+          <Plus aria-hidden="true" />
+          New Item
+        </Button>
+        <Button
+          variant="outline"
+          className="h-8 gap-1.5 border-border px-2.5 font-normal"
+          onClick={onNewCollection}
+        >
+          <FolderPlus aria-hidden="true" />
+          New Collection
+        </Button>
+      </div>
+    </div>
   );
 };
 
@@ -408,6 +534,8 @@ const BrowsePageContent = ({
   view,
   page,
   hydrated,
+  name,
+  onNewCollection,
 }: {
   query: UseQueryResult<{
     items: BrowseItemSummary[];
@@ -416,6 +544,8 @@ const BrowsePageContent = ({
   view: CollectionView | undefined;
   page: number;
   hydrated: boolean;
+  name: string;
+  onNewCollection: () => void;
 }) => {
   if (query.isPending || (query.isError && !hydrated)) {
     return <output>Loading Items…</output>;
@@ -441,34 +571,52 @@ const BrowsePageContent = ({
       gallery={query.data.gallery}
       view={view}
       page={page}
+      name={name}
+      onNewCollection={onNewCollection}
     />
   );
 };
 
+const toolbarButton =
+  "h-8 gap-1.5 border-border px-2.5 font-normal data-pressed:bg-selection aria-pressed:bg-selection";
+
+// The saved default view of this Collection, chosen from a menu.
 const DefaultViewControl = ({
-  view,
   defaultView,
   disabled,
   onSave,
 }: {
-  view: CollectionView;
   defaultView: CollectionView;
   disabled: boolean;
-  onSave: () => void;
+  onSave: (view: CollectionView) => void;
 }) => (
-  <div className="flex flex-wrap items-center gap-2">
-    <span className="text-xs text-muted-foreground" aria-live="polite">
-      Default view: {viewLabels[defaultView]}
-    </span>
-    <Button
-      size="sm"
-      variant="outline"
-      disabled={disabled || view === defaultView}
-      onClick={onSave}
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      disabled={disabled}
+      render={<Button variant="outline" className={toolbarButton} />}
     >
-      Set as default
-    </Button>
-  </div>
+      <ChevronDown aria-hidden="true" />
+      Default view
+      <span className="sr-only">: {viewLabels[defaultView]}</span>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Open this Collection in</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={defaultView}
+          onValueChange={(value: CollectionView) => {
+            onSave(value);
+          }}
+        >
+          {collectionView.options.map((value) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              {viewLabels[value]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
 );
 
 const BrowsePagination = ({
@@ -516,6 +664,84 @@ const BrowsePagination = ({
     </nav>
   );
 };
+
+// An empty Collection without child Collections shows only its empty state;
+// a Space with Collections explains that only its direct Items are listed.
+const itemsLayout = (
+  current: CollectionSummary,
+  collections: CollectionSummary[],
+  itemCount: number | undefined,
+  page: number
+) => {
+  const hasChildren = collections.some(
+    (entry) => entry.parentId === current.id
+  );
+  return {
+    bare: itemCount === 0 && page === 0 && !hasChildren,
+    spaceFootnote:
+      current.parentId === null && hasChildren && (itemCount ?? 0) > 0,
+  };
+};
+
+const ItemsToolbar = ({
+  count,
+  view,
+  defaultView,
+  disabled,
+  saving,
+  onView,
+  onSaveDefault,
+}: {
+  count: number | undefined;
+  view: CollectionView | undefined;
+  defaultView: CollectionView | undefined;
+  disabled: boolean;
+  saving: boolean;
+  onView: (view: CollectionView) => void;
+  onSaveDefault: (view: CollectionView) => void;
+}) => (
+  <div className="flex min-h-8 flex-wrap items-center justify-between gap-3">
+    <h2 className="flex items-baseline gap-2 text-title font-semibold">
+      Items
+      {count !== undefined && (
+        <span className="text-body-sm font-normal text-muted-foreground">
+          {count}
+        </span>
+      )}
+    </h2>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <ToggleGroup
+        aria-label="Collection view"
+        disabled={disabled}
+        value={view === undefined ? [] : [view]}
+        onValueChange={(values) => {
+          const next = collectionView.safeParse(values[0]);
+          if (next.success) {
+            onView(next.data);
+          }
+        }}
+        variant="outline"
+        spacing={1.5}
+      >
+        <ToggleGroupItem value="gallery" className={toolbarButton}>
+          <LayoutGrid aria-hidden="true" />
+          Gallery
+        </ToggleGroupItem>
+        <ToggleGroupItem value="list" className={toolbarButton}>
+          <List aria-hidden="true" />
+          List
+        </ToggleGroupItem>
+      </ToggleGroup>
+      {defaultView !== undefined && (
+        <DefaultViewControl
+          defaultView={defaultView}
+          disabled={disabled || saving}
+          onSave={onSaveDefault}
+        />
+      )}
+    </div>
+  </div>
+);
 
 // Owns the Item selection of this Collection page and moves dragged Items to
 // the Collection they are dropped on.
@@ -579,22 +805,34 @@ const useItemSelection = (current: CollectionSummary) => {
   };
 };
 
-export const CollectionItems = ({ collectionId }: { collectionId: string }) => {
+export const CollectionItems = ({
+  collectionId,
+  onNewCollection,
+}: {
+  collectionId: string;
+  onNewCollection: () => void;
+}) => {
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
   const current = collections.find((entry) => entry.id === collectionId);
   return current ? (
-    <CollectionItemsSection current={current} collections={collections} />
+    <CollectionItemsSection
+      current={current}
+      collections={collections}
+      onNewCollection={onNewCollection}
+    />
   ) : null;
 };
 
 const CollectionItemsSection = ({
   current,
   collections,
+  onNewCollection,
 }: {
   current: CollectionSummary;
   collections: CollectionSummary[];
+  onNewCollection: () => void;
 }) => {
   const collectionId = current.id;
   const hydrated = useHydrated();
@@ -610,6 +848,12 @@ const CollectionItemsSection = ({
   );
   const { data, isError, isPending } = query;
   const view = viewOverride ?? data?.defaultView;
+  const { bare, spaceFootnote } = itemsLayout(
+    current,
+    collections,
+    data?.items.length,
+    page
+  );
   const saveDefault = useMutation(
     rpcQuery.collections.setDefaultView.mutationOptions({
       onSuccess: async ({ id, defaultView }) => {
@@ -633,51 +877,27 @@ const CollectionItemsSection = ({
   );
   return (
     <SelectionContext value={context}>
-      <section aria-label="Items" className="space-y-4">
-        <div className="group/items flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-body font-semibold">
-            Items{" "}
-            {data && (
-              <span className="text-xs font-normal text-muted-foreground">
-                {data.overview.directItems}
-              </span>
-            )}
-          </h2>
-          <div className="flex flex-wrap items-center gap-3 opacity-0 transition-opacity group-focus-within/items:opacity-100 group-hover/items:opacity-100 pointer-coarse:opacity-100">
-            <ToggleGroup
-              aria-label="Collection view"
-              disabled={!hydrated || !data}
-              value={view === undefined ? [] : [view]}
-              onValueChange={(values) => {
-                const next = collectionView.safeParse(values[0]);
-                if (next.success) {
-                  setViewOverride(next.data);
-                }
-              }}
-              variant="outline"
-              spacing={0}
-            >
-              <ToggleGroupItem value="gallery">
-                <GalleryHorizontal aria-hidden="true" />
-                Gallery
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list">
-                <List aria-hidden="true" />
-                List
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {data && view !== undefined && (
-              <DefaultViewControl
-                view={view}
-                defaultView={data.defaultView}
-                disabled={!hydrated || saveDefault.isPending || isError}
-                onSave={() => {
-                  saveDefault.mutate({ id: collectionId, defaultView: view });
-                }}
-              />
-            )}
-          </div>
-        </div>
+      <section
+        aria-label="Items"
+        className={cn(
+          "flex flex-col gap-3 border-t pt-2",
+          bare ? "mt-3 border-divider" : "border-border"
+        )}
+      >
+        {!bare && (
+          <ItemsToolbar
+            count={data?.overview.directItems}
+            view={view}
+            defaultView={data?.defaultView}
+            disabled={!hydrated || !data}
+            saving={saveDefault.isPending || isError}
+            onView={setViewOverride}
+            onSaveDefault={(defaultView) => {
+              setViewOverride(defaultView);
+              saveDefault.mutate({ id: collectionId, defaultView });
+            }}
+          />
+        )}
         {saveDefault.isError && (
           <p role="alert" className="text-sm text-destructive">
             Unable to save default view. Try again.
@@ -688,7 +908,19 @@ const CollectionItemsSection = ({
           view={view}
           page={page}
           hydrated={hydrated}
+          name={current.name}
+          onNewCollection={onNewCollection}
         />
+        {spaceFootnote && (
+          <p className="flex items-center gap-2 border-t border-divider pt-3 text-body-sm text-muted-foreground">
+            <Search
+              aria-hidden="true"
+              className="size-4 shrink-0 text-subtle-foreground"
+            />
+            Only Items placed directly in {current.name} are listed here. Items
+            inside its Collections are found with Search in {current.name}.
+          </p>
+        )}
         <BrowsePagination
           page={page}
           hasNext={!isError && data?.hasNext === true}

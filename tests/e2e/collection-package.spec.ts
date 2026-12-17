@@ -183,7 +183,11 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   });
 
   await page.goto(`/collections/${navigation.id}`);
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({
     timeout: 15_000,
   });
   await page.getByRole("button", { name: "Download package" }).press("Enter");
@@ -361,7 +365,11 @@ test("owner downloads a whole Space as its own package folder", async ({
   });
 
   await page.goto(`/collections/${space.id}`);
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({
     timeout: 15_000,
   });
   await page.getByRole("button", { name: "Download package" }).press("Enter");

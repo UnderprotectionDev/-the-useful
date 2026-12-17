@@ -165,7 +165,9 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
   const title = `New contribution ${crypto.randomUUID()}`;
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 25_000 });
   const account = page.getByRole("button", { name: "Account", exact: true });
   const review = page.getByRole("menuitem", { name: "Unreviewed agent items" });

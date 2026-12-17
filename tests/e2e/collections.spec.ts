@@ -92,7 +92,11 @@ test("owner organizes a collection tree with stable links and validated edits", 
   );
   await page.reload();
   // The server-rendered Pin button is enabled before hydration.
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({
     timeout: 15_000,
   });
   await expect(
@@ -108,7 +112,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
       .getByRole("link", { name: `Open pinned ${space}` })
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "New Collection" }).click();
+  await page.getByRole("button", { name: "New Collection" }).first().click();
   const parents = page.getByRole("tree", { name: "Create inside" });
   await expect(
     parents.getByRole("treeitem", { name: space, exact: true })
@@ -165,22 +169,23 @@ test("owner organizes a collection tree with stable links and validated edits", 
     "Navigation already exists in Design"
   );
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "New Collection" }).click();
+  await page.getByRole("button", { name: "New Collection" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Breadcrumbs");
   await page
     .getByRole("button", { name: "Create Collection", exact: true })
     .click();
 
   await expect(
-    page.getByRole("heading", { name: "Breadcrumbs" })
+    page.getByRole("heading", { name: "Breadcrumbs", exact: true })
   ).toBeVisible();
   const breadcrumbURL = page.url();
   await expect(
     page.getByRole("region", { name: "Items", exact: true })
-  ).toContainText("No Items yet");
+  ).toContainText("No Items in Breadcrumbs yet");
+  // A Collection without child Collections shows no Collections section.
   await expect(
     page.getByRole("region", { name: "Collections", exact: true })
-  ).toContainText("No Collections yet");
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -340,7 +345,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await name.fill(`${space} renamed`);
   await rename.getByRole("button", { name: "Save name" }).click();
   await expect(
-    page.getByRole("heading", { name: `${space} renamed` })
+    page.getByRole("heading", { name: `${space} renamed`, exact: true })
   ).toBeVisible();
   await openAction(page, "Move to");
   const move = page.getByRole("dialog", { name: "Rename and move" });
@@ -365,7 +370,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await move.getByRole("button", { name: "Move & rename" }).click();
   await expect(move).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: `${space} moved` })
+    page.getByRole("heading", { name: `${space} moved`, exact: true })
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Pinned", exact: true })

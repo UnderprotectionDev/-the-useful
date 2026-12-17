@@ -60,7 +60,9 @@ test("owner opens All Items from the Library and finds each Active Item once wit
 
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
   await expect(
     page.getByRole("navigation", { name: "Main navigation" })
@@ -95,43 +97,48 @@ test("owner opens All Items from the Library and finds each Active Item once wit
     page.getByRole("heading", { name: "All Items", exact: true })
   ).toBeVisible();
   await expect(page).toHaveURL(/\/all-items(?:\?.*)?$/u);
-  const list = page.getByRole("list", { name: "All Items" });
-  const sharedLink = list.getByRole("link", {
-    name: shared.title,
-    exact: true,
-  });
-  await expect(sharedLink).toHaveCount(1);
-  await expect(sharedLink).toHaveAttribute("href", `/items/${shared.id}`);
-  const row = list.getByRole("listitem").filter({
-    has: page.getByRole("link", { name: shared.title, exact: true }),
-  });
+  const list = page.getByRole("region", { name: "All Items", exact: true });
+  const rowOf = (title: string) =>
+    list.getByRole("listitem").filter({
+      has: page.getByRole("link", { name: title, exact: true }),
+    });
+  // Deprecated Items are kept apart from current ones.
   await expect(
-    row.getByText(`${space.name} / Examples · ${space.name}`, { exact: true })
-  ).toBeVisible();
-  await expect(row.getByText("A useful navigation example")).toBeVisible();
-  await expect(row.getByText("Note", { exact: true })).toBeVisible();
-  await expect(row.getByText("Deprecated", { exact: true })).toBeVisible();
-  await expect(
-    list
-      .getByRole("listitem")
-      .filter({
-        has: page.getByRole("link", { name: inbox.title, exact: true }),
-      })
-      .getByText("Inbox", { exact: true })
-  ).toBeVisible();
+    list.getByRole("link", { name: shared.title, exact: true })
+  ).toHaveCount(0);
+  await expect(rowOf(inbox.title)).toContainText("No collections · in Inbox");
   await expect(
     list.getByRole("link", { name: archived.title, exact: true })
   ).toHaveCount(0);
   await expect(
     list.getByRole("link", { name: trashed.title, exact: true })
   ).toHaveCount(0);
+  await list.getByRole("link", { name: /^Deprecated/u }).click();
+  await expect(page).toHaveURL(/type=deprecated/u);
+  const sharedLink = list.getByRole("link", {
+    name: shared.title,
+    exact: true,
+  });
+  await expect(sharedLink).toHaveCount(1);
+  await expect(sharedLink).toHaveAttribute("href", `/items/${shared.id}`);
+  const row = rowOf(shared.title);
+  await expect(row).toContainText(`${space.name} / Examples`);
+  await expect(row).toContainText(`Also in ${space.name}`);
+  await expect(row).toContainText("A useful navigation example");
+  await expect(row.getByText("Note", { exact: true })).toBeVisible();
+  await expect(row.getByText("Deprecated", { exact: true })).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+  // All Items opens the Item over the list; "Open as page" reaches its page.
   await sharedLink.press("Enter");
+  await page
+    .getByRole("dialog", { name: shared.title })
+    .getByRole("link", { name: "Open as page" })
+    .click();
   await expect(page).toHaveURL(`/items/${shared.id}`);
   await expect(
-    page.getByRole("heading", { name: shared.title, exact: true })
-  ).toBeFocused();
+    page.getByRole("heading", { level: 1, name: shared.title, exact: true })
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Archive", exact: true })
     .press("Enter");
@@ -159,15 +166,16 @@ test("owner opens All Items from the Library and finds each Active Item once wit
     await expect(
       page.getByRole("heading", { name: "All Items", exact: true })
     ).toBeFocused();
+    // The cached Deprecated list must not show the Archived Item while its
+    // refresh is held.
+    await list.getByRole("link", { name: /^Deprecated/u }).click();
     await expect(sharedLink).toHaveCount(0, { timeout: 1000 });
-    await expect(
-      page.getByText("Loading Items…", { exact: true })
-    ).toBeVisible();
   } finally {
     refresh.resolve(undefined);
     await page.unrouteAll({ behavior: "wait" });
   }
   await expect(sharedLink).toHaveCount(0);
+  await list.getByRole("link", { name: /^All \d/u }).click();
   await expect(
     list.getByRole("link", { name: inbox.title, exact: true })
   ).toBeVisible();
@@ -208,7 +216,9 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   });
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
   const navigation = page.getByRole("navigation", {
     name: "Library navigation",
@@ -347,28 +357,21 @@ test("owner keeps keyboard focus across All Items pages", async ({
   }
   await page.goto("/all-items");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
-  const heading = page.getByRole("heading", {
-    name: "All Items",
-    exact: true,
-  });
-  const pagination = page.getByRole("navigation", {
-    name: "All Items pagination",
-  });
-  await pagination.getByRole("link", { name: "Next page" }).press("Enter");
-  await expect(page).toHaveURL(/\/all-items\?page=1$/u);
-  await expect(pagination.getByText("Page 2", { exact: true })).toBeVisible();
-  await expect(heading).toBeFocused();
-  await expect(
-    page.getByRole("list", { name: "All Items" }).getByRole("listitem").first()
-  ).toBeVisible();
-  await pagination.getByRole("link", { name: "Previous page" }).press("Enter");
-  await expect(page).toHaveURL(/\/all-items\?page=0$/u);
-  await expect(
-    pagination.getByRole("button", { name: "Previous page" })
-  ).toBeDisabled();
-  await expect(heading).toBeFocused();
+  const list = page.getByRole("region", { name: "All Items", exact: true });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(24);
+  // Loading the next page keeps focus on the row the owner reached.
+  // Rows are appended, so the 24th row keeps its position after loading.
+  const lastLink = rows.nth(23).getByRole("link").first();
+  await lastLink.focus();
+  await page.mouse.wheel(0, 4000);
+  await expect(rows).not.toHaveCount(24);
+  await expect(lastLink).toBeFocused();
+  await expect(list.getByRole("status")).toContainText(/^Showing \d+ of \d+/u);
 });
 
 test("Home and Collection keep the same open pages and rail positions", async ({
@@ -477,7 +480,9 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
   });
   const path = `${space.name} / ${child.name}`;
   await page.goto("/");
-  const newItem = page.getByRole("button", { name: "New Item", exact: true });
+  const newItem = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true });
   const dialog = page.getByRole("dialog", { name: "New Item", exact: true });
   await expect(newItem).toBeEnabled({ timeout: 15_000 });
   // Every owner route uses the rail: New Item follows Inbox (or Review).

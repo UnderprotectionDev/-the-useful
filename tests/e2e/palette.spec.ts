@@ -12,7 +12,9 @@ import { ownerClient } from "./fixtures/owner-client";
 
 const openPalette = async (page: Page) => {
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Command Palette" });
@@ -829,7 +831,9 @@ test("Palette handles held Mod+K and leaves another dialog's shortcut alone", as
   await ownerClient(context, baseURL);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
   const modifier = process.platform === "darwin" ? "Meta" : "Control";
   await page.keyboard.down(modifier);
@@ -845,7 +849,10 @@ test("Palette handles held Mod+K and leaves another dialog's shortcut alone", as
   await page.keyboard.up(modifier);
   await page.keyboard.press("ControlOrMeta+k");
   await expect(dialog).toHaveCount(0);
-  await page.getByRole("button", { name: "New Item", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await expect(capture).toBeVisible();
   const title = capture.getByRole("textbox", { name: "Title", exact: true });
