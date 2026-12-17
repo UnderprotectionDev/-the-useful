@@ -205,7 +205,11 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   await owner.items.deletePermanently({ id: deleted.id, confirmed: true });
 
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled({
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({
     timeout: 15_000,
   });
   await page

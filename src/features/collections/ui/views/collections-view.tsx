@@ -1,25 +1,11 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
-import { ChevronRight, FolderOpen, Plus, Search } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
-import { itemRowLinkClassName } from "@/components/layout/item-row-styles";
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { DialogTrigger } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
 import {
   collectionLineage,
   collectionPath,
@@ -27,7 +13,6 @@ import {
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
 import { CollectionBreadcrumb } from "@/features/collections/ui/components/collection-breadcrumb";
-import { CollectionFolder } from "@/features/collections/ui/components/collection-folder";
 import { CollectionGuidanceSheet } from "@/features/collections/ui/components/collection-guidance";
 import { CollectionItems } from "@/features/collections/ui/components/collection-items";
 import { CollectionMenu } from "@/features/collections/ui/components/collection-menu";
@@ -44,11 +29,38 @@ import { CollectionPackageDialog } from "@/features/export/public";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
+// Collections show one row of folders until View all.
+const folderLimit = 4;
+
 interface OpenAction {
   action: CollectionAction;
   target: CollectionSummary;
   previews?: string[];
 }
+
+const FolderImage = ({ id, className }: { id: string; className: string }) => {
+  const [failed, setFailed] = useState(false);
+  return failed ? null : (
+    <img
+      alt=""
+      src={`/api/assets/${id}?view=thumbnail`}
+      loading="lazy"
+      onError={() => {
+        setFailed(true);
+      }}
+      className={cn(
+        "absolute h-[50px] w-[66px] rounded-xs object-cover shadow-[0_0_0_1px_#00000066]",
+        className
+      )}
+    />
+  );
+};
+
+const folderImageClasses = [
+  "top-[18px] left-3.5 -rotate-4",
+  "top-3.5 left-[70px] rotate-1",
+  "top-[18px] left-[126px] rotate-5",
+];
 
 const ChildCollection = ({
   entry,
@@ -84,63 +96,74 @@ const ChildCollection = ({
       style={ink}
       data-drop-target={drop.isDropTarget ? "" : undefined}
       className={cn(
-        "group/child relative flex min-w-0 items-center gap-2 border-b border-divider pr-1 focus-within:bg-highlight hover:bg-highlight",
-        highlighted &&
-          "rounded-sm outline-1 -outline-offset-1 outline-destructive-border",
-        drop.isDropTarget &&
-          "rounded-lg border-transparent shadow-[0_0_0_2px_var(--space-ink)]"
+        "group/child relative h-30 w-51 shrink-0 rounded-md",
+        highlighted && "outline-1 outline-offset-2 outline-destructive-border",
+        drop.isDropTarget && "shadow-[0_0_0_2px_var(--space-ink)]"
       )}
     >
-      <div className="flex min-h-[77px] min-w-0 flex-1 items-center gap-4 py-2">
-        <CollectionFolder previews={summary?.previewAssetIds} />
-        <div className="min-w-0">
-          <Link
-            className={cn(
-              itemRowLinkClassName,
-              "block truncate text-title font-semibold"
-            )}
-            to="/collections/$collectionId"
-            params={{ collectionId: entry.id }}
-            aria-describedby={summary ? countId : undefined}
-          >
-            {entry.name}
-          </Link>
-          {summary && (
-            <p
-              id={countId}
-              className={cn(
-                "mt-1 text-xs text-muted-foreground",
-                drop.isDropTarget && "text-(--space-ink)"
-              )}
-            >
-              {summary.itemCount} {summary.itemCount === 1 ? "Item" : "Items"}
-              {drop.isDropTarget
-                ? " · drop to move"
-                : summary.childCount > 0 &&
-                  ` · ${summary.childCount} ${summary.childCount === 1 ? "Collection" : "Collections"}`}
-            </p>
-          )}
-        </div>
-      </div>
-      <CollectionMenu
-        isChild
-        entry={entry}
-        collections={collections}
-        counts={
-          summary && {
-            items: summary.itemCount,
-            collections: summary.childCount,
-          }
-        }
-        trigger={trigger}
-        disabled={disabled}
-        onAction={(action) => {
-          onAction(
-            { action, target: entry, previews: summary?.previewAssetIds },
-            trigger.current
-          );
-        }}
+      <span
+        aria-hidden="true"
+        className="absolute top-0 left-0 h-[18px] w-18 rounded-t-[7px] bg-card"
       />
+      <span
+        aria-hidden="true"
+        className="absolute inset-x-0 top-2.5 bottom-0 overflow-hidden rounded-md bg-card"
+      />
+      <span aria-hidden="true">
+        {summary?.previewAssetIds.slice(0, 3).map((id, index) => (
+          <FolderImage
+            key={id}
+            id={id}
+            className={folderImageClasses[index] ?? ""}
+          />
+        ))}
+      </span>
+      <div className="absolute inset-x-0 top-[54px] bottom-0 flex flex-col justify-center rounded-md bg-accent px-3.5 shadow-[inset_0_0_0_1px_var(--border),0_-6px_12px_#00000059] transition-colors group-focus-within/child:bg-selection group-hover/child:bg-selection">
+        <Link
+          className="truncate pr-8 font-mono text-sm leading-5 font-semibold outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring"
+          to="/collections/$collectionId"
+          params={{ collectionId: entry.id }}
+          aria-describedby={summary ? countId : undefined}
+        >
+          {entry.name}
+        </Link>
+        {summary && (
+          <p
+            id={countId}
+            className={cn(
+              "truncate font-mono text-xs leading-4 text-subtle-foreground",
+              drop.isDropTarget && "text-(--space-ink)"
+            )}
+          >
+            {summary.itemCount} {summary.itemCount === 1 ? "Item" : "Items"}
+            {drop.isDropTarget
+              ? " · drop to move"
+              : summary.childCount > 0 &&
+                ` · ${summary.childCount} ${summary.childCount === 1 ? "Collection" : "Collections"}`}
+          </p>
+        )}
+      </div>
+      <div className="absolute right-1.5 bottom-3">
+        <CollectionMenu
+          isChild
+          entry={entry}
+          collections={collections}
+          counts={
+            summary && {
+              items: summary.itemCount,
+              collections: summary.childCount,
+            }
+          }
+          trigger={trigger}
+          disabled={disabled}
+          onAction={(action) => {
+            onAction(
+              { action, target: entry, previews: summary?.previewAssetIds },
+              trigger.current
+            );
+          }}
+        />
+      </div>
     </li>
   );
 };
@@ -230,7 +253,7 @@ const CollectionPage = ({
   const createButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [opened, setOpened] = useState<OpenAction | null>(null);
-  const [filter, setFilter] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const overview = useQuery(
     rpcQuery.collections.listItems.queryOptions({
       input: { id: current.id, page: 0 },
@@ -255,9 +278,6 @@ const CollectionPage = ({
     }) ?? []),
     ...directChildren.filter((entry) => !previews.has(entry.id)),
   ];
-  const filtered = children.filter((entry) =>
-    entry.name.toLowerCase().includes(filter.trim().toLowerCase())
-  );
   const open = (next: OpenAction, trigger: HTMLElement | null) => {
     returnFocus.current = trigger;
     setOpened(next);
@@ -266,174 +286,154 @@ const CollectionPage = ({
     setOpened(null);
     requestAnimationFrame(() => returnFocus.current?.focus());
   };
+  const isSpace = current.parentId === null;
+  const spaceInk: CSSProperties & { "--space-ink": string } = {
+    "--space-ink": spaceColor(
+      collectionLineage(collections, current)[0]?.name ?? ""
+    ),
+  };
+  const shown = showAll ? children : children.slice(0, folderLimit);
   return (
-    <section className="space-y-8 font-mono">
-      <header className="flex flex-wrap items-end justify-between gap-x-5 gap-y-2">
-        <div className="min-w-0 space-y-2">
-          <CollectionBreadcrumb collections={collections} current={current} />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+    <section className="flex flex-col gap-3 font-sans" style={spaceInk}>
+      <header className="flex flex-col gap-1.5">
+        <CollectionBreadcrumb collections={collections} current={current} />
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {isSpace && (
+              <span
+                aria-hidden="true"
+                className="size-3.5 shrink-0 rounded-xs bg-(--space-ink)"
+              />
+            )}
             <h1
               tabIndex={-1}
-              className="text-h1 leading-10 font-bold tracking-h1 wrap-anywhere"
+              className="text-h2 leading-9 font-[650] tracking-h2 wrap-anywhere"
             >
               {current.name}
             </h1>
             {overview && (
-              <p className="text-body text-muted-foreground">
-                {overview.totalItems}{" "}
-                {overview.totalItems === 1 ? "Item" : "Items"} total
+              <p className="text-body leading-5 text-muted-foreground">
+                <span className="sr-only">Total Items: </span>
+                {overview.totalItems}
               </p>
             )}
             <CollectionPin id={current.id} />
           </div>
-          {guidance?.purpose !== undefined && guidance.purpose !== "" && (
-            <p className="text-body leading-6 wrap-anywhere text-muted-foreground">
-              {guidance.purpose}
-            </p>
-          )}
-        </div>
-        <div className="flex max-w-full shrink-0 flex-wrap gap-2">
-          <DialogTrigger
-            nativeButton={false}
-            render={
-              <Link
-                to="."
-                search={(previous) => ({
-                  ...previous,
-                  searchModal: { collectionId: current.id },
-                })}
-                resetScroll={false}
-                className="inline-flex h-9 w-[300px] max-w-[60vw] items-center gap-2 rounded-sm border border-input px-3 text-body-sm text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring"
-              />
-            }
-          >
-            <Search aria-hidden="true" className="size-3.5" />
-            <span className="truncate">Search in {current.name}</span>
-          </DialogTrigger>
-          <CollectionPackageDialog
-            collection={current}
-            collections={collections}
-            path={collectionPath(collections, current)}
-          />
-          <CollectionMenu
-            entry={current}
-            collections={collections}
-            counts={
-              overview && {
-                items: overview.totalItems,
-                collections: directChildren.length,
-              }
-            }
-            trigger={moreButton}
-            disabled={!hydrated}
-            onAction={(action) => {
-              open({ action, target: current }, moreButton.current);
-            }}
-          />
-        </div>
-      </header>
-      <Collapsible
-        render={<section aria-label="Collections" />}
-        defaultOpen
-        className="group/collections space-y-3"
-      >
-        <div className="flex min-h-8 flex-wrap items-center justify-between gap-3">
-          <h2>
-            <CollapsibleTrigger
+          <div className="flex max-w-full shrink-0 flex-wrap gap-2">
+            <DialogTrigger
+              nativeButton={false}
               render={
-                <Button
-                  variant="ghost"
-                  className="px-1.5 text-body aria-expanded:bg-transparent"
+                <Link
+                  to="."
+                  search={(previous) => ({
+                    ...previous,
+                    searchModal: { collectionId: current.id },
+                  })}
+                  resetScroll={false}
+                  className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border px-2.5 text-body-sm outline-none hover:bg-highlight focus-visible:focus-ring"
                 />
               }
             >
-              <ChevronRight
-                aria-hidden="true"
-                className="size-3.5 transition-transform group-data-open/collections:rotate-90"
-              />
-              Collections{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                {children.length}
-              </span>
-            </CollapsibleTrigger>
-          </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {!!children.length && (
-              <div className="relative hidden group-data-open/collections:block">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2.5 left-3 size-3 text-muted-foreground"
-                />
-                <Input
-                  type="search"
-                  aria-label="Filter Collections"
-                  placeholder={`Filter ${children.length} Collections`}
-                  className="w-60 max-w-[55vw] pl-8"
-                  value={filter}
-                  onChange={(event) => {
-                    setFilter(event.target.value);
-                  }}
-                />
-              </div>
-            )}
-            <Button
-              ref={createButton}
-              variant="outline"
+              <Search aria-hidden="true" className="size-3.5" />
+              <span className="truncate">Search in {current.name}</span>
+            </DialogTrigger>
+            <CollectionPackageDialog
+              collection={current}
+              collections={collections}
+              path={collectionPath(collections, current)}
+            />
+            <CollectionMenu
+              entry={current}
+              collections={collections}
+              counts={
+                overview && {
+                  items: overview.totalItems,
+                  collections: directChildren.length,
+                }
+              }
+              trigger={moreButton}
               disabled={!hydrated}
-              onClick={() => {
-                open(
-                  { action: "create", target: current },
-                  createButton.current
-                );
+              onAction={(action) => {
+                open({ action, target: current }, moreButton.current);
               }}
-            >
-              <Plus aria-hidden="true" />
-              New Collection
-            </Button>
+            />
           </div>
         </div>
-        <CollapsibleContent>
-          {filtered.length > 0 && (
-            <ul
-              className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3"
-              aria-label="Child Collections"
-            >
-              {filtered.map((entry) => (
-                <ChildCollection
-                  key={entry.id}
-                  entry={entry}
-                  collections={collections}
-                  summary={previews.get(entry.id)}
-                  highlighted={
-                    opened?.action === "delete" && opened.target.id === entry.id
-                  }
-                  disabled={!hydrated}
-                  onAction={open}
-                />
-              ))}
-            </ul>
-          )}
-          {filtered.length === 0 && children.length > 0 && (
-            <output className="block py-5 text-sm text-muted-foreground">
-              No matching Collections.
-            </output>
-          )}
-          {children.length === 0 && (
-            <Empty className="border bg-card py-6">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <FolderOpen aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>No Collections yet</EmptyTitle>
-                <EmptyDescription>
-                  Use New Collection to organize this Collection further.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </CollapsibleContent>
-      </Collapsible>
-      <CollectionItems collectionId={current.id} />
+        {guidance?.purpose !== undefined && guidance.purpose !== "" && (
+          <p className="text-body leading-5 wrap-anywhere text-muted-foreground">
+            {guidance.purpose}
+          </p>
+        )}
+      </header>
+      {children.length > 0 && (
+        <section aria-label="Collections" className="flex flex-col gap-3">
+          <div className="flex min-h-8 flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-baseline gap-2 text-title font-semibold">
+              Collections
+              <span className="text-body-sm font-normal text-muted-foreground">
+                {children.length}
+              </span>
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {children.length > folderLimit && (
+                <Button
+                  variant="outline"
+                  aria-expanded={showAll}
+                  className="h-8 gap-1.5 border-border px-2.5 font-normal"
+                  onClick={() => {
+                    setShowAll((value) => !value);
+                  }}
+                >
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      showAll && "rotate-90"
+                    )}
+                  />
+                  {showAll ? "Show fewer" : `View all ${children.length}`}
+                </Button>
+              )}
+              <Button
+                ref={createButton}
+                variant="outline"
+                disabled={!hydrated}
+                className="h-8 gap-1.5 border-border px-2.5 font-normal"
+                onClick={() => {
+                  open(
+                    { action: "create", target: current },
+                    createButton.current
+                  );
+                }}
+              >
+                <Plus aria-hidden="true" />
+                New Collection
+              </Button>
+            </div>
+          </div>
+          <ul className="flex flex-wrap gap-4" aria-label="Child Collections">
+            {shown.map((entry) => (
+              <ChildCollection
+                key={entry.id}
+                entry={entry}
+                collections={collections}
+                summary={previews.get(entry.id)}
+                highlighted={
+                  opened?.action === "delete" && opened.target.id === entry.id
+                }
+                disabled={!hydrated}
+                onAction={open}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      <CollectionItems
+        collectionId={current.id}
+        onNewCollection={() => {
+          open({ action: "create", target: current }, null);
+        }}
+      />
       {opened && (
         <CollectionActionSheet
           opened={opened}

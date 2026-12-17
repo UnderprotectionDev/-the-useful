@@ -4,8 +4,8 @@ import { inboxSearch } from "@/features/inbox/params";
 import {
   InboxError,
   InboxLoading,
-  InboxView,
-} from "@/features/inbox/ui/views/inbox-view";
+} from "@/features/inbox/ui/components/inbox-states";
+import { InboxView } from "@/features/inbox/ui/views/inbox-view";
 import { rpcQuery } from "@/lib/orpc/query";
 
 export const Route = createFileRoute("/_owner/inbox")({

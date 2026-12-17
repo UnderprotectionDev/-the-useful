@@ -25,7 +25,11 @@ test("the owner can fill a pasted prompt with code-like words and punctuation", 
   await ownerClient(context, baseURL);
   const source = "import settings for {{product}};";
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
   await page.evaluate(async (text) => {
     await navigator.clipboard.writeText(text);
   }, source);

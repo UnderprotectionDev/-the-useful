@@ -119,15 +119,15 @@ export const CollectionMenu = ({
           <Button
             ref={trigger}
             variant={isChild ? "ghost" : "outline"}
-            size="icon"
+            size={isChild ? "icon-sm" : "icon"}
             aria-label={
               isChild ? `Actions for ${entry.name}` : "Collection actions"
             }
             disabled={disabled}
             className={
               isChild
-                ? "relative z-10 opacity-0 group-focus-within/child:opacity-100 group-hover/child:opacity-100 pointer-coarse:opacity-100"
-                : "size-9"
+                ? "relative z-10 bg-popover/80 opacity-0 group-focus-within/child:opacity-100 group-hover/child:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
+                : "h-8 w-9 border-border"
             }
           />
         }

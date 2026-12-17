@@ -1,28 +1,27 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
-import { itemPageInput } from "@/features/items/schemas";
+import { allItemsSearch } from "@/features/library/params";
+import { allItemsOptions } from "@/features/library/queries";
 import {
   AllItemsError,
-  AllItemsView,
-} from "@/features/library/ui/views/all-items-view";
-import { rpcQuery } from "@/lib/orpc/query";
+  AllItemsLoading,
+} from "@/features/library/ui/components/all-items-states";
+import { AllItemsView } from "@/features/library/ui/views/all-items-view";
 
 const route = getRouteApi("/_owner/all-items");
 
 const AllItemsPage = () => {
-  const { page } = route.useSearch();
-  return <AllItemsView page={page} />;
+  const search = route.useSearch();
+  return <AllItemsView {...search} />;
 };
 
 export const Route = createFileRoute("/_owner/all-items")({
-  validateSearch: itemPageInput,
-  loaderDeps: ({ search: { page } }) => ({ page }),
+  validateSearch: allItemsSearch,
+  loaderDeps: ({ search: { type, order } }) => ({ type, order }),
   loader: async ({ context, deps }) => {
-    await context.queryClient.query(
-      rpcQuery.items.allItems.queryOptions({ input: deps })
-    );
+    await context.queryClient.infiniteQuery(allItemsOptions(deps));
   },
-  pendingComponent: () => <output>Loading Items…</output>,
+  pendingComponent: AllItemsLoading,
   errorComponent: AllItemsError,
   component: AllItemsPage,
 });

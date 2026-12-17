@@ -117,7 +117,11 @@ test("owner can inspect a stored component preview alongside its source and cont
   const unauthorized = await request.get(path);
   expect(unauthorized.status()).toBe(401);
 
-  await expect(page.getByRole("button", { name: "New Item" })).toBeEnabled();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
   const tree = page.getByRole("region", { name: "Files" });
   await tree
     .getByRole("button", { name: "sidebar", exact: true })

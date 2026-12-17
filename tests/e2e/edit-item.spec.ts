@@ -35,7 +35,10 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   page,
 }) => {
   const original = `Edit fixture ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   const captureEditor = capture.getByRole("textbox", {
     name: "Content",
@@ -120,7 +123,10 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
   const reference = `Stance Reference ${crypto.randomUUID()}`;
   const principle = `Stance Principle ${crypto.randomUUID()}`;
   const captureItem = async (title: string, type: string) => {
-    await page.getByRole("button", { name: "New Item" }).click();
+    await page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+      .click();
     const capture = page.getByRole("dialog", { name: "New Item" });
     await capture
       .getByRole("textbox", { name: "Content", exact: true })
@@ -200,7 +206,10 @@ test("owner marks an Item Reviewed and Raw again with the keyboard", async ({
   page,
 }) => {
   const title = `Maturity example ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture
     .getByRole("textbox", { name: "Content", exact: true })
@@ -239,7 +248,10 @@ test("owner records and reviews technical Validity evidence", async ({
   page,
 }) => {
   const title = `Validity example ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture
     .getByRole("textbox", { name: "Content", exact: true })
@@ -334,7 +346,10 @@ test("owner reverifies technical edits and retains current and previous evidence
   page,
 }) => {
   const title = `Verified edits ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture
     .getByRole("textbox", { name: "Content", exact: true })
@@ -473,10 +488,16 @@ test("owner reverifies technical edits and retains current and previous evidence
     .getByRole("navigation", { name: "Library navigation" })
     .getByRole("link", { name: "Inbox", exact: true })
     .click();
+  // Inbox rows select the Item; its pane links to the Item page.
   await page
-    .getByRole("link", { name: `${title} corrected`, exact: true })
+    .getByRole("listbox", { name: "Inbox Items" })
+    .getByRole("option")
+    .filter({ hasText: `${title} corrected` })
     .click();
-  await page.getByRole("link", { name: "Open as page" }).click();
+  await page
+    .getByRole("article", { name: `${title} corrected` })
+    .getByRole("link", { name: "Open", exact: true })
+    .click();
   await page.reload();
   await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
   await assertAssessment();
@@ -489,7 +510,10 @@ test("a concurrent Maturity change is refreshed before another review action", a
   context,
 }) => {
   const title = `Concurrent review ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture
     .getByRole("textbox", { name: "Content", exact: true })
@@ -546,7 +570,10 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
   page,
 }) => {
   const title = `Source editing ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   const utf16 = Buffer.concat([
     Buffer.from([255, 254]),
@@ -633,7 +660,10 @@ test("recognized XML source files are editable as text without changing encoding
     '<?xml version="1.0" encoding="UTF-8"?>\r\n<project/>\r\n',
     "utf-8"
   );
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture.getByLabel("Choose a file").setInputFiles([
     { name: "pom.xml", mimeType: "application/xml", buffer: xml },
@@ -681,7 +711,10 @@ test("stale autosave shows a conflict and keeps the unpublished local draft", as
   context,
 }) => {
   const title = `Concurrent edit ${crypto.randomUUID()}`;
-  await page.getByRole("button", { name: "New Item" }).click();
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture
     .getByRole("textbox", { name: "Content", exact: true })

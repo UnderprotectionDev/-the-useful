@@ -4,6 +4,7 @@ import { Pin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
 export const useCollectionPin = (id: string) => {
   const client = useQueryClient();
@@ -42,15 +43,16 @@ export const CollectionPin = ({ id }: { id: string }) => {
   }
   return (
     <Button
-      size="sm"
       variant="outline"
       aria-pressed={pinned}
       disabled={disabled}
       onClick={toggle}
+      className="h-8 gap-1.5 border-border px-2.5 font-sans font-normal aria-pressed:bg-selection"
     >
-      {pinned && !isError && (
-        <Pin aria-hidden="true" className="fill-current" />
-      )}
+      <Pin
+        aria-hidden="true"
+        className={cn("size-3.5", pinned && !isError && "fill-current")}
+      />
       {label}
     </Button>
   );

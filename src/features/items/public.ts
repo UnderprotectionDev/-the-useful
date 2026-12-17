@@ -1,4 +1,4 @@
-export { CaptureBoundary } from "./ui/components/capture-boundary";
+export { CaptureBoundary, useNewItem } from "./ui/components/capture-boundary";
 export { ItemSummaryRow, opensInPlace } from "./ui/components/item-summary-row";
 export { ItemDialog } from "./ui/components/item-dialog";
 export { GalleryPreview } from "./ui/components/gallery-preview";
@@ -26,3 +26,8 @@ export { InspectImage } from "./ui/components/content/inspect-image";
 export { contentExtensions } from "./content/extensions";
 /** @public */
 export { TemplateFillForm } from "./ui/forms/template-fill-form";
+export {
+  ItemThumbnail,
+  itemAge,
+  itemSourceLabel,
+} from "./ui/components/item-thumbnail";

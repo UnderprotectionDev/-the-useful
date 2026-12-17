@@ -27,7 +27,7 @@ export const CollectionFolder = ({ previews }: { previews?: string[] }) => (
   >
     <span className="absolute top-0 left-0 h-3 w-8 rounded-t-sm bg-selection" />
     <span className="absolute inset-x-0 top-1.5 bottom-0 rounded-sm border border-divider bg-accent" />
-    {previews?.map((id, index) => (
+    {previews?.slice(0, 2).map((id, index) => (
       <FolderImage
         key={id}
         id={id}
