@@ -1,21 +1,29 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
-import { PageColumns } from "@/components/layout/page-columns";
-import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { MembershipPanel } from "@/features/collections/public";
+import {
+  CollectionBreadcrumb,
+  MembershipPanel,
+} from "@/features/collections/public";
 import {
   assetNodes,
   isAssetNode,
 } from "@/features/items/content/serialization";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
+import { CollectionItemPager } from "@/features/items/ui/components/collection-item-pager";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
 import {
   DetailContent,
@@ -24,6 +32,8 @@ import {
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
 import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
 import { DetailProperties } from "@/features/items/ui/components/detail-properties";
+import { itemMeta } from "@/features/items/ui/components/item-dialog";
+import { ItemPin } from "@/features/items/ui/components/item-pin";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
@@ -36,20 +46,171 @@ const EditItemForm = lazy(async () => {
 });
 
 const ItemBadges = ({
-  itemType,
   lifecycle,
   skill,
-}: Pick<ItemDetail, "itemType" | "lifecycle" | "skill">) => (
+}: Pick<ItemDetail, "lifecycle" | "skill">) => (
   <>
-    {itemType !== null && (
-      <span className="text-label text-muted-foreground">{itemType}</span>
-    )}
     {skill && <Badge variant="secondary">Skill</Badge>}
     {lifecycle === "archived" && <Badge variant="secondary">Archived</Badge>}
   </>
 );
 
-export const ItemDetailView = ({ itemId }: { itemId: string }) => {
+// The path above the title: the Collection the Item was opened from, else its
+// first Membership; an unfiled Item sits in Inbox (or Archive).
+const ItemBreadcrumb = ({
+  detail,
+  originCollectionId,
+}: {
+  detail: Pick<ItemDetail, "memberships" | "lifecycle">;
+  originCollectionId?: string;
+}) => {
+  const { data: collections } = useQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const currentId =
+    originCollectionId ?? detail.memberships.at(0)?.collectionId;
+  const current = collections?.find((entry) => entry.id === currentId);
+  if (collections && current) {
+    return (
+      <CollectionBreadcrumb
+        collections={collections}
+        current={current}
+        includeCurrent
+      />
+    );
+  }
+  if (detail.memberships.length > 0) {
+    return null;
+  }
+  const archived = detail.lifecycle === "archived";
+  return (
+    <Breadcrumb>
+      <BreadcrumbList className="gap-2 text-body-sm">
+        <BreadcrumbItem>
+          <BreadcrumbLink
+            className="inline-flex items-center gap-2"
+            render={<Link to={archived ? "/archive" : "/inbox"} />}
+          >
+            <span
+              aria-hidden="true"
+              className="inline-block size-2 rounded-xs bg-subtle-foreground"
+            />
+            {archived ? "Archive" : "Inbox"}
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="text-subtle-foreground/60">
+          /
+        </BreadcrumbSeparator>
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
+};
+
+interface ItemOrigin {
+  collectionId: string;
+  // The Collection browse page the Item sits on.
+  page: number;
+}
+
+// Path above the title, Pin beside it; "1 of 58 in Mobile apps" and the
+// Item actions on the right (Paper 00.1 · Item as page).
+const ItemPageHeader = ({
+  detail,
+  origin,
+  refreshing,
+  onEdit,
+}: {
+  detail: ItemDetail;
+  origin?: ItemOrigin;
+  refreshing: boolean;
+  onEdit: () => void;
+}) => (
+  <header className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
+    <div className="min-w-0 space-y-1.5">
+      <ItemBreadcrumb
+        detail={detail}
+        originCollectionId={origin?.collectionId}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1
+          tabIndex={-1}
+          className="min-w-0 text-h2 font-bold tracking-h2 wrap-anywhere"
+        >
+          {detail.title}
+        </h1>
+        <ItemBadges lifecycle={detail.lifecycle} skill={detail.skill} />
+        {detail.lifecycle !== "trashed" && <ItemPin id={detail.id} />}
+      </div>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      {origin && (
+        <CollectionItemPager
+          collectionId={origin.collectionId}
+          page={origin.page}
+          itemId={detail.id}
+        />
+      )}
+      {detail.lifecycle !== "trashed" && (
+        <Button variant="outline" disabled={refreshing} onClick={onEdit}>
+          Edit Item
+        </Button>
+      )}
+      {detail.lifecycle === "active" && (
+        <ArchiveItemDialog
+          id={detail.id}
+          title={detail.title}
+          refreshing={refreshing}
+        />
+      )}
+      {detail.lifecycle === "archived" && (
+        <UnarchiveItemButton id={detail.id} refreshing={refreshing} />
+      )}
+      <TrashItemDialog
+        id={detail.id}
+        title={detail.title}
+        refreshing={refreshing}
+      />
+    </div>
+  </header>
+);
+
+// Type chip, Source host and saved date, then the description (right column).
+const ItemSummary = ({
+  detail,
+}: {
+  detail: Pick<
+    ItemDetail,
+    "itemType" | "sources" | "createdAt" | "description"
+  >;
+}) => (
+  <>
+    <div className="flex flex-wrap items-center gap-2">
+      {detail.itemType !== null && (
+        <span className="flex h-[22px] items-center rounded-full border bg-secondary px-2 text-caption text-sidebar-foreground">
+          {detail.itemType}
+        </span>
+      )}
+      <span className="text-[12px] leading-4 text-subtle-foreground">
+        {itemMeta(detail)}
+      </span>
+    </div>
+    {detail.description !== null && detail.description !== "" && (
+      <p className="text-body wrap-break-word whitespace-pre-wrap text-sidebar-foreground">
+        {detail.description}
+      </p>
+    )}
+  </>
+);
+
+export const ItemDetailView = ({
+  itemId,
+  origin,
+}: {
+  itemId: string;
+  // The Collection the page was opened from: it leads the breadcrumb and
+  // pages through that Collection's Items.
+  origin?: ItemOrigin;
+}) => {
   const {
     data: detail,
     isRefetchError,
@@ -100,50 +261,16 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
       : [];
   return (
     <article className="space-y-6">
-      <PageHeader
-        icon={FileText}
-        title={detail.title}
-        description={detail.description ?? undefined}
-        badge={
-          <ItemBadges
-            itemType={detail.itemType}
-            lifecycle={detail.lifecycle}
-            skill={detail.skill}
-          />
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {detail.lifecycle !== "trashed" && (
-              <Button
-                disabled={isFetching}
-                onClick={() => {
-                  setEditing(true);
-                }}
-              >
-                Edit Item
-              </Button>
-            )}
-
-            {detail.lifecycle === "active" && (
-              <ArchiveItemDialog
-                id={detail.id}
-                title={detail.title}
-                refreshing={isFetching}
-              />
-            )}
-            {detail.lifecycle === "archived" && (
-              <UnarchiveItemButton id={detail.id} refreshing={isFetching} />
-            )}
-            <TrashItemDialog
-              id={detail.id}
-              title={detail.title}
-              refreshing={isFetching}
-            />
-          </div>
-        }
+      <ItemPageHeader
+        detail={detail}
+        origin={origin}
+        refreshing={isFetching}
+        onEdit={() => {
+          setEditing(true);
+        }}
       />
       <RegionCommentItemContext value={detail}>
-        <PageColumns>
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-6">
             {storedPreviews.length > 0 && (
               <section aria-label="Stored preview" className="space-y-3">
@@ -167,8 +294,8 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             )}
             {!filesOnly && (
               <section aria-label="Content" className="space-y-3">
-                <h2 className="text-title font-semibold">Content</h2>
-                <Card className="min-w-0">
+                <h2 className="sr-only">Content</h2>
+                <Card className="min-w-0 rounded-lg">
                   <CardContent>
                     <DetailContent
                       document={detail.content}
@@ -183,6 +310,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             aria-label="Item organization and properties"
             className="min-w-0 space-y-4"
           >
+            <ItemSummary detail={detail} />
             <MembershipPanel
               itemId={detail.id}
               memberships={detail.memberships}
@@ -196,7 +324,7 @@ export const ItemDetailView = ({ itemId }: { itemId: string }) => {
             />
             <DetailProperties detail={detail} refreshing={isFetching} />
           </aside>
-        </PageColumns>
+        </div>
       </RegionCommentItemContext>
     </article>
   );

@@ -468,10 +468,15 @@ test("owner reverifies technical edits and retains current and previous evidence
   await expect(
     page.getByRole("button", { name: "Archive", exact: true })
   ).toBeEnabled();
-  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  // The Item page breadcrumb also links to Inbox; use the rail.
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Inbox", exact: true })
+    .click();
   await page
     .getByRole("link", { name: `${title} corrected`, exact: true })
     .click();
+  await page.getByRole("link", { name: "Open as page" }).click();
   await page.reload();
   await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
   await assertAssessment();

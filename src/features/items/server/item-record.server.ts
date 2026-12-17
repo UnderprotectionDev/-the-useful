@@ -35,6 +35,49 @@ export const lockItem = async (
   }
 };
 
+// Lock several Items in id order, as Relationship writes do, so concurrent
+// batches cannot deadlock. Every id must name one of the owner's Items.
+export const lockItems = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemIds: string[],
+  visibility: ItemVisibility
+) => {
+  const entries = await tx
+    .select({ id: item.id })
+    .from(item)
+    .where(
+      and(
+        eq(item.ownerId, ownerId),
+        inArray(item.id, itemIds),
+        visibleIn(visibility)
+      )
+    )
+    .orderBy(asc(item.id))
+    .for("update");
+  if (entries.length !== new Set(itemIds).size) {
+    throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+  }
+};
+
+export const recordOwnerItemChanges = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemIds: string[]
+) => {
+  if (itemIds.length === 0) {
+    return;
+  }
+  await tx
+    .update(item)
+    .set({
+      updatedAt: sql`now()`,
+      revision: sql`${item.revision} + 1`,
+      agentEditLocked: true,
+    })
+    .where(and(eq(item.ownerId, ownerId), inArray(item.id, itemIds)));
+};
+
 export const recordOwnerItemChange = async (
   tx: DatabaseTransaction,
   ownerId: string,

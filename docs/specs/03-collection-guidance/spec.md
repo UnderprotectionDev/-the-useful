@@ -20,6 +20,8 @@ Kullanıcı koleksiyonun amacını, açıklamasını ve notunu kaydedip koleksiy
 ## Implementation Decisions
 
 - Amaç, açıklama ve not Collection kimliğine bağlıdır.
+- Notes, metin biçimlendirmesini ve Library'deki Item bağlantılarını destekler. Item bağlantısı Membership eklemez. Düz metin kayıtları ve mevcut Agent okuma yüzeyi erişilebilir kalır.
+- Collection oluşturulma zamanı yeni kayıtlarda saklanır. Eski kayıtların bilinmeyen tarihi boş kalır.
 - Collection rehberliği Item notu ve Stance alanlarından bağımsız saklanır.
 - Aynı okuma sözleşmesi sonraki MCP fazına temel olur.
 

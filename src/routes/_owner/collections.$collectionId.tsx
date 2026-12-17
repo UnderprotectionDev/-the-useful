@@ -1,8 +1,11 @@
 import { noop } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
-import { collectionParams } from "@/features/collections/params";
-import { CollectionsView } from "@/features/collections/public";
+import {
+  collectionParams,
+  collectionSearch,
+} from "@/features/collections/params";
+import { CollectionsView } from "@/features/collections/ui/views/collections-view";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/collections/$collectionId");
@@ -15,6 +18,7 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
     parse: (params) => collectionParams.parse(params),
     stringify: (params) => params,
   },
+  validateSearch: collectionSearch,
   loader: async ({ context, params }) => {
     // Prefetch the first bounded page before SSR; the view owns its retry state.
     await Promise.all([

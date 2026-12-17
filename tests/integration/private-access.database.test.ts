@@ -176,6 +176,14 @@ const setupFixture = async () => {
   expect(stillUnchanged).toMatchObject({ count: 6 });
   await db.execute(sql`DELETE FROM item_content WHERE id = ${invalidId}`);
   await migrateThrough(db, 19);
+  // The historical Agent fixture needs Spaces from the old schema before the
+  // current Collection writer can run.
+  await db.execute(
+    sql`INSERT INTO collection_initialization (owner_id) VALUES (${owner.id})`
+  );
+  await db.execute(sql`INSERT INTO collection (id, owner_id, name)
+    SELECT gen_random_uuid(), ${owner.id}, name
+    FROM unnest(ARRAY['Design', 'Engineering', 'Product', 'AI & Workflows']) AS name`);
   const history = await libraryClient(first.headers).agentAccess.create({
     name: "Historical Revision Agent",
     create: true,
@@ -214,6 +222,10 @@ const setupFixture = async () => {
     id: legacyCollectionId,
   });
   expect(legacyBrowse.defaultView).toBe("list");
+  const legacyGuidance = await client.collections.getGuidance({
+    id: legacyCollectionId,
+  });
+  expect(legacyGuidance.createdAt).toBeNull();
   // Relocate the fixture without writing to the Item (preserving its legacy
   // Revision and timestamps for the migration assertions below).
   await db.execute(sql`UPDATE membership SET collection_id = ${initialDesign.id}
@@ -1861,12 +1873,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       );
       const readGuidance = { id: grandchild.id };
       const empty = await collections.getGuidance(readGuidance);
-      expect(empty).toEqual({
+      expect(empty).toMatchObject({
+        noteItems: [],
         purpose: "",
         description: "",
         notes: "",
         revision: 0,
       });
+      expect(empty.createdAt).toBeString();
       const guidance = {
         purpose: "Find useful breadcrumb patterns",
         description: "Navigation examples",
@@ -1882,8 +1896,13 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await libraryClient(second.headers).collections.getGuidance(
           readGuidance
         )
-      ).toEqual(saved);
-      expect(await collections.getGuidance({ id: child.id })).toEqual(empty);
+      ).toMatchObject(saved);
+      expect(await collections.getGuidance({ id: child.id })).toMatchObject({
+        purpose: "",
+        description: "",
+        notes: "",
+        revision: 0,
+      });
       const secondCollections = libraryClient(second.headers).collections;
       const [firstWrite, secondWrite] = await Promise.allSettled([
         collections.updateGuidance({
@@ -1930,7 +1949,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         collections.updateGuidance({ ...readGuidance, ...saved })
       ).rejects.toMatchObject({ code: "CONFLICT" });
-      expect(await collections.getGuidance(readGuidance)).toEqual(
+      expect(await collections.getGuidance(readGuidance)).toMatchObject(
         updatedGuidance
       );
       expect(await findCollection(collections, grandchild.id)).toEqual(
@@ -1988,6 +2007,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         collections.move({ id: space.id, parentId: space.id })
       ).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(await findCollection(collections, child.id)).toEqual(child);
+      expect(
+        collections.move({
+          id: space.id,
+          parentId: design.id,
+          name: otherChild.name,
+        })
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await findCollection(collections, space.id)).toEqual(renamed);
       const moved = await collections.move({
         id: space.id,
         parentId: design.id,
@@ -1999,7 +2026,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         await libraryClient(second.headers).collections.list()
       ).toContainEqual(moved);
-      expect(await collections.getGuidance(readGuidance)).toEqual(
+      expect(await collections.getGuidance(readGuidance)).toMatchObject(
         updatedGuidance
       );
       const concurrentA = await collections.create({
@@ -2105,6 +2132,92 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(libraryClient(new Headers()).items.inbox()).rejects.toMatchObject({
         code: "UNAUTHORIZED",
       });
+    });
+
+    test("owner pins and unpins Items as top-bar destinations without changing them", async () => {
+      const { db, libraryClient, otherSession, otherId } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Pinned examples"
+      );
+      const client = libraryClient(first.headers);
+      const reader = libraryClient(second.headers);
+      const capture = async (title: string, collectionIds: string[]) =>
+        await client.items.capture({
+          title,
+          collectionIds,
+          content: { kind: "text", text: "Pin fixture" },
+        });
+      const filed = await capture("Pinned filed reference", [child.id]);
+      const unfiled = await capture("Pinned Inbox note", []);
+      const before = await client.items.detail({ id: filed.id });
+
+      const saved = await client.items.setPinned({
+        id: filed.id,
+        pinned: true,
+      });
+      expect(saved).toEqual({ id: filed.id, pinned: true });
+      await client.items.setPinned({ id: unfiled.id, pinned: true });
+      // Pinning twice is idempotent.
+      await client.items.setPinned({ id: unfiled.id, pinned: true });
+      const pinned = await reader.items.listPinned();
+      expect(pinned).toContainEqual({
+        id: filed.id,
+        title: "Pinned filed reference",
+        path: `Design / ${child.name}`,
+      });
+      expect(pinned).toContainEqual({
+        id: unfiled.id,
+        title: "Pinned Inbox note",
+        path: null,
+      });
+      // A pin is navigation state, not an Item change.
+      const after = await client.items.detail({ id: filed.id });
+      expect(after.revision).toBe(before.revision);
+      expect(after.updatedAt).toBe(before.updatedAt);
+
+      // Trashed Items leave the bar and cannot be pinned until restored.
+      const pinnedIds = async () => {
+        const entries = await reader.items.listPinned();
+        return entries.map(({ id }) => id);
+      };
+      await client.items.trash({ id: unfiled.id });
+      expect(await pinnedIds()).not.toContain(unfiled.id);
+      expect(
+        client.items.setPinned({ id: unfiled.id, pinned: false })
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await client.items.restore({ id: unfiled.id });
+      expect(await pinnedIds()).toContain(unfiled.id);
+
+      await client.items.setPinned({ id: filed.id, pinned: false });
+      await client.items.setPinned({ id: unfiled.id, pinned: false });
+      const remaining = await pinnedIds();
+      expect(remaining).not.toContain(filed.id);
+      expect(remaining).not.toContain(unfiled.id);
+
+      // Another user's Item is neither listed nor pinnable.
+      const foreignId = crypto.randomUUID();
+      await db.insert(item).values({
+        id: foreignId,
+        ownerId: otherId,
+        title: "Another user's pinned Item",
+        content: filed.content,
+        pinned: true,
+      });
+      expect(await pinnedIds()).not.toContain(foreignId);
+      expect(
+        client.items.setPinned({ id: foreignId, pinned: true })
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(
+        libraryClient(otherSession.headers).items.listPinned()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        libraryClient(new Headers()).items.setPinned({
+          id: filed.id,
+          pinned: true,
+        })
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     });
 
     test("adding Memberships preserves one Item across Spaces and removes it from Inbox", async () => {
@@ -3557,7 +3670,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const before = await reader.items.detail({ id: shared.id });
       const tree = await reader.collections.list();
       const impact = await writer.collections.deleteImpact({ id: child.id });
-      expect(impact).toEqual({ descendantCount: 2, itemCount: 3 });
+      expect(impact).toEqual({
+        descendantCount: 2,
+        itemCount: 3,
+        otherCollections: 1,
+        inbox: 1,
+        archived: 1,
+        trashed: 0,
+      });
       expect(await reader.collections.list()).toEqual(tree);
       expect(await reader.items.detail({ id: shared.id })).toEqual(before);
 
@@ -3618,7 +3738,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const input = { id: root.id };
       const initial = await writer.collections.deleteImpact(input);
-      expect(initial).toEqual({ descendantCount: 0, itemCount: 0 });
+      expect(initial).toEqual({
+        descendantCount: 0,
+        itemCount: 0,
+        otherCollections: 0,
+        inbox: 0,
+        archived: 0,
+        trashed: 0,
+      });
       const unauthorized = fixture.libraryClient(new Headers());
       const forbidden = fixture.libraryClient(fixture.otherSession.headers);
       const failures = await Promise.all([
@@ -3643,7 +3770,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         error: { code: "CONFLICT" },
       });
       const changed = await writer.collections.deleteImpact(input);
-      expect(changed).toEqual({ descendantCount: 1, itemCount: 0 });
+      expect(changed).toEqual({
+        descendantCount: 1,
+        itemCount: 0,
+        otherCollections: 0,
+        inbox: 0,
+        archived: 0,
+        trashed: 0,
+      });
       const captured = await reader.items.capture({
         title: "Added since preview",
         content: { kind: "text", text: "Keep me" },
@@ -3658,7 +3792,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         { id: captured.id },
       ]);
       const latest = await writer.collections.deleteImpact(input);
-      expect(latest).toEqual({ descendantCount: 1, itemCount: 1 });
+      expect(latest).toEqual({
+        descendantCount: 1,
+        itemCount: 1,
+        otherCollections: 0,
+        inbox: 1,
+        archived: 0,
+        trashed: 0,
+      });
       await writer.collections.delete({ ...input, ...latest });
       const inbox = await reader.items.inbox();
       expect(inbox.map(({ id }) => id)).toContain(captured.id);
@@ -3759,6 +3900,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const firstPage = await reader.collections.listItems({ id: root.id });
       expect(firstPage.items).toHaveLength(24);
       expect(firstPage.hasNext).toBe(true);
+      expect(firstPage.overview).toMatchObject({
+        totalItems: 27,
+        directItems: 25,
+        children: [{ id: child.id, itemCount: 2 }],
+      });
       expect(
         firstPage.items.find(({ id }) => id === deprecated.id)
       ).toMatchObject({
@@ -3932,6 +4078,212 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const archived = await reader.items.detail({ id: original.id });
       expect(archived.memberships).toHaveLength(2);
       expect(archived.content).toEqual(original.content);
+    });
+
+    test("selected Items move, join and leave Collections atomically and Undo restores exact Memberships", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const itemIdsIn = async (collectionId: string) => {
+        const entries = await listCollectionItems(reader, collectionId);
+        return entries.map(({ id }) => id);
+      };
+      const { design, child: source } = await fixture.captureTargets(
+        first.headers,
+        "Batch source"
+      );
+      const target = await writer.collections.create({
+        name: "Batch target",
+        parentId: design.id,
+      });
+      const capture = async (title: string, collectionIds: string[]) =>
+        await writer.items.capture({
+          title,
+          content: { kind: "text", text: `${title} Content` },
+          collectionIds,
+        });
+      const moved = await capture("Moved alone", [source.id]);
+      const shared = await capture("Already in target", [source.id, target.id]);
+      const kept = await capture("Stays in source", [source.id]);
+      const archived = await capture("Archived in source", [source.id]);
+      await writer.items.archive({ id: archived.id });
+
+      const ids = await reader.collections.itemIds({ id: source.id });
+      expect(new Set(ids)).toEqual(new Set([moved.id, shared.id, kept.id]));
+
+      const before = await reader.items.detail({ id: moved.id });
+      const result = await writer.collections.moveItems({
+        itemIds: [moved.id, shared.id],
+        fromCollectionId: source.id,
+        toCollectionId: target.id,
+      });
+      expect(result.added).toEqual([moved.id]);
+      expect(new Set(result.removed)).toEqual(new Set([moved.id, shared.id]));
+      expect(await itemIdsIn(source.id)).toEqual([kept.id]);
+      expect(new Set(await itemIdsIn(target.id))).toEqual(
+        new Set([moved.id, shared.id])
+      );
+      const after = await reader.items.detail({ id: moved.id });
+      expect(after.memberships).toEqual([
+        { collectionId: target.id, path: "Design / Batch target" },
+      ]);
+      expect(after.revision).toBe(before.revision + 1);
+      expect(after.content).toEqual(before.content);
+
+      await writer.collections.undoMoveItems(result);
+      expect(new Set(await itemIdsIn(source.id))).toEqual(
+        new Set([moved.id, shared.id, kept.id])
+      );
+      expect(await itemIdsIn(target.id)).toEqual([shared.id]);
+
+      // One missing Item rejects the whole move.
+      expect(
+        await safe(
+          writer.collections.moveItems({
+            itemIds: [kept.id, crypto.randomUUID()],
+            fromCollectionId: source.id,
+            toCollectionId: target.id,
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          writer.collections.moveItems({
+            itemIds: [kept.id],
+            fromCollectionId: source.id,
+            toCollectionId: crypto.randomUUID(),
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          writer.collections.moveItems({
+            itemIds: [kept.id],
+            fromCollectionId: source.id,
+            toCollectionId: source.id,
+          })
+        )
+      ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      const detail1 = await reader.items.detail({ id: kept.id });
+      expect(detail1.memberships).toHaveLength(1);
+
+      const added = await writer.collections.addItems({
+        itemIds: [kept.id, shared.id],
+        collectionId: target.id,
+      });
+      expect(added.added).toEqual([kept.id]);
+      const detail2 = await reader.items.detail({ id: kept.id });
+      expect(
+        new Set(detail2.memberships.map(({ collectionId }) => collectionId))
+      ).toEqual(new Set([source.id, target.id]));
+
+      // Moving the last Membership out of an Active Item never sends it to
+      // Inbox: the target Membership replaces it.
+      const inbox = await reader.items.inbox();
+      expect(inbox.map(({ id }) => id)).not.toContain(moved.id);
+
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.addItems({
+              itemIds: [kept.id],
+              collectionId: target.id,
+            })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          fixture.libraryClient(new Headers()).collections.itemIds({
+            id: source.id,
+          })
+        )
+      ).toMatchObject({ error: { code: "UNAUTHORIZED" } });
+      expect(
+        await safe(reader.collections.itemIds({ id: crypto.randomUUID() }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+    });
+
+    test("selected Items move to Trash together, restore with Undo and take added Tags", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const itemIdsIn = async (collectionId: string) => {
+        const entries = await listCollectionItems(reader, collectionId);
+        return entries.map(({ id }) => id);
+      };
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Batch lifecycle"
+      );
+      const capture = async (title: string, tags: string[]) =>
+        await writer.items.capture({
+          title,
+          content: { kind: "text", text: `${title} Content` },
+          collectionIds: [child.id],
+          tags,
+        });
+      const active = await capture("Active batch Item", ["keep"]);
+      const archived = await capture("Archived batch Item", []);
+      await writer.items.archive({ id: archived.id });
+
+      const tagged = await writer.items.addTags({
+        ids: [active.id, archived.id],
+        tags: ["keep", " navigation ", ""],
+      });
+      expect(new Set(tagged.ids)).toEqual(new Set([active.id, archived.id]));
+      const detail3 = await reader.items.detail({ id: active.id });
+      expect(detail3.tags).toEqual(["keep", "navigation"]);
+      const detail4 = await reader.items.detail({ id: archived.id });
+      expect(detail4.tags).toEqual(["keep", "navigation"]);
+      expect(
+        await writer.items.addTags({ ids: [active.id], tags: ["navigation"] })
+      ).toEqual({ ids: [] });
+      expect(
+        await safe(
+          writer.items.addTags({
+            ids: [active.id],
+            tags: Array.from({ length: 49 }, (_, index) => `tag ${index}`),
+          })
+        )
+      ).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      const detail5 = await reader.items.detail({ id: active.id });
+      expect(detail5.tags).toEqual(["keep", "navigation"]);
+
+      // A missing Item rejects the whole batch.
+      expect(
+        await safe(
+          writer.items.trashMany({ ids: [active.id, crypto.randomUUID()] })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      const detail6 = await reader.items.detail({ id: active.id });
+      expect(detail6.lifecycle).toBe("active");
+
+      await writer.items.trashMany({ ids: [active.id, archived.id] });
+      expect(await listCollectionItems(reader, child.id)).toEqual([]);
+      const trashed = await reader.items.trashed();
+      const previous = new Map(
+        trashed.map(({ id, previousLifecycle }) => [id, previousLifecycle])
+      );
+      expect(previous.get(active.id)).toBe("active");
+      expect(previous.get(archived.id)).toBe("archived");
+      expect(
+        await safe(writer.items.trashMany({ ids: [active.id] }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+
+      await writer.items.restoreMany({ ids: [active.id, archived.id] });
+      const detail7 = await reader.items.detail({ id: active.id });
+      expect(detail7.lifecycle).toBe("active");
+      const detail8 = await reader.items.detail({ id: archived.id });
+      expect(detail8.lifecycle).toBe("archived");
+      expect(await itemIdsIn(child.id)).toEqual([active.id]);
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.trashMany({ ids: [active.id] })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
     });
 
     test("normalized Source matches respect Lifecycle, paths, and concurrency", async () => {

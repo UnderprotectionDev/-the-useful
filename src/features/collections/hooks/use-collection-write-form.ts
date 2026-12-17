@@ -23,12 +23,12 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
   defaultValues,
   schema,
   mutationOptions,
-  onClose,
+  onSaved,
 }: {
   defaultValues: TInput;
   schema: StandardSchemaV1<TInput, unknown>;
   mutationOptions: UseMutationOptions<CollectionSummary, TError, TInput>;
-  onClose: () => void;
+  onSaved: (saved: CollectionSummary) => void | Promise<void>;
 }) => {
   const client = useQueryClient();
   const mutation = useMutation({
@@ -36,6 +36,7 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: rpcQuery.collections.key() }),
+        client.invalidateQueries({ queryKey: rpcQuery.library.home.key() }),
         client.invalidateQueries({ queryKey: rpcQuery.search.key() }),
         client.invalidateQueries({ queryKey: rpcQuery.items.allItems.key() }),
         client.invalidateQueries({
@@ -62,8 +63,8 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
       },
     },
     onSubmit: async ({ value }) => {
-      await mutation.mutateAsync(value);
-      onClose();
+      const saved = await mutation.mutateAsync(value);
+      await onSaved(saved);
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);

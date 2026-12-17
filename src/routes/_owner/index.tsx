@@ -5,7 +5,7 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 export const Route = createFileRoute("/_owner/")({
   loader: async ({ context }) => {
-    await context.queryClient.query(rpcQuery.collections.list.queryOptions());
+    await context.queryClient.query(rpcQuery.library.home.queryOptions());
   },
   component: LibraryView,
 });

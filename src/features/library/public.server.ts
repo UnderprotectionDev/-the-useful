@@ -1,1 +1,1 @@
-export { library } from "./server/library.server";
+export { library, libraryHome } from "./server/library.server";

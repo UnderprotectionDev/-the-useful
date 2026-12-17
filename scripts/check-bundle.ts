@@ -26,7 +26,11 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes editing original image regions and displaying them in the zoom viewer.
 // Includes ui-sdk's global cascade layer and its pre-hydration styles.
 // Includes the three Paper Account variants and their shared sign-in controls.
-const limit = 984 * 1024;
+// Includes Collections sheets and the UI SDK destination tree keyboard and focus runtime.
+// Includes Collection tabs, pins, and the lazy Tiptap guidance editor.
+// Includes the Collection breadcrumb tree, Item modal, multi-select and dnd-kit drag to move.
+// Includes Item pins, the shared Item modal for Search and Inbox, and the Item page pager.
+const limit = 1112 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

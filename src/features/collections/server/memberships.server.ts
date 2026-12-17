@@ -57,6 +57,44 @@ export const replaceMemberships = async (
     );
 };
 
+// Add one Collection to many Items; returns the Items that gained it.
+export const addCollectionMemberships = async (
+  tx: DatabaseTransaction,
+  collectionId: string,
+  itemIds: string[]
+) => {
+  if (itemIds.length === 0) {
+    return [];
+  }
+  const added = await tx
+    .insert(membership)
+    .values(itemIds.map((itemId) => ({ itemId, collectionId })))
+    .onConflictDoNothing()
+    .returning({ itemId: membership.itemId });
+  return added.map((entry) => entry.itemId);
+};
+
+// Remove one Collection from many Items; returns the Items that lost it.
+export const removeCollectionMemberships = async (
+  tx: DatabaseTransaction,
+  collectionId: string,
+  itemIds: string[]
+) => {
+  if (itemIds.length === 0) {
+    return [];
+  }
+  const removed = await tx
+    .delete(membership)
+    .where(
+      and(
+        eq(membership.collectionId, collectionId),
+        inArray(membership.itemId, itemIds)
+      )
+    )
+    .returning({ itemId: membership.itemId });
+  return removed.map((entry) => entry.itemId);
+};
+
 // Remove one Item–Collection pair; reports whether a Membership existed.
 export const removeMembership = async (
   tx: DatabaseTransaction,

@@ -34,15 +34,22 @@ export const HighlightedCode = ({
   language,
   label,
   className,
+  preview = false,
 }: {
   text: string;
   language: string;
   label: string;
   className?: string;
+  /** A decorative thumbnail inside a link: not a separate keyboard stop. */
+  preview?: boolean;
 }) => {
   const lines = useHighlightedCode(text, language);
   return (
-    <CodeBlockContent aria-label={label} className={className}>
+    <CodeBlockContent
+      aria-label={label}
+      className={className}
+      {...(preview && { tabIndex: -1 })}
+    >
       {lines.map((line, index) => (
         <CodeBlockLine key={index}>{line}</CodeBlockLine>
       ))}

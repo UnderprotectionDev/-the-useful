@@ -1,53 +1,116 @@
-import { Layers, LogOut } from "lucide-react";
-import { useState } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { useId } from "react";
 
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { CollectionsView } from "@/features/collections/public";
-import { authClient } from "@/lib/auth/client";
+import { SpacesView } from "@/features/collections/public";
+import { useCollectionPageHistory } from "@/features/library/ui/components/collection-page-history";
+import { LibraryItemGrid } from "@/features/library/ui/components/library-item-grid";
+import { rpcQuery } from "@/lib/orpc/query";
+
+const number = new Intl.NumberFormat("en");
 
 export const LibraryView = () => {
-  const [failed, setFailed] = useState(false);
-  const signOut = async () => {
-    try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        setFailed(true);
-        return;
-      }
-      window.location.assign("/login");
-    } catch {
-      setFailed(true);
-    }
-  };
+  const { data: home } = useSuspenseQuery(rpcQuery.library.home.queryOptions());
+  const { data: collections } = useSuspenseQuery(
+    rpcQuery.collections.list.queryOptions()
+  );
+  const { last, open } = useCollectionPageHistory();
+  const resume = collections.find(({ id }) => id === (last ?? open.at(-1)));
+  const inboxLabel = useId();
+  const recentLabel = useId();
+  const gallery = new Map(home.gallery.map((entry) => [entry.id, entry]));
   return (
-    <section className="space-y-6">
-      <PageHeader
-        icon={Layers}
-        title="Library"
-        description="Explore your Spaces and organize your Collections."
-        actions={
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={() => {
-              void signOut();
-            }}
+    <section className="space-y-[18px] font-sans">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1
+            tabIndex={-1}
+            className="text-[28px] leading-9 font-bold tracking-h1"
           >
-            <LogOut aria-hidden="true" />
-            Sign out
+            Library
+          </h1>
+          <span
+            className="text-body text-muted-foreground"
+            aria-label={`${number.format(home.itemCount)} active Items`}
+          >
+            {number.format(home.itemCount)}
+          </span>
+        </div>
+        {resume && (
+          <Button
+            variant="outline"
+            className="h-[34px] max-w-full"
+            nativeButton={false}
+            render={
+              <Link
+                to="/collections/$collectionId"
+                params={{ collectionId: resume.id }}
+              />
+            }
+          >
+            <span className="text-xs text-muted-foreground">Resume</span>
+            <span className="truncate font-semibold">{resume.name}</span>
+            <ArrowRight aria-hidden="true" />
           </Button>
-        }
-      />
-      {failed && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/25 bg-card p-3 text-sm text-foreground"
-        >
-          Unable to sign out. Try again.
-        </p>
-      )}
-      <CollectionsView />
+        )}
+      </header>
+      <SpacesView counts={home.spaces} />
+      <section aria-labelledby={inboxLabel} className="space-y-3 pt-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id={inboxLabel}
+            className="text-[12px] leading-4 text-muted-foreground"
+          >
+            {number.format(home.inboxCount)}{" "}
+            {home.inboxCount === 1 ? "Item" : "Items"} in Inbox · not in a
+            Collection yet
+          </h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-0 text-[12px] leading-4 text-muted-foreground xl:h-4"
+            nativeButton={false}
+            render={<Link to="/inbox" />}
+          >
+            Open Inbox <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <LibraryItemGrid
+          entries={home.inbox}
+          asOf={home.asOf}
+          gallery={gallery}
+          collections={collections}
+          empty="Your Inbox is empty."
+        />
+      </section>
+      <section aria-labelledby={recentLabel} className="space-y-3 pt-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id={recentLabel}
+            className="text-[12px] leading-4 text-muted-foreground"
+          >
+            Recently added to Spaces
+          </h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-0 text-[12px] leading-4 text-muted-foreground xl:h-4"
+            nativeButton={false}
+            render={<Link to="/all-items" aria-label="All Items in Library" />}
+          >
+            All Items <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <LibraryItemGrid
+          entries={home.recent}
+          asOf={home.asOf}
+          gallery={gallery}
+          collections={collections}
+          empty="Items filed in a Space appear here."
+        />
+      </section>
     </section>
   );
 };

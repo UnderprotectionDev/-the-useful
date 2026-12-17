@@ -99,6 +99,8 @@ export const item = pgTable(
     maturity: maturity().notNull().default("raw"),
     validity: validity().notNull().default("unspecified"),
     origin: text().$type<Origin>().notNull().default("user"),
+    // Owner navigation preference: a pinned Item is a top-bar destination.
+    pinned: boolean().notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

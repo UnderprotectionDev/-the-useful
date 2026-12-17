@@ -1,12 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, FolderOpen, Layers } from "lucide-react";
+import { Layers } from "lucide-react";
+import { useId } from "react";
+import type { CSSProperties } from "react";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { itemRowLinkClassName } from "@/components/layout/item-row-styles";
+import { Card } from "@/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -15,54 +13,64 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { spaceColor } from "@/features/collections/space-color";
 
-import { CollectionTree } from "./collection-tree";
+interface SpaceCount {
+  id: string;
+  collections: number;
+  items: number;
+}
 
 const SpaceCard = ({
   space,
-  collections,
+  count,
 }: {
   space: CollectionSummary;
-  collections: CollectionSummary[];
+  count?: SpaceCount;
 }) => {
-  const childCount = collections.filter(
-    (collection) => collection.parentId === space.id
-  ).length;
+  const collections = count?.collections ?? 0;
+  const items = count?.items ?? 0;
+  const descriptionId = useId();
+  const ink: CSSProperties & { "--space-ink": string } = {
+    "--space-ink": spaceColor(space.name),
+  };
   return (
     <li className="min-w-0">
-      <Card className="h-full gap-0 py-0">
-        <CardHeader className="gap-2 p-3 sm:p-4">
-          <Link
-            to="/collections/$collectionId"
-            params={{ collectionId: space.id }}
-            className="group flex min-w-0 items-center gap-3 rounded-lg p-1 font-semibold transition-colors outline-none hover:bg-highlight focus-visible:focus-ring"
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-foreground">
-              <FolderOpen aria-hidden="true" className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1 text-base wrap-break-word group-hover:text-foreground">
-              {space.name}
-            </span>
-            <ChevronRight
+      <Card
+        className="group relative min-h-16 min-w-0 flex-row items-center gap-3 rounded-xl p-2 pr-3 ring-0 focus-within:bg-highlight hover:bg-highlight"
+        style={ink}
+      >
+        <span
+          aria-hidden="true"
+          className="grid h-12 w-16 shrink-0 grid-cols-[1fr_1fr] grid-rows-2 gap-0.5 rounded-lg bg-code/60 p-0.5"
+        >
+          <span className="row-span-2 rounded-sm bg-(--space-ink)/35" />
+          <span className="rounded-xs bg-(--space-ink)" />
+          <span className="rounded-xs bg-(--space-ink)/55" />
+        </span>
+        <span className="min-w-0 space-y-0.5">
+          <span className="flex items-center gap-2 text-body-sm font-semibold">
+            <span
               aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+              className="size-2 shrink-0 rounded-xs bg-(--space-ink)"
             />
-          </Link>
-          <CardDescription className="px-1">
-            {childCount === 0
-              ? "No Collections yet"
-              : `${childCount} direct ${childCount === 1 ? "Collection" : "Collections"}`}
-          </CardDescription>
-        </CardHeader>
-        {childCount > 0 && (
-          <CardContent className="min-w-0 border-t bg-muted/20 px-4 py-3">
-            <CollectionTree
-              collections={collections}
-              parentId={space.id}
-              appearance="card"
-            />
-          </CardContent>
-        )}
+            <Link
+              to="/collections/$collectionId"
+              params={{ collectionId: space.id }}
+              aria-describedby={descriptionId}
+              className={`${itemRowLinkClassName} truncate`}
+            >
+              {space.name}
+            </Link>
+          </span>
+          <span
+            id={descriptionId}
+            className="block truncate text-caption text-muted-foreground"
+          >
+            {collections} {collections === 1 ? "Collection" : "Collections"} ·{" "}
+            {items} {items === 1 ? "Item" : "Items"}
+          </span>
+        </span>
       </Card>
     </li>
   );
@@ -70,30 +78,35 @@ const SpaceCard = ({
 
 export const SpaceGrid = ({
   spaces,
-  collections,
+  counts,
 }: {
   spaces: CollectionSummary[];
-  collections: CollectionSummary[];
-}) =>
-  spaces.length === 0 ? (
-    <Empty className="min-h-56 border bg-card py-10">
-      <EmptyHeader>
-        <EmptyMedia variant="icon" className="size-12 text-muted-foreground">
-          <Layers aria-hidden="true" className="size-6" />
-        </EmptyMedia>
-        <EmptyTitle>No Spaces yet</EmptyTitle>
-        <EmptyDescription>
-          Use New Space to start organizing your Library.
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  ) : (
+  counts: SpaceCount[];
+}) => {
+  if (spaces.length === 0) {
+    return (
+      <Empty className="border bg-card py-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Layers aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>No Spaces yet</EmptyTitle>
+          <EmptyDescription>
+            Use New Space to start organizing your Library.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  const byId = new Map(counts.map((entry) => [entry.id, entry]));
+  return (
     <ul
       aria-label="Spaces"
-      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
     >
       {spaces.map((space) => (
-        <SpaceCard key={space.id} space={space} collections={collections} />
+        <SpaceCard key={space.id} space={space} count={byId.get(space.id)} />
       ))}
     </ul>
   );
+};

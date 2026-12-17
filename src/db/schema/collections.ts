@@ -2,18 +2,22 @@ import type { SQLWrapper } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   index,
   pgEnum,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { collectionViews } from "@/features/collections/schemas";
+import type { ContentDocument } from "@/features/items/schemas";
 
 import { apikey, user } from "./auth";
+import { objectJson } from "./object-json";
 import { searchText, searchVector } from "./search-expressions";
 
 export const collectionView = pgEnum("collection_view", collectionViews);
@@ -39,6 +43,10 @@ export const collection = pgTable(
     purpose: text().notNull().default(""),
     description: text().notNull().default(""),
     notes: text().notNull().default(""),
+    notesDocument: objectJson<ContentDocument>("notes_document"),
+    noteItemIds: uuid("note_item_ids").array().notNull().default([]),
+    pinned: boolean().notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
     guidanceRevision: bigint("guidance_revision", { mode: "number" })
       .notNull()
       .default(0),

@@ -4,16 +4,21 @@ import {
   Archive,
   Cable,
   Inbox,
+  LayoutGrid,
   Layers,
   List,
   ListChecks,
+  LogOut,
+  Plug,
   Search,
+  Sparkle,
   Trash2,
   UserRound,
 } from "lucide-react";
 import { useRef } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogTrigger } from "@/components/ui/dialog";
@@ -21,12 +26,31 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
+import { authClient } from "@/lib/auth/client";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
+
+import { CollectionTopBar } from "./collection-top-bar";
 
 const tabClass =
   "inline-flex h-8 items-center gap-2 rounded-sm px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring data-[status=active]:bg-selection data-[status=active]:font-semibold data-[status=active]:text-foreground";
+
+const signOut = async () => {
+  try {
+    const { error } = await authClient.signOut();
+    if (!error) {
+      window.location.assign("/login");
+      return;
+    }
+  } catch {
+    // Keep the current page open when the auth service cannot be reached.
+  }
+  toast.add({ title: "Unable to sign out. Try again.", type: "error" });
+};
 
 const ReviewLink = ({ count }: { count: number }) => (
   <Link
@@ -40,83 +64,313 @@ const ReviewLink = ({ count }: { count: number }) => (
   </Link>
 );
 
+const initials = (name: string | undefined) =>
+  (name ?? "")
+    .split(/\s+/u)
+    .filter(Boolean)
+    .filter((_, index, parts) => index === 0 || index === parts.length - 1)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+
 const AccountMenu = ({
-  allReviewed,
+  reviewCount,
+  library,
+  compact = false,
   container,
 }: {
-  allReviewed: boolean;
+  reviewCount: number | undefined;
+  library?: { itemCount: number; spaceCount: number };
+  compact?: boolean;
   container: RefObject<HTMLElement | null>;
-}) => (
-  <DropdownMenu>
-    <DropdownMenuTrigger
-      render={<Button variant="ghost" size="icon-sm" aria-label="Account" />}
-    >
-      <UserRound aria-hidden="true" />
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" portalContainer={container}>
-      <DropdownMenuItem render={<Link to="/unreviewed-agent-items" />}>
-        <ListChecks aria-hidden="true" />
-        Unreviewed agent items
-        {allReviewed && (
-          <span className="ml-2 text-subtle-foreground">All reviewed</span>
+}) => {
+  const { data: session } = authClient.useSession();
+  const { data: connections } = useQuery(
+    rpcQuery.agentAccess.list.queryOptions()
+  );
+  const owner = initials(session?.user.name);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={
+              compact
+                ? "size-[30px] rounded-full border border-input bg-card p-0"
+                : undefined
+            }
+            aria-label="Account"
+          />
+        }
+      >
+        {owner ? (
+          // Decorative initials stay out of the accessible name, which is "Account".
+          <span
+            aria-hidden="true"
+            data-initials={owner}
+            className="font-mono text-[11px] font-semibold before:content-[attr(data-initials)]"
+          />
+        ) : (
+          <UserRound aria-hidden="true" />
         )}
-      </DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
-);
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        side={compact ? "right" : "bottom"}
+        positionMethod={compact ? "fixed" : undefined}
+        portalContainer={container}
+        className="min-w-64"
+      >
+        <div className="flex items-center gap-3 px-2 py-2">
+          <Avatar>
+            <AvatarFallback>{owner || "?"}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <p className="text-title font-semibold">Private Library</p>
+            {library && (
+              <p className="text-xs text-muted-foreground">
+                {number.format(library.itemCount)} Items · {library.spaceCount}{" "}
+                Spaces
+              </p>
+            )}
+          </div>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link to="/unreviewed-agent-items" />}>
+          <Sparkle aria-hidden="true" className="text-warning" />
+          Unreviewed agent items
+          {reviewCount === 0 ? (
+            <span className="ml-auto text-subtle-foreground">All reviewed</span>
+          ) : (
+            reviewCount !== undefined && (
+              <Badge className="ml-auto h-4 min-w-4 rounded-full bg-warning px-1 text-[10px] leading-3 text-warning-foreground">
+                {reviewCount}
+              </Badge>
+            )
+          )}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/agent-access" />}>
+          <Plug aria-hidden="true" />
+          Agent connections
+          {connections !== undefined && connections.length > 0 && (
+            <span className="ml-auto flex items-center gap-1.5 text-xs text-success">
+              <span
+                aria-hidden="true"
+                className="size-1.5 rounded-full bg-success"
+              />
+              {connections.length} active
+            </span>
+          )}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => {
+            void signOut();
+          }}
+        >
+          <LogOut aria-hidden="true" />
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
-export const LibraryTabs = () => {
+const number = new Intl.NumberFormat("en-US");
+
+export const LibraryTabs = ({
+  captureActions,
+  collectionId,
+  libraryShell,
+}: {
+  captureActions: ReactNode;
+  collectionId?: string;
+  libraryShell: boolean;
+}) => {
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
     rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
   );
+  const { data: home } = useQuery(
+    rpcQuery.library.home.queryOptions({ enabled: libraryShell })
+  );
   const count = isError ? undefined : data;
-  return (
-    <nav
-      ref={navigation}
-      aria-label="Library navigation"
-      className="flex flex-wrap items-center gap-1"
-    >
-      <Link to="/" activeOptions={{ exact: true }} className={tabClass}>
-        <Layers aria-hidden="true" className="size-4" />
-        Library
-      </Link>
-      <DialogTrigger
-        nativeButton={false}
-        render={
-          <Link
-            to="."
-            search={(previous) => ({ ...previous, searchModal: {} })}
-            resetScroll={false}
-            className={tabClass}
+  if (libraryShell) {
+    const linkClass =
+      "relative grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
+    return (
+      <>
+        <CollectionTopBar id={collectionId} />
+        <nav
+          ref={navigation}
+          aria-label="Library navigation"
+          className="fixed inset-y-0 left-0 z-10 flex w-[60px] scrollbar-none flex-col items-center gap-2 overflow-y-auto bg-sidebar py-2.5"
+        >
+          <img
+            src="/logo.svg"
+            alt=""
+            className="size-9 shrink-0 object-contain"
           />
-        }
-      >
-        <Search aria-hidden="true" className="size-4" />
-        Search
-      </DialogTrigger>
-      <Link to="/all-items" className={tabClass}>
-        <List aria-hidden="true" className="size-4" />
-        All Items
-      </Link>
-      <Link to="/inbox" className={tabClass}>
-        <Inbox aria-hidden="true" className="size-4" />
-        Inbox
-      </Link>
-      {count !== undefined && count > 0 && <ReviewLink count={count} />}
-      <Link to="/archive" className={tabClass}>
-        <Archive aria-hidden="true" className="size-4" />
-        Archive
-      </Link>
-      <Link to="/agent-access" className={tabClass}>
-        <Cable aria-hidden="true" className="size-4" />
-        Agent connections
-      </Link>
-      <Link to="/trash" className={tabClass}>
-        <Trash2 aria-hidden="true" className="size-4" />
-        Trash
-      </Link>
-      <AccountMenu allReviewed={count === 0} container={navigation} />
-    </nav>
+          <DialogTrigger
+            nativeButton={false}
+            render={
+              <Link
+                to="."
+                search={(previous) => ({ ...previous, searchModal: {} })}
+                resetScroll={false}
+                className={cn(linkClass, "mt-4 border border-divider bg-card")}
+                aria-label="Search"
+                title="Search"
+              />
+            }
+          >
+            <Search aria-hidden="true" className="size-4" />
+          </DialogTrigger>
+          <Link
+            className={linkClass}
+            to="/"
+            activeOptions={{ exact: true, includeSearch: false }}
+            aria-label="Library"
+            title="Library"
+          >
+            <Layers aria-hidden="true" className="size-4" />
+          </Link>
+          <Link
+            className={linkClass}
+            to="/all-items"
+            aria-label="All Items"
+            title="All Items"
+          >
+            <LayoutGrid aria-hidden="true" className="size-4" />
+          </Link>
+          <div className="relative shrink-0">
+            <Link
+              className={linkClass}
+              to="/inbox"
+              aria-label="Inbox"
+              aria-description={home ? `${home.inboxCount} Items` : undefined}
+              title="Inbox"
+            >
+              <Inbox aria-hidden="true" className="size-4" />
+            </Link>
+            {home && home.inboxCount > 0 && (
+              <Badge
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
+              >
+                {home.inboxCount}
+              </Badge>
+            )}
+          </div>
+          {count !== undefined && count > 0 && (
+            <Link
+              className={linkClass}
+              to="/unreviewed-agent-items"
+              aria-label={`Review ${count}`}
+              aria-description="Unreviewed agent items"
+              title="Unreviewed agent Items"
+            >
+              <ListChecks aria-hidden="true" className="size-4" />
+              <Badge className="absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-warning px-1 text-[9px] leading-3 text-warning-foreground">
+                {count}
+              </Badge>
+            </Link>
+          )}
+          <div aria-hidden="true" className="h-px w-6 shrink-0 bg-divider" />
+          {captureActions}
+          <div className="mt-auto flex flex-col items-center gap-2">
+            <Link
+              className={linkClass}
+              to="/archive"
+              aria-label="Archive"
+              title="Archive"
+            >
+              <Archive aria-hidden="true" className="size-4" />
+            </Link>
+            <Link
+              className={linkClass}
+              to="/agent-access"
+              aria-label="Agent connections"
+              title="Agent connections"
+            >
+              <Cable aria-hidden="true" className="size-4" />
+            </Link>
+            <Link
+              className={linkClass}
+              to="/trash"
+              aria-label="Trash"
+              title="Trash"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+            </Link>
+            <AccountMenu
+              reviewCount={count}
+              library={
+                home && {
+                  itemCount: home.itemCount,
+                  spaceCount: home.spaces.length,
+                }
+              }
+              compact
+              container={navigation}
+            />
+          </div>
+        </nav>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="min-w-0">
+        <nav
+          ref={navigation}
+          aria-label="Library navigation"
+          className="flex flex-wrap items-center gap-1"
+        >
+          <Link to="/" activeOptions={{ exact: true }} className={tabClass}>
+            <Layers aria-hidden="true" className="size-4" />
+            Library
+          </Link>
+          <DialogTrigger
+            nativeButton={false}
+            render={
+              <Link
+                to="."
+                search={(previous) => ({ ...previous, searchModal: {} })}
+                resetScroll={false}
+                className={tabClass}
+              />
+            }
+          >
+            <Search aria-hidden="true" className="size-4" />
+            Search
+          </DialogTrigger>
+          <Link to="/all-items" className={tabClass}>
+            <List aria-hidden="true" className="size-4" />
+            All Items
+          </Link>
+          <Link to="/inbox" className={tabClass}>
+            <Inbox aria-hidden="true" className="size-4" />
+            Inbox
+          </Link>
+          {count !== undefined && count > 0 && <ReviewLink count={count} />}
+          <Link to="/archive" className={tabClass}>
+            <Archive aria-hidden="true" className="size-4" />
+            Archive
+          </Link>
+          <Link to="/agent-access" className={tabClass}>
+            <Cable aria-hidden="true" className="size-4" />
+            Agent connections
+          </Link>
+          <Link to="/trash" className={tabClass}>
+            <Trash2 aria-hidden="true" className="size-4" />
+            Trash
+          </Link>
+          <AccountMenu reviewCount={count} container={navigation} />
+        </nav>
+      </div>
+      {captureActions}
+    </>
   );
 };
