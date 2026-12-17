@@ -6,10 +6,10 @@
 
 **Blocked by:** [38 — Seçili Item'ın tam MCP okuması](../../19-agent-read/tickets/38-agent-read-item.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Reference PRD ve Reusable Part şablonu farklı Item'lar olarak bulunur.
-- [ ] Prompt, brief veya doküman şablonu basit değişken tanımlarıyla saklanır; kullanıcı değer veya varsayılanla doldurur ve sonucu kopyalar.
-- [ ] Özgün metin ve Revision değişmez; MCP özgün şablon, değişken ve varsayılanları okur.
+- [x] Reference PRD ve Reusable Part şablonu farklı Item'lar olarak bulunur.
+- [x] Prompt, brief veya doküman şablonu basit değişken tanımlarıyla saklanır; kullanıcı değer veya varsayılanla doldurur ve sonucu kopyalar.
+- [x] Özgün metin ve Revision değişmez; MCP özgün şablon, değişken ve varsayılanları okur.

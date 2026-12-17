@@ -40,6 +40,7 @@ import {
   MoveCollectionForm,
   RenameCollectionForm,
 } from "@/features/collections/ui/forms/collection-form";
+import { CollectionPackageDialog } from "@/features/export/public";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -309,6 +310,11 @@ const CollectionPage = ({
             <Search aria-hidden="true" className="size-3.5" />
             <span className="truncate">Search in {current.name}</span>
           </DialogTrigger>
+          <CollectionPackageDialog
+            collection={current}
+            collections={collections}
+            path={collectionPath(collections, current)}
+          />
           <CollectionMenu
             entry={current}
             collections={collections}

@@ -8,6 +8,7 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { createRouterClient, isDefinedError, safe } from "@orpc/server";
+import { TextWriter, Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
@@ -26,6 +27,7 @@ import {
   downloadAsset,
   handleAgentUpload,
 } from "@/features/assets/public.server";
+import { downloadCollectionPackage } from "@/features/export/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
 import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
@@ -266,6 +268,59 @@ const setupFixture = async () => {
 
 // Older Membership and Lifecycle cases still assert all direct Items,
 // traversing the same paginated owner procedure.
+const packageManifest = z.looseObject({
+  rootCollectionId: z.uuid(),
+  collections: z.array(
+    z.looseObject({
+      id: z.uuid(),
+      parentId: z.uuid().nullable(),
+      readmePath: z.string(),
+    })
+  ),
+  items: z.array(
+    z.looseObject({
+      id: z.uuid(),
+      lifecycle: z.string(),
+      markdownPath: z.string(),
+      packagePaths: z.array(z.string()),
+    })
+  ),
+  memberships: z.array(z.object({ collectionId: z.uuid(), itemId: z.uuid() })),
+});
+
+const requestPackage = async (headers: Headers, id: string, query = "") =>
+  await downloadCollectionPackage(
+    new Request(
+      new URL(`/api/collections/${id}/package${query}`, "http://127.0.0.1"),
+      { headers }
+    ),
+    id
+  );
+
+const readPackageManifest = async (response: Response) => {
+  expect(response.status).toBe(200);
+  const zip = new ZipReader(
+    new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer()))
+  );
+  try {
+    const entries = await zip.getEntries();
+    const manifestEntry = entries.find(({ filename }) =>
+      filename.endsWith("/manifest.json")
+    );
+    if (!manifestEntry || manifestEntry.directory) {
+      throw new Error("Missing package manifest");
+    }
+    return {
+      entryNames: entries.map(({ filename }) => filename),
+      manifest: packageManifest.parse(
+        JSON.parse(await manifestEntry.getData(new TextWriter()))
+      ),
+    };
+  } finally {
+    await zip.close();
+  }
+};
+
 const listCollectionItems = async (
   client: ReturnType<Awaited<ReturnType<typeof setupFixture>>["libraryClient"]>,
   id: string,
@@ -1224,6 +1279,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(await fetch(address, { headers })).toHaveProperty("status", 404);
       } finally {
         await fetch(failures, { method: "DELETE" });
+        await fixture.storage.write(image.assetId, legacyImageBytes);
         await client.close();
         await server.stop(true);
       }
@@ -2072,6 +2128,158 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         libraryClient(new Headers()).collections.list()
       ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    });
+
+    test("Collection package selects only the subtree's packageable Items and matches its counts", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const space = await writer.collections.create({
+        name: "Package Space",
+        parentId: null,
+      });
+      const navigation = await writer.collections.create({
+        name: "Navigation",
+        parentId: space.id,
+      });
+      const breadcrumbs = await writer.collections.create({
+        name: "Breadcrumbs",
+        parentId: navigation.id,
+      });
+      const tabs = await writer.collections.create({
+        name: "Tabs",
+        parentId: navigation.id,
+      });
+      const outside = await writer.collections.create({
+        name: "Outside",
+        parentId: space.id,
+      });
+      const capture = async (title: string, collectionIds: string[]) =>
+        await writer.items.capture({
+          title,
+          collectionIds,
+          content: { kind: "text", text: `${title} content` },
+        });
+      const shared = await capture("Shared crumb", [
+        breadcrumbs.id,
+        tabs.id,
+        outside.id,
+      ]);
+      const direct = await capture("Direct note", [navigation.id]);
+      const archived = await capture("Archived tab", [tabs.id]);
+      await writer.items.archive({ id: archived.id });
+      const trashed = await capture("Trashed crumb", [breadcrumbs.id]);
+      await writer.items.trash({ id: trashed.id });
+      const outsideOnly = await capture("Outside only", [outside.id]);
+
+      const summary = await reader.collections.packageSummary({
+        id: navigation.id,
+      });
+      expect(summary).toEqual({ activeItemCount: 2, archivedItemCount: 1 });
+
+      const byDefault = await readPackageManifest(
+        await requestPackage(second.headers, navigation.id)
+      );
+      expect(byDefault.manifest.rootCollectionId).toBe(navigation.id);
+      expect(
+        byDefault.manifest.collections.find(({ id }) => id === navigation.id)
+      ).toMatchObject({ parentId: space.id, readmePath: "README.md" });
+      expect(
+        new Set(byDefault.manifest.collections.map(({ id }) => id))
+      ).toEqual(new Set([navigation.id, breadcrumbs.id, tabs.id]));
+      expect(new Set(byDefault.manifest.items.map(({ id }) => id))).toEqual(
+        new Set([shared.id, direct.id])
+      );
+      expect(byDefault.manifest.items).toHaveLength(summary.activeItemCount);
+      expect(
+        byDefault.manifest.items.find(({ id }) => id === shared.id)
+      ).toMatchObject({
+        markdownPath: "Breadcrumbs/Shared crumb.md",
+        packagePaths: ["Breadcrumbs/Shared crumb.md", "Tabs/Shared crumb.md"],
+      });
+      expect(byDefault.manifest.memberships).toHaveLength(3);
+      for (const membership of [
+        { collectionId: navigation.id, itemId: direct.id },
+        { collectionId: breadcrumbs.id, itemId: shared.id },
+        { collectionId: tabs.id, itemId: shared.id },
+      ]) {
+        expect(byDefault.manifest.memberships).toContainEqual(membership);
+      }
+      expect(
+        byDefault.entryNames.some((name) => name.includes("Outside"))
+      ).toBe(false);
+
+      const withArchived = await readPackageManifest(
+        await requestPackage(second.headers, navigation.id, "?archived=true")
+      );
+      expect(withArchived.manifest.items).toHaveLength(
+        summary.activeItemCount + summary.archivedItemCount
+      );
+      expect(
+        withArchived.manifest.items.find(({ id }) => id === archived.id)
+      ).toMatchObject({ lifecycle: "archived" });
+      for (const { manifest } of [byDefault, withArchived]) {
+        const ids = manifest.items.map(({ id }) => id);
+        expect(ids).not.toContain(trashed.id);
+        expect(ids).not.toContain(outsideOnly.id);
+        expect(manifest.collections.map(({ id }) => id)).not.toContain(
+          outside.id
+        );
+      }
+
+      // A Space is packaged like any Collection; its root keeps a null parent.
+      const spaceSummary = await reader.collections.packageSummary({
+        id: space.id,
+      });
+      expect(spaceSummary).toEqual({
+        activeItemCount: 3,
+        archivedItemCount: 1,
+      });
+      const spacePackage = await readPackageManifest(
+        await requestPackage(second.headers, space.id)
+      );
+      expect(spacePackage.manifest.items).toHaveLength(3);
+      expect(
+        spacePackage.manifest.collections.find(({ id }) => id === space.id)
+      ).toMatchObject({ parentId: null, readmePath: "README.md" });
+    });
+
+    test("Collection package is private to the owner's own Collections", async () => {
+      const { first } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const own = await writer.collections.create({
+        name: "Private package",
+        parentId: null,
+      });
+      const foreignId = crypto.randomUUID();
+      await fixture.db.insert(collection).values({
+        id: foreignId,
+        ownerId: fixture.otherId,
+        name: "Foreign package",
+      });
+      const anonymous = await requestPackage(new Headers(), own.id);
+      expect(anonymous.status).toBe(401);
+      const nonOwner = await requestPackage(
+        fixture.otherSession.headers,
+        own.id
+      );
+      expect(nonOwner.status).toBe(401);
+      for (const id of [foreignId, crypto.randomUUID(), "not-a-uuid"]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential requests keep failures readable.
+        const response = await requestPackage(first.headers, id);
+        expect(response.status).toBe(404);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      }
+      expect(
+        await safe(writer.collections.packageSummary({ id: foreignId }))
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.packageSummary({ id: own.id })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
     });
 
     test("Inbox contains only the owner's Active Items without Memberships", async () => {
@@ -7323,6 +7531,119 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         );
         expect(response.status).toBe(200);
         expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+      });
+    });
+    test("authorized MCP reads the original Reusable Part template and its variable definitions", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Read-only Template Agent",
+        read: true,
+        create: false,
+      });
+      const firstLine = "  Plan {{product}} for {{audience:designers}}.  ";
+      const lastLine =
+        "{{product:Atlas}} / {{product:Ignored}} / \\{{example}}";
+      const document = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: firstLine }] },
+            { type: "paragraph" },
+            { type: "paragraph", content: [{ type: "text", text: lastLine }] },
+          ],
+        },
+      } satisfies ContentDocument;
+      const capture = async (itemType: "Reference" | "Reusable Part") =>
+        await owner.items.capture({
+          title: `Discovery PRD ${itemType}`,
+          itemType,
+          collectionIds: [],
+          content: { document, files: [] },
+        });
+      const reference = await capture("Reference");
+      const template = await capture("Reusable Part");
+      const mixedDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "bulletList",
+              content: [
+                {
+                  type: "listItem",
+                  content: [
+                    {
+                      type: "paragraph",
+                      content: [
+                        { type: "text", text: "Set {{product:Atlas}}." },
+                      ],
+                    },
+                    {
+                      type: "codeBlock",
+                      content: [
+                        { type: "text", text: 'const x = "{{code}}";' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      } satisfies ContentDocument;
+      const mixed = await owner.items.capture({
+        title: "Discovery PRD with code",
+        itemType: "Reusable Part",
+        collectionIds: [],
+        content: { document: mixedDocument, files: [] },
+      });
+
+      await withAgentClient(credential, async (agent) => {
+        const read = async (id: string) => {
+          const result = await agent.callTool({
+            name: "read_item",
+            arguments: { id },
+          });
+          expect(result.isError).not.toBe(true);
+          return result.structuredContent;
+        };
+        const example = await read(reference.id);
+        expect(example).toMatchObject({
+          itemType: "Reference",
+          content: document,
+        });
+        expect(example).not.toHaveProperty("templates");
+
+        expect(await read(template.id)).toMatchObject({
+          id: template.id,
+          itemType: "Reusable Part",
+          content: document,
+          revision: 0,
+          templates: [
+            {
+              blockIndex: null,
+              source: `${firstLine}\n\n${lastLine}`,
+              variables: [
+                { name: "product", defaultValue: "Atlas" },
+                { name: "audience", defaultValue: "designers" },
+              ],
+            },
+          ],
+        });
+        expect(await read(mixed.id)).toMatchObject({
+          content: mixedDocument,
+          revision: 0,
+          templates: [
+            {
+              blockIndex: 0,
+              source: "Set {{product:Atlas}}.",
+              variables: [{ name: "product", defaultValue: "Atlas" }],
+            },
+          ],
+        });
       });
     });
     test("MCP Region Comments follow the current original image through replacement and restoration", async () => {

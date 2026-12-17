@@ -17,10 +17,8 @@ import {
   CollectionBreadcrumb,
   MembershipPanel,
 } from "@/features/collections/public";
-import {
-  assetNodes,
-  isAssetNode,
-} from "@/features/items/content/serialization";
+import { contentFilePresentation } from "@/features/items/content/serialization";
+import { templateTitle } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { CollectionItemPager } from "@/features/items/ui/components/collection-item-pager";
@@ -37,6 +35,7 @@ import { ItemPin } from "@/features/items/ui/components/item-pin";
 import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const EditItemForm = lazy(async () => {
@@ -248,17 +247,12 @@ export const ItemDetailView = ({
       </RetryAlert>
     );
   }
-  const files = assetNodes(detail.content);
+  const { files, filesOnly, storedPreviews } = contentFilePresentation(
+    detail.content,
+    detail.itemType === "Reusable Part",
+    detail.agentContributions?.contentBlocks.length ?? 0
+  );
   const showFileTree = files.length > 0;
-  const filesOnly =
-    showFileTree &&
-    (detail.agentContributions?.contentBlocks.length ?? 0) === 0 &&
-    detail.content.doc.content.every(isAssetNode) &&
-    files.every(({ attrs }) => Boolean(attrs.relativePath));
-  const storedPreviews =
-    filesOnly && detail.itemType === "Reusable Part"
-      ? files.filter((file) => file.type === "image")
-      : [];
   return (
     <article className="space-y-6">
       <ItemPageHeader
@@ -272,6 +266,23 @@ export const ItemDetailView = ({
       <RegionCommentItemContext value={detail}>
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-6">
+            {detail.templates?.map((target) => {
+              const title = templateTitle(target.blockIndex);
+              return (
+                <section
+                  key={`${detail.revision}:${target.blockIndex}`}
+                  aria-label={title}
+                  className="space-y-3"
+                >
+                  <h2 className="text-title font-semibold">{title}</h2>
+                  <Card>
+                    <CardContent>
+                      <TemplateFillForm target={target} />
+                    </CardContent>
+                  </Card>
+                </section>
+              );
+            })}
             {storedPreviews.length > 0 && (
               <section aria-label="Stored preview" className="space-y-3">
                 <h2 className="text-title font-semibold">Stored preview</h2>

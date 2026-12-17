@@ -11,23 +11,35 @@ import {
   copyOriginal,
   DownloadContent,
   quickCopyBlocks,
+  TemplateFillForm,
+  templateTitle,
 } from "@/features/items/public";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 
-const CopyAction = ({
-  value,
-  label,
-  multiple,
+type TextAction =
+  | { type: "copy"; label?: string; value?: string }
+  | { type: "fill"; label: string; blockIndex: number | null };
+
+const TextActionButton = ({
+  action,
   onCopied,
+  onFillTemplate,
 }: {
-  value?: string;
-  label: string;
-  multiple: boolean;
+  action: TextAction;
   onCopied: () => void;
+  onFillTemplate: (blockIndex: number | null) => void;
 }) => {
   const [failed, setFailed] = useState(false);
-  const copy = async () => {
+  const isCopy = action.type === "copy";
+  const value = isCopy ? action.value : undefined;
+  const label = isCopy ? action.label : undefined;
+  const copyTitle = label === undefined ? "Copy" : `Copy ${label}`;
+  const activate = async () => {
+    if (action.type === "fill") {
+      onFillTemplate(action.blockIndex);
+      return;
+    }
     if (value === undefined) {
       return;
     }
@@ -43,27 +55,30 @@ const CopyAction = ({
     <div className="space-y-2">
       <Button
         variant="outline"
-        disabled={value === undefined}
+        className={isCopy ? undefined : "flex"}
+        disabled={isCopy && value === undefined}
         focusableWhenDisabled
         onClick={() => {
-          void copy();
+          void activate();
         }}
       >
-        <CopyIcon aria-hidden="true" />
-        {multiple ? `Copy ${label}` : "Copy"}
+        {isCopy ? <CopyIcon aria-hidden="true" /> : null}
+        {isCopy ? copyTitle : action.label}
       </Button>
-      {!failed && (
+      {isCopy && !failed && (
         <p className="line-clamp-3 text-xs wrap-anywhere whitespace-pre-wrap">
           {value}
         </p>
       )}
       {failed && value !== undefined && (
         <>
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-foreground">
             Copy failed. Try again or select the original text to copy manually.
           </p>
           <Textarea
-            aria-label={multiple ? `Original ${label}` : "Original text"}
+            aria-label={
+              label === undefined ? "Original text" : `Original ${label}`
+            }
             readOnly
             value={value}
           />
@@ -81,10 +96,14 @@ export interface ImageTarget {
 export const PaletteItemActions = ({
   itemId,
   onCopied,
+  blockIndex,
+  onFillTemplate,
   onOpenImage,
 }: {
   itemId: string;
   onCopied: () => void;
+  blockIndex?: number | null;
+  onFillTemplate: (blockIndex: number | null) => void;
   onOpenImage: (image: ImageTarget) => void;
 }) => {
   const options = rpcQuery.items.detail.queryOptions({
@@ -112,23 +131,58 @@ export const PaletteItemActions = ({
   ) {
     return <p>This Item is no longer available in ordinary search.</p>;
   }
-  // The placeholder keeps the first Copy button mounted and focusable, so Tab
-  // during loading lands on it instead of New Item.
+  if (blockIndex !== undefined) {
+    if (loading) {
+      return <output>Loading Content actions…</output>;
+    }
+    const target = result.data.templates?.find(
+      (template) => template.blockIndex === blockIndex
+    );
+    return target ? (
+      <TemplateFillForm
+        key={result.data.revision}
+        target={target}
+        autoFocus
+        onCopied={onCopied}
+      />
+    ) : (
+      <p role="alert">This template is no longer available.</p>
+    );
+  }
   const blocks = loading
-    ? [{ label: "", text: undefined }]
-    : quickCopyBlocks(result.data.content);
+    ? []
+    : quickCopyBlocks(
+        result.data.content,
+        result.data.itemType === "Reusable Part"
+      );
   const assets = loading ? [] : assetNodes(result.data.content);
+  const templates = loading ? [] : (result.data.templates ?? []);
+  // Keep the loading button in the first action's slot so it retains focus
+  // when the preview arrives, whether that action is Copy or Fill template.
+  const actions: TextAction[] = loading
+    ? [{ type: "copy" }]
+    : [
+        ...blocks.map(({ label, text }) => ({
+          type: "copy" as const,
+          label: blocks.length > 1 ? label : undefined,
+          value: text,
+        })),
+        ...templates.map(({ blockIndex: index }) => ({
+          type: "fill" as const,
+          blockIndex: index,
+          label: templateTitle(index),
+        })),
+      ];
   return (
     <div className="space-y-2">
-      {blocks.length === 0 && <p>No quick copy for this Content</p>}
-      {blocks.map(({ label, text }, position) => (
-        <CopyAction
+      {actions.length === 0 && <p>No quick copy for this Content</p>}
+      {actions.map((action, position) => (
+        <TextActionButton
           // eslint-disable-next-line react/no-array-index-key
           key={position}
-          label={label}
-          value={text}
-          multiple={blocks.length > 1}
+          action={action}
           onCopied={onCopied}
+          onFillTemplate={onFillTemplate}
         />
       ))}
       {loading && (

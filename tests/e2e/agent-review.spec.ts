@@ -61,7 +61,9 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   }
 
   await page.goto("/");
-  const review = page.getByRole("link", { name: /^Review [1-9]\d*$/u });
+  const review = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: /^Review [1-9]\d*$/u });
   await expect(review).toHaveAccessibleDescription("Unreviewed agent items");
   await review.click();
   await expect(

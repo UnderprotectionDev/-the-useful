@@ -1,6 +1,6 @@
 # Parametreli Şablonları Yeniden Kullanma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
@@ -54,4 +54,4 @@ Kullanıcı Reference örneğini Reusable Part şablonundan ayırır, prompt, br
 - Kaynak faz: [29-templates](../../workflow/29-templates/phase-context.md).
 - PRD izlenebilirliği: FR-21, FR-31, FR-34 · V-14, V-17, V-18. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [52 — Parametreli şablonu detail'de doldurup kopyalama](tickets/52-template-detail.md), [53 — Parametreli şablonu Palette içinde doldurma](tickets/53-template-palette.md).
-- Açık teknik kararlar: değişken ayrıştırma, kaçış, yinelenen değişken ve varsayılanı olmayan alan davranışı. Ortak TypeScript ayrıştırıcı ve Zod doğrulaması yaklaşımı kullanılır. PRD §17 ve TECH-STACK açık kararları esas alınır.
+- Teknik kararlar kapandı: değişken ayrıştırma, kaçış, yinelenen değişken ve varsayılanı olmayan alan davranışı TECH-STACK'teki Şablon sözleşmesinde tanımlıdır; ortak TypeScript ayrıştırıcı ve Zod doğrulaması kullanılır.

@@ -15,6 +15,7 @@ export { useInvalidateItemLifecycle } from "./hooks/use-invalidate-item-lifecycl
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
 export { quickCopyBlocks } from "./content/quick-copy";
+export { templateTitle } from "./content/templates";
 export { originalText, assetNodes } from "./content/serialization";
 export {
   copyOriginal,
@@ -23,3 +24,5 @@ export {
 export { InspectImage } from "./ui/components/content/inspect-image";
 
 export { contentExtensions } from "./content/extensions";
+/** @public */
+export { TemplateFillForm } from "./ui/forms/template-fill-form";

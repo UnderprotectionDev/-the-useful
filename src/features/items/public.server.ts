@@ -74,4 +74,10 @@ export {
 } from "./server/item-summary.server";
 
 export { contentDocument } from "./content/validation";
-export { assetReferences, originalText } from "./content/serialization";
+export {
+  assetReferences,
+  mapContentAssets,
+  originalText,
+} from "./content/serialization";
+export { readExportItems } from "./server/export-records.server";
+export { toMarkdown } from "./content/markdown";

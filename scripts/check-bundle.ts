@@ -30,7 +30,12 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes Collection tabs, pins, and the lazy Tiptap guidance editor.
 // Includes the Collection breadcrumb tree, Item modal, multi-select and dnd-kit drag to move.
 // Includes Item pins, the shared Item modal for Search and Inbox, and the Item page pager.
-const limit = 1112 * 1024;
+// Includes the shared template form in Item Detail and Command Palette.
+// Includes Settings and the shared original-download client helper.
+// Includes the Collection package dialog and its Switch.
+// Includes the Collection package params module shared with the server.
+// Combines the Collections shell work with main's templates, Settings and Collection package.
+const limit = 1120 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

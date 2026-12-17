@@ -61,6 +61,8 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   ├── server/
 │   │   │   ├── ui/
 │   │   │   │   └── components/
+│   │   │   ├── package-names.ts
+│   │   │   ├── params.ts
 │   │   │   ├── public.ts
 │   │   │   └── public.server.ts
 │   │   ├── inbox/
@@ -108,6 +110,8 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   ├── auth/
 │   │   │   ├── auth.server.ts
 │   │   │   └── client.ts
+│   │   ├── download.client.ts
+│   │   ├── download.ts
 │   │   └── orpc/
 │   │       ├── client.ts
 │   │       └── query.ts
@@ -128,6 +132,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   ├── assets.$assetId.ts
 │   │   │   ├── assets.upload.ts
 │   │   │   ├── auth.$.ts
+│   │   │   ├── collections.$collectionId.package.ts
 │   │   │   ├── export.ts
 │   │   │   ├── health.ts
 │   │   │   ├── mcp.ts
@@ -178,7 +183,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 - `public.ts` ve `public.server.ts`: yalnız başka feature veya ortak transport tarafından kullanılan açık arayüzler; client/server export'ları karıştırılmaz, ihtiyaç olmayan feature'a eklenmez. `procedures.server.ts`: feature'ın oRPC procedure'larını yalnız ortak transport'a açar; `public.server.ts` diğer feature'lar tarafından import edilirken procedure'ları da export etmek feature döngüsü oluşturuyorsa kullanılır. `schemas.ts` ve `params.ts` ortamdan bağımsızdır.
 - `items/content/`: Tiptap node/schema, ortak serialization ve içerik/renklendirme mantığı. `items/ui/components/content/` salt okunur Tiptap/TanStack Markdown görünümü; `editor/` Tiptap ve CodeMirror düzenleme yüzeyleri.
 - `items` kayıt, kaynak, etiket, ilişki ve durum işlemlerini; `collections` hiyerarşi (Space'ler dahil, [ADR-0001](docs/adr/0001-space-kok-koleksiyondur.md)) ve üyelikleri; `assets` ortak upload, dosya doğrulama ve görsel işleme işlemlerini yönetir. Inbox, Trash, Library ve Settings ilgili feature arayüzlerini kullanır; ortak kayıt mantığı kopyalanmaz.
-- `lib/auth/`: Better Auth yapılandırması ve web client; `lib/orpc/`: isomorphic RPC client ve Query yardımcıları. `server/access/`: owner/ajan erişim politikası. `server/mcp/` ve `server/orpc/`: transport kompozisyonu; feature'lar bu kompozisyon katmanına bağımlı olmaz.
+- `lib/auth/`: Better Auth yapılandırması ve web client; `lib/orpc/`: isomorphic RPC client ve Query yardımcıları; `lib/download*.ts`: feature'dan bağımsız tarayıcı dosya indirme yardımcısı. `server/access/`: owner/ajan erişim politikası. `server/mcp/` ve `server/orpc/`: transport kompozisyonu; feature'lar bu kompozisyon katmanına bağımlı olmaz.
 - `server/http/`: merkezi dış HTTP erişim politikası. `server/storage/`: private Cloudflare R2 (S3-compatible) object storage. `start.ts`: global request middleware; Pino/ALS context. `__root.tsx`: ortak uygulama shell ve CSS; `router.tsx`: SSR QueryClient entegrasyonu. Route'lar domain mantığı içermez.
 - `components/ui/` shadcn/Base UI primitive'leri, feature bağımlılığı yoktur. Shared layout feature internallerini import etmez. `@/` alias ve Oxlint sınır kuralları kullanılır.
 - Shared primitive story'leri ilgili bileşenin yanında `src/components/ui/*.stories.tsx`; live token MDX ve örnekleri `.storybook/foundations/`. Feature story gerekirse feature-local; workshop app import graph ve Tailwind scan dışında.

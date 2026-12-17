@@ -192,7 +192,9 @@ const detailPreview = (
     },
     preview: {
       id: item.id,
-      excerpt: item.content.doc.content.map(originalText).join("\n"),
+      excerpt: item.content.doc.content
+        .map((node) => originalText(node))
+        .join("\n"),
       code: null,
       filename: null,
       language: null,

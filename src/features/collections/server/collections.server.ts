@@ -14,6 +14,7 @@ import {
   deleteCollectionConsequences,
   deleteCollectionInput,
   moveCollectionInput,
+  packageSummary,
   membershipInput,
   renameCollectionInput,
 } from "@/features/collections/schemas";
@@ -51,7 +52,7 @@ import {
   collectionFields,
   requireCollection,
 } from "./collection-lookup.server";
-import { descendants } from "./descendants.server";
+import { descendants, subtreeItems } from "./descendants.server";
 import { addMemberships, removeMembership } from "./memberships.server";
 
 const withInitializedHierarchy = async <T>(
@@ -136,6 +137,27 @@ const updateCollection = async (
 
 export const collections = {
   ...collectionItems,
+  // Counts distinct Items a Collection package contains; Trash is never packaged.
+  packageSummary: ownerProcedure
+    .input(z.object({ id: collectionId }))
+    .output(packageSummary)
+    .handler(async ({ context, input }) => {
+      const ownerId = context.owner.id;
+      const result = await database()
+        .execute(sql`${subtreeItems(ownerId, input.id)}
+        SELECT
+          EXISTS (SELECT 1 FROM descendants) AS "found",
+          count(*) FILTER (WHERE lifecycle = 'active')::int AS "activeItemCount",
+          count(*) FILTER (WHERE lifecycle = 'archived')::int AS "archivedItemCount"
+        FROM subtree_items`);
+      const { found, ...summary } = packageSummary
+        .extend({ found: z.boolean() })
+        .parse(result[0]);
+      if (!found) {
+        throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+      }
+      return summary;
+    }),
   deleteImpact: ownerProcedure
     .input(z.object({ id: collectionId }))
     .output(deleteCollectionConsequences)

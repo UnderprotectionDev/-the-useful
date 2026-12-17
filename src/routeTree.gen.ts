@@ -18,8 +18,10 @@ import { Route as OwnerAllItemsRouteImport } from './routes/_owner/all-items'
 import { Route as OwnerArchiveRouteImport } from './routes/_owner/archive'
 import { Route as OwnerInboxRouteImport } from './routes/_owner/inbox'
 import { Route as OwnerSearchRouteImport } from './routes/_owner/search'
+import { Route as OwnerSettingsRouteImport } from './routes/_owner/settings'
 import { Route as OwnerTrashRouteImport } from './routes/_owner/trash'
 import { Route as OwnerUnreviewedAgentItemsRouteImport } from './routes/_owner/unreviewed-agent-items'
+import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as OwnerCollectionsCollectionIdRouteImport } from './routes/_owner/collections.$collectionId'
@@ -29,6 +31,7 @@ import { Route as ApiAgentUploadsRouteImport } from './routes/api/agent.uploads'
 import { Route as ApiAssetsAssetIdRouteImport } from './routes/api/assets.$assetId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc.$'
+import { Route as ApiCollectionsCollectionIdPackageRouteImport } from './routes/api/collections.$collectionId.package'
 import { Route as ApiItemsItemIdPackageRouteImport } from './routes/api/items.$itemId.package'
 import { Route as ApiAgentItemsItemIdAssetsAssetIdRouteImport } from './routes/api/agent.items.$itemId.assets.$assetId'
 
@@ -76,6 +79,11 @@ const OwnerSearchRoute = OwnerSearchRouteImport.update({
   path: '/search',
   getParentRoute: () => OwnerRouteRoute,
 } as any)
+const OwnerSettingsRoute = OwnerSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => OwnerRouteRoute,
+} as any)
 const OwnerTrashRoute = OwnerTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -87,6 +95,11 @@ const OwnerUnreviewedAgentItemsRoute =
     path: '/unreviewed-agent-items',
     getParentRoute: () => OwnerRouteRoute,
   } as any)
+const ApiExportRoute = ApiExportRouteImport.update({
+  id: '/api/export',
+  path: '/api/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -133,6 +146,12 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCollectionsCollectionIdPackageRoute =
+  ApiCollectionsCollectionIdPackageRouteImport.update({
+    id: '/api/collections/$collectionId/package',
+    path: '/api/collections/$collectionId/package',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiItemsItemIdPackageRoute = ApiItemsItemIdPackageRouteImport.update({
   id: '/api/items/$itemId/package',
   path: '/api/items/$itemId/package',
@@ -154,8 +173,10 @@ export interface FileRoutesByFullPath {
   '/archive': typeof OwnerArchiveRoute
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
+  '/settings': typeof OwnerSettingsRoute
   '/trash': typeof OwnerTrashRoute
   '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/collections/$collectionId': typeof OwnerCollectionsCollectionIdRoute
@@ -165,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -176,8 +198,10 @@ export interface FileRoutesByTo {
   '/archive': typeof OwnerArchiveRoute
   '/inbox': typeof OwnerInboxRoute
   '/search': typeof OwnerSearchRoute
+  '/settings': typeof OwnerSettingsRoute
   '/trash': typeof OwnerTrashRoute
   '/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/': typeof OwnerIndexRoute
@@ -188,6 +212,7 @@ export interface FileRoutesByTo {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -201,8 +226,10 @@ export interface FileRoutesById {
   '/_owner/archive': typeof OwnerArchiveRoute
   '/_owner/inbox': typeof OwnerInboxRoute
   '/_owner/search': typeof OwnerSearchRoute
+  '/_owner/settings': typeof OwnerSettingsRoute
   '/_owner/trash': typeof OwnerTrashRoute
   '/_owner/unreviewed-agent-items': typeof OwnerUnreviewedAgentItemsRoute
+  '/api/export': typeof ApiExportRoute
   '/api/health': typeof ApiHealthRoute
   '/api/mcp': typeof ApiMcpRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -213,6 +240,7 @@ export interface FileRoutesById {
   '/api/assets/$assetId': typeof ApiAssetsAssetIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/collections/$collectionId/package': typeof ApiCollectionsCollectionIdPackageRoute
   '/api/items/$itemId/package': typeof ApiItemsItemIdPackageRoute
   '/api/agent/items/$itemId/assets/$assetId': typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -227,8 +255,10 @@ export interface FileRouteTypes {
     | '/archive'
     | '/inbox'
     | '/search'
+    | '/settings'
     | '/trash'
     | '/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/collections/$collectionId'
@@ -238,6 +268,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesByTo: FileRoutesByTo
@@ -249,8 +280,10 @@ export interface FileRouteTypes {
     | '/archive'
     | '/inbox'
     | '/search'
+    | '/settings'
     | '/trash'
     | '/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/'
@@ -261,6 +294,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   id:
@@ -273,8 +307,10 @@ export interface FileRouteTypes {
     | '/_owner/archive'
     | '/_owner/inbox'
     | '/_owner/search'
+    | '/_owner/settings'
     | '/_owner/trash'
     | '/_owner/unreviewed-agent-items'
+    | '/api/export'
     | '/api/health'
     | '/api/mcp'
     | '/_owner/'
@@ -285,6 +321,7 @@ export interface FileRouteTypes {
     | '/api/assets/$assetId'
     | '/api/auth/$'
     | '/api/rpc/$'
+    | '/api/collections/$collectionId/package'
     | '/api/items/$itemId/package'
     | '/api/agent/items/$itemId/assets/$assetId'
   fileRoutesById: FileRoutesById
@@ -293,12 +330,14 @@ export interface RootRouteChildren {
   OwnerRouteRoute: typeof OwnerRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   StatusRoute: typeof StatusRoute
+  ApiExportRoute: typeof ApiExportRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiAgentUploadsRoute: typeof ApiAgentUploadsRoute
   ApiAssetsAssetIdRoute: typeof ApiAssetsAssetIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiCollectionsCollectionIdPackageRoute: typeof ApiCollectionsCollectionIdPackageRoute
   ApiItemsItemIdPackageRoute: typeof ApiItemsItemIdPackageRoute
   ApiAgentItemsItemIdAssetsAssetIdRoute: typeof ApiAgentItemsItemIdAssetsAssetIdRoute
 }
@@ -368,6 +407,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSearchRouteImport
       parentRoute: typeof OwnerRouteRoute
     }
+    '/_owner/settings': {
+      id: '/_owner/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof OwnerSettingsRouteImport
+      parentRoute: typeof OwnerRouteRoute
+    }
     '/_owner/trash': {
       id: '/_owner/trash'
       path: '/trash'
@@ -381,6 +427,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unreviewed-agent-items'
       preLoaderRoute: typeof OwnerUnreviewedAgentItemsRouteImport
       parentRoute: typeof OwnerRouteRoute
+    }
+    '/api/export': {
+      id: '/api/export'
+      path: '/api/export'
+      fullPath: '/api/export'
+      preLoaderRoute: typeof ApiExportRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/health': {
       id: '/api/health'
@@ -445,6 +498,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/collections/$collectionId/package': {
+      id: '/api/collections/$collectionId/package'
+      path: '/api/collections/$collectionId/package'
+      fullPath: '/api/collections/$collectionId/package'
+      preLoaderRoute: typeof ApiCollectionsCollectionIdPackageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/items/$itemId/package': {
       id: '/api/items/$itemId/package'
       path: '/api/items/$itemId/package'
@@ -468,6 +528,7 @@ interface OwnerRouteRouteChildren {
   OwnerArchiveRoute: typeof OwnerArchiveRoute
   OwnerInboxRoute: typeof OwnerInboxRoute
   OwnerSearchRoute: typeof OwnerSearchRoute
+  OwnerSettingsRoute: typeof OwnerSettingsRoute
   OwnerTrashRoute: typeof OwnerTrashRoute
   OwnerUnreviewedAgentItemsRoute: typeof OwnerUnreviewedAgentItemsRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
@@ -482,6 +543,7 @@ const OwnerRouteRouteChildren: OwnerRouteRouteChildren = {
   OwnerArchiveRoute: OwnerArchiveRoute,
   OwnerInboxRoute: OwnerInboxRoute,
   OwnerSearchRoute: OwnerSearchRoute,
+  OwnerSettingsRoute: OwnerSettingsRoute,
   OwnerTrashRoute: OwnerTrashRoute,
   OwnerUnreviewedAgentItemsRoute: OwnerUnreviewedAgentItemsRoute,
   OwnerIndexRoute: OwnerIndexRoute,
@@ -498,12 +560,15 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRouteRoute: OwnerRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   StatusRoute: StatusRoute,
+  ApiExportRoute: ApiExportRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiAgentUploadsRoute: ApiAgentUploadsRoute,
   ApiAssetsAssetIdRoute: ApiAssetsAssetIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiCollectionsCollectionIdPackageRoute:
+    ApiCollectionsCollectionIdPackageRoute,
   ApiItemsItemIdPackageRoute: ApiItemsItemIdPackageRoute,
   ApiAgentItemsItemIdAssetsAssetIdRoute: ApiAgentItemsItemIdAssetsAssetIdRoute,
 }

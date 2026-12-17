@@ -11,6 +11,7 @@ import {
   LogOut,
   Plug,
   Search,
+  Settings,
   Sparkle,
   Trash2,
   UserRound,
@@ -162,6 +163,10 @@ const AccountMenu = ({
               {connections.length} active
             </span>
           )}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/settings" />}>
+          <Settings aria-hidden="true" />
+          Settings
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
