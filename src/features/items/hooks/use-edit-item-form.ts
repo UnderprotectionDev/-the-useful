@@ -8,12 +8,21 @@ import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 
 import { membershipQueryKeys } from "@/features/collections/public";
-import type { AssetAttributes } from "@/features/items/content/schema";
+import type {
+  AssetAttributes,
+  ContentDocument,
+} from "@/features/items/content/schema";
 import {
   assetReferences,
   mapContentAssets,
 } from "@/features/items/content/serialization";
-import { editDocument, updateItemInput } from "@/features/items/schemas";
+import { sameContent } from "@/features/items/content/validation";
+import {
+  editDocument,
+  sourceInput,
+  updateItemInput,
+  webUrl,
+} from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -38,40 +47,105 @@ const defaults = (detail: ItemDetail) => ({
   })),
 });
 type Draft = ReturnType<typeof defaults>;
+type SourceDraft = Draft["sources"][number];
+
+// The fields a revision conflict compares, with their labels on the page.
+export const conflictFieldLabels = {
+  title: "Title",
+  description: "Description",
+  itemType: "Item type",
+  stance: "Stance",
+  notes: "Your note",
+  tags: "Tags",
+  usage: "Usage",
+  scope: "Scope",
+  compatibility: "Compatibility",
+  sources: "Source",
+  content: "Content",
+} as const;
+export type ConflictField = keyof typeof conflictFieldLabels;
+type MetadataField = Exclude<ConflictField, "content">;
+const metadataFields = Object.keys(conflictFieldLabels).filter(
+  (field): field is MetadataField => field !== "content"
+);
+
+const sourceValue = ({ draftId: _draftId, ...source }: SourceDraft) => source;
+// Source draft IDs are local list keys, not values.
+const comparable = (draft: Draft, field: MetadataField): unknown =>
+  field === "sources" ? draft.sources.map(sourceValue) : draft[field];
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
+const sameField = (a: Draft, b: Draft, field: MetadataField) =>
+  same(comparable(a, field), comparable(b, field));
+
+// A Source is saved only when every Source is valid; an invalid one stays a
+// draft without holding back the other fields.
+export const sourcesValid = (sources: SourceDraft[]) =>
+  sources.every((source) => sourceInput.safeParse(sourceValue(source)).success);
+export const invalidSourceUrl = (source: SourceDraft) =>
+  source.url !== undefined && !webUrl.safeParse(source.url).success;
+
 const changed = <T>(next: T, previous: T) =>
   next === previous ? undefined : next;
 const changedOptional = (next: string, previous: string) =>
   next === previous ? undefined : next || null;
-const patch = (value: Draft, old: Draft) => ({
-  title: changed(value.title, old.title),
-  description: changedOptional(value.description, old.description),
-  itemType: changed(value.itemType, old.itemType),
-  stance: changed(value.stance, old.stance),
-  notes: changed(value.notes, old.notes),
-  tags: changed(value.tags, old.tags)?.split(","),
-  usage: changedOptional(value.usage, old.usage),
-  scope: changedOptional(value.scope, old.scope),
-  compatibility: changedOptional(value.compatibility, old.compatibility),
-  sources: same(value.sources, old.sources)
-    ? undefined
-    : value.sources.map(({ draftId: _draftId, ...source }) => source),
-});
+const patch = (
+  value: Draft,
+  old: Draft,
+  held: ReadonlySet<ConflictField> = new Set()
+) => {
+  const fields = {
+    title: changed(value.title, old.title),
+    description: changedOptional(value.description, old.description),
+    itemType: changed(value.itemType, old.itemType),
+    stance: changed(value.stance, old.stance),
+    notes: changed(value.notes, old.notes),
+    tags: changed(value.tags, old.tags)?.split(","),
+    usage: changedOptional(value.usage, old.usage),
+    scope: changedOptional(value.scope, old.scope),
+    compatibility: changedOptional(value.compatibility, old.compatibility),
+    sources: sameField(value, old, "sources")
+      ? undefined
+      : value.sources.map(sourceValue),
+  };
+  for (const field of held) {
+    if (field !== "content") {
+      fields[field] = undefined;
+    }
+  }
+  return fields;
+};
 
-const metadataChanged = (value: Draft, old: Draft) =>
-  Object.values(patch(value, old)).some((field) => field !== undefined);
+const metadataChanged = (
+  value: Draft,
+  old: Draft,
+  held?: ReadonlySet<ConflictField>
+) =>
+  Object.values(patch(value, old, held)).some((field) => field !== undefined);
+
+const isConflict = (error: unknown) =>
+  error instanceof ORPCError && error.code === "CONFLICT";
+
+export interface RevisionConflict {
+  fields: ConflictField[];
+  latest: ItemDetail;
+  latestDraft: Draft;
+}
 
 export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
-  // oxlint-disable-next-line react/hook-use-state -- Immutable edit-session snapshot; refetches must not reset the form or editor.
-  const [{ initial, initialContent }, _setSession] = useState(() => ({
+  // Refetches must not reset the form or editor. Only resolving a revision
+  // conflict with the latest Content replaces the editor session.
+  const [session, setSession] = useState(() => ({
     initial: defaults(detail),
     initialContent: { document: detail.content, files: [] },
+    editorKey: 0,
   }));
+  const { initial, initialContent, editorKey } = session;
   const acknowledged = useRef({
     metadata: initial,
     revision: detail.revision,
     generation: 0,
+    content: detail.content,
   });
   const generation = useRef(0);
   const editor = useRef<SharedEditorHandle>(null);
@@ -81,6 +155,9 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   const uploaded = useRef(
     new Map<string, { file: File; attrs: AssetAttributes }>()
   );
+  // Fields changed both here and in a newer revision wait for a decision.
+  const [conflict, setConflict] = useState<RevisionConflict | null>(null);
+  const held = useRef<ReadonlySet<ConflictField>>(new Set());
   const client = useQueryClient();
   const queryKeys = [...membershipQueryKeys(), rpcQuery.items.archived.key()];
   const mutation = useMutation(
@@ -128,7 +205,10 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     }
   };
   const snapshot = (): z.input<typeof editDocument> | null => {
-    if (generation.current === acknowledged.current.generation) {
+    if (
+      generation.current === acknowledged.current.generation ||
+      held.current.has("content")
+    ) {
       return null;
     }
     const parsed = editDocument.parse(editor.current?.snapshot());
@@ -171,14 +251,128 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       files: [...toUpload].map(([assetId, file]) => ({ assetId, file })),
     };
   };
+  const heldFor = (value: Draft) =>
+    sourcesValid(value.sources)
+      ? held.current
+      : new Set<ConflictField>([...held.current, "sources"]);
   const inputFor = (value: Draft) =>
     updateItemInput.parse({
       id: detail.id,
       revision: acknowledged.current.revision,
-      ...patch(value, acknowledged.current.metadata),
+      ...patch(value, acknowledged.current.metadata, heldFor(value)),
       preserveVerification: value.preserveVerification,
       content: snapshot() ?? undefined,
     });
+  const replaceContent = (document: ContentDocument) => {
+    fileEdits.current.clear();
+    uploaded.current.clear();
+    setSession((previous) => ({
+      ...previous,
+      initialContent: { document, files: [] },
+      editorKey: previous.editorKey + 1,
+    }));
+  };
+  // Three-way merge onto the newest revision: fields changed only there are
+  // taken, fields changed only here stay, and fields changed differently in
+  // both are held for a decision.
+  const rebase = async () => {
+    const latest = await client.query({
+      ...rpcQuery.items.detail.queryOptions({ input: { id: detail.id } }),
+      staleTime: 0,
+    });
+    const base = acknowledged.current.metadata;
+    const latestDraft = defaults(latest);
+    const fields = new Set(held.current);
+    const nextBase = { ...base };
+    for (const field of metadataFields) {
+      if (!sameField(latestDraft, base, field)) {
+        Object.assign(nextBase, { [field]: latestDraft[field] });
+        const mine = form.state.values;
+        if (sameField(mine, base, field)) {
+          form.setFieldValue(field, latestDraft[field], {
+            dontRunListeners: true,
+          });
+        } else if (!sameField(mine, latestDraft, field)) {
+          fields.add(field);
+        }
+      }
+    }
+    let { generation: savedGeneration } = acknowledged.current;
+    if (!sameContent(latest.content, acknowledged.current.content)) {
+      if (generation.current === savedGeneration) {
+        replaceContent(latest.content);
+        generation.current += 1;
+        savedGeneration = generation.current;
+      } else {
+        fields.add("content");
+      }
+    }
+    acknowledged.current = {
+      metadata: nextBase,
+      revision: latest.revision,
+      generation: savedGeneration,
+      content: latest.content,
+    };
+    held.current = fields;
+    mutation.reset();
+    setConflict(
+      fields.size === 0 ? null : { fields: [...fields], latest, latestDraft }
+    );
+  };
+  const submit = async (retry: boolean): Promise<void> => {
+    const value = form.state.values;
+    const savedGeneration = generation.current;
+    const holding = heldFor(value);
+    const input = inputFor(value);
+    if (
+      !metadataChanged(value, acknowledged.current.metadata, holding) &&
+      input.content === undefined
+    ) {
+      return;
+    }
+    let saved;
+    try {
+      saved = await mutation.mutateAsync(input);
+    } catch (error) {
+      if (retry && isConflict(error)) {
+        await rebase();
+        await submit(false);
+        return;
+      }
+      throw error;
+    }
+    for (const { draftId, assetId } of saved.replacements) {
+      const file = input.content?.files.find(
+        (entry) => entry.assetId === draftId
+      )?.file;
+      const attrs =
+        saved.content &&
+        assetReferences(saved.content).find(
+          (entry) => entry.assetId === assetId
+        );
+      if (file && attrs) {
+        uploaded.current.set(draftId, { file, attrs });
+      }
+    }
+    // Held fields keep their acknowledged value: they were not sent.
+    const metadata = { ...value };
+    for (const field of holding) {
+      if (field !== "content") {
+        Object.assign(metadata, {
+          [field]: acknowledged.current.metadata[field],
+        });
+      }
+    }
+    acknowledged.current = {
+      metadata,
+      revision: saved.revision,
+      generation:
+        input.content === undefined
+          ? acknowledged.current.generation
+          : savedGeneration,
+      content: saved.content ?? acknowledged.current.content,
+    };
+  };
   const form = useForm({
     defaultValues: initial,
     validators: {
@@ -187,8 +381,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         try {
           inputFor(value);
         } catch {
-          message =
-            "Check the title, Source information and Content before saving.";
+          message = "Check the title and Content before saving.";
         }
         return message;
       },
@@ -204,33 +397,8 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         });
       },
     },
-    onSubmit: async ({ value, formApi, meta }) => {
-      const savedGeneration = generation.current;
-      const input = inputFor(value);
-      if (
-        metadataChanged(value, acknowledged.current.metadata) ||
-        input.content !== undefined
-      ) {
-        const saved = await mutation.mutateAsync(input);
-        for (const { draftId, assetId } of saved.replacements) {
-          const file = input.content?.files.find(
-            (entry) => entry.assetId === draftId
-          )?.file;
-          const attrs =
-            saved.content &&
-            assetReferences(saved.content).find(
-              (entry) => entry.assetId === assetId
-            );
-          if (file && attrs) {
-            uploaded.current.set(draftId, { file, attrs });
-          }
-        }
-        acknowledged.current = {
-          metadata: value,
-          revision: saved.revision,
-          generation: savedGeneration,
-        };
-      }
+    onSubmit: async ({ formApi, meta }) => {
+      await submit(true);
       if (
         meta.close &&
         !metadataChanged(formApi.state.values, acknowledged.current.metadata) &&
@@ -264,8 +432,6 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     shouldBlockFn: () => unsaved() || queue.state.hasWork,
     enableBeforeUnload: () => unsaved() || queue.state.hasWork,
   });
-  const conflict =
-    mutation.error instanceof ORPCError && mutation.error.code === "CONFLICT";
   const save = (close: boolean) => {
     debounce.cancel();
     queue.clear();
@@ -273,6 +439,27 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       await form.handleSubmit({ close });
     });
     queue.start();
+  };
+  const resolve = (choice: "mine" | "latest") => {
+    if (conflict === null) {
+      return;
+    }
+    if (choice === "latest") {
+      for (const field of conflict.fields) {
+        if (field === "content") {
+          replaceContent(conflict.latest.content);
+          generation.current += 1;
+          acknowledged.current.generation = generation.current;
+        } else {
+          form.setFieldValue(field, conflict.latestDraft[field], {
+            dontRunListeners: true,
+          });
+        }
+      }
+    }
+    held.current = new Set();
+    setConflict(null);
+    save(false);
   };
   const discard = async () => {
     await client.invalidateQueries({
@@ -284,10 +471,18 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     form,
     editor,
     initialContent,
+    editorKey,
     busy,
     conflict,
+    staleConflict: conflict === null && isConflict(mutation.error),
     failed: mutation.isError,
     save,
+    keepMine: () => {
+      resolve("mine");
+    },
+    takeLatest: () => {
+      resolve("latest");
+    },
     discard,
     blocker,
     contentChanged,

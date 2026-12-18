@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
+import { inspector, openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 test("reviewing an Agent Item in the web app permanently closes Agent edits", async ({
@@ -70,19 +71,31 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
           has: page.getByRole("button", { name: `Download ${filename}` }),
         })
     ).toBeVisible();
-    await page.getByRole("button", { name: "Mark as reviewed" }).click();
-    const raw = page.getByRole("button", { name: "Mark as raw" });
-    await expect(raw).toBeVisible();
-    await page.getByRole("button", { name: "Other properties" }).click();
+    // Reviewing in the web app protects the Item from further Agent edits.
+    const origin = inspector(page).getByRole("region", {
+      name: "Origin",
+      exact: true,
+    });
+    await expect(origin).toContainText(/\btag recipe-revision\b/u);
     await expect(
-      page.getByText("recipe-revision · Web Revision Agent (Agent)", {
-        exact: true,
-      })
+      inspector(page)
+        .getByRole("region", { name: "Tags", exact: true })
+        .getByText("recipe-revision", { exact: true })
     ).toBeVisible();
+    await expect(origin).not.toContainText("Protected from agent edits");
+    await openInspectorTab(page, "Organize");
+    const maturity = page.getByRole("region", { name: "Maturity" });
+    const reviewed = maturity.getByRole("radio", {
+      name: "Reviewed",
+      exact: true,
+    });
+    const raw = maturity.getByRole("radio", { name: "Raw", exact: true });
+    await reviewed.click();
+    await expect(reviewed).toBeChecked();
     await raw.click();
-    await expect(
-      page.getByRole("button", { name: "Mark as reviewed" })
-    ).toBeVisible();
+    await expect(raw).toBeChecked();
+    await openInspectorTab(page, "Details");
+    await expect(origin).toContainText("Protected from agent edits");
     const locked = await agent.callTool({
       name: "revise_item",
       arguments: { id, revision: 3, title: "Rejected rewrite" },
@@ -96,11 +109,12 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
     ]);
     await page.reload();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await openInspectorTab(page, "Organize");
     await expect(
       page
         .getByRole("region", { name: "Maturity" })
-        .getByText("Raw", { exact: true })
-    ).toBeVisible();
+        .getByRole("radio", { name: "Raw", exact: true })
+    ).toBeChecked();
   } finally {
     await agent.close();
   }

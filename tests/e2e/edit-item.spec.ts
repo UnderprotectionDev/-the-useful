@@ -6,6 +6,12 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import {
+  archiveItem,
+  editItem,
+  inspector,
+  openInspectorTab,
+} from "./fixtures/item-page";
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(
@@ -51,18 +57,23 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${original}` }).click();
   await page.getByRole("button", { name: "Close toast" }).click();
-  await page.getByRole("button", { name: "Other properties" }).click();
-  const updated = page
-    .getByText("Updated", { exact: true })
+  // History shows the Item's Revision; each autosave publishes a new one.
+  await openInspectorTab(page, "History");
+  const revision = inspector(page)
+    .getByRole("region", { name: "Timeline", exact: true })
+    .getByText("Revision", { exact: true })
     .locator("..")
-    .locator("time");
-  await expect(updated).toBeVisible();
-  const updatedBefore = await updated.textContent();
-  if (updatedBefore === null) {
-    throw new Error("Missing Updated timestamp");
+    .locator("dd");
+  await expect(revision).toBeVisible();
+  const revisionBefore = await revision.textContent();
+  if (revisionBefore === null) {
+    throw new Error("Missing Revision");
   }
-  await page.getByRole("button", { name: "Edit Item", exact: true }).focus();
-  await page.keyboard.press("Enter");
+  await page
+    .getByRole("radiogroup", { name: "Item mode" })
+    .getByRole("radio", { name: "Preview", exact: true })
+    .focus();
+  await page.keyboard.press("ArrowRight");
   await page.getByLabel("Title", { exact: true }).fill(`${original} updated`);
   await expect(
     page.getByRole("textbox", { name: "Content", exact: true })
@@ -73,12 +84,19 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
     .getByLabel("Description", { exact: true })
     .fill("Edited description");
   await page.getByLabel("Item type", { exact: true }).selectOption("Recipe");
-  await page.getByLabel("Notes", { exact: true }).fill("Edited notes");
+  await page.getByLabel("Your note", { exact: true }).fill("Edited notes");
   await page.getByLabel("Usage", { exact: true }).fill("New usage");
   await page.getByLabel("Scope", { exact: true }).fill("New scope");
   await page.getByLabel("Compatibility", { exact: true }).fill("Bun");
-  await page.getByLabel("Tags", { exact: true }).fill("example, updated");
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("example");
+  await tags.press("Enter");
+  await tags.fill("updated");
+  await tags.press("Enter");
   await page.getByRole("button", { name: "Add Source", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Project, commit and document" })
+    .click();
   await page.getByLabel("Project 1").fill("Edited project");
   const editor = page.getByRole("textbox", { name: "Content", exact: true });
   await editor.press("ControlOrMeta+a");
@@ -92,10 +110,13 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   await expect(
     page.getByRole("region", { name: "Content", exact: true }).locator("strong")
   ).toHaveText(`${original} revised`);
-  await expect(page.getByText("Recipe", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Other properties" }).click();
-  await expect(updated).toHaveText(/\d{1,2}:\d{2}:\d{2}\.\d{3} [AP]M UTC/u);
-  await expect(updated).not.toHaveText(updatedBefore);
+  await expect(
+    page
+      .getByRole("list", { name: "Item status" })
+      .getByText("Recipe", { exact: true })
+  ).toBeVisible();
+  await expect(revision).not.toHaveText(revisionBefore);
+  await openInspectorTab(page, "Details");
   await Promise.all(
     [
       "Edited project",
@@ -103,9 +124,12 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
       "New usage",
       "New scope",
       "Bun",
-      "example, updated",
+      "example",
+      "updated",
     ].map(async (value) => {
-      await expect(page.getByText(value, { exact: true })).toBeVisible();
+      await expect(
+        inspector(page).getByText(value, { exact: true })
+      ).toBeVisible();
     })
   );
   await page.reload();
@@ -122,6 +146,10 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
 }) => {
   const reference = `Stance Reference ${crypto.randomUUID()}`;
   const principle = `Stance Principle ${crypto.randomUUID()}`;
+  // The Stance card on the Organize tab; Scope is listed under "Use it".
+  const assessment = page.getByRole("region", { name: "Stance", exact: true });
+  const useIt = page.getByRole("region", { name: "Use it", exact: true });
+  const status = page.getByRole("list", { name: "Item status" });
   const captureItem = async (title: string, type: string) => {
     await page
       .getByRole("navigation", { name: "Library navigation" })
@@ -145,10 +173,7 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
     await capture.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: `Open Item: ${title}` }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    const assessment = page.getByRole("region", {
-      name: "Stance",
-      exact: true,
-    });
+    await openInspectorTab(page, "Organize");
     await expect(
       assessment.getByRole("heading", { name: "Stance" })
     ).toBeVisible();
@@ -156,8 +181,11 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
   };
   await captureItem(reference, "Reference");
   const referenceUrl = page.url();
-  await page.getByRole("button", { name: "Edit Item", exact: true }).focus();
-  await page.keyboard.press("Enter");
+  await page
+    .getByRole("radiogroup", { name: "Item mode" })
+    .getByRole("radio", { name: "Preview", exact: true })
+    .focus();
+  await page.keyboard.press("ArrowRight");
   const stance = page.getByLabel("Stance", { exact: true });
   await expect(stance).toHaveValue("unspecified");
   await expect(stance.locator("option")).toHaveText([
@@ -176,33 +204,29 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
   await expect(done).toBeEnabled();
   await done.focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Stance", exact: true })
-  ).toContainText("Avoid");
-  await expect(page.getByText("Reference", { exact: true })).toBeVisible();
+  await expect(assessment).toContainText("Avoid");
+  await expect(status.getByText("Reference", { exact: true })).toBeVisible();
 
   await captureItem(principle, "Principle");
   const principleUrl = page.url();
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await editItem(page);
   await stance.selectOption("rule");
   await page
     .getByLabel("Scope", { exact: true })
     .fill("Keyboard-operated desktop navigation");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  const assessment = page.getByRole("region", { name: "Stance", exact: true });
   await expect(assessment).toContainText("Rule");
-  await expect(assessment).toContainText(
-    "Keyboard-operated desktop navigation"
-  );
-  await expect(page.getByText("Principle", { exact: true })).toBeVisible();
+  await expect(status.getByText("Principle", { exact: true })).toBeVisible();
+  await openInspectorTab(page, "Details");
+  await expect(useIt).toContainText("Keyboard-operated desktop navigation");
 
   await page.goto(referenceUrl);
+  await openInspectorTab(page, "Organize");
   await expect(assessment).toContainText("Avoid");
   await page.goto(principleUrl);
+  await expect(useIt).toContainText("Keyboard-operated desktop navigation");
+  await openInspectorTab(page, "Organize");
   await expect(assessment).toContainText("Rule");
-  await expect(assessment).toContainText(
-    "Keyboard-operated desktop navigation"
-  );
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 });
@@ -223,27 +247,33 @@ test("owner marks an Item Reviewed and Raw again with the keyboard", async ({
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
 
+  await openInspectorTab(page, "Organize");
   const maturity = page.getByRole("region", { name: "Maturity", exact: true });
-  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
-  const markReviewed = maturity.getByRole("button", {
-    name: "Mark as reviewed",
+  const raw = maturity.getByRole("radio", { name: "Raw", exact: true });
+  const reviewed = maturity.getByRole("radio", {
+    name: "Reviewed",
+    exact: true,
   });
-  await expect(markReviewed).toBeEnabled();
-  await markReviewed.focus();
-  await page.keyboard.press("Enter");
-  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  await expect(raw).toBeChecked();
+  await expect(raw).toBeEnabled();
+  await raw.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(reviewed).toBeChecked();
+  await expect(reviewed).toBeEnabled();
   await page.reload();
-  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+  await openInspectorTab(page, "Organize");
+  await expect(reviewed).toBeChecked();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
-  const markRaw = maturity.getByRole("button", { name: "Mark as raw" });
-  await expect(markRaw).toBeEnabled();
-  await markRaw.focus();
-  await page.keyboard.press("Space");
-  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await expect(reviewed).toBeEnabled();
+  await reviewed.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(raw).toBeChecked();
+  await expect(raw).toBeEnabled();
   await page.reload();
-  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await openInspectorTab(page, "Organize");
+  await expect(raw).toBeChecked();
   await expect(
     page.getByRole("region", { name: "Content", exact: true })
   ).toContainText("Review this example.");
@@ -264,11 +294,16 @@ test("owner records and reviews technical Validity evidence", async ({
   await capture.getByLabel("Title", { exact: true }).fill(title);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
+  await openInspectorTab(page, "Organize");
+  // The Validity card opens Change Validity; its evidence is listed under
+  // "Verified against" and earlier evidence on the History tab.
   const validity = page.getByRole("region", { name: "Validity", exact: true });
-  await expect(
-    validity.getByText("Unspecified", { exact: true })
-  ).toBeVisible();
-  const edit = validity.getByRole("button", { name: "Change Validity" });
+  const evidence = page.getByRole("region", {
+    name: "Verified against",
+    exact: true,
+  });
+  const edit = validity.getByRole("button", { name: /^Validity: /u });
+  await expect(edit).toHaveAccessibleName("Validity: Unspecified");
   await expect(edit).toBeEnabled();
   await edit.focus();
   await page.keyboard.press("Enter");
@@ -286,9 +321,7 @@ test("owner records and reviews technical Validity evidence", async ({
   await selector.selectOption("needs-reverification");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(
-    validity.getByText("Needs reverification", { exact: true })
-  ).toBeVisible();
+  await expect(edit).toHaveAccessibleName("Validity: Needs reverification");
   await edit.click();
   await selector.selectOption("verified");
   await dialog
@@ -308,26 +341,26 @@ test("owner records and reviews technical Validity evidence", async ({
   expect(dialogAccessibility.violations).toEqual([]);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(edit).toHaveAccessibleName("Validity: Verified");
   await page.reload();
+  await openInspectorTab(page, "Organize");
+  await expect(edit).toHaveAccessibleName("Validity: Verified");
   await Promise.all(
     [
-      "Verified",
       "Desktop browsers",
       "2.4",
       "Keyboard navigation enabled",
-      "2026-12-09",
+      "9 Dec 2026 · by you",
       "Checked the example.",
-      "User",
     ].map(async (value) => {
-      await expect(validity.getByText(value, { exact: true })).toBeVisible();
+      await expect(evidence.getByText(value, { exact: true })).toBeVisible();
     })
   );
   await expect(
     page
       .getByRole("region", { name: "Maturity" })
-      .getByText("Raw", { exact: true })
-  ).toBeVisible();
+      .getByRole("radio", { name: "Raw", exact: true })
+  ).toBeChecked();
   const detailAccessibility = await new AxeBuilder({ page }).analyze();
   expect(detailAccessibility.violations).toEqual([]);
   await edit.click();
@@ -335,16 +368,19 @@ test("owner records and reviews technical Validity evidence", async ({
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openInspectorTab(page, "History");
   await expect(
-    validity.getByRole("region", { name: "Verification history" })
-  ).toHaveCount(0);
+    page.getByRole("region", { name: "Verification history", exact: true })
+  ).toContainText("No earlier verification.");
+  await openInspectorTab(page, "Organize");
   await edit.click();
   await selector.selectOption("deprecated");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
+  await expect(edit).toHaveAccessibleName("Validity: Deprecated");
   await page.reload();
-  await expect(validity.getByText("Deprecated", { exact: true })).toBeVisible();
+  await openInspectorTab(page, "Organize");
+  await expect(edit).toHaveAccessibleName("Validity: Deprecated");
 });
 
 test("owner reverifies technical edits and retains current and previous evidence through Archive", async ({
@@ -362,11 +398,30 @@ test("owner reverifies technical edits and retains current and previous evidence
   await capture.getByLabel("Title", { exact: true }).fill(title);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
-  const validity = page.getByRole("region", { name: "Validity", exact: true });
+  await openInspectorTab(page, "Organize");
+  const validity = page
+    .getByRole("region", { name: "Validity", exact: true })
+    .getByRole("button", { name: /^Validity: /u });
   const maturity = page.getByRole("region", { name: "Maturity", exact: true });
-  await maturity.getByRole("button", { name: "Mark as reviewed" }).click();
-  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
-  const verify = validity.getByRole("button", { name: "Verify", exact: true });
+  const reviewed = maturity.getByRole("radio", {
+    name: "Reviewed",
+    exact: true,
+  });
+  const evidence = page.getByRole("region", {
+    name: "Verified against",
+    exact: true,
+  });
+  const current = page.getByRole("region", {
+    name: "Current verification",
+    exact: true,
+  });
+  const history = page.getByRole("region", {
+    name: "Verification history",
+    exact: true,
+  });
+  await reviewed.click();
+  await expect(reviewed).toBeChecked();
+  const verify = evidence.getByRole("button", { name: "Verify", exact: true });
   await expect(verify).toBeEnabled();
   await verify.focus();
   await page.keyboard.press("Enter");
@@ -381,10 +436,12 @@ test("owner reverifies technical edits and retains current and previous evidence
     .getByLabel("Verification notes", { exact: true })
     .fill("Checked integer.");
   await dialog.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await expect(validity).toHaveAccessibleName("Validity: Verified");
+  await editItem(page);
   await page.getByLabel("Title", { exact: true }).fill(`${title} corrected`);
-  await page.getByLabel("Tags", { exact: true }).fill("number");
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("number");
+  await tags.press("Enter");
   const preserve = page.getByRole("checkbox", {
     name: "Preserve verification for writing corrections only",
   });
@@ -396,35 +453,32 @@ test("owner reverifies technical edits and retains current and previous evidence
     .fill("Return an integer.");
   await expect(page.getByRole("status")).toHaveText("Saved");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(validity).toHaveAccessibleName("Validity: Verified");
   await expect(
-    validity.getByText("Number return", { exact: true })
+    evidence.getByText("Number return", { exact: true })
   ).toBeVisible();
-  await expect(
-    validity.getByRole("region", { name: "Verification history" })
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await openInspectorTab(page, "History");
+  await expect(history).toContainText("No earlier verification.");
+  await editItem(page);
   await expect(preserve).not.toBeChecked();
   await page.getByLabel("Compatibility", { exact: true }).fill("Python");
   await expect(page.getByRole("status")).toHaveText("Saved");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.reload();
+  await openInspectorTab(page, "Organize");
+  await expect(validity).toHaveAccessibleName("Validity: Needs reverification");
   await expect(
-    validity.getByText("Needs reverification", { exact: true })
+    evidence.getByText("No current verification recorded.")
   ).toBeVisible();
-  await expect(
-    validity.getByText("No current verification recorded.")
-  ).toBeVisible();
-  const history = validity.getByRole("region", {
-    name: "Verification history",
-  });
+  await openInspectorTab(page, "History");
   await expect(
     history.getByText("Number return", { exact: true })
   ).toBeVisible();
   await expect(
     history.getByText("Checked integer.", { exact: true })
   ).toBeVisible();
-  const reverify = validity.getByRole("button", {
+  await openInspectorTab(page, "Organize");
+  const reverify = evidence.getByRole("button", {
     name: "Reverify",
     exact: true,
   });
@@ -458,36 +512,30 @@ test("owner reverifies technical edits and retains current and previous evidence
     .getByRole("button", { name: "Reverify", exact: true })
     .click();
   await expect(reverifyDialog).toHaveCount(0);
-  const current = validity.getByRole("region", {
-    name: "Current verification",
-  });
   const assertAssessment = async () => {
-    await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
-    await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
+    await openInspectorTab(page, "Organize");
+    await expect(validity).toHaveAccessibleName("Validity: Verified");
+    await expect(reviewed).toBeChecked();
+    await openInspectorTab(page, "History");
     await expect(current).toContainText("Python integer return");
-    await expect(current).toContainText("2026-12-10");
+    await expect(current).toContainText("10 Dec 2026");
     await expect(current).toContainText("Checked the revised Python example.");
     await expect(current).toContainText("3.14");
     await expect(current).toContainText("Python interpreter");
     await expect(current).not.toContainText("Checked integer.");
     await expect(history).toContainText("Number return");
-    await expect(history).toContainText("2026-12-09");
+    await expect(history).toContainText("9 Dec 2026");
     await expect(history).toContainText("Checked integer.");
     await expect(history).not.toContainText("Python integer return");
   };
   await assertAssessment();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Archive Item" })
-    .getByRole("button", { name: "Archive", exact: true })
-    .click();
-  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  const status = page.getByRole("list", { name: "Item status" });
+  await archiveItem(page);
+  await expect(status.getByText("Archived", { exact: true })).toBeVisible();
   await page.reload();
   await assertAssessment();
   await page.getByRole("button", { name: "Unarchive", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Archive", exact: true })
-  ).toBeEnabled();
+  await expect(status.getByText("Active", { exact: true })).toBeVisible();
   // The Item page breadcrumb also links to Inbox; use the rail.
   await page
     .getByRole("navigation", { name: "Library navigation" })
@@ -504,7 +552,7 @@ test("owner reverifies technical edits and retains current and previous evidence
     .getByRole("link", { name: "Open", exact: true })
     .click();
   await page.reload();
-  await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
+  await expect(status.getByText("Archived", { exact: true })).toHaveCount(0);
   await assertAssessment();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
@@ -527,13 +575,16 @@ test("a concurrent Maturity change is refreshed before another review action", a
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
 
+  await openInspectorTab(page, "Organize");
   const maturity = page.getByRole("region", { name: "Maturity", exact: true });
+  const option = (name: "Raw" | "Reviewed") =>
+    maturity.getByRole("radio", { name, exact: true });
   const second = await context.newPage();
   await second.goto(page.url());
-  const secondMaturity = second.getByRole("region", {
-    name: "Maturity",
-    exact: true,
-  });
+  await openInspectorTab(second, "Organize");
+  const secondReviewed = second
+    .getByRole("region", { name: "Maturity", exact: true })
+    .getByRole("radio", { name: "Reviewed", exact: true });
   const started = Promise.withResolvers<undefined>();
   const release = Promise.withResolvers<undefined>();
   await page.route(
@@ -545,28 +596,23 @@ test("a concurrent Maturity change is refreshed before another review action", a
     },
     { times: 1 }
   );
-  await maturity.getByRole("button", { name: "Mark as reviewed" }).click();
+  await option("Reviewed").click();
   try {
     await started.promise;
-    await expect(
-      maturity.getByRole("button", { name: "Saving…" })
-    ).toBeDisabled();
-    await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
-    await secondMaturity
-      .getByRole("button", { name: "Mark as reviewed" })
-      .click();
-    await expect(
-      secondMaturity.getByText("Reviewed", { exact: true })
-    ).toBeVisible();
+    // The switch holds the saved value and is disabled while saving.
+    await expect(option("Reviewed")).toBeDisabled();
+    await expect(option("Raw")).toBeChecked();
+    await secondReviewed.click();
+    await expect(secondReviewed).toBeChecked();
   } finally {
     release.resolve(undefined);
   }
   await expect(maturity.getByRole("alert")).toContainText(
     "Item changed in another session."
   );
-  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
-  await maturity.getByRole("button", { name: "Mark as raw" }).click();
-  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await expect(option("Reviewed")).toBeChecked();
+  await option("Raw").click();
+  await expect(option("Raw")).toBeChecked();
   await expect(maturity.getByRole("alert")).toHaveCount(0);
   await second.close();
 });
@@ -592,8 +638,11 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
   await capture.getByLabel("Title", { exact: true }).fill(title);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
-  const validity = page.getByRole("region", { name: "Validity", exact: true });
-  await validity.getByRole("button", { name: "Change Validity" }).click();
+  await openInspectorTab(page, "Organize");
+  const validity = page
+    .getByRole("region", { name: "Validity", exact: true })
+    .getByRole("button", { name: /^Validity: /u });
+  await validity.click();
   const verification = page.getByRole("dialog", { name: "Change Validity" });
   await verification
     .getByLabel("Validity", { exact: true })
@@ -605,44 +654,49 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
     .getByLabel("Verification date", { exact: true })
     .fill("2026-12-09");
   await verification.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(validity.getByText("Verified", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await expect(validity).toHaveAccessibleName("Validity: Verified");
+  await editItem(page);
   await page
     .getByRole("checkbox", {
       name: "Preserve verification for writing corrections only",
     })
     .check();
-  await page.getByRole("button", { name: "Edit source files" }).click();
+  // Each stored text file opens in the file editor from the Inspector.
+  const files = page.getByRole("complementary", { name: "Edit properties" });
+  await files.getByRole("button", { name: "Edit source.ts" }).click();
   const first = page.getByRole("textbox", { name: "Source file: source.ts" });
   await expect(first).toBeVisible();
   await first.press("ControlOrMeta+a");
   await first.press("ArrowLeft");
   await first.pressSequentially("X");
   await expect(page.getByRole("status")).toHaveText("Saved");
-  await page.getByRole("tab", { name: "second.txt" }).click();
+  await files.getByRole("button", { name: "Edit second.txt" }).click();
   const second = page.getByRole("textbox", { name: "Source file: second.txt" });
   await second.press("ControlOrMeta+a");
   await second.press("ArrowLeft");
   await second.pressSequentially("Y");
   await expect(page.getByRole("status")).toHaveText("Saved");
-  await page.getByRole("tab", { name: "source.ts" }).click();
+  await files.getByRole("button", { name: "Edit source.ts" }).click();
   await first.press("ControlOrMeta+z");
   await expect(first).not.toContainText("Xone");
   await first.press("ControlOrMeta+Shift+z");
   await expect(first).toContainText("Xone");
   await page.getByRole("button", { name: "Done", exact: true }).click();
+  await openInspectorTab(page, "Organize");
+  await expect(validity).toHaveAccessibleName("Validity: Needs reverification");
+  await openInspectorTab(page, "History");
   await expect(
-    validity.getByText("Needs reverification", { exact: true })
-  ).toBeVisible();
-  await expect(
-    validity.getByRole("region", { name: "Verification history" })
+    page.getByRole("region", { name: "Verification history", exact: true })
   ).toContainText("Original source bytes");
   await expect(
-    validity.getByRole("region", { name: "Current verification" })
-  ).toHaveCount(0);
+    page.getByRole("region", { name: "Current verification", exact: true })
+  ).toContainText("No current verification recorded.");
+  await openInspectorTab(page, "Details");
   const download = async (filename: string) => {
     const pending = page.waitForEvent("download");
-    await page.getByRole("button", { name: `Download ${filename}` }).click();
+    await inspector(page)
+      .getByRole("button", { name: `Download ${filename}` })
+      .click();
     const result = await pending;
     return await readFile(await result.path());
   };
@@ -686,15 +740,22 @@ test("recognized XML source files are editable as text without changing encoding
   await capture.getByLabel("Title", { exact: true }).fill(title);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
-  await page.getByRole("button", { name: "Edit source files" }).click();
+  await editItem(page);
+  const files = page.getByRole("complementary", { name: "Edit properties" });
+  await expect(
+    files.getByRole("button", { name: "Download binary.dat" })
+  ).toBeVisible();
+  await expect(
+    files.getByRole("button", { name: "Edit binary.dat" })
+  ).toHaveCount(0);
+  await files.getByRole("button", { name: "Edit pom.xml" }).click();
   await expect(page.getByRole("tab", { name: "binary.dat" })).toHaveCount(0);
   const editor = page.getByRole("textbox", { name: "Source file: pom.xml" });
   await expect(editor).toBeVisible();
   await editor.press("ControlOrMeta+End");
   await editor.pressSequentially("<!-- description -->");
   await expect(page.getByRole("status")).toHaveText("Saved");
-  await page.getByRole("tab", { name: "invalid.xml" }).click();
+  await files.getByRole("button", { name: "Edit invalid.xml" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Unable to load this file as text.",
     { timeout: 15_000 }
@@ -704,7 +765,9 @@ test("recognized XML source files are editable as text without changing encoding
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download pom.xml" }).click();
+  await inspector(page)
+    .getByRole("button", { name: "Download pom.xml" })
+    .click();
   const result = await download;
   expect(await readFile(await result.path())).toEqual(
     Buffer.concat([xml, Buffer.from("<!-- description -->")])
@@ -729,9 +792,9 @@ test("stale autosave shows a conflict and keeps the unpublished local draft", as
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
   const second = await context.newPage();
   await second.goto(page.url());
-  await page.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await editItem(page);
   await page.getByRole("textbox", { name: "Content", exact: true }).waitFor();
-  await second.getByRole("button", { name: "Edit Item", exact: true }).click();
+  await editItem(second);
   await second.getByLabel("Title", { exact: true }).fill(`${title} published`);
   await second.getByRole("button", { name: "Done", exact: true }).click();
   await expect(
@@ -740,19 +803,21 @@ test("stale autosave shows a conflict and keeps the unpublished local draft", as
   await page
     .getByLabel("Title", { exact: true })
     .fill("Unpublished local draft");
-  await expect(page.getByRole("status")).toHaveText("Save failed");
+  await expect(page.getByRole("status")).toHaveText(
+    "Not saved · newer version exists"
+  );
   await expect(page.getByRole("alert")).toContainText(
-    "Item changed in another session."
+    "Title changed in another session"
   );
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Unpublished local draft"
   );
   await expect(
-    page.getByRole("button", { name: "Retry and finish" })
+    page.getByRole("button", { name: "Done", exact: true })
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Discard edits and reload" }).click();
-  await expect(
-    page.getByRole("heading", { name: `${title} published` })
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Use latest" }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    `${title} published`
+  );
   await second.close();
 });

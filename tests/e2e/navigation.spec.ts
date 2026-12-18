@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import { startArchive } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 // locator.press focuses programmatically; this proves Tab reaches the target.
@@ -139,11 +140,8 @@ test("owner opens All Items from the Library and finds each Active Item once wit
   await expect(
     page.getByRole("heading", { level: 1, name: shared.title, exact: true })
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Archive", exact: true })
-    .press("Enter");
-  await page
-    .getByRole("alertdialog")
+  const archive = await startArchive(page);
+  await archive
     .getByRole("button", { name: "Archive", exact: true })
     .press("Enter");
   await expect(

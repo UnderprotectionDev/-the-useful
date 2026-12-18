@@ -39,6 +39,8 @@ interface ConfirmationProps<TData, TError, TInput> {
   input: NoInfer<TInput>;
   invalidate: () => Promise<void>;
   afterClose?: () => Promise<void>;
+  // Opened from elsewhere (the Item page More menu) instead of its own button.
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
 }
 
 export const LifecycleConfirmation = <TData, TError, TInput>({
@@ -55,9 +57,12 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   input,
   invalidate,
   afterClose,
+  control,
 }: ConfirmationProps<TData, TError, TInput>) => {
   const hydrated = useHydrated();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = control?.open ?? ownOpen;
+  const setOpen = control?.onOpenChange ?? setOwnOpen;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const mutation = useMutation({
     ...options,
@@ -81,15 +86,17 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         setOpen(next);
       }}
     >
-      <AlertDialogTrigger
-        className={buttonVariants({
-          variant: destructive ? "destructive" : "outline",
-        })}
-        disabled={!hydrated || refreshing}
-      >
-        {icon}
-        {action}
-      </AlertDialogTrigger>
+      {control === undefined && (
+        <AlertDialogTrigger
+          className={buttonVariants({
+            variant: destructive ? "destructive" : "outline",
+          })}
+          disabled={!hydrated || refreshing}
+        >
+          {icon}
+          {action}
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent initialFocus={cancelRef}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

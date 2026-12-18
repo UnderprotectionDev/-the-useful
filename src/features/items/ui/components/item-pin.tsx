@@ -6,8 +6,7 @@ import { toast } from "@/components/ui/toast";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
-// Pins the Item to the top bar as a destination; the current view stays open.
-export const ItemPin = ({ id }: { id: string }) => {
+export const useItemPin = (id: string) => {
   const client = useQueryClient();
   const query = rpcQuery.items.listPinned.queryOptions();
   const { data, isError, refetch } = useQuery(query);
@@ -22,6 +21,24 @@ export const ItemPin = ({ id }: { id: string }) => {
     })
   );
   const pinned = data?.some((entry) => entry.id === id) ?? false;
+  return {
+    pinned,
+    isError,
+    ready: data !== undefined || isError,
+    pending: mutation.isPending,
+    toggle: () => {
+      if (isError) {
+        void refetch();
+      } else {
+        mutation.mutate({ id, pinned: !pinned });
+      }
+    },
+  };
+};
+
+// Pins the Item to the top bar as a destination; the current view stays open.
+export const ItemPin = ({ id }: { id: string }) => {
+  const { pinned, isError, ready, pending, toggle } = useItemPin(id);
   let label = pinned ? "Pinned" : "Pin";
   if (isError) {
     label = "Reload pins";
@@ -31,14 +48,8 @@ export const ItemPin = ({ id }: { id: string }) => {
       size="sm"
       variant="outline"
       aria-pressed={pinned}
-      disabled={(!data && !isError) || mutation.isPending}
-      onClick={() => {
-        if (isError) {
-          void refetch();
-        } else {
-          mutation.mutate({ id, pinned: !pinned });
-        }
-      }}
+      disabled={!ready || pending}
+      onClick={toggle}
     >
       {!isError && (
         <Pin aria-hidden="true" className={cn(pinned && "fill-current")} />

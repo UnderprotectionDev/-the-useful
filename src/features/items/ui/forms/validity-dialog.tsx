@@ -3,6 +3,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { ZodType } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -60,12 +61,74 @@ const defaults = (
   return { validity, revision: detail.revision, evidence };
 };
 
+interface TriggerLook {
+  render: ReactElement;
+  children?: ReactNode;
+}
+
+const sideBySide = ({
+  change,
+  verify,
+}: {
+  change: ReactNode;
+  verify: ReactNode;
+}) => (
+  <>
+    {change}
+    {verify}
+  </>
+);
+
+// The dialog's two triggers: change Validity, and (re)verify.
+const validityTriggers = ({
+  id,
+  disabled,
+  change = {
+    render: <Button variant="outline" />,
+    children: "Change Validity",
+  },
+  verify = { render: <Button /> },
+  verificationAction,
+}: {
+  id: string;
+  disabled: boolean;
+  change?: TriggerLook;
+  verify?: TriggerLook;
+  verificationAction: string;
+}) => ({
+  change: (
+    <DialogTrigger disabled={disabled} render={change.render}>
+      {change.children}
+    </DialogTrigger>
+  ),
+  verify: (
+    <DialogTrigger
+      id={`${id}-verify`}
+      disabled={disabled}
+      render={verify.render}
+    >
+      {verify.children ?? verificationAction}
+    </DialogTrigger>
+  ),
+});
+
 export const ValidityDialog = ({
   detail,
   refreshing,
+  change,
+  verify,
+  renderTriggers,
 }: {
   detail: ItemDetail;
   refreshing: boolean;
+  // Trigger elements and their placement where the dialog is embedded
+  // (Item page Organize tab); defaults are two buttons side by side.
+  change?: TriggerLook;
+  verify?: TriggerLook;
+  renderTriggers?: (triggers: {
+    change: ReactNode;
+    verify: ReactNode;
+  }) => ReactNode;
 }) => {
   const hydrated = useHydrated();
   const id = useId();
@@ -150,17 +213,15 @@ export const ValidityDialog = ({
         }
       }}
     >
-      <DialogTrigger
-        render={<Button variant="outline" disabled={!hydrated || refreshing} />}
-      >
-        Change Validity
-      </DialogTrigger>
-      <DialogTrigger
-        id={`${id}-verify`}
-        render={<Button disabled={!hydrated || refreshing} />}
-      >
-        {verificationAction}
-      </DialogTrigger>
+      {(renderTriggers ?? sideBySide)(
+        validityTriggers({
+          id,
+          disabled: !hydrated || refreshing,
+          change,
+          verify,
+          verificationAction,
+        })
+      )}
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
         showCloseButton={false}

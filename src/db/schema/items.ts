@@ -97,6 +97,8 @@ export const item = pgTable(
     previousLifecycle:
       lifecycle("previous_lifecycle").$type<PreviousLifecycle>(),
     maturity: maturity().notNull().default("raw"),
+    // When the owner last marked the Item Reviewed; cleared on return to Raw.
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     validity: validity().notNull().default("unspecified"),
     origin: text().$type<Origin>().notNull().default("user"),
     // Owner navigation preference: a pinned Item is a top-bar destination.

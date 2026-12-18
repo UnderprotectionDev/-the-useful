@@ -40,7 +40,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the 04 Capture workspace modal: destination neighbours and tree
 // pickers, Optional properties, Source tabs, the duplicate decision and the
 // two-tier editor toolbar.
-const limit = 1180 * 1024;
+// Includes the 05 Item Detail screens: the Inspector tabs, the full-screen
+// image viewer with region comments, and the in-place edit workspace, plus
+// the per-language CodeMirror parsers, each loaded only for its file type.
+const limit = 1290 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

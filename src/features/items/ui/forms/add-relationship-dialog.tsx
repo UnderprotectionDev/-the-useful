@@ -3,6 +3,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { useId, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -66,7 +67,15 @@ type TargetOption = ReturnType<typeof targetOptions>[number];
 export const AddRelationshipDialog = ({
   itemId,
   refreshing,
+  trigger,
 }: {
+  // The trigger's look where it sits (Item page "Link Item").
+  trigger?: {
+    label: string;
+    variant?: "outline" | "ghost";
+    className?: string;
+    icon?: ReactNode;
+  };
   itemId: string;
   refreshing: boolean;
 }) => {
@@ -136,14 +145,14 @@ export const AddRelationshipDialog = ({
       <DialogTrigger
         render={
           <Button
-            variant="outline"
-            className="w-full"
+            variant={trigger?.variant ?? "outline"}
+            className={trigger?.className ?? "w-full"}
             disabled={!hydrated || refreshing}
           />
         }
       >
-        <Plus aria-hidden="true" />
-        Add Relationship
+        {trigger?.icon ?? <Plus aria-hidden="true" />}
+        {trigger?.label ?? "Add Relationship"}
       </DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>

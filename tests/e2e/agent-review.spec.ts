@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
+import { openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 const createdItem = z.object({ id: z.uuid(), revision: z.int() });
@@ -106,10 +107,14 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     .getByRole("dialog", { name: title("Filed") })
     .getByRole("link", { name: "Open as page" })
     .click();
+  await openInspectorTab(page, "Organize");
   const maturity = page.getByRole("region", { name: "Maturity" });
-  await expect(maturity.getByText("Reviewed", { exact: true })).toBeVisible();
-  await maturity.getByRole("button", { name: "Mark as raw" }).click();
-  await expect(maturity.getByText("Raw", { exact: true })).toBeVisible();
+  await expect(
+    maturity.getByRole("radio", { name: "Reviewed", exact: true })
+  ).toBeChecked();
+  const raw = maturity.getByRole("radio", { name: "Raw", exact: true });
+  await raw.click();
+  await expect(raw).toBeChecked();
 
   const account = page.getByRole("button", { name: "Account", exact: true });
   const reviewMenuItem = page.getByRole("menuitem", {

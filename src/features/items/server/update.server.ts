@@ -132,6 +132,15 @@ const reconcileContentAssets = async ({
   return document;
 };
 
+// Records when the owner marked the Item Reviewed; Raw clears it.
+const reviewedAtChange = (
+  previous: typeof item.$inferSelect.maturity,
+  next: typeof item.$inferSelect.maturity | undefined
+) =>
+  next === undefined || next === previous
+    ? {}
+    : { reviewedAt: next === "reviewed" ? sql`clock_timestamp()` : null };
+
 export const update = ownerProcedure
   .input(updateItemInput)
   .output(updatedItem)
@@ -228,6 +237,7 @@ export const update = ownerProcedure
                       (tag) => fields.tags?.includes(tag) === true
                     ),
               agentEditLocked: ownerChangedItem ? true : undefined,
+              ...reviewedAtChange(canonical.maturity, fields.maturity),
               revision: sql`${item.revision} + 1`,
               updatedAt: sql`clock_timestamp()`,
             })

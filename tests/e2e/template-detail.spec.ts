@@ -117,7 +117,10 @@ test("the owner fills a Reusable Part document and copies it without editing its
   await expect(
     page.getByRole("button", { name: "Copy filled text" })
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Copy text 1" })).toBeVisible();
+  // Without a template form, its text is copied whole with Copy for agent.
+  await expect(
+    page.getByRole("button", { name: "Copy for agent", exact: true })
+  ).toBeVisible();
 
   await page.goto(`/items/${template.id}`);
   await expect(page.getByText("Reusable Part", { exact: true })).toBeVisible();

@@ -64,48 +64,55 @@ test("the owner can add and edit two regions across an original dashboard image"
 
   await page.goto(`/items/${id}`);
   const content = page.getByRole("region", { name: "Content", exact: true });
-  const image = content.getByRole("img", { name: filename });
-  await expect(image).toBeVisible();
+  await expect(content.getByRole("img", { name: filename })).toBeVisible();
+  // Region comments live in the image viewer (Paper 05.4).
+  const inspect = content.getByRole("button", {
+    name: `Inspect image: ${filename}`,
+  });
+  const canvas = page.getByRole("region", { name: "Original image" });
+  const details = page.getByRole("complementary", { name: "Image details" });
+  const image = canvas.getByRole("img", { name: filename });
+  // Retries the click: the development server may still be hydrating.
+  await expect(async () => {
+    await inspect.click();
+    await expect(image).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const add = details.getByRole("button", { name: "Add comment", exact: true });
+  const comment = details.getByRole("textbox", { name: "Comment" });
 
-  await content.getByRole("button", { name: "Add comment" }).click();
+  await add.click();
   await dragRegion(page, image, [0.125, 0.25, 0.375, 0.5]);
-  await content
-    .getByRole("textbox", { name: "Comment" })
-    .fill("Group the totals");
-  await content.getByRole("button", { name: "Save", exact: true }).click();
-  const first = content.getByRole("button", { name: /Group the totals/u });
+  await comment.fill("Group the totals");
+  await add.click();
+  const first = details.getByRole("button", { name: /Group the totals/u });
   await expect(first).toBeVisible();
 
-  await content.getByRole("button", { name: "Add comment" }).click();
+  await add.click();
   await dragRegion(page, image, [0.875, 0.875, 0.625, 0.625]);
-  await content
-    .getByRole("textbox", { name: "Comment" })
-    .fill("Keep the trend visible");
-  await content.getByRole("button", { name: "Save", exact: true }).click();
-  const second = content.getByRole("button", {
+  await comment.fill("Keep the trend visible");
+  await add.click();
+  const second = details.getByRole("button", {
     name: /Keep the trend visible/u,
   });
   await expect(second).toBeVisible();
 
   await first.click();
-  const edit = content.getByRole("button", { name: "Edit comment" });
-  await edit.evaluate((button) => {
-    button.scrollIntoView({ block: "end" });
-  });
+  const edit = details.getByRole("button", { name: "Edit comment" });
   await edit.press("Enter");
-  const comment = content.getByRole("textbox", { name: "Comment" });
   await expect(comment).toBeFocused();
   await expect(comment).toBeInViewport();
   await comment.fill("Group totals at the top");
-  await content.getByRole("spinbutton", { name: "Width" }).fill("35");
-  await content.getByRole("button", { name: "Save", exact: true }).click();
+  await details.getByRole("button", { name: "Region in percent" }).click();
+  await details.getByRole("spinbutton", { name: "Width" }).fill("35");
+  await details.getByRole("button", { name: "Save comment" }).click();
 
-  const edited = content.getByRole("button", {
+  const edited = details.getByRole("button", {
     name: /Group totals at the top/u,
   });
   await expect(edited).toBeVisible();
   await expect(edit).toBeFocused();
   await page.reload();
+  await inspect.click();
   await expect(edited).toBeVisible();
   await expect(second).toBeVisible();
   await expect(first).toHaveCount(0);
@@ -126,22 +133,17 @@ test("the owner can add and edit two regions across an original dashboard image"
   expect(secondComment?.region.width).toBeCloseTo(0.25, 2);
   expect(secondComment?.region.height).toBeCloseTo(0.25, 2);
 
-  await content
-    .getByRole("button", { name: `Inspect image: ${filename}` })
-    .click();
-  const viewer = page.getByRole("dialog", { name: `Inspect ${filename}` });
-  const zoomedImage = viewer.getByRole("img", { name: filename });
-  const secondRegion = viewer.getByText("2", { exact: true }).locator("..");
+  const secondRegion = canvas.getByText("2", { exact: true }).locator("..");
   await expect(secondRegion).toBeVisible();
   const frameWidth = async () => {
-    const bounds = await zoomedImage.boundingBox();
+    const bounds = await image.boundingBox();
     return bounds?.width ?? 0;
   };
   const initialWidth = await frameWidth();
-  await viewer.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await expect.poll(frameWidth).toBeGreaterThan(initialWidth);
   const [imageBounds, regionBounds] = await Promise.all([
-    zoomedImage.boundingBox(),
+    image.boundingBox(),
     secondRegion.boundingBox(),
   ]);
   if (!(imageBounds && regionBounds)) {
