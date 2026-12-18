@@ -6,26 +6,32 @@ import { rpcQuery } from "@/lib/orpc/query";
 export interface CollectionItemStep {
   itemId: string;
   page: number;
+  title: string;
 }
 
-const pageQuery = (collectionId: string, page: number, enabled = true) => ({
+const pageQuery = (
+  collectionId: string | undefined,
+  page: number,
+  enabled = true
+) => ({
   ...rpcQuery.collections.listItems.queryOptions({
-    input: { id: collectionId, page: Math.max(page, 0) },
+    input: { id: collectionId ?? "", page: Math.max(page, 0) },
   }),
-  enabled,
+  enabled: enabled && collectionId !== undefined,
 });
 
 const step = (
-  entry: { id: string } | undefined,
+  entry: { id: string; title: string } | undefined,
   target: number
 ): CollectionItemStep | undefined =>
-  entry && { itemId: entry.id, page: target };
+  entry && { itemId: entry.id, page: target, title: entry.title };
 
 // Places an Item in the Collection's direct-Item order using the same bounded
 // browse pages the Collection page shows; neighbours across a page edge load
-// the adjacent page only when the Item sits on that edge.
+// the adjacent page only when the Item sits on that edge. Without a
+// Collection (an Inbox Item) nothing is read.
 export const useCollectionItemSequence = (
-  collectionId: string,
+  collectionId: string | undefined,
   page: number,
   itemId: string
 ) => {

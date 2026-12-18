@@ -9,10 +9,12 @@ export const ArchiveItemDialog = ({
   id,
   title,
   refreshing,
+  control,
 }: {
   id: string;
   title: string;
   refreshing: boolean;
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) => {
   const invalidate = useInvalidateItemLifecycle(id, "library");
   return (
@@ -23,6 +25,7 @@ export const ArchiveItemDialog = ({
       pendingLabel="Archiving…"
       failureMessage="Unable to archive Item. Try again."
       refreshing={refreshing}
+      control={control}
       options={rpcQuery.items.archive.mutationOptions()}
       input={{ id }}
       invalidate={invalidate}

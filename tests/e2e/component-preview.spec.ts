@@ -2,6 +2,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import { inspector, openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 test.skip(
@@ -130,8 +131,10 @@ test("owner can inspect a stored component preview alongside its source and cont
   await expect(
     tree.getByRole("region", { name: "Selected file" })
   ).toContainText('export const sidebarLabel = "Bookmarks";');
-  await expect(page.getByText(usage, { exact: true })).toBeVisible();
-  await expect(page.getByText(compatibility, { exact: true })).toBeVisible();
+  const useIt = inspector(page).getByRole("region", { name: "Use it" });
+  await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
+  await expect(useIt.getByText(compatibility, { exact: true })).toBeVisible();
+  await openInspectorTab(page, "History");
   await expect(
     page.getByRole("region", { name: "Current verification" })
   ).toContainText("Checked both layouts with keyboard navigation.");
@@ -141,7 +144,7 @@ test("owner can inspect a stored component preview alongside its source and cont
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
-  const relationships = page.getByRole("region", { name: "Relationships" });
+  const relationships = page.getByRole("region", { name: "Related Items" });
   await relationships
     .getByRole("link", { name: referenceTitle })
     .press("Enter");
@@ -179,8 +182,12 @@ test("owner can open a component's demo Source without changing Validity", async
   });
 
   await page.goto(`/items/${item.id}`);
-  const demo = page.getByRole("link", { name: demoUrl });
+  // The Inspector lists the Source as an external link.
+  const demo = inspector(page)
+    .getByRole("region", { name: "Source", exact: true })
+    .getByRole("link", { name: demoUrl.replace("https://", "") });
   await expect(demo).toBeVisible();
+  await expect(demo).toHaveAttribute("href", demoUrl);
   await expect(page.getByLabel("sidebar.html", { exact: true })).toContainText(
     markup
   );

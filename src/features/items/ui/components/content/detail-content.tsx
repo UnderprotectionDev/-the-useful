@@ -1,8 +1,24 @@
 import { renderJSONContentToReactElement } from "@tiptap/static-renderer/json/react";
-import { ExternalLinkIcon } from "lucide-react";
-import { Children } from "react";
+import {
+  Check,
+  ChevronsUpDown,
+  Copy,
+  ExternalLinkIcon,
+  File,
+  FileCode,
+  WrapText,
+} from "lucide-react";
+import {
+  Children,
+  createContext,
+  use,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -11,22 +27,27 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { toast } from "@/components/ui/toast";
 import {
   displayTextColor,
   highlightInk,
 } from "@/features/items/content/formatting";
 import type {
+  AssetAttributes,
   ContentDocument,
   ContentMark,
   ContentNode,
 } from "@/features/items/content/schema";
-import { originalText } from "@/features/items/content/serialization";
+import {
+  contentFilePresentation,
+  originalText,
+} from "@/features/items/content/serialization";
 import { formatOrigin } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
-import { CopyContent, DownloadContent } from "./detail-actions";
+import { DownloadContent } from "./detail-actions";
 import { StoredImage } from "./stored-image";
 
 export const HighlightedCode = ({
@@ -35,6 +56,9 @@ export const HighlightedCode = ({
   label,
   className,
   preview = false,
+  lineNumbers = false,
+  wrap = false,
+  maxLines,
 }: {
   text: string;
   language: string;
@@ -42,18 +66,76 @@ export const HighlightedCode = ({
   className?: string;
   /** A decorative thumbnail inside a link: not a separate keyboard stop. */
   preview?: boolean;
+  lineNumbers?: boolean;
+  wrap?: boolean;
+  // Highlights the whole text, then shows only the first lines.
+  maxLines?: number;
 }) => {
   const lines = useHighlightedCode(text, language);
   return (
     <CodeBlockContent
       aria-label={label}
       className={className}
+      lineNumbers={lineNumbers}
+      wrap={wrap}
       {...(preview && { tabIndex: -1 })}
     >
-      {lines.map((line, index) => (
+      {lines.slice(0, maxLines).map((line, index) => (
         <CodeBlockLine key={index}>{line}</CodeBlockLine>
       ))}
     </CodeBlockContent>
+  );
+};
+
+const foldedLines = 13;
+const lineCount = (text: string) => text.replace(/\n$/u, "").split("\n").length;
+
+const languageLabel = (
+  language: string | null | undefined,
+  filename?: string | null
+) => (language ?? filename?.split(".").at(-1) ?? "").toUpperCase();
+
+const CopyCode = ({ value, label }: { value: string; label: string }) => {
+  const [copied, setCopied] = useState(false);
+  useEffect((): (() => void) | undefined => {
+    if (!copied) {
+      return undefined;
+    }
+    const timeout = setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+    return () => {
+      clearTimeout(timeout);
+    };
+  }, [copied]);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={label}
+      className="h-7 gap-2 px-3"
+      onClick={() => {
+        void (async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopied(true);
+          } catch {
+            toast.add({
+              title: "Copy failed",
+              description: "Select the original text to copy it manually.",
+              type: "error",
+            });
+          }
+        })();
+      }}
+    >
+      {copied ? (
+        <Check aria-hidden="true" className="text-success" />
+      ) : (
+        <Copy aria-hidden="true" className="text-muted-foreground" />
+      )}
+      <span aria-live="polite">{copied ? "Copied" : "Copy code"}</span>
+    </Button>
   );
 };
 
@@ -66,68 +148,146 @@ const CodeContent = ({
 }) => {
   const text = originalText(node);
   const { language, filename, usage } = node.attrs ?? {};
+  const [wrap, setWrap] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const lines = lineCount(text);
+  const foldable = lines > foldedLines + 2;
+  const title = filename ?? `Code ${number}`;
+  const kind = languageLabel(language, filename);
+  const stored =
+    filename === undefined || filename === null
+      ? undefined
+      : use(CodeFileContext).get(filename);
   return (
-    <div className="space-y-2">
-      <CodeBlock>
-        <CodeBlockHeader>
-          <CodeBlockTitle className="wrap-break-word whitespace-normal">
-            {filename ?? `Code ${number}`}
-          </CodeBlockTitle>
-          {language !== undefined && language !== null && (
-            <span>{language}</span>
+    <CodeBlock className="max-w-[760px] border-divider">
+      <CodeBlockHeader className="h-11 gap-2.5 border-b border-divider pt-0 pr-2 pl-4">
+        <File aria-hidden="true" className="size-3.5 shrink-0" />
+        <CodeBlockTitle className="text-label font-normal">
+          {title}
+        </CodeBlockTitle>
+        <span className="shrink-0 text-caption text-subtle-foreground">
+          {[kind, `${lines} ${lines === 1 ? "line" : "lines"}`]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        <CodeBlockActions className="m-0 gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={wrap}
+            className="h-7 px-2.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+            onClick={() => {
+              setWrap(!wrap);
+            }}
+          >
+            <WrapText aria-hidden="true" />
+            Wrap
+          </Button>
+          <CopyCode value={text} label={`Copy code ${number}`} />
+          {stored !== undefined && (
+            <DownloadContent
+              assetId={stored.assetId}
+              filename={stored.filename}
+            />
           )}
-          <CodeBlockActions>
-            <CopyContent value={text} label={`Copy code ${number}`} />
-          </CodeBlockActions>
-        </CodeBlockHeader>
-        <HighlightedCode
-          text={text}
-          language={language ?? ""}
-          label={filename ?? `Code ${number}`}
-        />
-      </CodeBlock>
-      {usage !== undefined && usage !== null && (
-        <p className="text-sm wrap-break-word whitespace-pre-wrap">{usage}</p>
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      {usage !== undefined && usage !== null && usage !== "" && (
+        <div className="flex items-baseline gap-3 border-b border-divider px-4 py-2.5">
+          <span className="w-14 shrink-0 text-caption text-subtle-foreground">
+            Usage
+          </span>
+          <p className="min-w-0 flex-1 text-label wrap-break-word whitespace-pre-wrap text-muted-foreground">
+            {usage}
+          </p>
+        </div>
       )}
-    </div>
+      <HighlightedCode
+        text={text}
+        language={language ?? ""}
+        label={title}
+        lineNumbers
+        wrap={wrap}
+        maxLines={foldable && !expanded ? foldedLines : undefined}
+        className="px-4 pt-4 pb-4 group-has-data-[slot=code-block-header]/code-block:pt-4"
+      />
+      {foldable && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="flex h-10 shrink-0 items-center gap-2 border-t border-divider bg-sidebar pl-4 text-left text-label font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          <ChevronsUpDown aria-hidden="true" className="size-3.5" />
+          {expanded
+            ? "Show fewer lines"
+            : `Show ${lines - foldedLines} more lines`}
+        </button>
+      )}
+    </CodeBlock>
   );
 };
+
+const fileKind = (filename: string) =>
+  filename.includes(".")
+    ? (filename.split(".").at(-1) ?? "").toUpperCase()
+    : "";
+
+export const formatBytes = (size: number) => {
+  if (size < 1024) {
+    return `${size} B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+};
+
+// A stored file inside Content: one row with its name, kind and size.
+const StoredFileRow = ({ node }: { node: { attrs: AssetAttributes } }) => (
+  <div className="flex w-full max-w-[760px] items-center gap-3 rounded-md border border-divider bg-code px-4 py-3">
+    <FileCode
+      aria-hidden="true"
+      className="size-4 shrink-0 text-muted-foreground"
+    />
+    <div className="min-w-0 flex-1">
+      <p className="text-label font-medium wrap-break-word">
+        {node.attrs.filename}
+      </p>
+      <p className="text-caption text-subtle-foreground">
+        {[
+          node.attrs.relativePath,
+          fileKind(node.attrs.filename),
+          formatBytes(node.attrs.size),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </div>
+    <DownloadContent
+      assetId={node.attrs.assetId}
+      filename={node.attrs.filename}
+    />
+  </div>
+);
 
 export const FileContent = ({
   node,
 }: {
   node: Extract<ContentNode, { type: "image" | "file" }>;
-}) => (
-  <div className="space-y-3 rounded-md border p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0 space-y-1">
-        <p className="font-medium wrap-break-word">{node.attrs.filename}</p>
-        {node.attrs.relativePath !== undefined &&
-          node.attrs.relativePath !== null && (
-            <p className="text-sm wrap-break-word text-muted-foreground">
-              {node.attrs.relativePath}
-            </p>
-          )}
-        <p className="text-xs text-muted-foreground">
-          {node.type === "image" ? "Stored image" : "Stored file"} ·{" "}
-          {node.attrs.mediaType}
-        </p>
-      </div>
-      <DownloadContent
-        assetId={node.attrs.assetId}
-        filename={node.attrs.filename}
-      />
-    </div>
-    {node.type === "image" && (
-      <StoredImage
-        key={node.attrs.assetId}
-        assetId={node.attrs.assetId}
-        filename={node.attrs.filename}
-        alt={node.attrs.alt}
-      />
-    )}
-  </div>
-);
+}) =>
+  node.type === "image" ? (
+    <StoredImage
+      key={node.attrs.assetId}
+      assetId={node.attrs.assetId}
+      filename={node.attrs.filename}
+      alt={node.attrs.alt}
+    />
+  ) : (
+    <StoredFileRow node={node} />
+  );
 
 export const ExternalContentLink = ({ url }: { url: string }) => (
   <a
@@ -159,59 +319,36 @@ const cellAlignment = {
 
 const textAlignment = { ...cellAlignment, justify: "text-justify" };
 const headingSize = {
-  1: "text-3xl",
-  2: "text-2xl",
-  3: "text-xl",
-  4: "text-lg",
-  5: "text-base",
-  6: "text-sm",
+  1: "text-h1 font-bold",
+  2: "text-h2 font-bold",
+  3: "text-title font-semibold",
+  4: "text-body font-semibold",
+  5: "text-label font-semibold",
+  6: "text-label font-semibold text-muted-foreground",
 };
+
+const documentLayout =
+  "flex w-full flex-col items-start gap-8 [&>h1+*]:-mt-4 [&>h2+*]:-mt-4 [&>h3+*]:-mt-5";
 
 const contentMapping: Parameters<
   typeof renderJSONContentToReactElement<ContentMark, ContentNode>
 >[0] = {
   nodeMapping: {
-    doc: ({ children }) => <div className="space-y-4">{children}</div>,
+    doc: ({ children }) => <div className={documentLayout}>{children}</div>,
     text: ({ node }) => (node.type === "text" ? node.text : null),
     hardBreak: () => <br />,
     horizontalRule: () => <hr className="my-4 border-t" />,
-    paragraph: ({ node, parent, children }) => {
-      const plain =
-        node.type === "paragraph" &&
-        parent?.type === "doc" &&
-        node.content !== undefined &&
-        node.content.length > 0 &&
-        node.content.every(
-          (child) => child.type === "text" && (child.marks?.length ?? 0) === 0
-        );
-      const paragraph = (
-        <p
-          className={cn(
-            "wrap-break-word whitespace-pre-wrap",
-            node.type === "paragraph" &&
-              textAlignment[node.attrs?.textAlign ?? "left"]
-          )}
-        >
-          {children}
-        </p>
-      );
-      if (!plain) {
-        return paragraph;
-      }
-      const number = blockNumber(node, parent);
-      return (
-        <div className="space-y-3 rounded-md border p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">Text {number}</p>
-            <CopyContent
-              value={originalText(node)}
-              label={`Copy text ${number}`}
-            />
-          </div>
-          {paragraph}
-        </div>
-      );
-    },
+    paragraph: ({ node, children }) => (
+      <p
+        className={cn(
+          "max-w-(--container-reading) text-body/[26px] wrap-break-word whitespace-pre-wrap",
+          node.type === "paragraph" &&
+            textAlignment[node.attrs?.textAlign ?? "left"]
+        )}
+      >
+        {children}
+      </p>
+    ),
     heading: ({ node, children }) => {
       if (node.type !== "heading") {
         return null;
@@ -220,7 +357,7 @@ const contentMapping: Parameters<
       return (
         <Heading
           className={cn(
-            "font-semibold wrap-break-word",
+            "max-w-(--container-reading) wrap-break-word",
             headingSize[node.attrs.level],
             textAlignment[node.attrs.textAlign ?? "left"]
           )}
@@ -230,19 +367,24 @@ const contentMapping: Parameters<
       );
     },
     blockquote: ({ children }) => (
-      <blockquote className="space-y-2 border-l-2 pl-4 text-muted-foreground">
+      <blockquote className="max-w-(--container-reading) space-y-2 border-l-2 border-border-badge pl-4 text-body/[26px] text-muted-foreground">
         {children}
       </blockquote>
     ),
     bulletList: ({ children }) => (
-      <ul className="list-disc space-y-1 pl-6">{children}</ul>
+      <ul className="max-w-(--container-reading) list-disc space-y-1.5 pl-6 text-body/[26px] marker:text-muted-foreground in-[li]:mt-1.5">
+        {children}
+      </ul>
     ),
     orderedList: ({ node, children }) =>
       node.type === "orderedList" ? (
         <ol
           start={node.attrs?.start}
           type={node.attrs?.type ?? undefined}
-          className={cn("space-y-1 pl-6", listStyles[node.attrs?.type ?? "1"])}
+          className={cn(
+            "max-w-(--container-reading) space-y-3.5 pl-8 text-body/[26px] marker:text-subtle-foreground in-[li]:mt-1.5",
+            listStyles[node.attrs?.type ?? "1"]
+          )}
         >
           {children}
         </ol>
@@ -260,8 +402,8 @@ const contentMapping: Parameters<
         </li>
       ) : null,
     table: ({ children }) => (
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
+      <div className="w-full max-w-[760px] overflow-x-auto rounded-md border border-divider">
+        <table className="w-full border-collapse text-label">
           <tbody>{children}</tbody>
         </table>
       </div>
@@ -273,7 +415,7 @@ const contentMapping: Parameters<
           colSpan={node.attrs?.colspan}
           rowSpan={node.attrs?.rowspan}
           className={cn(
-            "border p-2",
+            "border-t border-divider px-4 py-2.5",
             cellAlignment[node.attrs?.align ?? "left"]
           )}
         >
@@ -286,7 +428,7 @@ const contentMapping: Parameters<
           colSpan={node.attrs?.colspan}
           rowSpan={node.attrs?.rowspan}
           className={cn(
-            "border bg-muted p-2",
+            "bg-sidebar px-4 py-2.5 text-caption font-normal text-subtle-foreground",
             cellAlignment[node.attrs?.align ?? "left"]
           )}
         >
@@ -299,8 +441,8 @@ const contentMapping: Parameters<
       ) : null,
     linkBlock: ({ node }) =>
       node.type === "linkBlock" ? (
-        <div className="space-y-2 rounded-md border p-4">
-          <p className="text-sm text-muted-foreground">
+        <div className="w-full max-w-[760px] space-y-2 rounded-md border border-divider p-4">
+          <p className="text-caption text-subtle-foreground">
             External link · Not stored in Library
           </p>
           <ExternalContentLink url={node.attrs.url} />
@@ -350,7 +492,7 @@ const contentMapping: Parameters<
         children
       ),
     code: ({ children }) => (
-      <code className="rounded bg-muted px-1 font-mono text-sm">
+      <code className="rounded-xs bg-secondary px-1.5 py-px font-mono text-mono text-code-foreground">
         {children}
       </code>
     ),
@@ -367,25 +509,110 @@ const contentMapping: Parameters<
       ) : null,
   },
 };
-export const DetailContent = ({
+const encodedLength = (text: string) => new TextEncoder().encode(text).length;
+
+// Stored files that hold the text of a code block beside them (same name and
+// size, give or take a final newline). The code block already shows and
+// copies that text, so the reading view lists the file only once, under
+// Stored files.
+const codeBlockFiles = (document: ContentDocument) => {
+  const blocks = document.doc.content ?? [];
+  const code = blocks.flatMap((node) =>
+    node.type === "codeBlock" &&
+    node.attrs?.filename !== undefined &&
+    node.attrs.filename !== null
+      ? [
+          {
+            filename: node.attrs.filename,
+            size: encodedLength(originalText(node)),
+          },
+        ]
+      : []
+  );
+  return new Map(
+    blocks.flatMap((node) =>
+      node.type === "file" &&
+      code.some(
+        ({ filename, size }) =>
+          filename === node.attrs.filename &&
+          Math.abs(size - node.attrs.size) <= 1
+      )
+        ? [[node.attrs.filename, node.attrs] as const]
+        : []
+    )
+  );
+};
+
+// The stored original behind each code block whose file row is hidden, so the
+// code block itself offers its download.
+const CodeFileContext = createContext<ReadonlyMap<string, AssetAttributes>>(
+  new Map()
+);
+
+// How the reading view presents stored files. A files-only Item reads as its
+// file tree. Mixed Content keeps its figures and file rows in place, and an
+// Item with several pathed files also gets the tree (spec 25), whose rows
+// replace those files' inline rows.
+export const readingFiles = (
+  detail: Pick<ItemDetail, "content" | "itemType" | "agentContributions">
+) => {
+  const presentation = contentFilePresentation(
+    detail.content,
+    detail.itemType === "Reusable Part",
+    detail.agentContributions?.contentBlocks.length ?? 0
+  );
+  const { files, filesOnly } = presentation;
+  const pathed = files.filter(({ attrs }) => Boolean(attrs.relativePath));
+  const several = pathed.length > 1 ? pathed : [];
+  const tree = filesOnly ? files : several;
+  const hidden = new Set([
+    ...[...codeBlockFiles(detail.content).values()].map(
+      ({ assetId }) => assetId
+    ),
+    ...(filesOnly
+      ? []
+      : tree.flatMap(({ type, attrs }) =>
+          type === "file" ? [attrs.assetId] : []
+        )),
+  ]);
+  return { ...presentation, tree, hidden };
+};
+
+const renderContent = ({
   document,
   contribution,
+  hiddenFiles,
 }: {
   document: ContentDocument;
   contribution?: ItemDetail["agentContributions"];
+  // Top-level file blocks shown elsewhere on the page.
+  hiddenFiles?: ReadonlySet<string>;
 }): ReactNode => {
+  const blocks = document.doc.content ?? [];
+  const hidden = new Set(
+    blocks.flatMap((node, index) =>
+      node.type === "file" && hiddenFiles?.has(node.attrs.assetId) === true
+        ? [index]
+        : []
+    )
+  );
+  const attributed = new Set(contribution?.contentBlocks);
   const mapping =
-    contribution && contribution.contentBlocks.length > 0
+    hidden.size > 0 || (contribution && attributed.size > 0)
       ? {
           ...contentMapping,
           nodeMapping: {
             ...contentMapping.nodeMapping,
             doc: ({ children }: { children?: ReactNode }) => (
-              <div className="space-y-4">
+              <div className={documentLayout}>
                 {/* Keep the Static Renderer's keys when wrapping its opaque children. */}
                 {/* oxlint-disable-next-line react/no-react-children */}
-                {Children.map(children, (child, index): ReactNode =>
-                  contribution.contentBlocks.includes(index) ? (
+                {Children.map(children, (child, index): ReactNode => {
+                  if (hidden.has(index)) {
+                    // Keeps block positions for the Inspector outline.
+                    return <div hidden />;
+                  }
+                  return contribution && attributed.has(index) ? (
                     <div>
                       <p className="text-xs text-muted-foreground">
                         {formatOrigin(contribution.origin)}
@@ -394,12 +621,33 @@ export const DetailContent = ({
                     </div>
                   ) : (
                     child
-                  )
-                )}
+                  );
+                })}
               </div>
             ),
           },
         }
       : contentMapping;
   return renderJSONContentToReactElement(mapping)({ content: document.doc });
+};
+
+export const DetailContent = (props: {
+  document: ContentDocument;
+  contribution?: ItemDetail["agentContributions"];
+  // Top-level file blocks shown elsewhere on the page.
+  hiddenFiles?: ReadonlySet<string>;
+}) => {
+  const { document, hiddenFiles } = props;
+  const codeFiles = useMemo(
+    () =>
+      new Map(
+        [...codeBlockFiles(document)].filter(
+          ([, file]) => hiddenFiles?.has(file.assetId) === true
+        )
+      ),
+    [document, hiddenFiles]
+  );
+  return (
+    <CodeFileContext value={codeFiles}>{renderContent(props)}</CodeFileContext>
+  );
 };

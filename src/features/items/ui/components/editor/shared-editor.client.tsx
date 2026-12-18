@@ -57,6 +57,9 @@ export interface CaptureLayout {
   after?: ReactNode;
   bodyClassName: string;
   placeholder: string;
+  // Dock the toolbar inside the body after `before`, sticky while scrolling
+  // (Item page edit mode); otherwise it sits above the body.
+  toolbarInBody?: boolean;
 }
 
 const Highlight = Extension.create({
@@ -405,13 +408,22 @@ const SharedEditor = ({
         {...dropzone.getRootProps({ role: "group" })}
       >
         <input {...dropzone.getInputProps({ "aria-label": "Choose a file" })} />
-        {toolbar !== null && toolbar !== false && (
-          <div className="shrink-0 border-b border-divider px-6 py-1 sm:px-12">
-            {toolbar}
-          </div>
-        )}
+        {toolbar !== null &&
+          toolbar !== false &&
+          layout.toolbarInBody !== true && (
+            <div className="shrink-0 border-b border-divider px-6 py-1 sm:px-12">
+              {toolbar}
+            </div>
+          )}
         <div className={layout.bodyClassName}>
           {layout.before}
+          {toolbar !== null &&
+            toolbar !== false &&
+            layout.toolbarInBody === true && (
+              <div className="sticky top-0 z-10 -mt-2 rounded-md border border-divider bg-background px-2 py-1">
+                {toolbar}
+              </div>
+            )}
           <div
             className="relative"
             style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}

@@ -10,10 +10,12 @@ export const TrashItemDialog = ({
   id,
   title,
   refreshing,
+  control,
 }: {
   id: string;
   title: string;
   refreshing: boolean;
+  control?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) => {
   const invalidate = useInvalidateItemLifecycle(id, "trash");
   const navigate = useNavigate();
@@ -25,6 +27,7 @@ export const TrashItemDialog = ({
       pendingLabel="Moving…"
       failureMessage="Unable to move Item to Trash. Try again."
       refreshing={refreshing}
+      control={control}
       options={rpcQuery.items.trash.mutationOptions()}
       input={{ id }}
       invalidate={invalidate}

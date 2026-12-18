@@ -10,10 +10,17 @@ import {
   textSizes,
 } from "./formatting";
 
-export const webUrl = z.url({
-  protocol: /^https?$/u,
-  error: "Enter an HTTP or HTTPS URL.",
-});
+export const webUrl = z
+  .url({
+    protocol: /^https?$/u,
+    error: "Enter an HTTP or HTTPS URL.",
+  })
+  // Browsers percent-encode a host the server's URL parser rejects (for
+  // example one with a space), so both sides agree on validity.
+  .refine(
+    (value) => URL.parse(value)?.hostname.includes("%") !== true,
+    "Enter an HTTP or HTTPS URL."
+  );
 
 const codeAttrs = z.strictObject({
   language: z.string().max(100).nullish(),

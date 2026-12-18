@@ -1,40 +1,56 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Badge } from "@/components/ui/badge";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  CollectionBreadcrumb,
-  MembershipPanel,
-} from "@/features/collections/public";
-import { contentFilePresentation } from "@/features/items/content/serialization";
+import { codeBlocks } from "@/features/items/content/agent-context";
+import { assetReferences } from "@/features/items/content/serialization";
 import { templateTitle } from "@/features/items/content/templates";
-import type { ItemDetail } from "@/features/items/schemas";
-import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
-import { CollectionItemPager } from "@/features/items/ui/components/collection-item-pager";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
 import {
   DetailContent,
   FileContent,
+  readingFiles,
 } from "@/features/items/ui/components/content/detail-content";
 import { FileTree } from "@/features/items/ui/components/content/file-tree";
-import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
-import { DetailProperties } from "@/features/items/ui/components/detail-properties";
-import { itemMeta } from "@/features/items/ui/components/item-dialog";
-import { ItemPin } from "@/features/items/ui/components/item-pin";
-import { RelationshipsPanel } from "@/features/items/ui/components/relationships-panel";
-import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
-import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+import {
+  ImageViewerContext,
+  ImageViewerReturnContext,
+  RegionCommentItemContext,
+} from "@/features/items/ui/components/content/stored-image";
+import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
+import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
+import { ItemInspector } from "@/features/items/ui/components/detail/item-inspector";
+import type { InspectorTab } from "@/features/items/ui/components/detail/item-inspector";
+import {
+  CopyForAgent,
+  DownloadOriginal,
+  HeaderDivider,
+  InspectorToggle,
+  ItemHeaderPath,
+  ItemMoreMenu,
+  ModeSwitch,
+  OpenSource,
+  sourceUrl,
+} from "@/features/items/ui/components/detail/item-page-header";
+import type {
+  ItemMode,
+  ItemOrigin,
+} from "@/features/items/ui/components/detail/item-page-header";
+import {
+  ItemPageLayout,
+  ReadingColumn,
+  ResponsiveInspector,
+  useInspectorState,
+} from "@/features/items/ui/components/detail/item-page-layout";
+import {
+  Colophon,
+  CollectionNeighbours,
+  RecordHeader,
+  RelatedItems,
+} from "@/features/items/ui/components/detail/item-record";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -44,170 +60,15 @@ const EditItemForm = lazy(async () => {
   return { default: Form };
 });
 
-const ItemBadges = ({
-  lifecycle,
-  skill,
-}: Pick<ItemDetail, "lifecycle" | "skill">) => (
-  <>
-    {skill && <Badge variant="secondary">Skill</Badge>}
-    {lifecycle === "archived" && <Badge variant="secondary">Archived</Badge>}
-  </>
-);
-
-// The path above the title: the Collection the Item was opened from, else its
-// first Membership; an unfiled Item sits in Inbox (or Archive).
-const ItemBreadcrumb = ({
-  detail,
-  originCollectionId,
-}: {
-  detail: Pick<ItemDetail, "memberships" | "lifecycle">;
-  originCollectionId?: string;
-}) => {
-  const { data: collections } = useQuery(
-    rpcQuery.collections.list.queryOptions()
-  );
-  const currentId =
-    originCollectionId ?? detail.memberships.at(0)?.collectionId;
-  const current = collections?.find((entry) => entry.id === currentId);
-  if (collections && current) {
-    return (
-      <CollectionBreadcrumb
-        collections={collections}
-        current={current}
-        includeCurrent
-      />
-    );
-  }
-  if (detail.memberships.length > 0) {
-    return null;
-  }
-  const archived = detail.lifecycle === "archived";
-  return (
-    <Breadcrumb>
-      <BreadcrumbList className="gap-2 text-body-sm">
-        <BreadcrumbItem>
-          <BreadcrumbLink
-            className="inline-flex items-center gap-2"
-            render={<Link to={archived ? "/archive" : "/inbox"} />}
-          >
-            <span
-              aria-hidden="true"
-              className="inline-block size-2 rounded-xs bg-subtle-foreground"
-            />
-            {archived ? "Archive" : "Inbox"}
-          </BreadcrumbLink>
-        </BreadcrumbItem>
-        <BreadcrumbSeparator className="text-subtle-foreground/60">
-          /
-        </BreadcrumbSeparator>
-      </BreadcrumbList>
-    </Breadcrumb>
-  );
-};
-
-interface ItemOrigin {
-  collectionId: string;
-  // The Collection browse page the Item sits on.
-  page: number;
-}
-
-// Path above the title, Pin beside it; "1 of 58 in Mobile apps" and the
-// Item actions on the right (Paper 00.1 · Item as page).
-const ItemPageHeader = ({
-  detail,
-  origin,
-  refreshing,
-  onEdit,
-}: {
-  detail: ItemDetail;
-  origin?: ItemOrigin;
-  refreshing: boolean;
-  onEdit: () => void;
-}) => (
-  <header className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-    <div className="min-w-0 space-y-1.5">
-      <ItemBreadcrumb
-        detail={detail}
-        originCollectionId={origin?.collectionId}
-      />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1
-          tabIndex={-1}
-          className="min-w-0 text-h2 font-bold tracking-h2 wrap-anywhere"
-        >
-          {detail.title}
-        </h1>
-        <ItemBadges lifecycle={detail.lifecycle} skill={detail.skill} />
-        {detail.lifecycle !== "trashed" && <ItemPin id={detail.id} />}
-      </div>
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-      {origin && (
-        <CollectionItemPager
-          collectionId={origin.collectionId}
-          page={origin.page}
-          itemId={detail.id}
-        />
-      )}
-      {detail.lifecycle !== "trashed" && (
-        <Button variant="outline" disabled={refreshing} onClick={onEdit}>
-          Edit Item
-        </Button>
-      )}
-      {detail.lifecycle === "active" && (
-        <ArchiveItemDialog
-          id={detail.id}
-          title={detail.title}
-          refreshing={refreshing}
-        />
-      )}
-      {detail.lifecycle === "archived" && (
-        <UnarchiveItemButton id={detail.id} refreshing={refreshing} />
-      )}
-      <TrashItemDialog
-        id={detail.id}
-        title={detail.title}
-        refreshing={refreshing}
-      />
-    </div>
-  </header>
-);
-
-// Type chip, Source host and saved date, then the description (right column).
-const ItemSummary = ({
-  detail,
-}: {
-  detail: Pick<
-    ItemDetail,
-    "itemType" | "sources" | "createdAt" | "description"
-  >;
-}) => (
-  <>
-    <div className="flex flex-wrap items-center gap-2">
-      {detail.itemType !== null && (
-        <span className="flex h-[22px] items-center rounded-full border bg-secondary px-2 text-caption text-sidebar-foreground">
-          {detail.itemType}
-        </span>
-      )}
-      <span className="text-[12px] leading-4 text-subtle-foreground">
-        {itemMeta(detail)}
-      </span>
-    </div>
-    {detail.description !== null && detail.description !== "" && (
-      <p className="text-body wrap-break-word whitespace-pre-wrap text-sidebar-foreground">
-        {detail.description}
-      </p>
-    )}
-  </>
-);
-
+// The Item page (Paper 05): Preview and Edit modes over one frame, an
+// Inspector beside the reading column, and the image viewer.
 export const ItemDetailView = ({
   itemId,
   origin,
 }: {
   itemId: string;
-  // The Collection the page was opened from: it leads the breadcrumb and
-  // pages through that Collection's Items.
+  // The Collection the page was opened from: it leads the path and pages
+  // through that Collection's Items.
   origin?: ItemOrigin;
 }) => {
   const {
@@ -218,15 +79,22 @@ export const ItemDetailView = ({
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
-  const [editing, setEditing] = useState(false);
-  if (editing) {
+  const [mode, setMode] = useState<ItemMode>("preview");
+  const inspector = useInspectorState();
+  const [tab, setTab] = useState<InspectorTab>("details");
+  const [viewing, setViewing] = useState<ViewedImage | null>(null);
+  const returning = useRef<string | null>(null);
+  if (mode === "edit") {
     return (
-      <Suspense fallback={<p>Loading Item editor…</p>}>
+      <Suspense fallback={<p className="p-6">Loading Item editor…</p>}>
         <EditItemForm
           key={itemId}
           detail={detail}
+          origin={origin}
+          inspectorOpen={inspector.dockedOpen}
+          onInspectorChange={inspector.handleDockedOpenChange}
           onClose={() => {
-            setEditing(false);
+            setMode("preview");
           }}
         />
       </Suspense>
@@ -247,97 +115,174 @@ export const ItemDetailView = ({
       </RetryAlert>
     );
   }
-  const { files, filesOnly, storedPreviews } = contentFilePresentation(
-    detail.content,
-    detail.itemType === "Reusable Part",
-    detail.agentContributions?.contentBlocks.length ?? 0
-  );
-  const showFileTree = files.length > 0;
-  return (
-    <article className="space-y-6">
-      <ItemPageHeader
-        detail={detail}
-        origin={origin}
-        refreshing={isFetching}
-        onEdit={() => {
-          setEditing(true);
-        }}
-      />
+  if (viewing !== null) {
+    return (
       <RegionCommentItemContext value={detail}>
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-6">
-            {detail.templates?.map((target) => {
-              const title = templateTitle(target.blockIndex);
-              return (
-                <section
-                  key={`${detail.revision}:${target.blockIndex}`}
-                  aria-label={title}
-                  className="space-y-3"
-                >
-                  <h2 className="text-title font-semibold">{title}</h2>
-                  <Card>
-                    <CardContent>
-                      <TemplateFillForm target={target} />
-                    </CardContent>
-                  </Card>
-                </section>
-              );
-            })}
-            {storedPreviews.length > 0 && (
-              <section aria-label="Stored preview" className="space-y-3">
-                <h2 className="text-title font-semibold">Stored preview</h2>
-                {storedPreviews.map((image, index) => (
-                  <FileContent
-                    key={`${image.attrs.assetId}:${index}`}
-                    node={image}
-                  />
-                ))}
-              </section>
-            )}
-            {showFileTree && (
-              <FileTree
-                files={files}
-                entryPath={detail.skill?.entryPath}
-                actions={
-                  <DownloadPackage itemId={detail.id} title={detail.title} />
-                }
-              />
-            )}
-            {!filesOnly && (
-              <section aria-label="Content" className="space-y-3">
-                <h2 className="sr-only">Content</h2>
-                <Card className="min-w-0 rounded-lg">
-                  <CardContent>
-                    <DetailContent
-                      document={detail.content}
-                      contribution={detail.agentContributions}
-                    />
-                  </CardContent>
-                </Card>
-              </section>
-            )}
-          </div>
-          <aside
-            aria-label="Item organization and properties"
-            className="min-w-0 space-y-4"
-          >
-            <ItemSummary detail={detail} />
-            <MembershipPanel
-              itemId={detail.id}
-              memberships={detail.memberships}
-              refreshing={isFetching}
-            />
-            <RelationshipsPanel
-              itemId={detail.id}
-              itemTitle={detail.title}
-              relationships={detail.relationships}
-              refreshing={isFetching}
-            />
-            <DetailProperties detail={detail} refreshing={isFetching} />
-          </aside>
-        </div>
+        <ImageViewer
+          key={viewing.assetId}
+          detail={detail}
+          image={viewing}
+          origin={origin}
+          onClose={() => {
+            returning.current = viewing.assetId;
+            setViewing(null);
+          }}
+        />
       </RegionCommentItemContext>
-    </article>
+    );
+  }
+  const { tree, filesOnly, storedPreviews, hidden } = readingFiles(detail);
+  const url = sourceUrl(detail);
+  // An image Reference without code leads with its original (Paper 05.1).
+  const imageLed =
+    codeBlocks(detail).length === 0 &&
+    storedPreviews.length + assetReferences(detail.content).length > 0 &&
+    assetReferences(detail.content).every(({ mediaType }) =>
+      mediaType.startsWith("image/")
+    );
+  const editable = detail.lifecycle !== "trashed";
+  const header = (
+    <>
+      <ItemHeaderPath detail={detail} origin={origin} />
+      {editable && (
+        <ModeSwitch
+          mode="preview"
+          disabled={isFetching}
+          onModeChange={setMode}
+        />
+      )}
+      <div className="flex flex-1 basis-0 items-center justify-end gap-2">
+        {/* Below `lg` the Inspector's Source and Stored files carry these. */}
+        <span className="hidden lg:contents">
+          {url !== undefined && <OpenSource url={url} />}
+          {!imageLed && <DownloadOriginal detail={detail} />}
+        </span>
+        <CopyForAgent detail={detail} primary={!imageLed} />
+        {imageLed && (
+          <span className="hidden lg:contents">
+            <DownloadOriginal detail={detail} primary />
+          </span>
+        )}
+        <HeaderDivider />
+        <InspectorToggle
+          everywhere
+          open={inspector.open}
+          onOpenChange={inspector.handleOpenChange}
+        />
+        {editable && <ItemMoreMenu detail={detail} refreshing={isFetching} />}
+      </div>
+    </>
+  );
+  return (
+    <RegionCommentItemContext value={detail}>
+      <ImageViewerContext value={setViewing}>
+        <ImageViewerReturnContext value={returning}>
+          <ItemPageLayout
+            header={header}
+            readingLabel="Item"
+            inspector={
+              <ResponsiveInspector state={inspector} label="Inspector">
+                <ItemInspector
+                  detail={detail}
+                  refreshing={isFetching}
+                  tab={tab}
+                  onTabChange={setTab}
+                  onClose={() => {
+                    inspector.handleOpenChange(false);
+                  }}
+                />
+              </ResponsiveInspector>
+            }
+          >
+            <ReadingColumn>
+              <RecordHeader detail={detail} origin={origin} />
+              {detail.templates?.map((target) => {
+                const title = templateTitle(target.blockIndex);
+                return (
+                  <section
+                    key={`${detail.revision}:${target.blockIndex}`}
+                    aria-label={title}
+                    className="w-full max-w-[848px] space-y-3"
+                  >
+                    <h2 className="text-title font-semibold">{title}</h2>
+                    <Card>
+                      <CardContent>
+                        <TemplateFillForm target={target} />
+                      </CardContent>
+                    </Card>
+                  </section>
+                );
+              })}
+              {storedPreviews.length > 0 && (
+                <section
+                  aria-label="Stored preview"
+                  className="flex w-full flex-col gap-8"
+                >
+                  <h2 className="sr-only">Stored preview</h2>
+                  {storedPreviews.map((image, index) => (
+                    <FileContent
+                      key={`${image.attrs.assetId}:${index}`}
+                      node={image}
+                    />
+                  ))}
+                </section>
+              )}
+              {filesOnly && tree.length > 0 && (
+                <div className="w-full max-w-[848px]">
+                  <FileTree
+                    files={tree}
+                    entryPath={detail.skill?.entryPath}
+                    actions={
+                      <DownloadPackage
+                        itemId={detail.id}
+                        title={detail.title}
+                      />
+                    }
+                  />
+                </div>
+              )}
+              {!filesOnly && (
+                <section
+                  aria-label="Content"
+                  data-item-document=""
+                  className="w-full"
+                >
+                  <h2 className="sr-only">Content</h2>
+                  <DetailContent
+                    document={detail.content}
+                    contribution={detail.agentContributions}
+                    hiddenFiles={hidden}
+                  />
+                </section>
+              )}
+              {!filesOnly && tree.length > 0 && (
+                <div className="w-full max-w-[848px]">
+                  <FileTree
+                    files={tree}
+                    entryPath={detail.skill?.entryPath}
+                    actions={
+                      <DownloadPackage
+                        itemId={detail.id}
+                        title={detail.title}
+                      />
+                    }
+                  />
+                </div>
+              )}
+              <RelatedItems detail={detail} refreshing={isFetching} />
+              <Colophon
+                detail={detail}
+                onHistory={() => {
+                  inspector.handleOpenChange(true);
+                  setTab("history");
+                }}
+              />
+              <CollectionNeighbours detail={detail} origin={origin} />
+            </ReadingColumn>
+          </ItemPageLayout>
+        </ImageViewerReturnContext>
+      </ImageViewerContext>
+    </RegionCommentItemContext>
   );
 };
 

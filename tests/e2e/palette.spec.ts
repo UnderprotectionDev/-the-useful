@@ -8,6 +8,7 @@ import sharp from "sharp";
 import type { CaptureInput } from "@/features/items/schemas";
 
 import { test } from "./fixtures/browser";
+import { startArchive } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 const openPalette = async (page: Page) => {
@@ -906,8 +907,7 @@ test("Palette hides invalidated cached results during a paused refresh", async (
   ).toBeEnabled();
   await input.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
-  const confirmation = page.getByRole("alertdialog", { name: "Archive Item" });
+  const confirmation = await startArchive(page);
   await confirmation
     .getByRole("button", { name: "Archive", exact: true })
     .click();

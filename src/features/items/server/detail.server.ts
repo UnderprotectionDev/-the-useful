@@ -65,14 +65,18 @@ const readDetail = async (
         .select(storedSourceFields)
         .from(itemSource)
         .where(eq(itemSource.itemId, id));
-      const references = await membershipReferences(tx, ownerId, [id]);
-      const memberships = references.get(id) ?? [];
-      const relationships = await relationshipReferences(
-        tx,
-        ownerId,
+      const related = await relationshipReferences(tx, ownerId, id, visibility);
+      const references = await membershipReferences(tx, ownerId, [
         id,
-        visibility
-      );
+        ...related.map(({ otherItem }) => otherItem.id),
+      ]);
+      const memberships = references.get(id) ?? [];
+      const relationships = related.map((reference) => {
+        const location = references.get(reference.otherItem.id)?.at(0)?.path;
+        return location === undefined
+          ? reference
+          : { ...reference, otherItem: { ...reference.otherItem, location } };
+      });
       return {
         ...entry,
         agentObservationOrigin:
@@ -99,6 +103,7 @@ const readDetail = async (
         sources: sources.map(serializeStoredSource),
         memberships,
         relationships,
+        reviewedAt: entry.reviewedAt?.toISOString() ?? null,
         createdAt: entry.createdAt.toISOString(),
         // Items captured before this field existed have not been edited yet.
         updatedAt: (entry.updatedAt ?? entry.createdAt).toISOString(),

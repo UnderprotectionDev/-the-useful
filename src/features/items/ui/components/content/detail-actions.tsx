@@ -38,21 +38,30 @@ export const CopyContent = ({
   </Button>
 );
 
-const Download = ({
+export const DownloadButton = ({
   path,
   filename,
   label,
   text,
+  variant = "outline",
+  size = "default",
+  className,
 }: {
   path: string;
   filename: string;
   label: string;
-  text: string;
+  // Visible text; an icon-only button shows none.
+  text?: string;
+  variant?: "default" | "outline" | "ghost";
+  size?: "default" | "sm" | "icon-sm";
+  className?: string;
 }) => {
   const [downloading, setDownloading] = useState(false);
   return (
     <Button
-      variant="outline"
+      variant={variant}
+      size={size}
+      className={className}
       aria-label={label}
       aria-busy={downloading}
       disabled={downloading}
@@ -79,7 +88,7 @@ const Download = ({
       }}
     >
       <DownloadIcon aria-hidden="true" />
-      {downloading ? "Downloading…" : text}
+      {text !== undefined && <span>{downloading ? "Downloading…" : text}</span>}
     </Button>
   );
 };
@@ -93,7 +102,7 @@ export const DownloadContent = ({
   filename: string;
   label?: string;
 }) => (
-  <Download
+  <DownloadButton
     path={`/api/assets/${assetId}`}
     filename={filename}
     label={`Download ${label}`}
@@ -108,7 +117,7 @@ export const DownloadPackage = ({
   itemId: string;
   title: string;
 }) => (
-  <Download
+  <DownloadButton
     path={`/api/items/${itemId}/package`}
     filename={`${title}.zip`}
     label="Download package"

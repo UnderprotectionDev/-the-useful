@@ -96,9 +96,7 @@ const MembershipRow = ({
 };
 
 // "Reference · culturedcode.com · saved Nov 18" shared by the modal and page.
-export const itemMeta = (
-  item: Pick<ItemDetail, "sources" | "createdAt">
-): string =>
+const itemMeta = (item: Pick<ItemDetail, "sources" | "createdAt">): string =>
   [
     URL.parse(
       item.sources.find((source) => source.url !== null)?.url ?? ""

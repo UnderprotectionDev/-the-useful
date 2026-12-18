@@ -2539,6 +2539,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               title: reference.title,
               itemType: "Reference",
               lifecycle: "active",
+              location: "Relationship Design",
             },
           },
         ],
@@ -2554,6 +2555,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               title: sidebar.title,
               itemType: "Reusable Part",
               lifecycle: "active",
+              location: "Relationship Engineering",
             },
           },
         ],
@@ -2616,6 +2618,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
               title: input.title,
               itemType: "Recipe",
               lifecycle: "active",
+              location: "Design / Derived Recipes",
             },
           },
         ],
@@ -2854,6 +2857,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ...before,
         updatedAt: after.updatedAt,
         revision: before.revision + 1,
+        // Removing a Membership closes Agent edits.
+        agentEditLocked: true,
         memberships: [{ collectionId: design.id, path: "Design" }],
       });
       const designItems = await listCollectionItems(reader, design.id);
@@ -5547,10 +5552,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(reviewed.revision).toBe(original.revision + 1);
       const reviewedDetail = await reader.items.detail({ id: created.id });
+      // Marking Reviewed records when; returning to Raw clears it below.
+      expect(original.reviewedAt).toBeNull();
+      expect(reviewedDetail.reviewedAt).not.toBeNull();
       expect(reviewedDetail).toEqual({
         ...original,
         maturity: "reviewed",
         revision: reviewed.revision,
+        reviewedAt: reviewedDetail.reviewedAt,
         updatedAt: reviewedDetail.updatedAt,
       });
       const raw = await writer.items.update({
@@ -7202,6 +7211,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await owner.collections.delete({ id: child.id, ...impact });
         expect(await owner.items.detail({ id })).toEqual({
           ...before,
+          agentEditLocked: true,
           memberships: before.memberships.filter(
             ({ collectionId }) => collectionId === design.id
           ),

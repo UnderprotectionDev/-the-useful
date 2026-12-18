@@ -48,7 +48,7 @@ MVP teknoloji seçimleri. Belirtilen sürümler 26.11.2026 tarihinde doğrulanan
 | İçerik editörü | Tiptap 3.35.0: `@tiptap/react`, `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-table` (TableKit), `@tiptap/extension-list` (TaskList/TaskItem), `@tiptap/extension-code-block`, özel asset node'ları; `@tiptap/extension-text-style`, `@tiptap/extension-text-align`, `@tiptap/extension-highlight` 3.35.0 (rich typography, renk, hizalama) |
 | Blok ekleme | `@tiptap/suggestion` 3.35.0 ile slash menü + toolbar; `@tiptap/extensions` 3.35.0 (Placeholder) |
 | Syntax highlighting | Shiki 4.6.0 (`shiki/core`, seçili `@shikijs/langs` / `@shikijs/themes`) + `prosemirror-highlight` 0.16.0 |
-| Kaynak dosyası editörü | CodeMirror 6: `@codemirror/state` 6.7.6, `view` 6.44.2, `commands` 6.11.2, `language` 6.13.1, `search` 6.7.3; gerektiğinde dil paketleri; dosya bazlı sekmeler ve undo/redo |
+| Kaynak dosyası editörü | CodeMirror 6: `@codemirror/state` 6.7.6, `view` 6.44.2, `commands` 6.11.2, `language` 6.13.1, `search` 6.7.3; gerektiğinde dil paketleri: `lang-javascript` 6.2.5 (JS/TS/JSX/TSX), `lang-css` 6.3.1, `lang-html` 6.4.12, `lang-json` 6.0.2, `lang-markdown` 6.5.3, `lang-xml` 6.1.0 ve `@lezer/highlight` 1.2.5 (dosya türüne göre lazy-load; yalnız renklendirme, Paper code/syntax token'ları); dosya bazlı sekmeler ve undo/redo |
 | Salt okunur içerik | `@tiptap/static-renderer` (React/Markdown + özel node mapping) |
 | Markdown import/export | `@tiptap/markdown` (beta) |
 | Ham Markdown önizlemesi | `@tanstack/markdown` 1.2.1, React renderer, `autolinksExtension()`, gerekirse `calloutsExtension()`; ortak Shiki, ham HTML kapalı, tam CommonMark uyumu varsayılmaz |

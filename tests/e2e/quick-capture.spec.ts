@@ -15,6 +15,14 @@ import {
 import { z } from "zod";
 
 import { test } from "./fixtures/browser";
+import {
+  archiveItem,
+  inspector,
+  manageMemberships,
+  openInspectorTab,
+  openRelationships,
+  startMoveToTrash,
+} from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 // Collection cards open the Item modal; "Open as page" reaches the Item page.
@@ -296,11 +304,9 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
   await page.getByRole("button", { name: `Open Item: ${source}` }).click();
   await expect(page.getByRole("heading", { name: source })).toBeVisible();
 
-  const relationships = page.getByRole("region", { name: "Relationships" });
+  const relationships = await openRelationships(page);
   const openTargets = async () => {
-    await relationships
-      .getByRole("button", { name: "Add Relationship" })
-      .click();
+    await relationships.getByRole("button", { name: "Link Item" }).click();
     const dialog = page.getByRole("dialog", { name: "Add Relationship" });
     const target = dialog.getByRole("combobox", { name: "Target Item" });
     await expect(target).toBeEnabled();
@@ -418,9 +424,9 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   const decoyUrl = await captureIn("Product", reference);
   expect(decoyUrl).not.toBe(referenceUrl);
   const implementationUrl = await captureIn("Engineering", implementation);
-  const relationships = page.getByRole("region", { name: "Relationships" });
+  const relationships = await openRelationships(page);
   await relationships
-    .getByRole("button", { name: "Add Relationship", exact: true })
+    .getByRole("button", { name: "Link Item", exact: true })
     .press("Enter");
   const dialog = page.getByRole("dialog", { name: "Add Relationship" });
   const target = dialog.getByRole("combobox", { name: "Target Item" });
@@ -446,12 +452,13 @@ test("owner searches for a Relationship target across Spaces and opens the origi
     .press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect(
-    relationships.getByText("implements", { exact: true })
+    relationships.getByText("Implements", { exact: true })
   ).toBeVisible();
   await expect(
     relationships.getByRole("link", { name: reference, exact: true })
   ).toHaveAttribute("href", new URL(referenceUrl).pathname);
   await page.reload();
+  await openRelationships(page);
   await expect(
     relationships.getByRole("link", { name: reference, exact: true })
   ).toBeVisible();
@@ -479,8 +486,9 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   const original = await page.request.get(imageSrc);
   expect(original.ok()).toBe(true);
   expect(await original.body()).toEqual(Buffer.from(imageSample.bytes));
+  await openRelationships(page);
   await expect(
-    relationships.getByText("implements", { exact: true })
+    relationships.getByText("Implemented by", { exact: true })
   ).toBeVisible();
   await relationships
     .getByRole("link", { name: implementation, exact: true })
@@ -511,12 +519,16 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   const sourceLink = page
     .getByRole("region", { name: "Content" })
     .getByRole("link", { name: sourceUrl, exact: true });
-  const recordedSource = page
-    .getByRole("region", { name: "Relevant properties" })
-    .getByRole("link", { name: sourceUrl, exact: true });
+  // The Inspector lists the recorded Source without its scheme.
+  const recordedSource = inspector(page)
+    .getByRole("region", { name: "Source", exact: true })
+    .getByRole("link", {
+      name: sourceUrl.replace("http://", ""),
+      exact: true,
+    });
   await expect(sourceLink).toHaveAttribute("href", sourceUrl);
   await expect(recordedSource).toHaveAttribute("href", sourceUrl);
-  const relationships = page.getByRole("region", { name: "Relationships" });
+  const relationships = await openRelationships(page);
   await relationships
     .getByRole("button", { name: "Derive Item", exact: true })
     .press("Enter");
@@ -557,8 +569,9 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     recipe
   );
+  await openRelationships(page);
   await expect(
-    relationships.getByText("derived from", { exact: true })
+    relationships.getByText("Derived from", { exact: true })
   ).toBeVisible();
   await relationships
     .getByRole("link", { name: reference, exact: true })
@@ -568,17 +581,24 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
     page.getByRole("heading", { name: reference, exact: true })
   ).toBeVisible();
   await expect(sourceLink).toHaveAttribute("href", sourceUrl);
+  await openInspectorTab(page, "Details");
   await expect(recordedSource).toHaveAttribute("href", sourceUrl);
-  await expect(page.getByText("Reference", { exact: true })).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Membership" })
-      .getByRole("link", { name: "Design", exact: true })
+      .getByRole("list", { name: "Item status" })
+      .getByText("Reference", { exact: true })
   ).toBeVisible();
   await expect(
-    relationships.getByText("derived from", { exact: true })
+    inspector(page)
+      .getByRole("region", { name: "In 1 Collection" })
+      .getByRole("link", { name: "Design", exact: true })
+  ).toBeVisible();
+  await openRelationships(page);
+  await expect(
+    relationships.getByText("Source of", { exact: true })
   ).toBeVisible();
   await page.reload();
+  await openRelationships(page);
   await relationships
     .getByRole("link", { name: recipe, exact: true })
     .press("Enter");
@@ -627,14 +647,9 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   const itemLink = page.getByRole("link", { name: title, exact: true });
   await openFromInbox(page, title);
   const itemURL = page.url();
-  const membership = page.getByRole("region", {
-    name: "Membership",
-    exact: true,
-  });
+  // Memberships are managed in a dialog from the Inspector's Organize tab.
+  const membership = await manageMemberships(page);
   await expect(membership).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Other properties" })
-  ).toHaveAttribute("aria-expanded", "false");
   const destination = membership.getByLabel("Collection", { exact: true });
   await expect(destination).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -647,11 +662,11 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await page.setViewportSize({ width: 1280, height: 720 });
   const addMembership = async (space: string, name: string) => {
     await destination.selectOption({ label: `${space} / ${name}` });
-    await page
+    await membership
       .getByRole("button", { name: "Add to Collection" })
       .press("Enter");
     await expect(
-      page.getByRole("link", { name: `${space} / ${name}`, exact: true })
+      membership.getByRole("link", { name: `${space} / ${name}`, exact: true })
     ).toBeVisible();
     await expect(
       destination.getByRole("option", {
@@ -665,7 +680,8 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   const openFromCollection = async (path: string, url: string) => {
-    await page.getByRole("link", { name: path, exact: true }).click();
+    const panel = await manageMemberships(page);
+    await panel.getByRole("link", { name: path, exact: true }).click();
     await expect(page).toHaveURL(url);
     await expect(itemLink).toBeVisible();
     await itemLink.press("Enter");
@@ -702,18 +718,20 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await openItemPageFromModal(page, title);
   const firstPath = `Design / ${firstName}`;
   const secondPath = `Engineering / ${secondName}`;
-  await page
+  await manageMemberships(page);
+  await membership
     .getByRole("button", {
       name: `Remove from Collection: ${firstPath}`,
       exact: true,
     })
     .press("Enter");
   await expect(
-    page.getByRole("link", { name: firstPath, exact: true })
+    membership.getByRole("link", { name: firstPath, exact: true })
   ).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: secondPath, exact: true })
+    membership.getByRole("link", { name: secondPath, exact: true })
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   await visitCollection("Design", firstName);
   await expect(page).toHaveURL(firstURL);
   await expect(itemLink).toHaveCount(0);
@@ -723,15 +741,17 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await itemLink.press("Enter");
   await openItemPageFromModal(page, title);
   await expect(page).toHaveURL(samePath(itemURL));
-  await page
+  await manageMemberships(page);
+  await membership
     .getByRole("button", {
       name: `Remove from Collection: ${secondPath}`,
       exact: true,
     })
     .press("Enter");
   await expect(
-    page.getByText("No Collection Membership", { exact: true })
+    membership.getByText("No Collection Membership", { exact: true })
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   await visitCollection("Engineering", secondName);
   await expect(itemLink).toHaveCount(0);
   await visitInbox();
@@ -752,7 +772,8 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await openFromInbox(page, title);
-  const destination = page.getByLabel("Collection", { exact: true });
+  const membership = await manageMemberships(page);
+  const destination = membership.getByLabel("Collection", { exact: true });
   await destination.selectOption({ label: "Design" });
   const addRpc = "**/api/rpc/collections/addMembership";
   const detailRpc = "**/api/rpc/items/detail";
@@ -773,8 +794,10 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   ).toHaveCount(0);
   await page.unroute(detailRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
+  // The refresh failure replaced the page; open the dialog again.
+  await manageMemberships(page);
   await expect(
-    page.getByRole("button", { name: "Remove from Collection: Design" })
+    membership.getByRole("button", { name: "Remove from Collection: Design" })
   ).toBeVisible();
   await expect(
     destination.getByRole("option", { name: "Design", exact: true })
@@ -855,14 +878,19 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   const childURL = await createChild(child);
   const sharedTitle = `Shared after deletion ${suffix}`;
   const sharedURL = await capture(sharedTitle);
-  await page
+  const membership = await manageMemberships(page);
+  await membership
     .getByLabel("Collection", { exact: true })
     .selectOption({ label: "Engineering" });
-  await page.getByRole("button", { name: "Add to Collection" }).press("Enter");
+  await membership
+    .getByRole("button", { name: "Add to Collection" })
+    .press("Enter");
   await expect(
-    page.getByRole("link", { name: "Engineering", exact: true })
+    membership.getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
-  await page.getByRole("link", { name: `Design / ${root} / ${child}` }).click();
+  await membership
+    .getByRole("link", { name: `Design / ${root} / ${child}` })
+    .click();
   await expect(page).toHaveURL(childURL);
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("link", { name: "Design", exact: true }).click();
@@ -932,10 +960,11 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   await openItemPageFromModal(page, sharedTitle);
   await expect(page).toHaveURL(samePath(sharedURL));
   // The Item page breadcrumb also links to the Space.
+  const collections = inspector(page).getByRole("region", {
+    name: "In 1 Collection",
+  });
   await expect(
-    page
-      .getByRole("region", { name: "Membership" })
-      .getByRole("link", { name: "Engineering", exact: true })
+    collections.getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: `Design / ${root} / ${child}` })
@@ -1288,13 +1317,19 @@ for (const method of ["folder", "ZIP"] as const) {
       .click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(
-      page.getByText("Reusable Part", { exact: true })
+      page
+        .getByRole("list", { name: "Item status" })
+        .getByText("Reusable Part", { exact: true })
     ).toBeVisible();
-    await expect(page.getByText("Skill", { exact: true })).toBeVisible();
-    await expect(page.getByText(usage, { exact: true })).toBeVisible();
-    await expect(page.getByText("2.04", { exact: true })).toBeVisible();
+    // The Skill's usage and version are listed under "Use it"; the tree
+    // marks its entry file.
+    const useIt = inspector(page).getByRole("region", { name: "Use it" });
+    await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
+    await expect(useIt.getByText("2.04", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Research handbook", { exact: true })
+      inspector(page)
+        .getByRole("region", { name: "Source", exact: true })
+        .getByText("Research handbook", { exact: true })
     ).toBeVisible();
 
     const image = page
@@ -1313,7 +1348,7 @@ for (const method of ["folder", "ZIP"] as const) {
       .press("Enter");
     await tree.getByRole("button", { name: guide, exact: true }).press("Enter");
     await expect(preview).toContainText("Record the quotation verbatim.");
-    await expect(page.getByText(usage, { exact: true })).toBeVisible();
+    await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
 
     const pending = page.waitForEvent("download");
     await tree.getByRole("button", { name: "Download package" }).press("Enter");
@@ -1522,7 +1557,8 @@ test("owner uses the file tree to copy selected source and download its original
         version: 1,
         doc: {
           type: "doc",
-          content: [{ type: "blockquote", content: [source] }, example],
+          // The file tree shows an Item made only of pathed files.
+          content: [source, example],
         },
       },
       files,
@@ -1706,7 +1742,10 @@ test("owner downloads only the selected Item's original files in one ZIP", async
     entry.url().endsWith(endpoint)
   );
   const downloadPending = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download package" }).press("Enter");
+  // With several stored files, Download original downloads the package.
+  await page
+    .getByRole("button", { name: "Download original", exact: true })
+    .press("Enter");
   const response = await responsePending;
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("private, no-store");
@@ -1746,7 +1785,7 @@ test("owner downloads only the selected Item's original files in one ZIP", async
   expect(trashed.status()).toBe(404);
 });
 
-test("an Archived Item with one unpathed file offers copy and package actions", async ({
+test("an Archived Item with one unpathed file offers its original and package downloads", async ({
   page,
   context,
   baseURL,
@@ -1773,23 +1812,20 @@ test("an Archived Item with one unpathed file offers copy and package actions", 
   await expect(
     content.getByText("original.txt", { exact: true })
   ).toBeVisible();
-  const files = page.getByRole("region", { name: "Files", exact: true });
-  await files
-    .getByRole("button", { name: "original.txt", exact: true })
-    .press("Enter");
-  await files.getByRole("button", { name: "Copy original.txt" }).press("Enter");
-  await expect
-    .poll(
-      async () =>
-        await page.evaluate(async () => await navigator.clipboard.readText())
-    )
-    .toBe("single file\r\n");
+  // One unpathed file is shown in Content, not a file tree; Download original
+  // returns its original bytes and the package endpoint still serves it.
   const pending = page.waitForEvent("download");
-  await files.getByRole("button", { name: "Download package" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Download original", exact: true })
+    .press("Enter");
   const download = await pending;
-  const zip = new ZipReader(
-    new Uint8ArrayReader(await readFile(await download.path()))
+  expect(download.suggestedFilename()).toBe("original.txt");
+  expect(await readFile(await download.path(), "utf-8")).toBe(
+    "single file\r\n"
   );
+  const packaged = await page.request.get(`/api/items/${item.id}/package`);
+  expect(packaged.ok()).toBe(true);
+  const zip = new ZipReader(new Uint8ArrayReader(await packaged.body()));
   try {
     const [entry] = await zip.getEntries();
     expect(entry?.filename).toBe("original.txt");
@@ -1885,7 +1921,12 @@ test("a package preserves legacy files with colliding or invalid names and rejec
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
-  const action = page.getByRole("button", { name: "Download package" });
+  // Unpathed files leave the Item without a file tree; Download original
+  // downloads the package.
+  const action = page.getByRole("button", {
+    name: "Download original",
+    exact: true,
+  });
   const endpoint = `/api/items/${item.id}/package`;
   const originalPackage = page.waitForResponse((entry) =>
     entry.url().endsWith(endpoint)
@@ -2742,14 +2783,17 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   });
   await expect(inspect).toBeVisible();
   await inspect.press("Enter");
-  const viewer = page.getByRole("dialog", { name: "Inspect pixel.png" });
+  // The image viewer replaces the page and starts focus at Back to Item.
+  const viewer = page.getByRole("region", { name: "Original image" });
+  const back = page.getByRole("button", { name: "Back to Item" });
   await expect(viewer).toBeVisible();
+  await expect(back).toBeFocused();
   await expect(viewer.getByRole("img", { name: "pixel.png" })).toBeVisible();
-  await expect(viewer.getByRole("button", { name: "Zoom in" })).toBeVisible();
-  await expect(viewer.getByRole("button", { name: "Zoom out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
   const imageAccessibility = await new AxeBuilder({ page }).analyze();
   expect(imageAccessibility.violations).toEqual([]);
-  await page.keyboard.press("Escape");
+  await back.press("Enter");
   await expect(viewer).toHaveCount(0);
   await expect(inspect).toBeFocused();
   await expect
@@ -2761,18 +2805,21 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
         )
     )
     .toBe(1);
+  // The Inspector lists each stored file by its original relative path.
+  const stored = inspector(page).getByRole("region", { name: "Stored files" });
   await expect(
-    content.getByText("images/pixel.png", { exact: true })
+    stored.getByText("images/pixel.png", { exact: true })
   ).toBeVisible();
   await expect(
-    content.getByText("src/original.bin", { exact: true })
+    stored.getByText("src/original.bin", { exact: true })
   ).toBeVisible();
   await expect(
     content.getByRole("link", { name: linkSource, exact: true })
   ).toHaveAttribute("href", linkSource);
-  await expect(content.getByRole("button", { name: /Download/u })).toHaveCount(
-    2
-  );
+  // Pathed files are listed once, under Stored files, with their download.
+  await expect(
+    stored.getByRole("button", { name: "Download original.bin" })
+  ).toBeVisible();
   await content
     .getByRole("button", { name: "Copy code 2", exact: true })
     .press("Enter");
@@ -2782,15 +2829,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
         await page.evaluate(async () => await navigator.clipboard.readText())
     )
     .toBe("const x = 1;\n");
-  await content
-    .getByRole("button", { name: "Copy text 1", exact: true })
+  // Text is copied with the rest of the Item through Copy for agent.
+  await page
+    .getByRole("button", { name: "Copy for agent", exact: true })
     .press("Enter");
   await expect
     .poll(
       async () =>
         await page.evaluate(async () => await navigator.clipboard.readText())
     )
-    .toBe("Original mixed text");
+    .toContain("Original mixed text");
   await page.evaluate(() => {
     Object.defineProperty(navigator.clipboard, "writeText", {
       configurable: true,
@@ -2801,7 +2849,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     });
   });
   await content
-    .getByRole("button", { name: "Copy text 1", exact: true })
+    .getByRole("button", { name: "Copy code 2", exact: true })
     .press("Enter");
   await expect(page.getByText("Copy failed", { exact: true })).toBeVisible();
   await expect(
@@ -2812,9 +2860,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   ).toBeVisible();
   expect(
     await page.evaluate(async () => await navigator.clipboard.readText())
-  ).toBe("Original mixed text");
+  ).toContain("Original mixed text");
   const downloadPromise = page.waitForEvent("download");
-  await content
+  await stored
     .getByRole("button", { name: "Download original.bin" })
     .press("Enter");
   const download = await downloadPromise;
@@ -2822,27 +2870,33 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   expect([...(await readFile(await download.path()))]).toEqual(
     samples[1]?.bytes
   );
-  const relevant = page.getByRole("region", { name: "Relevant properties" });
-  await expect(relevant.getByText("abc123", { exact: true })).toBeVisible();
+  const source = inspector(page).getByRole("region", {
+    name: "Source",
+    exact: true,
+  });
   await expect(
-    relevant.getByRole("link", { name: explicitSource, exact: true })
+    source.getByText("Library · abc123 · Reference", { exact: true })
   ).toBeVisible();
   await expect(
-    relevant.getByText("Example for a keyboard-operated navigation", {
+    source.getByRole("link", {
+      name: explicitSource.replace(/^https?:\/\//u, ""),
+      exact: true,
+    })
+  ).toHaveAttribute("href", explicitSource);
+  const useIt = inspector(page).getByRole("region", { name: "Use it" });
+  await expect(
+    useIt.getByText("Example for a keyboard-operated navigation", {
       exact: true,
     })
   ).toBeVisible();
+  await expect(useIt.getByText("Desktop web", { exact: true })).toBeVisible();
   await expect(
-    relevant.getByText("Desktop web", { exact: true })
+    inspector(page)
+      .getByRole("region", { name: "Your note" })
+      .getByText("My context", { exact: true })
   ).toBeVisible();
-  await page.getByRole("button", { name: "Other properties" }).press("Enter");
-  const properties = page.getByRole("region", { name: "Other properties" });
-  await expect(
-    properties.getByText("My context", { exact: true })
-  ).toBeVisible();
-  const membership = page.getByRole("region", {
-    name: "Membership",
-    exact: true,
+  const membership = inspector(page).getByRole("region", {
+    name: "In 2 Collections",
   });
   await expect(
     membership.getByRole("link", { name: "Design", exact: true })
@@ -2850,24 +2904,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(
     membership.getByRole("link", { name: "Engineering", exact: true })
   ).toBeVisible();
+  const origin = inspector(page).getByRole("region", { name: "Origin" });
+  await expect(origin).toContainText("Saved by Codex");
+  await expect(origin).toContainText("Agent explanation · Codex");
   await expect(
-    properties.getByText("Agent / AI explanation", { exact: true })
+    origin.getByText("A separate Agent explanation", { exact: true })
   ).toBeVisible();
+  await openInspectorTab(page, "History");
   await expect(
-    properties.getByText("A separate Agent explanation", { exact: true })
-  ).toBeVisible();
-  await expect(
-    properties.getByText("Origin: Codex (Agent)", { exact: true })
-  ).toBeVisible();
-  await expect(
-    properties.getByText("Codex (Agent)", { exact: true })
-  ).toBeVisible();
-  await expect(
-    properties.getByText(/Nov 26, 2026.*12:00 PM UTC/u)
-  ).toHaveAttribute("datetime", "2026-11-26T12:00:00.000Z");
-  await expect(
-    properties.getByText(/Nov 27, 2026.*1:01:00\.000 PM UTC/u)
-  ).toHaveAttribute("datetime", "2026-11-27T13:01:00.000Z");
+    inspector(page).getByRole("region", { name: "Timeline" })
+  ).toContainText("26 Nov 2026 · Codex (Agent)");
   // The same route and image URL never disclose private Content without a session.
   const visitor = await request.get(`/items/${saved.id}`);
   expect(visitor.url()).toContain("/login");
@@ -2888,7 +2934,8 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await page.route(`**/api/assets/${originalFile}`, async (route) => {
     await route.fulfill({ status: 503 });
   });
-  await content
+  await openInspectorTab(page, "Details");
+  await stored
     .getByRole("button", { name: "Download original.bin" })
     .press("Enter");
   await expect(
@@ -3034,16 +3081,18 @@ test("migrated Item opens at its original URL and retains its stored content", a
   ).toBeVisible();
   await expect(content.getByRole("img", { name: "legacy.png" })).toBeVisible();
   await expect(
-    content.getByText("files/legacy.bin", { exact: true })
-  ).toBeVisible();
-  await expect(
-    content.getByRole("button", { name: "Copy text 1" })
+    inspector(page)
+      .getByRole("region", { name: "Stored files" })
+      .getByText("files/legacy.bin", { exact: true })
   ).toBeVisible();
   await expect(
     content.getByRole("button", { name: "Copy code 2" })
   ).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
-  await content.getByRole("button", { name: "Download legacy.bin" }).click();
+  await inspector(page)
+    .getByRole("region", { name: "Stored files" })
+    .getByRole("button", { name: "Download legacy.bin" })
+    .click();
   const download = await downloadPromise;
   const downloadedPath = await download.path();
   expect([...(await readFile(downloadedPath))]).toEqual([0, 255, 65, 13, 10]);
@@ -3341,10 +3390,9 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
   await expect(
     content.getByRole("columnheader", { name: "Second header" })
   ).toBeVisible();
+  // An inline link is not recorded as a Source.
   await expect(
-    page
-      .getByRole("region", { name: "Relevant properties" })
-      .getByText("https://example.test/inline")
+    inspector(page).getByRole("region", { name: "Source", exact: true })
   ).toHaveCount(0);
 });
 
@@ -3524,12 +3572,9 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
     .getByRole("link", { name: "Archive", exact: true });
   await inbox.click();
   await openFromInbox(page, title);
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Archive Item" })
-    .getByRole("button", { name: "Archive", exact: true })
-    .click();
-  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  const status = page.getByRole("list", { name: "Item status" });
+  await archiveItem(page);
+  await expect(status.getByText("Archived", { exact: true })).toBeVisible();
   await inbox.click();
   await expect(
     page.getByRole("link", { name: title, exact: true })
@@ -3554,12 +3599,10 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   await expect(page.getByRole("alert")).toHaveText(
     "Unable to unarchive Item. Try again."
   );
-  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(status.getByText("Archived", { exact: true })).toBeVisible();
   await unarchive.click();
-  await expect(
-    page.getByRole("button", { name: "Archive", exact: true })
-  ).toBeEnabled();
-  await expect(page.getByText("Archived", { exact: true })).toHaveCount(0);
+  await expect(status.getByText("Active", { exact: true })).toBeVisible();
+  await expect(status.getByText("Archived", { exact: true })).toHaveCount(0);
   await history.click();
   await expect(
     page.getByRole("link", { name: title, exact: true })
@@ -3567,9 +3610,7 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   await inbox.click();
   await openFromInbox(page, title);
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Archive", exact: true })
-  ).toBeEnabled();
+  await expect(status.getByText("Active", { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("region", { name: "Content", exact: true })
@@ -3588,9 +3629,16 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
     .click();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await openFromInbox(page, title);
-  const archive = page.getByRole("button", { name: "Archive", exact: true });
-  await archive.focus();
-  await page.keyboard.press("Enter");
+  // Archive is in the More menu; the confirmation returns focus to it.
+  const more = page.getByRole("button", { name: "More Item actions" });
+  const openArchive = async () => {
+    await page.keyboard.press("Enter");
+    const item = page.getByRole("menuitem", { name: "Archive…" });
+    await expect(item).toBeVisible();
+    await item.press("Enter");
+  };
+  await more.focus();
+  await openArchive();
   const dialog = page.getByRole("alertdialog", { name: "Archive Item" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -3598,8 +3646,8 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
   expect(accessibility.violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(archive).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(more).toBeFocused();
+  await openArchive();
   await page.route(
     "**/api/rpc/items/archive",
     async (route) => {
@@ -3612,7 +3660,11 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
     "Unable to archive Item. Try again."
   );
   await dialog.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Item status" })
+      .getByText("Archived", { exact: true })
+  ).toBeVisible();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await expect(
     page.getByRole("link", { name: title, exact: true })
@@ -3669,16 +3721,15 @@ for (const previous of ["Active", "Archived"] as const) {
     await openItemPageFromModal(page, title);
     const originalURL = page.url();
     if (previous === "Archived") {
-      await page.getByRole("button", { name: "Archive", exact: true }).click();
-      await page
-        .getByRole("alertdialog", { name: "Archive Item" })
-        .getByRole("button", { name: "Archive", exact: true })
-        .click();
-      await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+      await archiveItem(page);
+      await expect(
+        page
+          .getByRole("list", { name: "Item status" })
+          .getByText("Archived", { exact: true })
+      ).toBeVisible();
     }
-    await page.getByRole("button", { name: "Move to Trash" }).click();
-    await page
-      .getByRole("alertdialog", { name: "Move to Trash" })
+    const trashConfirmation = await startMoveToTrash(page);
+    await trashConfirmation
       .getByRole("button", { name: "Move to Trash" })
       .click();
     await link.click();
@@ -3798,15 +3849,22 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await openFromInbox(page, title);
   const detailURL = page.url();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Archive Item" })
-    .getByRole("button", { name: "Archive", exact: true })
-    .click();
-  await expect(page.getByText("Archived", { exact: true })).toBeVisible();
-  const move = page.getByRole("button", { name: "Move to Trash" });
-  await move.focus();
-  await page.keyboard.press("Enter");
+  await archiveItem(page);
+  await expect(
+    page
+      .getByRole("list", { name: "Item status" })
+      .getByText("Archived", { exact: true })
+  ).toBeVisible();
+  // Move to Trash is in the More menu; the confirmation returns focus to it.
+  const more = page.getByRole("button", { name: "More Item actions" });
+  const openMove = async () => {
+    await page.keyboard.press("Enter");
+    const item = page.getByRole("menuitem", { name: "Move to Trash…" });
+    await expect(item).toBeVisible();
+    await item.press("Enter");
+  };
+  await more.focus();
+  await openMove();
   const dialog = page.getByRole("alertdialog", { name: "Move to Trash" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -3814,8 +3872,8 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   expect(accessibility.violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(move).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(more).toBeFocused();
+  await openMove();
   await page.route(
     "**/api/rpc/items/trash",
     async (route) => {
@@ -3867,9 +3925,8 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
   const inbox = page.getByRole("link", { name: "Inbox", exact: true });
   await inbox.click();
   await openFromInbox(page, title);
-  await page.getByRole("button", { name: "Move to Trash" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Move to Trash" })
+  const trashConfirmation = await startMoveToTrash(page);
+  await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
   await expect(
@@ -3902,9 +3959,8 @@ test("owner must separately confirm permanent deletion and can cancel without lo
   await expect(
     page.getByRole("button", { name: "Delete permanently" })
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Move to Trash" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Move to Trash" })
+  const trashConfirmation = await startMoveToTrash(page);
+  await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
   const entry = page.getByRole("link", { name: title, exact: true });
@@ -3985,9 +4041,8 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
     .parse(new URL(src, page.url()).pathname.split("/").at(-1));
   const failure = new URL("/__test_fail_delete", process.env.S3_ENDPOINT);
   failure.searchParams.set("assetId", assetId);
-  await page.getByRole("button", { name: "Move to Trash" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Move to Trash" })
+  const trashConfirmation = await startMoveToTrash(page);
+  await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
   const entry = page.getByRole("link", { name: title, exact: true });

@@ -228,7 +228,7 @@ export const CaptureBoundary = ({
             {renderToolbar(captureActions)}
           </div>
           {compact ? (
-            <div className="min-h-[calc(100vh-64px)] rounded-lg bg-background px-4 pt-5 pb-6 md:px-8 md:pt-7 md:pb-8">
+            <div className="min-h-[calc(100vh-64px)] rounded-lg bg-background px-4 pt-5 pb-6 has-[[data-page=flush]]:overflow-hidden has-[[data-page=flush]]:p-0 md:px-8 md:pt-7 md:pb-8 md:has-[[data-page=flush]]:p-0">
               {children}
             </div>
           ) : (

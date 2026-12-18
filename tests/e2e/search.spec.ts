@@ -11,6 +11,7 @@ import sharp from "sharp";
 import type { rpcRouter } from "@/server/orpc/router.server";
 
 import { test } from "./fixtures/browser";
+import { archiveItem, startMoveToTrash } from "./fixtures/item-page";
 
 test("owner searches and opens Collection and Item results with the keyboard", async ({
   page,
@@ -189,11 +190,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   // Results open in the Item modal; "Open as page" replaces it with the page.
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Archive Item" })
-    .getByRole("button", { name: "Archive", exact: true })
-    .click();
+  await archiveItem(page);
   await expect(
     page.getByRole("button", { name: "Unarchive", exact: true })
   ).toBeEnabled();
@@ -240,11 +237,8 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   // Results open in the Item modal; "Open as page" replaces it with the page.
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
-  await page
-    .getByRole("button", { name: "Move to Trash", exact: true })
-    .click();
-  await page
-    .getByRole("alertdialog", { name: "Move to Trash" })
+  const trash = await startMoveToTrash(page);
+  await trash
     .getByRole("button", { name: "Move to Trash", exact: true })
     .click();
   await expect(page).toHaveURL("/trash");

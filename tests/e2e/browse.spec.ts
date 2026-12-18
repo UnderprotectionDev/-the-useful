@@ -321,9 +321,19 @@ test("owner opens a Collection Item over the Collection, steps through Items and
   const pagePager = page.getByRole("navigation", {
     name: "Items in this Collection",
   });
-  await expect(pagePager).toHaveText(`25 of 25 in ${name}`);
+  // The header stepper counts; the neighbours below the record name the
+  // Collection and the adjacent Items.
+  const neighbours = page.getByRole("navigation", {
+    name: "Neighbouring Items",
+  });
+  await expect(pagePager).toHaveText("25 of 25");
+  await expect(neighbours).toContainText(`25 of 25 in ${name}`);
+  await expect(
+    neighbours.getByRole("link", { name: `Previous Item: ${titles[23]}` })
+  ).toBeVisible();
   await pagePager.getByRole("link", { name: "Previous Item" }).click();
-  await expect(pagePager).toHaveText(`24 of 25 in ${name}`);
+  await expect(pagePager).toHaveText("24 of 25");
+  await expect(neighbours).toContainText(`24 of 25 in ${name}`);
   await expect(
     page.getByRole("heading", { level: 1, name: titles[23] })
   ).toBeVisible();

@@ -1,11 +1,21 @@
 import { useSelector } from "@tanstack/react-form";
 import { createClientOnlyFn } from "@tanstack/react-start";
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  CircleAlert,
+  CircleDashed,
+  Lock,
+  Plus,
+  ShieldCheck,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 
-import { PageColumns } from "@/components/layout/page-columns";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
@@ -13,10 +23,41 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { isTextMediaType } from "@/features/assets/public";
-import { assetReferences } from "@/features/items/content/serialization";
-import { useEditItemForm } from "@/features/items/hooks/use-edit-item-form";
+import {
+  assetReferences,
+  originalText,
+} from "@/features/items/content/serialization";
+import {
+  conflictFieldLabels,
+  invalidSourceUrl,
+  sourcesValid,
+  useEditItemForm,
+} from "@/features/items/hooks/use-edit-item-form";
+import type {
+  ConflictField,
+  RevisionConflict,
+} from "@/features/items/hooks/use-edit-item-form";
 import { itemTypes, stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import {
+  ItemInspector,
+  StoredFiles,
+  TagChips,
+} from "@/features/items/ui/components/detail/item-inspector";
+import type { InspectorTab } from "@/features/items/ui/components/detail/item-inspector";
+import {
+  HeaderDivider,
+  ItemHeaderPath,
+  ItemMoreMenu,
+  ModeSwitch,
+  InspectorToggle,
+} from "@/features/items/ui/components/detail/item-page-header";
+import type { ItemOrigin } from "@/features/items/ui/components/detail/item-page-header";
+import {
+  InspectorSection,
+  ItemPageLayout,
+} from "@/features/items/ui/components/detail/item-page-layout";
+import { originName } from "@/features/items/ui/components/detail/item-record";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
 
 const SharedEditor = lazy(
@@ -32,39 +73,444 @@ const SourceFiles = lazy(
   )
 );
 
-const textFields = [
-  { name: "description", label: "Description" },
-  { name: "notes", label: "Notes" },
+const applicabilityFields = [
   { name: "usage", label: "Usage" },
   { name: "scope", label: "Scope" },
   { name: "compatibility", label: "Compatibility" },
 ] as const;
 
+const splitTags = (value: string) =>
+  value
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== "");
+
+// Tag tokens over the comma-separated draft value.
+const TagsField = ({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => {
+  const [draft, setDraft] = useState("");
+  const tags = splitTags(value);
+  const add = () => {
+    const tag = draft.trim().replaceAll(",", " ");
+    if (tag !== "" && !tags.includes(tag)) {
+      onChange([...tags, tag].join(", "));
+    }
+    setDraft("");
+  };
+  return (
+    <div className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-md border border-input px-1.5 py-1 focus-within:ring-2 focus-within:ring-focus-ring">
+      <TagChips
+        tags={tags}
+        onRemove={(tag) => {
+          onChange(tags.filter((entry) => entry !== tag).join(", "));
+        }}
+      />
+      <input
+        id={id}
+        value={draft}
+        placeholder="Add tag"
+        className="h-6 min-w-20 flex-1 bg-transparent px-1 text-label outline-none placeholder:text-subtle-foreground"
+        onChange={(event) => {
+          setDraft(event.target.value);
+        }}
+        onBlur={add}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === ",") {
+            event.preventDefault();
+            add();
+          } else if (
+            event.key === "Backspace" &&
+            draft === "" &&
+            tags.length > 0
+          ) {
+            onChange(tags.slice(0, -1).join(", "));
+          }
+        }}
+      />
+    </div>
+  );
+};
+
+const timeFormat = new Intl.DateTimeFormat("en", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+const sourceSummary = ({
+  url,
+  project,
+  commit,
+  document,
+}: RevisionConflict["latestDraft"]["sources"][number]) =>
+  [url, project, commit, document].filter(Boolean).join(" · ");
+
+// The newer revision's value of a conflicting field, as plain text.
+const latestValue = (conflict: RevisionConflict, field: ConflictField) => {
+  const { latestDraft, latest } = conflict;
+  if (field === "content") {
+    return latest.content.doc.content
+      .map((node) => originalText(node))
+      .join("\n");
+  }
+  if (field === "itemType") {
+    return latestDraft.itemType ?? "Unspecified";
+  }
+  if (field === "stance") {
+    return stanceLabels[latestDraft.stance];
+  }
+  if (field === "sources") {
+    return latestDraft.sources.map(sourceSummary).join("\n");
+  }
+  return latestDraft[field];
+};
+
+// Paper 05.3 Save conflict: the newer revision's value under the field.
+const LatestValue = ({
+  conflict,
+  field,
+}: {
+  conflict: RevisionConflict;
+  field: ConflictField;
+}) =>
+  conflict.fields.includes(field) && (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between text-caption text-subtle-foreground">
+        <span>Latest</span>
+        <time
+          dateTime={conflict.latest.updatedAt}
+          className="font-mono text-mono-sm"
+        >
+          {timeFormat.format(new Date(conflict.latest.updatedAt))}
+        </time>
+      </div>
+      <p className="line-clamp-6 rounded-sm bg-card px-3 py-2 text-label/[19px] whitespace-pre-line inset-ring inset-ring-border-raised">
+        {latestValue(conflict, field) || "Empty"}
+      </p>
+    </div>
+  );
+
+const ContentConflict = ({ conflict }: { conflict: RevisionConflict | null }) =>
+  conflict?.fields.includes("content") === true && (
+    <section
+      aria-label="Content conflict"
+      className="flex flex-col gap-1.5 rounded-md border border-border px-4 py-3"
+    >
+      <p className="text-caption text-subtle-foreground">
+        Content · your edits below are not saved
+      </p>
+      <LatestValue conflict={conflict} field="content" />
+    </section>
+  );
+
+const FieldBlock = ({
+  label,
+  htmlFor,
+  help,
+  conflict = null,
+  field,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  help?: ReactNode;
+  conflict?: RevisionConflict | null;
+  field?: ConflictField;
+  children: ReactNode;
+}) => {
+  const conflicting =
+    conflict !== null && field !== undefined && conflict.fields.includes(field);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label
+        htmlFor={htmlFor}
+        className="text-caption font-normal text-subtle-foreground"
+      >
+        {label}
+      </Label>
+      {conflicting && (
+        <div className="flex items-center justify-between text-caption text-subtle-foreground">
+          <span>Your value</span>
+          <span>Not saved</span>
+        </div>
+      )}
+      {children}
+      {conflicting && <LatestValue conflict={conflict} field={field} />}
+      {help}
+    </div>
+  );
+};
+
+const focusField = (id: string) => {
+  const target = document.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+  target?.scrollIntoView({ block: "center" });
+  target?.focus({ preventScroll: true });
+};
+
+const fieldList = (fields: ConflictField[]) => {
+  const labels = fields.map((field) => conflictFieldLabels[field]);
+  return labels.length < 2
+    ? labels.join("")
+    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+};
+
+const ConflictBanner = ({
+  conflict,
+  busy,
+  onReview,
+  onKeepMine,
+  onUseLatest,
+}: {
+  conflict: RevisionConflict;
+  busy: boolean;
+  onReview: () => void;
+  onKeepMine: () => void;
+  onUseLatest: () => void;
+}) => {
+  const fields = fieldList(conflict.fields);
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-start gap-3 rounded-md border border-border bg-card px-4 py-3.5"
+    >
+      <AlertTriangle
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-warning"
+      />
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5 text-body-sm">
+        <p className="font-medium">
+          Revision conflict · a newer version was saved
+        </p>
+        <p className="text-muted-foreground">
+          {fields} changed in another session at{" "}
+          {timeFormat.format(new Date(conflict.latest.updatedAt))}. Your other
+          edits are saved; only{" "}
+          {conflict.fields.length === 1 ? `${fields} needs` : "these need"} a
+          decision.
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onReview}>
+          Review changes
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={onKeepMine}
+        >
+          Keep mine
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={onUseLatest}
+        >
+          Use latest
+        </Button>
+      </div>
+    </div>
+  );
+};
+
+const verifiedAgainst = (verification: ItemDetail["verification"]) => {
+  if (verification === null) {
+    return "";
+  }
+  return verification.version === ""
+    ? verification.scope
+    : verification.version;
+};
+
+const SaveStatus = ({
+  conflict,
+  failed,
+  busy,
+  invalid,
+}: {
+  conflict: boolean;
+  failed: boolean;
+  busy: boolean;
+  invalid: boolean;
+}) => {
+  let icon = <Check aria-hidden="true" className="size-3.5 text-success" />;
+  let text = "Saved";
+  if (conflict) {
+    icon = (
+      <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+    );
+    text = "Not saved · newer version exists";
+  } else if (failed) {
+    icon = (
+      <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+    );
+    text = "Save failed";
+  } else if (busy) {
+    icon = (
+      <CircleDashed aria-hidden="true" className="size-3.5 animate-spin" />
+    );
+    text = "Saving…";
+  } else if (invalid) {
+    icon = (
+      <CircleAlert aria-hidden="true" className="size-3.5 text-destructive" />
+    );
+    text = "Unsaved changes";
+  }
+  return (
+    <output className="flex items-center gap-1.5 text-label whitespace-nowrap text-muted-foreground">
+      {icon}
+      {text}
+    </output>
+  );
+};
+
+// Save problems above the title: a failed save or revision conflict, invalid
+// fields, and a blocked navigation.
+const EditBanners = ({
+  failed,
+  conflict,
+  busy,
+  invalid,
+  blocker,
+  onDiscard,
+  decision,
+}: {
+  failed: boolean;
+  conflict: boolean;
+  busy: boolean;
+  invalid: boolean;
+  blocker: ReturnType<typeof useEditItemForm>["blocker"];
+  onDiscard: () => void;
+  // A field-level conflict waiting for Keep mine or Use latest.
+  decision: ReactNode;
+}) => (
+  <>
+    {decision}
+    {failed && (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-divider bg-card px-4 py-3"
+      >
+        <AlertTriangle
+          aria-hidden="true"
+          className="size-4 shrink-0 text-warning"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-label font-semibold">
+            {conflict
+              ? "Revision conflict · a newer version was saved"
+              : "Unable to save Item"}
+          </p>
+          <p className="text-label text-muted-foreground">
+            {conflict
+              ? "This Item changed in another session. Your latest edits are not saved."
+              : "Your edits are still here. Retry, or discard them."}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            onDiscard();
+          }}
+        >
+          {conflict ? "Use latest" : "Discard edits and reload"}
+        </Button>
+      </div>
+    )}
+    {invalid && (
+      <p role="alert" className="text-label">
+        Check the title and Content before saving.
+      </p>
+    )}
+    {blocker.status === "blocked" && (
+      <div className="flex flex-wrap items-center gap-3 rounded-md border border-divider bg-card px-4 py-3">
+        <p role="alert" className="min-w-0 flex-1 text-label">
+          Item has unsaved changes. Stay to finish saving or leave and discard
+          unpublished edits.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            blocker.reset();
+          }}
+        >
+          Stay here
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            blocker.proceed();
+          }}
+        >
+          Leave page
+        </Button>
+      </div>
+    )}
+  </>
+);
+
+// Edit mode of the Item page (Paper 05.3): the same frame as Preview, with
+// the title, description and Content editable in place and the properties
+// in the Inspector. Changes autosave; Done leaves after the last save.
 export const EditItemForm = ({
   detail,
+  origin,
+  inspectorOpen,
+  onInspectorChange,
   onClose,
 }: {
   detail: ItemDetail;
+  origin?: ItemOrigin;
+  inspectorOpen: boolean;
+  onInspectorChange: (open: boolean) => void;
   onClose: () => void;
 }) => {
   const {
     form,
     editor,
     initialContent,
+    editorKey,
     busy,
     conflict,
+    staleConflict,
     failed,
     save,
+    keepMine,
+    takeLatest,
     discard,
     blocker,
     contentChanged,
     fileChanged,
   } = useEditItemForm(detail, onClose);
+  const [tab, setTab] = useState<InspectorTab>("details");
   const [ready, setReady] = useState(false);
-  const [showSourceFiles, setShowSourceFiles] = useState(false);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const [editingFile, setEditingFile] = useState<string | null>(null);
+  // Keep the file editors mounted once opened so their edits stay on screen.
+  const [filesOpened, setFilesOpened] = useState(false);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const prefix = useId();
   const errors = useSelector(form.store, (state) => state.errors);
+  const sourcesHeld = useSelector(
+    form.store,
+    (state) => !sourcesValid(state.values.sources)
+  );
+  // A held decision or a conflict the automatic merge could not resolve.
+  const halted = conflict !== null || staleConflict;
   const sourceFiles = [
     ...new Map(
       assetReferences(initialContent.document)
@@ -75,150 +521,500 @@ export const EditItemForm = ({
   const [activeSourceIds, setActiveSourceIds] = useState(
     () => new Set(sourceFiles.map(({ assetId }) => assetId))
   );
+  // Taking the latest Content starts a new editor session.
+  const [sourcesFor, setSourcesFor] = useState(editorKey);
+  if (sourcesFor !== editorKey) {
+    setSourcesFor(editorKey);
+    setActiveSourceIds(new Set(sourceFiles.map(({ assetId }) => assetId)));
+  }
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
-  let saveStatus = "Saved";
-  if (failed) {
-    saveStatus = "Save failed";
-  } else if (busy) {
-    saveStatus = "Saving…";
-  } else if (errors.length > 0) {
-    saveStatus = "Unsaved changes";
-  }
-  return (
-    <form
-      aria-label="Edit Item"
-      className="space-y-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!conflict && ready) {
-          save(true);
-        }
-      }}
-    >
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background py-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Edit Item</h1>
-          <p className="text-sm text-muted-foreground">
-            Changes save automatically.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <output className="text-sm text-muted-foreground">
-            {saveStatus}
-          </output>
-          <Button
-            type="submit"
-            disabled={!ready || conflict || blocker.status === "blocked"}
-          >
-            {failed ? "Retry and finish" : "Done"}
-          </Button>
-        </div>
-      </header>
-      {failed && (
-        <div className="space-y-2 rounded-md border border-destructive p-3">
-          <p role="alert" className="text-foreground">
-            {conflict
-              ? "Item changed in another session. Your changes have not been saved."
-              : "Unable to save Item. Your edits are still here."}
-          </p>
-          <Button
-            variant="outline"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              void discard();
+  const file = sourceFiles.find(({ assetId }) => assetId === editingFile);
+  const finish = () => {
+    if (!halted && ready) {
+      save(true);
+    }
+  };
+  // Review changes: show and focus the first conflicting field.
+  const review = (field: ConflictField) => {
+    flushSync(() => {
+      setEditingFile(null);
+      onInspectorChange(true);
+      setTab("details");
+    });
+    if (field === "content") {
+      editor.current?.focus();
+    } else {
+      focusField(
+        field === "sources"
+          ? `${form.state.values.sources[0]?.draftId}-url`
+          : `${prefix}-${field}`
+      );
+    }
+  };
+  const header = (
+    <>
+      <ItemHeaderPath detail={detail} origin={origin} stepper={false} />
+      <ModeSwitch
+        mode="edit"
+        disabled={!ready || halted}
+        onModeChange={(mode) => {
+          if (mode === "preview") {
+            finish();
+          }
+        }}
+      />
+      <div className="flex flex-1 basis-0 items-center justify-end gap-2">
+        <SaveStatus
+          conflict={halted}
+          failed={failed}
+          busy={busy}
+          invalid={errors.length > 0 || sourcesHeld}
+        />
+        <HeaderDivider />
+        <InspectorToggle
+          open={inspectorOpen}
+          onOpenChange={onInspectorChange}
+        />
+        <Button
+          type="submit"
+          form={`${prefix}-form`}
+          disabled={!ready || halted || blocker.status === "blocked"}
+        >
+          {failed && !staleConflict ? "Retry and finish" : "Done"}
+        </Button>
+        <ItemMoreMenu detail={detail} refreshing={busy} />
+      </div>
+    </>
+  );
+  const banners = (
+    <EditBanners
+      decision={
+        conflict !== null && (
+          <ConflictBanner
+            conflict={conflict}
+            busy={busy}
+            onReview={() => {
+              review(conflict.fields[0] ?? "content");
             }}
+            onKeepMine={keepMine}
+            onUseLatest={takeLatest}
+          />
+        )
+      }
+      failed={failed}
+      conflict={staleConflict}
+      busy={busy}
+      invalid={errors.length > 0}
+      blocker={blocker}
+      onDiscard={() => {
+        void discard();
+      }}
+    />
+  );
+  const recordFields = (
+    <div className="flex w-full flex-col gap-6">
+      {/* The title field stands in for the page heading while editing. */}
+      <h1 className="sr-only">Edit Item</h1>
+      {banners}
+      <form.Field name="title">
+        {(field) => (
+          <FieldBlock
+            label="Title"
+            htmlFor={`${prefix}-title`}
+            conflict={conflict}
+            field="title"
           >
-            Discard edits and reload
-          </Button>
-        </div>
-      )}
-      {errors.length > 0 && (
-        <p role="alert" className="text-sm text-foreground">
-          Check the title, Source information and Content before saving.
-        </p>
-      )}
-      {blocker.status === "blocked" && (
-        <div className="space-y-2 rounded-md border p-3">
-          <p role="alert">
-            Item has unsaved changes. Stay to finish saving or leave and discard
-            unpublished edits.
-          </p>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                blocker.reset();
+            <Textarea
+              ref={titleRef}
+              id={`${prefix}-title`}
+              rows={1}
+              value={field.state.value}
+              className="field-sizing-content min-h-0 resize-none rounded-sm border-0 bg-transparent px-0 py-0 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
+              onBlur={field.handleBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                }
               }}
-            >
-              Stay here
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                blocker.proceed();
+              onChange={(event) => {
+                field.handleChange(event.target.value.replaceAll("\n", " "));
               }}
-            >
-              Leave page
-            </Button>
-          </div>
-        </div>
-      )}
-      {detail.validity === "verified" && (
-        <form.Field name="preserveVerification">
+            />
+          </FieldBlock>
+        )}
+      </form.Field>
+      <form.Field name="description">
+        {(field) => (
+          <FieldBlock
+            label="Description"
+            htmlFor={`${prefix}-description`}
+            conflict={conflict}
+            field="description"
+          >
+            <Textarea
+              id={`${prefix}-description`}
+              value={field.state.value}
+              placeholder="What this Item is, in a sentence or two"
+              className="min-h-0 resize-none rounded-sm border-0 bg-transparent px-0 py-0 text-title/[26px] text-muted-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-title dark:bg-transparent"
+              onBlur={field.handleBlur}
+              onChange={(event) => {
+                field.handleChange(event.target.value);
+              }}
+            />
+          </FieldBlock>
+        )}
+      </form.Field>
+      <ContentConflict conflict={conflict} />
+    </div>
+  );
+  const details = (
+    <>
+      <StoredFiles
+        detail={detail}
+        selectedId={editingFile ?? undefined}
+        editorFile={(stored) =>
+          sourceFiles.find(
+            (entry) =>
+              entry.assetId === stored.assetId ||
+              (entry.relativePath ?? entry.filename) ===
+                (stored.relativePath ?? stored.filename)
+          )?.assetId
+        }
+        onEdit={(assetId) => {
+          setEditingFile(assetId);
+          setFilesOpened(true);
+        }}
+      />
+      <InspectorSection>
+        <form.Field name="itemType">
           {(field) => (
-            <div className="space-y-2 rounded-md border p-3">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={`${prefix}-preserve-verification`}
-                  checked={field.state.value}
-                  aria-describedby={`${prefix}-verification-help`}
-                  onCheckedChange={field.handleChange}
-                />
-                <Label htmlFor={`${prefix}-preserve-verification`}>
-                  Preserve verification for writing corrections only
-                </Label>
-              </div>
-              <p
-                id={`${prefix}-verification-help`}
-                className="text-sm text-muted-foreground"
+            <FieldBlock
+              label="Item type"
+              htmlFor={`${prefix}-itemType`}
+              conflict={conflict}
+              field="itemType"
+            >
+              <NativeSelect
+                id={`${prefix}-itemType`}
+                className="w-full"
+                value={field.state.value ?? ""}
+                onChange={(event) => {
+                  field.handleChange(
+                    itemTypes.find((type) => type === event.target.value) ??
+                      null
+                  );
+                }}
               >
-                Select before correcting wording without changing its meaning.
-                Changes to code, source files, Sources or Compatibility always
-                require reverification.
-              </p>
-            </div>
+                <NativeSelectOption value="">Unspecified</NativeSelectOption>
+                {itemTypes.map((type) => (
+                  <NativeSelectOption key={type} value={type}>
+                    {type}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </FieldBlock>
           )}
         </form.Field>
-      )}
-      <PageColumns>
-        <section aria-label="Edit Content" className="min-w-0 space-y-4">
-          <form.Field name="title">
+        <form.Field name="stance">
+          {(field) => (
+            <FieldBlock
+              label="Stance"
+              htmlFor={`${prefix}-stance`}
+              conflict={conflict}
+              field="stance"
+              help={
+                <p className="text-caption text-subtle-foreground">
+                  For a Rule, specify where it applies in Scope.
+                </p>
+              }
+            >
+              <NativeSelect
+                id={`${prefix}-stance`}
+                className="w-full"
+                value={field.state.value}
+                onChange={(event) => {
+                  const stance = stances.find(
+                    (value) => value === event.target.value
+                  );
+                  if (stance !== undefined) {
+                    field.handleChange(stance);
+                  }
+                }}
+              >
+                {stances.map((stance) => (
+                  <NativeSelectOption key={stance} value={stance}>
+                    {stanceLabels[stance]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </FieldBlock>
+          )}
+        </form.Field>
+      </InspectorSection>
+      <form.Field name="sources" mode="array">
+        {(field) => (
+          <InspectorSection
+            label="Source"
+            aside={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="-my-1 text-muted-foreground"
+                onClick={() => {
+                  field.pushValue({
+                    draftId: crypto.randomUUID(),
+                    url: undefined,
+                    project: undefined,
+                    commit: undefined,
+                    document: undefined,
+                  });
+                }}
+              >
+                <Plus aria-hidden="true" />
+                Add Source
+              </Button>
+            }
+          >
+            {field.state.value.map((source, index) => (
+              <form.Field key={source.draftId} name={`sources[${index}]`}>
+                {(entry) => (
+                  <CaptureSourceFields
+                    source={entry.state.value}
+                    index={index}
+                    disabled={false}
+                    urlError={
+                      invalidSourceUrl(entry.state.value)
+                        ? "Not a valid URL, so Source isn’t saved yet. Your other changes are."
+                        : undefined
+                    }
+                    onChange={(next) => {
+                      entry.handleChange({
+                        ...entry.state.value,
+                        ...next,
+                        draftId: entry.state.value.draftId,
+                      });
+                    }}
+                    onRemove={() => {
+                      field.removeValue(index);
+                    }}
+                    compact
+                  />
+                )}
+              </form.Field>
+            ))}
+            {conflict !== null && (
+              <LatestValue conflict={conflict} field="sources" />
+            )}
+          </InspectorSection>
+        )}
+      </form.Field>
+      <InspectorSection>
+        <form.Field name="notes">
+          {(field) => (
+            <FieldBlock
+              label="Your note"
+              htmlFor={`${prefix}-notes`}
+              conflict={conflict}
+              field="notes"
+            >
+              <Textarea
+                id={`${prefix}-notes`}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={(event) => {
+                  field.handleChange(event.target.value);
+                }}
+              />
+            </FieldBlock>
+          )}
+        </form.Field>
+        <form.Field name="tags">
+          {(field) => (
+            <FieldBlock
+              label="Tags"
+              htmlFor={`${prefix}-tags`}
+              conflict={conflict}
+              field="tags"
+            >
+              <TagsField
+                id={`${prefix}-tags`}
+                value={field.state.value}
+                onChange={field.handleChange}
+              />
+            </FieldBlock>
+          )}
+        </form.Field>
+      </InspectorSection>
+      <InspectorSection
+        label={
+          <>
+            Use it{" "}
+            <span className="text-subtle-foreground/80">
+              — Where this applies and what it needs
+            </span>
+          </>
+        }
+      >
+        {applicabilityFields.map(({ name, label }) => (
+          <form.Field key={name} name={name}>
             {(field) => (
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-title`}>Title</Label>
-                <Input
-                  ref={titleRef}
-                  id={`${prefix}-title`}
+              <FieldBlock
+                label={label}
+                htmlFor={`${prefix}-${name}`}
+                conflict={conflict}
+                field={name}
+              >
+                <Textarea
+                  id={`${prefix}-${name}`}
+                  rows={1}
                   value={field.state.value}
+                  className="field-sizing-content min-h-8 resize-none py-1.5"
                   onBlur={field.handleBlur}
                   onChange={(event) => {
                     field.handleChange(event.target.value);
                   }}
                 />
-              </div>
+              </FieldBlock>
             )}
           </form.Field>
-          <Suspense fallback={<p>Loading Content editor…</p>}>
+        ))}
+      </InspectorSection>
+      {detail.validity === "verified" && detail.verification !== null && (
+        <form.Field name="preserveVerification">
+          {(field) => (
+            <InspectorSection>
+              <div className="flex flex-col gap-2 rounded-md border border-divider bg-card px-3.5 py-3">
+                <p className="flex items-center gap-2 text-label font-medium">
+                  <ShieldCheck
+                    aria-hidden="true"
+                    className="size-3.5 text-success"
+                  />
+                  Verified against {verifiedAgainst(detail.verification)}
+                </p>
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id={`${prefix}-preserve-verification`}
+                    checked={field.state.value}
+                    aria-describedby={`${prefix}-verification-help`}
+                    className="mt-0.5"
+                    onCheckedChange={field.handleChange}
+                  />
+                  <Label
+                    htmlFor={`${prefix}-preserve-verification`}
+                    className="text-label font-normal"
+                  >
+                    Preserve verification for writing corrections only
+                  </Label>
+                </div>
+                <p
+                  id={`${prefix}-verification-help`}
+                  className="text-caption/[15px] text-subtle-foreground"
+                >
+                  Meaning-preserving wording edits keep verification. Changes to
+                  code, source files, Sources or Compatibility always require
+                  reverification.
+                </p>
+              </div>
+            </InspectorSection>
+          )}
+        </form.Field>
+      )}
+      {detail.agentDescription !== null && (
+        <InspectorSection
+          label="Agent explanation"
+          aside={
+            <span className="text-caption text-subtle-foreground">
+              {detail.agentDescriptionOrigin === null
+                ? "Read-only"
+                : `From ${originName(detail.agentDescriptionOrigin)} · read-only`}
+            </span>
+          }
+        >
+          <p className="text-label/[19px] text-muted-foreground">
+            {detail.agentDescription}
+          </p>
+        </InspectorSection>
+      )}
+      {detail.agentEditLocked === true && (
+        <InspectorSection>
+          <p className="flex items-center gap-2 text-label">
+            <Lock
+              aria-hidden="true"
+              className="size-3.5 text-muted-foreground"
+            />
+            Protected from agent edits
+          </p>
+        </InspectorSection>
+      )}
+    </>
+  );
+  // The reading Inspector's tabs; Details holds the editable properties.
+  const inspector = inspectorOpen && (
+    <ItemInspector
+      label="Edit properties"
+      detail={detail}
+      refreshing={busy}
+      tab={tab}
+      onTabChange={setTab}
+      onClose={() => {
+        onInspectorChange(false);
+      }}
+      details={details}
+    />
+  );
+  return (
+    <form
+      id={`${prefix}-form`}
+      aria-label="Edit Item"
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        finish();
+      }}
+    >
+      <ItemPageLayout
+        header={header}
+        inspector={inspector}
+        readingLabel="Edit Content"
+        fill
+      >
+        {file !== undefined && (
+          <div className="flex shrink-0 flex-col gap-4 px-6 pt-10 lg:pr-16 lg:pl-18">
+            <Button
+              type="button"
+              variant="ghost"
+              className="self-start text-muted-foreground"
+              onClick={() => {
+                setEditingFile(null);
+              }}
+            >
+              <ChevronLeft aria-hidden="true" />
+              Back to Item
+            </Button>
+            {banners}
+          </div>
+        )}
+        <div
+          hidden={file !== undefined}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <Suspense fallback={<p className="p-6">Loading Content editor…</p>}>
             <SharedEditor
+              key={editorKey}
               ref={editor}
               initial={initialContent}
               disabled={false}
+              layout={{
+                toolbar: true,
+                toolbarInBody: true,
+                before: recordFields,
+                bodyClassName:
+                  "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-14 pb-28 lg:pr-16 lg:pl-18 *:max-w-[760px]",
+                placeholder: "Type / for a block, or drop files here",
+              }}
               onReady={() => {
                 setReady(true);
               }}
@@ -238,166 +1034,24 @@ export const EditItemForm = ({
               }}
             />
           </Suspense>
-          {sourceFiles.length > 0 &&
-            (showSourceFiles ? (
-              <Suspense fallback={<p>Loading source file editor…</p>}>
-                <SourceFiles
-                  files={sourceFiles}
-                  activeIds={activeSourceIds}
-                  onChange={fileChanged}
-                />
-              </Suspense>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setShowSourceFiles(true);
-                }}
-              >
-                Edit source files
-              </Button>
-            ))}
-        </section>
-        <aside aria-label="Edit properties" className="min-w-0 space-y-4">
-          <form.Field name="itemType">
-            {(field) => (
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-type`}>Item type</Label>
-                <NativeSelect
-                  id={`${prefix}-type`}
-                  className="w-full"
-                  value={field.state.value ?? ""}
-                  onChange={(event) => {
-                    field.handleChange(
-                      itemTypes.find((type) => type === event.target.value) ??
-                        null
-                    );
-                  }}
-                >
-                  <NativeSelectOption value="">Unspecified</NativeSelectOption>
-                  {itemTypes.map((type) => (
-                    <NativeSelectOption key={type} value={type}>
-                      {type}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-          </form.Field>
-          <form.Field name="stance">
-            {(field) => (
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-stance`}>Stance</Label>
-                <NativeSelect
-                  id={`${prefix}-stance`}
-                  className="w-full"
-                  aria-describedby={`${prefix}-stance-help`}
-                  value={field.state.value}
-                  onChange={(event) => {
-                    const stance = stances.find(
-                      (value) => value === event.target.value
-                    );
-                    if (stance !== undefined) {
-                      field.handleChange(stance);
-                    }
-                  }}
-                >
-                  {stances.map((stance) => (
-                    <NativeSelectOption key={stance} value={stance}>
-                      {stanceLabels[stance]}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <p
-                  id={`${prefix}-stance-help`}
-                  className="text-xs text-muted-foreground"
-                >
-                  For a Rule, specify where it applies in Scope.
-                </p>
-              </div>
-            )}
-          </form.Field>
-          {textFields.map(({ name, label }) => (
-            <form.Field key={name} name={name}>
-              {(field) => (
-                <div className="space-y-1">
-                  <Label htmlFor={`${prefix}-${name}`}>{label}</Label>
-                  <Textarea
-                    id={`${prefix}-${name}`}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => {
-                      field.handleChange(event.target.value);
-                    }}
-                  />
-                </div>
-              )}
-            </form.Field>
-          ))}
-          <form.Field name="tags">
-            {(field) => (
-              <div className="space-y-1">
-                <Label htmlFor={`${prefix}-tags`}>Tags</Label>
-                <Input
-                  id={`${prefix}-tags`}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => {
-                    field.handleChange(event.target.value);
-                  }}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Separate Tags with commas.
-                </p>
-              </div>
-            )}
-          </form.Field>
-          <form.Field name="sources" mode="array">
-            {(field) => (
-              <div className="space-y-2">
-                <h2 className="text-lg font-semibold">Source</h2>
-                {field.state.value.map((source, index) => (
-                  <form.Field key={source.draftId} name={`sources[${index}]`}>
-                    {(entry) => (
-                      <CaptureSourceFields
-                        source={entry.state.value}
-                        index={index}
-                        disabled={false}
-                        onChange={(next) => {
-                          entry.handleChange({
-                            ...entry.state.value,
-                            ...next,
-                            draftId: entry.state.value.draftId,
-                          });
-                        }}
-                        onRemove={() => {
-                          field.removeValue(index);
-                        }}
-                      />
-                    )}
-                  </form.Field>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    field.pushValue({
-                      draftId: crypto.randomUUID(),
-                      url: undefined,
-                      project: undefined,
-                      commit: undefined,
-                      document: undefined,
-                    });
-                  }}
-                >
-                  Add Source
-                </Button>
-              </div>
-            )}
-          </form.Field>
-        </aside>
-      </PageColumns>
+        </div>
+        {filesOpened && (
+          <div
+            hidden={file === undefined}
+            className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16 [--source-max-height:none] *:max-w-[760px] lg:pr-16 lg:pl-18"
+          >
+            <Suspense fallback={<p>Loading source file editor…</p>}>
+              <SourceFiles
+                files={sourceFiles}
+                activeIds={activeSourceIds}
+                selectedId={editingFile ?? undefined}
+                onSelect={setEditingFile}
+                onChange={fileChanged}
+              />
+            </Suspense>
+          </div>
+        )}
+      </ItemPageLayout>
     </form>
   );
 };

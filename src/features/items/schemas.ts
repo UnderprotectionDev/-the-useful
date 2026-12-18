@@ -256,9 +256,10 @@ const relationshipReference = relationshipInput.extend({
     title: z.string(),
     itemType: z.enum(itemTypes).nullable(),
     lifecycle: itemLifecycle,
+    // First Membership path of the related Item, for its location column.
+    location: z.string().optional(),
   }),
 });
-export type RelationshipReference = z.infer<typeof relationshipReference>;
 
 export const capturedItem = z.object({
   id: z.uuid(),
@@ -343,6 +344,7 @@ export const itemDetail = capturedItem
       .optional(),
     origin,
     createdByConnectionId: z.string().nullable(),
+    agentEditLocked: z.boolean().optional(),
     description: z.string().nullable(),
     usage: z.string().nullable(),
     compatibility: z.string().nullable(),
@@ -367,6 +369,8 @@ export const itemDetail = capturedItem
     ),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
+    // When the owner marked the Item Reviewed; null when Raw or unrecorded.
+    reviewedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   });
@@ -543,6 +547,7 @@ export const updateItemInput = captureInput
     revision: z.number().int().nonnegative(),
   })
   .strict();
+export type UpdateItemInput = z.input<typeof updateItemInput>;
 export const updatedItem = z.object({
   revision: z.number().int().nonnegative(),
   replacements: z.array(z.object({ draftId: z.uuid(), assetId: z.uuid() })),

@@ -22,7 +22,7 @@ const RegionBox = ({
   return (
     <div
       className={cn(
-        "absolute top-(--region-y) left-(--region-x) h-(--region-height) w-(--region-width) border-2 shadow-[0_0_0_1px_black]",
+        "absolute top-(--region-y) left-(--region-x) h-(--region-height) w-(--region-width) border shadow-[0_0_0_1px_rgb(0_0_0/0.6)]",
         className
       )}
       style={style}
@@ -44,13 +44,13 @@ export const ImageRegionMarkers = ({
       <RegionBox
         className={
           id === selectedId
-            ? "z-10 border-space-yellow bg-space-yellow/20"
-            : "border-white"
+            ? "z-10 border-dashed border-white bg-white/5"
+            : "border-dashed border-white/85"
         }
         key={id}
         region={region}
       >
-        <span className="absolute top-0 left-0 rounded-br-sm bg-black px-1 text-xs font-medium text-white">
+        <span className="absolute -top-2.5 -left-2.5 flex size-[18px] items-center justify-center rounded-full border border-white bg-background text-[10px] leading-none font-semibold text-white">
           {index + 1}
         </span>
       </RegionBox>
@@ -128,7 +128,7 @@ export const ImageRegionSelection = ({
     >
       {visible && (
         <RegionBox
-          className="pointer-events-none border-dashed border-space-yellow bg-space-yellow/20"
+          className="pointer-events-none border-dashed border-white/90 bg-white/5"
           region={visible}
         />
       )}
