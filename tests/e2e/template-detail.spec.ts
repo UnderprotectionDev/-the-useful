@@ -35,8 +35,15 @@ test("the owner can fill a pasted prompt with code-like words and punctuation", 
   }, source);
   await page.keyboard.press("ControlOrMeta+V");
   const capture = page.getByRole("dialog", { name: "New Item" });
-  await capture.getByText("Optional properties", { exact: true }).click();
-  await capture.getByLabel("Item type").selectOption("Reusable Part");
+  const itemType = capture.getByRole("combobox", {
+    name: "Item type",
+    exact: true,
+  });
+  await itemType.click();
+  await page
+    .getByRole("option", { name: "Reusable Part", exact: true })
+    .click();
+  await expect(itemType).toContainText("Reusable Part");
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${source}` }).click();
 

@@ -1,0 +1,192 @@
+import {
+  AlignLeftIcon,
+  CheckIcon,
+  CodeIcon,
+  FileIcon,
+  FolderIcon,
+  ImageIcon,
+  LinkIcon,
+  PlusIcon,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+const kindIcons = {
+  Link: LinkIcon,
+  Text: AlignLeftIcon,
+  Code: CodeIcon,
+  Image: ImageIcon,
+  File: FileIcon,
+  Folder: FolderIcon,
+  ZIP: FolderIcon,
+} satisfies Record<string, LucideIcon>;
+
+// The draft's kind, what it came from and a count: "Text · Pasted text · 4 lines".
+export const CaptureKindBar = ({
+  kind,
+  label,
+  status,
+  done = false,
+  muted = false,
+}: {
+  kind: keyof typeof kindIcons;
+  label: ReactNode;
+  status?: ReactNode;
+  done?: boolean;
+  muted?: boolean;
+}) => {
+  const Icon = kindIcons[kind];
+  return (
+    <div className="mb-1 flex h-10 shrink-0 items-center gap-3 rounded-sm border border-border-strong bg-background pr-3.5 pl-1.5">
+      <span
+        className={cn(
+          "flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold",
+          muted ? "text-muted-foreground" : "text-foreground"
+        )}
+      >
+        <Icon aria-hidden="true" className="size-3.5" />
+        {kind}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+        {label}
+      </span>
+      {status !== undefined && (
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 font-mono text-sm",
+            done ? "text-success" : "text-subtle-foreground"
+          )}
+        >
+          {done && <CheckIcon aria-hidden="true" className="size-3.5" />}
+          {status}
+        </span>
+      )}
+    </div>
+  );
+};
+
+// Large editable Title with where it was derived from: "Title · from page".
+export const CaptureTitle = ({
+  id,
+  value,
+  origin,
+  disabled,
+  muted = false,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  origin?: string | null;
+  disabled: boolean;
+  muted?: boolean;
+  onChange: (value: string) => void;
+}) => (
+  <div className="flex shrink-0 flex-col gap-1.5">
+    <label
+      htmlFor={id}
+      className="text-caption text-subtle-foreground"
+      aria-hidden="true"
+    >
+      {origin === undefined || origin === null ? "Title" : `Title · ${origin}`}
+    </label>
+    <textarea
+      id={id}
+      aria-label="Title"
+      rows={1}
+      maxLength={300}
+      value={value}
+      disabled={disabled}
+      placeholder="Give this Item a title"
+      className={cn(
+        "field-sizing-content w-full resize-none rounded-sm bg-transparent text-h1 font-heavy outline-none placeholder:text-subtle-foreground focus-visible:focus-ring disabled:opacity-100",
+        muted ? "text-muted-foreground" : "text-foreground"
+      )}
+      onChange={(event) => {
+        onChange(event.target.value.replaceAll(/\r?\n/gu, " "));
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+        }
+      }}
+    />
+  </div>
+);
+
+const growActions = [
+  { label: "Add text", icon: AlignLeftIcon, action: "paragraph" },
+  { label: "Add code", icon: CodeIcon, action: "codeBlock" },
+  { label: "Add image", icon: ImageIcon, action: "files" },
+  { label: "Add file", icon: FileIcon, action: "files" },
+] as const;
+
+// Grows a single-kind draft into a full document.
+export const CaptureGrowLine = ({
+  disabled,
+  onAppend,
+  onChooseFiles,
+}: {
+  disabled: boolean;
+  onAppend: (type: "paragraph" | "codeBlock") => void;
+  onChooseFiles: () => void;
+}) => (
+  <TooltipProvider delay={450}>
+    <div className="flex h-10 shrink-0 items-center gap-3">
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled}
+        className="h-10 gap-3 px-0 text-base font-normal text-subtle-foreground hover:bg-transparent hover:text-muted-foreground"
+        onClick={() => {
+          onAppend("paragraph");
+        }}
+      >
+        <span className="grid size-7 place-items-center rounded-sm border border-border">
+          <PlusIcon
+            aria-hidden="true"
+            className="size-3.5 text-muted-foreground"
+          />
+        </span>
+        Write, or drop code, images and files
+      </Button>
+      <span className="flex-1" />
+      <div className="flex items-center gap-0.5">
+        {growActions.map(({ label, icon: Icon, action }) => (
+          <Tooltip key={label}>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={label}
+                  disabled={disabled}
+                  className="text-subtle-foreground"
+                  onClick={() => {
+                    if (action === "files") {
+                      onChooseFiles();
+                    } else {
+                      onAppend(action);
+                    }
+                  }}
+                />
+              }
+            >
+              <Icon aria-hidden="true" className="size-4" />
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </div>
+  </TooltipProvider>
+);

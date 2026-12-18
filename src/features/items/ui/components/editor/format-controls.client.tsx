@@ -1,26 +1,32 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import {
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  BaselineIcon,
   CheckIcon,
   ChevronDownIcon,
   HighlighterIcon,
-  PaletteIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   allowedStyle,
   displayTextColor,
@@ -31,10 +37,98 @@ import {
   textFonts,
   textSizes,
 } from "@/features/items/content/formatting";
+import { cn } from "@/lib/utils";
 
 import { blockActions } from "./editor-actions";
 
+// Paper 04.2 toolbar: 28 px ghost controls; a pressed control fills with
+// the selection surface.
+export const toolbarControl =
+  "size-7 min-w-7 rounded-sm px-0 text-muted-foreground hover:text-foreground aria-pressed:bg-selection aria-pressed:text-foreground";
+
+export const ToolbarDivider = ({ className }: { className?: string }) => (
+  <span
+    aria-hidden="true"
+    className={cn("h-[18px] w-px shrink-0 bg-divider", className)}
+  />
+);
+
+// Formatting state uses the shadcn Toggle (aria-pressed); one-shot actions
+// stay plain buttons.
+export const ToolbarButton = ({
+  label,
+  icon: Icon,
+  glyph,
+  active,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  glyph?: ReactNode;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        active === undefined ? (
+          <Button
+            aria-label={label}
+            className={toolbarControl}
+            disabled={disabled}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+            onClick={onClick}
+          />
+        ) : (
+          <Toggle
+            aria-label={label}
+            className={toolbarControl}
+            disabled={disabled}
+            pressed={active}
+            size="sm"
+            onPressedChange={onClick}
+          />
+        )
+      }
+    >
+      {Icon ? <Icon aria-hidden="true" className="size-3.5" /> : glyph}
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+);
+
+// A native select drawn as a Paper ghost trigger ("Paragraph ⌄"): it sizes to
+// the chosen option and keeps native keyboard and form behaviour.
+const GhostSelect = ({ className, ...props }: ComponentProps<"select">) => (
+  <span className="relative inline-flex shrink-0 has-[select:disabled]:opacity-disabled">
+    <select
+      {...props}
+      className={cn(
+        "field-sizing-content h-7 min-w-0 cursor-pointer appearance-none rounded-sm bg-transparent pr-6 pl-2 text-sm text-muted-foreground transition-colors outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring disabled:cursor-not-allowed",
+        className
+      )}
+    />
+    <ChevronDownIcon
+      aria-hidden="true"
+      className="pointer-events-none absolute top-1/2 right-2 size-2.5 -translate-y-1/2 text-subtle-foreground"
+    />
+  </span>
+);
+
+const Option = (props: ComponentProps<"option">) => (
+  <option className="bg-[Canvas] text-[CanvasText]" {...props} />
+);
+
 const levels = [1, 2, 3, 4, 5, 6] as const;
+const alignIcons = {
+  left: AlignLeftIcon,
+  center: AlignCenterIcon,
+  right: AlignRightIcon,
+};
 const fontLabels = {
   "sans-serif": "Sans serif",
   serif: "Serif",
@@ -88,24 +182,24 @@ const ColorPicker = ({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             disabled={disabled}
             aria-label={label}
             title={label}
-            className="gap-0.5 px-1.5 text-muted-foreground"
+            className={toolbarControl}
           />
         }
       >
-        <span className="flex flex-col items-center gap-0.5">
-          <Icon aria-hidden="true" className="size-4" />
-          <span
-            className="h-0.5 w-4 rounded-full bg-current"
-            style={{
-              backgroundColor: active === null ? undefined : swatch(active),
-            }}
-          />
+        <span className="relative flex">
+          <Icon aria-hidden="true" className="size-3.5" />
+          {active !== null && (
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1 left-0 h-0.5 w-3.5 rounded-full"
+              style={{ backgroundColor: swatch(active) }}
+            />
+          )}
         </span>
-        <ChevronDownIcon aria-hidden="true" className="size-3" />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -198,11 +292,10 @@ export const FormatControls = ({
     },
   });
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <NativeSelect
+    <>
+      <GhostSelect
         aria-label="Block style"
-        size="sm"
-        className="w-28"
+        className="field-sizing-fixed w-[120px] text-foreground"
         value={state.block}
         disabled={disabled}
         onChange={(event) => {
@@ -217,20 +310,19 @@ export const FormatControls = ({
           }
         }}
       >
-        <NativeSelectOption value="other" disabled>
+        <Option value="other" disabled>
           Block
-        </NativeSelectOption>
-        <NativeSelectOption value="text">Text</NativeSelectOption>
+        </Option>
+        <Option value="text">Paragraph</Option>
         {levels.map((level) => (
-          <NativeSelectOption key={level} value={`h${level}`}>
+          <Option key={level} value={`h${level}`}>
             Heading {level}
-          </NativeSelectOption>
+          </Option>
         ))}
-      </NativeSelect>
-      <NativeSelect
+      </GhostSelect>
+      <ToolbarDivider />
+      <GhostSelect
         aria-label="Font family"
-        size="sm"
-        className="w-44"
         value={state.font ?? ""}
         disabled={disabled || state.code}
         onChange={(event) => {
@@ -242,17 +334,15 @@ export const FormatControls = ({
           }
         }}
       >
-        <NativeSelectOption value="">Default font</NativeSelectOption>
+        <Option value="">Sans</Option>
         {textFonts.map((font) => (
-          <NativeSelectOption key={font} value={font}>
+          <Option key={font} value={font}>
             {fontLabels[font]}
-          </NativeSelectOption>
+          </Option>
         ))}
-      </NativeSelect>
-      <NativeSelect
+      </GhostSelect>
+      <GhostSelect
         aria-label="Font size"
-        size="sm"
-        className="w-20"
         value={state.size ?? ""}
         disabled={disabled || state.code}
         onChange={(event) => {
@@ -264,64 +354,58 @@ export const FormatControls = ({
           }
         }}
       >
-        <NativeSelectOption value="">Size</NativeSelectOption>
+        <Option value="">15</Option>
         {textSizes.map((size) => (
-          <NativeSelectOption key={size} value={size}>
+          <Option key={size} value={size}>
             {size.replace("px", "")}
-          </NativeSelectOption>
+          </Option>
         ))}
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Text alignment"
-        size="sm"
-        className="w-24"
-        value={state.align}
-        disabled={disabled || state.code}
-        onChange={(event) => {
-          const alignment = allowedStyle(event.target.value, textAlignments);
-          if (alignment !== null) {
+      </GhostSelect>
+      <ToolbarDivider />
+      {(["left", "center", "right"] as const).map((alignment) => (
+        <ToolbarButton
+          key={alignment}
+          label={`Align ${alignment}`}
+          icon={alignIcons[alignment]}
+          active={state.align === alignment}
+          disabled={disabled || state.code}
+          onClick={() => {
             editor.chain().focus().setTextAlign(alignment).run();
+          }}
+        />
+      ))}
+      <ToolbarDivider />
+      <ColorPicker
+        label="Text color"
+        icon={BaselineIcon}
+        colors={textColors}
+        names={colorNames}
+        swatch={displayTextColor}
+        active={state.color}
+        disabled={disabled || state.code}
+        apply={(value) => {
+          if (value === null) {
+            editor.chain().focus().unsetColor().run();
+          } else {
+            editor.chain().focus().setColor(value).run();
           }
         }}
-      >
-        <NativeSelectOption value="left">Left</NativeSelectOption>
-        <NativeSelectOption value="center">Center</NativeSelectOption>
-        <NativeSelectOption value="right">Right</NativeSelectOption>
-        <NativeSelectOption value="justify">Justify</NativeSelectOption>
-      </NativeSelect>
-      <div className="flex items-center gap-0.5 border-l pl-1.5">
-        <ColorPicker
-          label="Text color"
-          icon={PaletteIcon}
-          colors={textColors}
-          names={colorNames}
-          swatch={displayTextColor}
-          active={state.color}
-          disabled={disabled || state.code}
-          apply={(value) => {
-            if (value === null) {
-              editor.chain().focus().unsetColor().run();
-            } else {
-              editor.chain().focus().setColor(value).run();
-            }
-          }}
-        />
-        <ColorPicker
-          label="Highlight"
-          icon={HighlighterIcon}
-          colors={highlightColors}
-          names={highlightNames}
-          active={state.highlight}
-          disabled={disabled || state.code}
-          apply={(value) => {
-            if (value === null) {
-              editor.chain().focus().unsetHighlight().run();
-            } else {
-              editor.chain().focus().setHighlight({ color: value }).run();
-            }
-          }}
-        />
-      </div>
-    </div>
+      />
+      <ColorPicker
+        label="Highlight"
+        icon={HighlighterIcon}
+        colors={highlightColors}
+        names={highlightNames}
+        active={state.highlight}
+        disabled={disabled || state.code}
+        apply={(value) => {
+          if (value === null) {
+            editor.chain().focus().unsetHighlight().run();
+          } else {
+            editor.chain().focus().setHighlight({ color: value }).run();
+          }
+        }}
+      />
+    </>
   );
 };

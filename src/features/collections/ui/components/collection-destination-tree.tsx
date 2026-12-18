@@ -13,6 +13,7 @@ import {
   Layers,
   Search,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -37,9 +38,15 @@ interface Destination {
   children?: Destination[];
 }
 
-const DestinationRows = ({ items }: { items: Destination[] }) =>
+const DestinationRows = ({
+  items,
+  rootIcon,
+}: {
+  items: Destination[];
+  rootIcon: LucideIcon;
+}) =>
   items.map(({ value, label, hint, disabled, kind, children }) => {
-    let Icon = value === topLevel ? Layers : Folder;
+    let Icon = value === topLevel ? rootIcon : Folder;
     if (kind === "draft") {
       Icon = FolderPlus;
     }
@@ -88,12 +95,14 @@ const DestinationRows = ({ items }: { items: Destination[] }) =>
         </TreeItemLabel>
         {children && (
           <TreeGroup className="ml-4 border-l border-divider pl-1">
-            <DestinationRows items={children} />
+            <DestinationRows items={children} rootIcon={rootIcon} />
           </TreeGroup>
         )}
       </TreeItem>
     );
   });
+
+const topLevelRoot = { label: "Top level", hint: "Create as Space" };
 
 export const CollectionDestinationTree = ({
   label,
@@ -103,7 +112,10 @@ export const CollectionDestinationTree = ({
   onChange,
   moving,
   draftName,
+  root = topLevelRoot,
 }: {
+  // The row for "no parent": a Space for a new Collection, Inbox for capture.
+  root?: { label: string; hint?: string; icon?: LucideIcon };
   label: string;
   collections: CollectionSummary[];
   initialParent?: CollectionSummary;
@@ -180,14 +192,14 @@ export const CollectionDestinationTree = ({
     return rows;
   };
   const matches = nested(null);
-  const matchesTopLevel = "top level".includes(term);
+  const matchesTopLevel = root.label.toLowerCase().includes(term);
   const items: Destination[] =
     matches.length || matchesTopLevel
       ? [
           {
             value: topLevel,
-            label: "Top level",
-            hint: moving ? undefined : "Create as Space",
+            label: root.label,
+            hint: moving ? undefined : root.hint,
             children: matches.length ? matches : undefined,
           },
         ]
@@ -270,7 +282,7 @@ export const CollectionDestinationTree = ({
             }
           }}
         >
-          <DestinationRows items={items} />
+          <DestinationRows items={items} rootIcon={root.icon ?? Layers} />
         </Tree>
       ) : (
         <output className="block py-2 text-body-sm text-muted-foreground">

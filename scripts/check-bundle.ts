@@ -37,7 +37,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Combines the Collections shell work with main's templates, Settings and Collection package.
 // Includes the 03 Library & Browse screens: date-grouped All Items, folder
 // Collections, the two-pane Inbox with UI SDK Listbox and its route-split states.
-const limit = 1150 * 1024;
+// Includes the 04 Capture workspace modal: destination neighbours and tree
+// pickers, Optional properties, Source tabs, the duplicate decision and the
+// two-tier editor toolbar.
+const limit = 1180 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

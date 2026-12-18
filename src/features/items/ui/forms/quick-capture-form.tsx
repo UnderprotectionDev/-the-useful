@@ -7,48 +7,77 @@ import {
 } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
+import { XIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { membershipQueryKeys } from "@/features/collections/public";
+import type { CollectionSummary } from "@/features/collections/schemas";
+import type { ContentDocument } from "@/features/items/content/schema";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
-import {
-  captureInput,
-  documentCapture,
-  itemTypes,
-  stanceLabels,
-  stances,
-} from "@/features/items/schemas";
+import { captureInput, documentCapture } from "@/features/items/schemas";
 import type {
   CaptureInput,
   CapturedItem,
+  DocumentCapture,
   ItemDetail,
 } from "@/features/items/schemas";
-import { CaptureDestination } from "@/features/items/ui/components/capture-destination";
-import { CaptureFileImport } from "@/features/items/ui/components/capture-file-import";
-import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
-import { DuplicateSourceWarning } from "@/features/items/ui/components/duplicate-source-warning";
-import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
+import {
+  CaptureDestination,
+  MiniTile,
+} from "@/features/items/ui/components/capture-destination";
+import { CaptureDetails } from "@/features/items/ui/components/capture-details";
+import {
+  CaptureGrowLine,
+  CaptureKindBar,
+  CaptureTitle,
+} from "@/features/items/ui/components/capture-document";
+import {
+  CaptureFileImport,
+  ImportPreview,
+} from "@/features/items/ui/components/capture-file-import";
+import { CaptureFooter } from "@/features/items/ui/components/capture-footer";
+import { CaptureSourceAndNotes } from "@/features/items/ui/components/capture-source-fields";
+import {
+  DuplicateAlreadyIn,
+  DuplicateDecision,
+} from "@/features/items/ui/components/duplicate-source-warning";
+import { CaptureImagePreview } from "@/features/items/ui/components/editor/draft-image";
+import type {
+  CaptureLayout,
+  SharedEditorHandle,
+} from "@/features/items/ui/components/editor/shared-editor.client";
 import { captureDraftInput } from "@/features/items/ui/forms/capture-draft";
 import type {
   CaptureDraft,
   CaptureDefaults,
 } from "@/features/items/ui/forms/capture-draft";
-import type { FileImportSource } from "@/features/items/ui/forms/file-import";
+import {
+  sourceHost,
+  summarizeDraft,
+} from "@/features/items/ui/forms/capture-kind";
+import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
+import {
+  draftStatus,
+  footerCounts,
+  footerError,
+  plural,
+  submissionMessages,
+  titleOrigin,
+} from "@/features/items/ui/forms/capture-status";
+import type { CaptureState } from "@/features/items/ui/forms/capture-status";
+import type {
+  FileImportPreview,
+  FileImportSource,
+} from "@/features/items/ui/forms/file-import";
 import { rpcQuery } from "@/lib/orpc/query";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
@@ -89,161 +118,360 @@ const useCaptureForm = (
     },
   });
 
-interface CaptureSectionProps {
-  form: ReturnType<typeof useCaptureForm>;
-  id: string;
-  isSubmitting: boolean;
-}
-
-const CaptureSourceAndNotes = ({
-  form,
-  id,
-  isSubmitting,
-}: CaptureSectionProps) => (
-  <details className="space-y-3">
-    <summary className="cursor-pointer rounded-sm font-medium focus-visible:focus-ring">
-      Source and Notes
-    </summary>
-    <form.Field name="sources" mode="array">
-      {(field) => (
-        <div className="space-y-2">
-          {field.state.value.map((source, index) => (
-            <form.Field key={source.draftId} name={`sources[${index}]`}>
-              {(entry) => (
-                <CaptureSourceFields
-                  source={entry.state.value}
-                  index={index}
-                  disabled={isSubmitting}
-                  onChange={entry.handleChange}
-                  onRemove={() => {
-                    field.removeValue(index);
-                  }}
-                />
-              )}
-            </form.Field>
-          ))}
-          <Button
-            variant="outline"
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => {
-              field.pushValue({ draftId: crypto.randomUUID() });
-            }}
-          >
-            Add Source
-          </Button>
-        </div>
-      )}
-    </form.Field>
-    <form.Field name="notes">
-      {(field) => (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-notes`}>Notes</Label>
-          <Textarea
-            id={`${id}-notes`}
-            disabled={isSubmitting}
-            value={field.state.value ?? ""}
-            onChange={(event) => {
-              field.handleChange(event.target.value);
-            }}
-          />
-        </div>
-      )}
-    </form.Field>
-  </details>
-);
-
-const CaptureProperties = ({ form, id, isSubmitting }: CaptureSectionProps) => (
-  <details className="space-y-3">
-    <summary className="cursor-pointer rounded-sm font-medium focus-visible:focus-ring">
-      Optional properties
-    </summary>
-    <form.Field name="itemType">
-      {(field) => (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-type`}>Item type</Label>
-          <NativeSelect
-            id={`${id}-type`}
-            className="w-full"
-            value={field.state.value ?? ""}
-            disabled={isSubmitting}
-            onChange={(event) => {
-              field.handleChange(
-                itemTypes.find((type) => type === event.target.value)
-              );
-            }}
-          >
-            <NativeSelectOption value="">Unspecified</NativeSelectOption>
-            {itemTypes.map((type) => (
-              <NativeSelectOption key={type}>{type}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
-    </form.Field>
-    <form.Field name="stance">
-      {(field) => (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-stance`}>Stance</Label>
-          <NativeSelect
-            id={`${id}-stance`}
-            className="w-full"
-            value={field.state.value ?? "unspecified"}
-            disabled={isSubmitting}
-            onChange={(event) => {
-              field.handleChange(
-                stances.find((stance) => stance === event.target.value)
-              );
-            }}
-          >
-            {stances.map((stance) => (
-              <NativeSelectOption value={stance} key={stance}>
-                {stanceLabels[stance]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
-    </form.Field>
-    <form.Field name="tags">
-      {(field) => (
-        <div className="space-y-2">
-          <Label htmlFor={`${id}-tags`}>Tags (comma-separated)</Label>
-          <Input
-            id={`${id}-tags`}
-            value={field.state.value?.join(",") ?? ""}
-            disabled={isSubmitting}
-            onChange={(event) => {
-              field.handleChange(event.target.value.split(","));
-            }}
-          />
-        </div>
-      )}
-    </form.Field>
-  </details>
-);
-
-const captureCopy = {
-  title: "New Item",
-  description: "Save anything useful to your Library.",
-  submit: "Save",
+const copy = {
+  capture: { title: "New Item", submit: "Save" },
+  derive: { title: "Derive Item", submit: "Create Item" },
+  import: { title: "New Item", submit: "Save" },
 };
-const deriveCopy = {
-  title: "Derive Item",
-  description: "Create a separate Item without changing the original.",
-  submit: "Create Item",
-};
-const importCopy = {
-  title: "Import folder or ZIP",
-  description:
-    "Choose or drop a folder or ZIP to review its files before saving.",
-  submit: "Save",
-};
-const captureDialogCopy = (importing: boolean, deriving: boolean) => {
-  if (importing) {
-    return importCopy;
+
+const quickKinds = new Set(["link", "text", "code", "image", "file"]);
+
+const kindBars = {
+  text: { kind: "Text", label: "Pasted text" },
+  code: { kind: "Code", label: "Pasted code" },
+  image: { kind: "Image", label: "Dropped image" },
+  file: { kind: "File", label: "Dropped file" },
+} as const;
+
+const isBarKind = (kind: string): kind is keyof typeof kindBars =>
+  kind in kindBars;
+
+const kindBar = (summary: CaptureSummary) => {
+  if (!isBarKind(summary.kind)) {
+    return null;
   }
-  return deriving ? deriveCopy : captureCopy;
+  const bar = kindBars[summary.kind];
+  const status =
+    summary.kind === "image" || summary.kind === "file"
+      ? plural(summary.files, "file")
+      : plural(summary.lines, "line");
+  return <CaptureKindBar kind={bar.kind} label={bar.label} status={status} />;
+};
+
+const firstImageFile = (
+  doc: ContentDocument["doc"] | null,
+  files: DocumentCapture["files"]
+) => {
+  const image = doc?.content.find(({ type }) => type === "image");
+  const attrs = image !== undefined && "attrs" in image ? image.attrs : null;
+  const assetId =
+    attrs !== null && attrs !== undefined && "assetId" in attrs
+      ? attrs.assetId
+      : undefined;
+  return files.find((entry) => entry.assetId === assetId)?.file;
+};
+
+// The draft as it will appear among the destination's Items.
+const DraftGhost = ({
+  title,
+  eyebrow,
+  image,
+}: {
+  title: string;
+  eyebrow?: string;
+  image?: File;
+}) => (
+  <div className="flex h-[76px] min-w-0 flex-1 rounded-sm border-[1.5px] border-dashed border-border-strong p-1.5">
+    {image ? (
+      <div className="flex min-w-0 flex-1 overflow-hidden rounded-[3px] [&_img]:size-full [&_img]:max-h-none [&_img]:rounded-none [&_img]:object-cover [&>div]:size-full [&>div]:min-h-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:p-0">
+        <CaptureImagePreview file={image} alt="" />
+      </div>
+    ) : (
+      <MiniTile
+        eyebrow={eyebrow}
+        title={title || "Untitled"}
+        className="rounded-[3px] bg-black px-1.5 py-1.5"
+      />
+    )}
+  </div>
+);
+
+const ghostEyebrow = (
+  summary: CaptureSummary,
+  itemType: string | undefined
+) => {
+  if (summary.kind === "link") {
+    return sourceHost(summary.url);
+  }
+  if (summary.kind === "code" || summary.kind === "file") {
+    return summary.filename ?? itemType;
+  }
+  return itemType;
+};
+
+// Quick drafts keep one kind bar; anything else gets the full editor with its
+// toolbar. Both end with the grow line, so a block can follow a link or file.
+const captureLayout = ({
+  quick,
+  summary,
+  duplicate,
+  decision,
+  title,
+  grow,
+}: {
+  quick: boolean;
+  summary: CaptureSummary;
+  duplicate: boolean;
+  decision: ReactNode;
+  title: ReactNode;
+  grow: ReactNode;
+}): CaptureLayout => {
+  if (!quick) {
+    return {
+      toolbar: !duplicate,
+      before: (
+        <>
+          {decision}
+          {title}
+        </>
+      ),
+      // Same shape as the quick layout, so a focused grow line is not remounted.
+      after: (
+        <>
+          {false}
+          {grow}
+        </>
+      ),
+      bodyClassName:
+        "flex flex-col gap-4 px-5 py-6 sm:px-14 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
+      placeholder: "Type / for a block, or drop files here",
+    };
+  }
+  const titleFirst = summary.kind === "text" || summary.kind === "code";
+  return {
+    toolbar: false,
+    before: (
+      <>
+        {decision}
+        {kindBar(summary)}
+        {titleFirst && title}
+      </>
+    ),
+    after: (
+      <>
+        {!titleFirst && title}
+        {grow}
+      </>
+    ),
+    bodyClassName:
+      "flex flex-col gap-6 px-5 py-8 sm:px-14 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
+    placeholder: "Write something useful…",
+  };
+};
+
+const EditorFallback = () => (
+  <div className="flex flex-col gap-6 px-5 py-8 sm:px-14">
+    <output className="sr-only">Loading editor…</output>
+    <Skeleton className="h-10 w-full" />
+    <Skeleton className="h-10 w-2/3" />
+  </div>
+);
+
+const DerivedFrom = ({ title }: { title: string }) => (
+  <section aria-label="Source Item" className="flex flex-col gap-1.5">
+    <h3 className="text-caption text-subtle-foreground">Derived from</h3>
+    <p className="text-sm font-semibold wrap-anywhere text-foreground">
+      {title}
+    </p>
+  </section>
+);
+
+type DuplicateMatch = NonNullable<
+  ComponentProps<typeof DuplicateAlreadyIn>["match"]
+>;
+
+// Where it goes, Optional properties, then Source and Notes.
+const CaptureAside = ({
+  collections,
+  derivedFrom,
+  match,
+  values,
+  summary,
+  disabled,
+  ghost,
+  onCollectionsChange,
+  onDetailsChange,
+  onSourcesChange,
+  onNotesChange,
+}: {
+  collections: CollectionSummary[];
+  derivedFrom?: Pick<ItemDetail, "id" | "title">;
+  match?: DuplicateMatch;
+  values: CaptureDraft;
+  summary: CaptureSummary;
+  disabled: boolean;
+  ghost: ReactNode;
+  onCollectionsChange: (next: string[]) => void;
+  onDetailsChange: ComponentProps<typeof CaptureDetails>["onChange"];
+  onSourcesChange: (next: CaptureDraft["sources"]) => void;
+  onNotesChange: (next: string) => void;
+}) => (
+  <aside className="flex w-full shrink-0 flex-col gap-6 border-t border-divider px-5 pt-6 pb-7 sm:px-6 lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+    {derivedFrom && <DerivedFrom title={derivedFrom.title} />}
+    {match ? (
+      <DuplicateAlreadyIn
+        match={match}
+        collections={collections}
+        draftDestination={collections.find(
+          ({ id }) => id === values.collectionIds[0]
+        )}
+      />
+    ) : (
+      <CaptureDestination
+        collections={collections}
+        selected={values.collectionIds}
+        disabled={disabled}
+        ghost={ghost}
+        onChange={onCollectionsChange}
+      />
+    )}
+    <CaptureDetails
+      value={values}
+      disabled={disabled}
+      onChange={onDetailsChange}
+    />
+    <CaptureSourceAndNotes
+      sources={values.sources}
+      notes={values.notes ?? ""}
+      summary={summary}
+      disabled={disabled}
+      onSourcesChange={onSourcesChange}
+      onNotesChange={onNotesChange}
+    />
+  </aside>
+);
+
+const captureState = ({
+  doc,
+  preview,
+  importing,
+  sourceKind,
+  derived,
+  ...rest
+}: {
+  doc: ContentDocument["doc"] | null;
+  preview: FileImportPreview | undefined;
+  importing: boolean;
+  sourceKind: FileImportSource["kind"] | undefined;
+  // Derived and grown drafts always use the full editor.
+  derived: boolean;
+  duplicate: boolean;
+  isSubmitting: boolean;
+  failed: boolean;
+  pending: boolean;
+  editorReady: boolean;
+}): CaptureState & { ready: boolean } => {
+  const includedCount = preview?.includedPaths.length ?? 0;
+  const summary = summarizeDraft(
+    importing ? preview?.content.document.doc : doc
+  );
+  return {
+    ...rest,
+    summary,
+    importing,
+    importKind: sourceKind === "zip" ? "ZIP" : "folder",
+    quick: !importing && quickKinds.has(summary.kind) && !derived,
+    fileCount: importing ? includedCount : summary.files,
+    ready: importing ? includedCount > 0 : rest.editorReady,
+  };
+};
+
+const draftGhost = (
+  state: CaptureState,
+  values: Pick<CaptureDraft, "title" | "itemType">,
+  image: () => File | undefined
+) => (
+  <DraftGhost
+    title={values.title}
+    eyebrow={
+      state.importing
+        ? plural(state.fileCount, "file")
+        : ghostEyebrow(state.summary, values.itemType)
+    }
+    image={
+      state.summary.kind === "image" && !state.importing ? image() : undefined
+    }
+  />
+);
+
+const CaptureHeader = ({
+  title,
+  status,
+  disabled,
+  onClose,
+}: {
+  title: string;
+  status: string;
+  disabled: boolean;
+  onClose: () => void;
+}) => (
+  <header className="flex h-14 shrink-0 items-center gap-3 border-b border-divider pr-4 pl-7">
+    <DialogTitle className="text-base font-bold">{title}</DialogTitle>
+    <DialogDescription className="min-w-0 truncate text-body-sm text-subtle-foreground">
+      Draft · {status}
+    </DialogDescription>
+    <span className="flex-1" />
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Close"
+      disabled={disabled}
+      onClick={onClose}
+    >
+      <XIcon aria-hidden="true" className="text-muted-foreground" />
+    </Button>
+  </header>
+);
+
+const ImportBody = ({
+  decision,
+  title,
+  disabled,
+  fileImport,
+}: {
+  decision: ReactNode;
+  title: ReactNode;
+  disabled: boolean;
+  fileImport: ReturnType<typeof useCaptureFileImport>;
+}) => {
+  const { preview, selectSource: handleSelectSource } = fileImport;
+  return (
+    <div className="flex flex-col gap-6 px-5 py-8 sm:px-14 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      {decision}
+      <CaptureFileImport
+        disabled={disabled}
+        pending={fileImport.pending}
+        source={fileImport.source}
+        preview={preview}
+        error={fileImport.error}
+        onSelect={handleSelectSource}
+      />
+      {preview && title}
+      {preview && <ImportPreview preview={preview} />}
+    </div>
+  );
+};
+
+const useCaptureMutation = () => {
+  const client = useQueryClient();
+  return useMutation(
+    rpcQuery.items.capture.mutationOptions({
+      onSuccess: async ({ id: itemId }, { derivedFromItemId }) => {
+        const keys: QueryKey[] = membershipQueryKeys(itemId);
+        if (derivedFromItemId !== undefined) {
+          keys.push(
+            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } })
+          );
+        }
+        await Promise.all(
+          keys.map(async (queryKey) => {
+            await client.invalidateQueries({ queryKey });
+          })
+        );
+      },
+    })
+  );
 };
 
 export const QuickCaptureForm = ({
@@ -265,34 +493,26 @@ export const QuickCaptureForm = ({
   const saveRef = useRef<HTMLButtonElement>(null);
   const editorRef = useRef<SharedEditorHandle>(null);
   const [editorReady, setEditorReady] = useState(false);
-  const importing = fileImport !== undefined;
-  const { preview, pending, error, selectSource } = useCaptureFileImport(
-    fileImport?.source
+  // Growing a quick draft opens the full document with its toolbar. A draft
+  // that opens as a document keeps its toolbar while its first block is
+  // typed or inserted.
+  const [grown, setGrown] = useState(
+    () => !quickKinds.has(summarizeDraft(defaults.content.document.doc).kind)
   );
+  const [doc, setDoc] = useState<ContentDocument["doc"] | null>(
+    defaults.content.document.doc
+  );
+  const importing = fileImport !== undefined;
+  const fileImportState = useCaptureFileImport(fileImport?.source);
+  const { preview, pending } = fileImportState;
+  const prefilled = defaults.metadata.title !== "";
   useEffect(() => {
-    if (editorReady && defaults.metadata.title) {
+    if (editorReady && prefilled) {
       saveRef.current?.focus();
     }
-  }, [editorReady, defaults.metadata.title]);
+  }, [editorReady, prefilled]);
   const id = useId();
-  const client = useQueryClient();
-  const mutation = useMutation(
-    rpcQuery.items.capture.mutationOptions({
-      onSuccess: async ({ id: itemId }, { derivedFromItemId }) => {
-        const keys: QueryKey[] = membershipQueryKeys(itemId);
-        if (derivedFromItemId !== undefined) {
-          keys.push(
-            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } })
-          );
-        }
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
-      },
-    })
-  );
+  const mutation = useCaptureMutation();
   const duplicate =
     isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
       ? mutation.error.data
@@ -307,6 +527,11 @@ export const QuickCaptureForm = ({
     onSaved,
     () => (importing ? preview?.content : editorRef.current?.snapshot())
   );
+  const keepDerivedTitle = (derived: string) => {
+    if (form.getFieldMeta("title")?.isDirty !== true) {
+      form.setFieldValue("title", derived, { dontUpdateMeta: true });
+    }
+  };
   const importTitle = preview?.title;
   useEffect(() => {
     if (
@@ -318,10 +543,75 @@ export const QuickCaptureForm = ({
   }, [form, importTitle]);
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
-  const ready = importing
-    ? Boolean(preview?.includedPaths.length)
-    : editorReady;
-  const copy = captureDialogCopy(importing, derivedFrom !== undefined);
+  const values = useSelector(form.store, (state) => state.values);
+  const titleDirty = useSelector(
+    form.store,
+    (state) => state.fieldMeta.title?.isDirty === true
+  );
+  const mode = derivedFrom ? copy.derive : copy.capture;
+  const state = captureState({
+    doc,
+    preview,
+    importing,
+    sourceKind: fileImportState.source?.kind,
+    derived: derivedFrom !== undefined || grown,
+    duplicate: duplicate !== null,
+    isSubmitting,
+    failed: mutation.isError,
+    pending,
+    editorReady,
+  });
+  const { summary, ready } = state;
+  const disabled = isSubmitting || state.duplicate;
+  const error = footerError(submissionMessages(submissionErrors), state);
+  const title = (
+    <form.Field name="title">
+      {(field) => (
+        <CaptureTitle
+          id={`${id}-title`}
+          value={field.state.value}
+          origin={titleOrigin(state, {
+            dirty: titleDirty,
+            value: values.title,
+          })}
+          muted={state.duplicate}
+          disabled={disabled || !ready}
+          onChange={field.handleChange}
+        />
+      )}
+    </form.Field>
+  );
+  const decision = duplicate !== null && (
+    <DuplicateDecision
+      matches={duplicate.matches}
+      collections={collections}
+      onOpenExisting={onClose}
+    />
+  );
+  const layout = captureLayout({
+    quick: state.quick,
+    summary,
+    duplicate: state.duplicate,
+    decision,
+    title,
+    grow: !state.duplicate && (
+      <CaptureGrowLine
+        disabled={disabled || !editorReady}
+        onAppend={(type) => {
+          setGrown(true);
+          editorRef.current?.append(type);
+        }}
+        onChooseFiles={() => {
+          setGrown(true);
+          editorRef.current?.chooseFiles();
+        }}
+      />
+    ),
+  });
+  const ghost = draftGhost(state, values, () =>
+    firstImageFile(doc, defaults.content.files)
+  );
+  const [firstMatch] = duplicate?.matches ?? [];
   return (
     <Dialog
       open
@@ -332,16 +622,16 @@ export const QuickCaptureForm = ({
       }}
     >
       <DialogContent
-        className="flex max-h-[min(90dvh,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl lg:max-w-6xl"
-        initialFocus={defaults.metadata.title ? saveRef : undefined}
-        showCloseButton={!isSubmitting}
+        className="flex h-[calc(100dvh-2rem)] w-[min(1120px,calc(100%-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-xl border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+        initialFocus={prefilled ? saveRef : undefined}
+        showCloseButton={false}
       >
-        <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12">
-          <DialogTitle className="text-lg font-semibold">
-            {copy.title}
-          </DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-        </DialogHeader>
+        <CaptureHeader
+          title={mode.title}
+          status={draftStatus(state, error !== undefined)}
+          disabled={isSubmitting}
+          onClose={onClose}
+        />
         <form
           className="flex min-h-0 flex-1 flex-col"
           onPaste={(event) => {
@@ -363,164 +653,85 @@ export const QuickCaptureForm = ({
             }
           }}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
-              <div className="min-w-0 space-y-4">
-                <form.Field name="title">
-                  {(field) => (
-                    <div className="space-y-2">
-                      <Label htmlFor={`${id}-title`}>Title</Label>
-                      <Input
-                        id={`${id}-title`}
-                        disabled={isSubmitting || (!importing && !editorReady)}
-                        value={field.state.value}
-                        onChange={(event) => {
-                          field.handleChange(event.target.value);
-                        }}
-                        maxLength={300}
-                        placeholder="Give this Item a title…"
-                        className="h-10 text-base font-medium"
-                      />
-                    </div>
-                  )}
-                </form.Field>
-                {importing ? (
-                  <CaptureFileImport
-                    disabled={isSubmitting || duplicate !== null}
-                    pending={pending}
-                    preview={preview}
-                    error={error}
-                    onSelect={selectSource}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+            <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+              {importing ? (
+                <ImportBody
+                  decision={decision}
+                  title={title}
+                  disabled={disabled}
+                  fileImport={fileImportState}
+                />
+              ) : (
+                <Suspense fallback={<EditorFallback />}>
+                  <SharedEditor
+                    ref={editorRef}
+                    initial={defaults.content}
+                    disabled={disabled}
+                    layout={layout}
+                    autoFocus={!prefilled}
+                    onReady={() => {
+                      setEditorReady(true);
+                    }}
+                    onChange={(next) => {
+                      if (next) {
+                        setDoc(next.doc);
+                      }
+                    }}
+                    onDerivedTitle={keepDerivedTitle}
                   />
-                ) : (
-                  <Suspense fallback={<p>Loading editor…</p>}>
-                    <SharedEditor
-                      ref={editorRef}
-                      initial={defaults.content}
-                      disabled={isSubmitting || duplicate !== null}
-                      autoFocus={!defaults.metadata.title}
-                      onReady={() => {
-                        setEditorReady(true);
-                      }}
-                      onDerivedTitle={(title) => {
-                        if (form.getFieldMeta("title")?.isDirty !== true) {
-                          form.setFieldValue("title", title, {
-                            dontUpdateMeta: true,
-                          });
-                        }
-                      }}
-                    />
-                  </Suspense>
-                )}
-              </div>
-              <aside className="min-w-0 space-y-4 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
-                {derivedFrom && (
-                  <div className="space-y-1 border-b pb-3">
-                    <p className="font-medium">Source Item</p>
-                    <p className="wrap-anywhere">{derivedFrom.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      derived from
-                    </p>
-                  </div>
-                )}
-                <form.Field name="collectionIds">
-                  {(field) => (
-                    <CaptureDestination
-                      collections={collections}
-                      selected={field.state.value}
-                      disabled={isSubmitting}
-                      onChange={field.handleChange}
-                    />
-                  )}
-                </form.Field>
-
-                <div className="border-t pt-3">
-                  <CaptureSourceAndNotes
-                    form={form}
-                    id={id}
-                    isSubmitting={isSubmitting}
-                  />
-                </div>
-                <div className="border-t pt-3">
-                  <CaptureProperties
-                    form={form}
-                    id={id}
-                    isSubmitting={isSubmitting}
-                  />
-                </div>
-              </aside>
+                </Suspense>
+              )}
             </div>
+            <CaptureAside
+              collections={collections}
+              derivedFrom={derivedFrom}
+              match={firstMatch}
+              values={values}
+              summary={summary}
+              disabled={disabled}
+              ghost={ghost}
+              onCollectionsChange={(next) => {
+                form.setFieldValue("collectionIds", next);
+              }}
+              onDetailsChange={(next) => {
+                if ("itemType" in next) {
+                  form.setFieldValue("itemType", next.itemType);
+                }
+                if ("stance" in next) {
+                  form.setFieldValue("stance", next.stance);
+                }
+                if (next.tags !== undefined) {
+                  form.setFieldValue("tags", next.tags);
+                }
+              }}
+              onSourcesChange={(next) => {
+                form.setFieldValue("sources", next);
+              }}
+              onNotesChange={(next) => {
+                form.setFieldValue("notes", next);
+              }}
+            />
           </div>
-          {submissionErrors.length > 0 && (
-            <div
-              role="alert"
-              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-md border border-destructive bg-card p-3 text-foreground"
-            >
-              <p>Correct the following before saving:</p>
-              <ul className="list-disc pl-5">
-                {[
-                  ...new Set(
-                    submissionErrors.flatMap((errors) =>
-                      typeof errors === "string"
-                        ? [errors]
-                        : Object.values(errors).flatMap((issues) =>
-                            issues.map(({ message }) => message)
-                          )
-                    )
-                  ),
-                ].map((message) => (
-                  <li key={message}>{message}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {mutation.isError && !duplicate && (
-            <p
-              role="alert"
-              className="mx-4 my-2 max-h-28 shrink-0 overflow-y-auto rounded-md border border-destructive bg-card p-3 text-foreground"
-            >
-              Unable to save Item. Try again.
-            </p>
-          )}
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t bg-popover px-5 py-3">
-            {!importing && (
-              <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
-                Paste or drop files to add content
-              </span>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              disabled={isSubmitting}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              ref={saveRef}
-              type="submit"
-              size="lg"
-              disabled={isSubmitting || !ready}
-            >
-              {isSubmitting ? "Saving…" : copy.submit}
-            </Button>
-          </div>
-        </form>
-        {duplicate && (
-          <DuplicateSourceWarning
-            matches={duplicate.matches}
-            onOpenExisting={onClose}
-            onCancel={() => {
+          <CaptureFooter
+            collections={collections}
+            collectionIds={values.collectionIds}
+            counts={footerCounts(state)}
+            error={error}
+            duplicateMatchId={duplicate ? (firstMatch?.id ?? null) : undefined}
+            isSubmitting={isSubmitting}
+            ready={ready}
+            submitLabel={mode.submit}
+            saveRef={saveRef}
+            onClose={onClose}
+            onKeepDraft={() => {
               mutation.reset();
             }}
-            onCreateSeparate={() => {
-              void form.handleSubmit({ allowDuplicate: true }).catch(() => {
-                /* Query retains the failure. */
-              });
+            onCreateSeparate={async () => {
+              await form.handleSubmit({ allowDuplicate: true });
             }}
           />
-        )}
+        </form>
       </DialogContent>
     </Dialog>
   );

@@ -499,9 +499,15 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
     await expect(page.getByRole("tooltip")).toHaveText(`Saves to ${target}`);
     await page.keyboard.press("Enter");
     await expect(dialog).toBeVisible();
+    // The aside names the destination; the footer repeats it.
     await expect(
-      dialog.getByRole("checkbox", { name: target, exact: true })
-    ).toBeChecked();
+      dialog
+        .getByRole("region", { name: "Where it goes", exact: true })
+        .getByText(target, { exact: true })
+    ).toBeVisible();
+    await expect(dialog.getByText(/^Saves to /u)).toHaveText(
+      `Saves to ${target}`
+    );
     await expect(dialog.getByLabel("Title", { exact: true })).toBeEnabled({
       timeout: 15_000,
     });

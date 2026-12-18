@@ -1,12 +1,19 @@
 import { closeHistory } from "@tiptap/pm/history";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
-import { FileIcon, Trash2Icon } from "lucide-react";
-import { useId } from "react";
+import {
+  CopyIcon,
+  FileIcon,
+  ImageIcon,
+  LinkIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { useId, useState } from "react";
+import type { ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 import { CaptureImagePreview } from "./draft-image";
 
@@ -15,122 +22,327 @@ const attribute = (props: NodeViewProps, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
+// Paper writes sizes the way file managers do: "842 KB", "2.4 MB".
 const fileSize = (bytes: number) => {
-  if (bytes < 1024) {
+  if (bytes < 1000) {
     return `${bytes} B`;
   }
-  const unit = bytes < 1024 * 1024 ? "KiB" : "MiB";
-  const size = bytes / (unit === "KiB" ? 1024 : 1024 * 1024);
+  const unit = bytes < 1_000_000 ? "KB" : "MB";
+  const size = bytes / (unit === "KB" ? 1000 : 1_000_000);
   return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(size)} ${unit}`;
 };
 
-const AttributeField = ({
+const languages = [
+  "Plain text",
+  "Bash",
+  "CSS",
+  "Diff",
+  "HTML",
+  "JavaScript",
+  "JSON",
+  "JSX",
+  "Markdown",
+  "Python",
+  "SQL",
+  "TSX",
+  "TypeScript",
+  "YAML",
+];
+
+// A borderless attribute field: the block itself is the frame, so inputs read
+// as text until they are focused.
+const AttributeInput = ({
   props,
   name,
   label,
+  className,
+  ...rest
 }: {
   props: NodeViewProps;
   name: string;
   label: string;
-}) => {
+} & Omit<ComponentProps<"input">, "name" | "value" | "onChange">) => (
+  <input
+    {...rest}
+    aria-label={label}
+    value={attribute(props, name)}
+    disabled={!props.editor.isEditable}
+    onChange={(event) => {
+      props.updateAttributes({
+        [name]: event.target.value || (name === "url" ? "" : null),
+      });
+    }}
+    className={cn(
+      "min-w-0 rounded-xs bg-transparent outline-none placeholder:text-subtle-foreground focus-visible:focus-ring disabled:cursor-not-allowed",
+      className
+    )}
+  />
+);
+
+const removeNode = (props: NodeViewProps) => {
+  const pos = props.getPos();
+  if (pos !== undefined && props.editor.isEditable) {
+    props.editor.view.dispatch(
+      closeHistory(props.editor.state.tr.delete(pos, pos + props.node.nodeSize))
+    );
+  }
+};
+
+const RemoveNode = ({
+  props,
+  icon: Icon = Trash2Icon,
+}: {
+  props: NodeViewProps;
+  icon?: typeof Trash2Icon;
+}) => (
+  <Button
+    type="button"
+    variant="ghost"
+    size="icon-sm"
+    className="size-7 shrink-0 text-subtle-foreground hover:text-foreground"
+    disabled={!props.editor.isEditable}
+    aria-label="Remove block"
+    onClick={() => {
+      removeNode(props);
+    }}
+  >
+    <Icon className="size-3.5" />
+  </Button>
+);
+
+export const CodeNodeView = (props: NodeViewProps) => {
   const id = useId();
+  const lines = Math.max(1, props.node.textContent.split("\n").length);
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        list={name === "language" ? `${id}-languages` : undefined}
-        value={attribute(props, name)}
-        disabled={!props.editor.isEditable}
-        onChange={(event) => {
-          props.updateAttributes({
-            [name]: event.target.value || (name === "url" ? "" : null),
-          });
-        }}
-      />
-      {name === "language" && (
+    <NodeViewWrapper className="flex flex-col overflow-hidden rounded-[10px] border border-divider bg-code">
+      <div
+        contentEditable={false}
+        className="flex h-12 shrink-0 items-center gap-2.5 border-b border-divider px-3"
+      >
+        <div className="flex h-7 w-60 min-w-0 items-center gap-2 rounded-sm border border-border bg-background px-2.5 focus-within:focus-ring">
+          <FileIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-subtle-foreground"
+          />
+          <AttributeInput
+            props={props}
+            name="filename"
+            label="Filename"
+            placeholder="filename"
+            className="flex-1 font-mono text-sm text-foreground"
+          />
+        </div>
+        <span className="flex-1" />
+        <AttributeInput
+          props={props}
+          name="language"
+          label="Language"
+          placeholder="Language"
+          list={`${id}-languages`}
+          className="field-sizing-content h-7 w-auto min-w-16 text-right text-sm text-foreground"
+        />
         <datalist id={`${id}-languages`}>
-          {[
-            "Plain text",
-            "Bash",
-            "CSS",
-            "Diff",
-            "HTML",
-            "JavaScript",
-            "JSON",
-            "JSX",
-            "Markdown",
-            "Python",
-            "SQL",
-            "TSX",
-            "TypeScript",
-            "YAML",
-          ].map((language) => (
+          {languages.map((language) => (
             <option key={language} value={language}>
               {language}
             </option>
           ))}
         </datalist>
-      )}
-    </div>
-  );
-};
-
-const RemoveNode = ({ props }: { props: NodeViewProps }) => (
-  <Button
-    type="button"
-    variant="ghost"
-    size="icon-sm"
-    disabled={!props.editor.isEditable}
-    aria-label="Remove block"
-    onClick={() => {
-      const pos = props.getPos();
-      if (pos !== undefined && props.editor.isEditable) {
-        props.editor.view.dispatch(
-          closeHistory(
-            props.editor.state.tr.delete(pos, pos + props.node.nodeSize)
-          )
-        );
-      }
-    }}
-  >
-    <Trash2Icon />
-  </Button>
-);
-
-export const CodeNodeView = (props: NodeViewProps) => (
-  <NodeViewWrapper className="space-y-2 rounded-md border p-3">
-    <div contentEditable={false} className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium">Code</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="size-[26px] shrink-0 text-subtle-foreground hover:text-foreground"
+          aria-label="Copy code"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(props.node.textContent)
+              .catch(() => {
+                /* Clipboard access can be denied; the code stays selectable. */
+              });
+          }}
+        >
+          <CopyIcon className="size-3.5" />
+        </Button>
         <RemoveNode props={props} />
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <AttributeField props={props} name="language" label="Language" />
-        <AttributeField props={props} name="filename" label="Filename" />
+      <div className="flex gap-4 px-4 py-3.5">
+        <div
+          contentEditable={false}
+          aria-hidden="true"
+          className="shrink-0 text-right font-mono text-sm leading-mono whitespace-pre! text-code-line-number select-none"
+        >
+          {Array.from({ length: lines }, (_, index) => index + 1).join("\n")}
+        </div>
+        <NodeViewContent<"pre">
+          as="pre"
+          className="min-w-0 flex-1 overflow-x-auto rounded-none! bg-transparent! p-0! font-mono text-sm leading-mono whitespace-pre! text-code-foreground"
+        />
       </div>
-      <AttributeField props={props} name="usage" label="Usage" />
-    </div>
-    <NodeViewContent<"pre">
-      as="pre"
-      className="overflow-x-auto rounded bg-muted p-3 font-mono text-sm"
-    />
-  </NodeViewWrapper>
-);
+      <div
+        contentEditable={false}
+        className="flex min-h-[38px] items-center gap-2.5 border-t border-divider px-3.5 py-2"
+      >
+        <span className="w-11 shrink-0 text-[12px] leading-4 text-subtle-foreground">
+          Usage
+        </span>
+        <AttributeInput
+          props={props}
+          name="usage"
+          label="Usage"
+          placeholder="Where or how to use it"
+          className="flex-1 text-sm text-muted-foreground"
+        />
+      </div>
+    </NodeViewWrapper>
+  );
+};
 
 export const LinkNodeView = (props: NodeViewProps) => (
   <NodeViewWrapper
     contentEditable={false}
-    className="flex items-end gap-2 rounded-md border p-3"
+    className="flex h-10 items-center gap-3 rounded-sm border border-border-strong bg-background pr-1.5 pl-1.5"
   >
-    <div className="min-w-0 flex-1">
-      <AttributeField props={props} name="url" label="Link URL" />
-    </div>
-    <RemoveNode props={props} />
+    <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold text-foreground">
+      <LinkIcon aria-hidden="true" className="size-3.5" />
+      Link
+    </span>
+    <AttributeInput
+      props={props}
+      name="url"
+      label="Link URL"
+      placeholder="https://…"
+      className="flex-1 font-mono text-sm text-foreground"
+    />
+    <RemoveNode props={props} icon={XIcon} />
   </NodeViewWrapper>
 );
+
+const ImageNodeView = ({
+  props,
+  file,
+}: {
+  props: NodeViewProps;
+  file?: File;
+}) => {
+  const [dimensions, setDimensions] = useState<{
+    width: number;
+    height: number;
+  }>();
+  const filename = attribute(props, "filename");
+  const size: unknown = props.node.attrs.size;
+  const meta = [
+    filename,
+    typeof size === "number" ? fileSize(size) : undefined,
+    dimensions ? `${dimensions.width}×${dimensions.height}` : undefined,
+  ].filter(Boolean);
+  return (
+    <NodeViewWrapper
+      contentEditable={false}
+      className="flex flex-col overflow-hidden rounded-lg border border-border"
+    >
+      <div className="relative flex min-h-40 items-center justify-center bg-card p-5">
+        {file ? (
+          <CaptureImagePreview
+            file={file}
+            alt={attribute(props, "alt")}
+            onDimensions={setDimensions}
+          />
+        ) : (
+          <img
+            src={`/api/assets/${attribute(props, "assetId")}?view=inline`}
+            alt={attribute(props, "alt") || filename}
+            className="max-h-[260px] max-w-full rounded-sm object-contain"
+            onLoad={({ currentTarget }) => {
+              setDimensions({
+                width: currentTarget.naturalWidth,
+                height: currentTarget.naturalHeight,
+              });
+            }}
+          />
+        )}
+        <button
+          type="button"
+          aria-label="Remove block"
+          disabled={!props.editor.isEditable}
+          className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-destructive-border bg-popover px-2.5 text-sm font-medium text-destructive shadow-[0_2px_8px_#00000059] transition-colors outline-none hover:bg-destructive-ghost-hover focus-visible:focus-ring disabled:opacity-disabled"
+          onClick={() => {
+            removeNode(props);
+          }}
+        >
+          <Trash2Icon aria-hidden="true" className="size-3.5" />
+          Remove
+        </button>
+      </div>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 bg-accent px-4 py-2">
+        <ImageIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+        <span className="min-w-0 font-mono text-sm wrap-anywhere text-foreground">
+          {meta.join(" · ")}
+        </span>
+        <span className="flex-1" />
+        {file && (
+          <span className="shrink-0 text-sm text-subtle-foreground">
+            Local preview · uploads on Save
+          </span>
+        )}
+      </div>
+      <div className="flex min-h-9 flex-wrap items-center gap-x-4 border-t border-divider bg-accent px-4">
+        <AttributeInput
+          props={props}
+          name="alt"
+          label="Alt text"
+          placeholder="Add alt text"
+          className="h-9 flex-1 text-[12px] leading-4 text-muted-foreground"
+        />
+        <AttributeInput
+          props={props}
+          name="relativePath"
+          label="Relative path"
+          placeholder="Relative path"
+          className="h-9 flex-1 font-mono text-[12px] leading-4 text-subtle-foreground"
+        />
+      </div>
+    </NodeViewWrapper>
+  );
+};
+
+const FileNodeView = ({ props }: { props: NodeViewProps }) => {
+  const size: unknown = props.node.attrs.size;
+  return (
+    <NodeViewWrapper
+      contentEditable={false}
+      className="flex min-h-14 items-center gap-3 rounded-[10px] border border-border bg-card px-3.5 py-2"
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-accent">
+        <FileIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="font-mono text-sm wrap-anywhere text-foreground">
+          {attribute(props, "filename")}
+        </span>
+        <AttributeInput
+          props={props}
+          name="relativePath"
+          label="Relative path"
+          placeholder="Relative path"
+          className="font-mono text-[12px] leading-4 text-subtle-foreground"
+        />
+        <span className="sr-only">
+          Preview unavailable. Original file will be retained.
+        </span>
+      </div>
+      {typeof size === "number" && (
+        <span className="shrink-0 font-mono text-[12px] leading-4 text-muted-foreground">
+          {fileSize(size)}
+        </span>
+      )}
+      <RemoveNode props={props} icon={XIcon} />
+    </NodeViewWrapper>
+  );
+};
 
 export const AssetNodeView = ({
   props,
@@ -138,44 +350,9 @@ export const AssetNodeView = ({
 }: {
   props: NodeViewProps;
   file?: File;
-}) => {
-  const filename = attribute(props, "filename");
-  const size: unknown = props.node.attrs.size;
-  return (
-    <NodeViewWrapper
-      contentEditable={false}
-      className="space-y-2 rounded-md border p-3"
-    >
-      <div className="flex items-center gap-2">
-        <FileIcon aria-hidden="true" className="size-4" />
-        <div className="min-w-0 flex-1">
-          <p className="font-medium wrap-break-word">{filename}</p>
-          <p className="text-xs text-muted-foreground">
-            {typeof size === "number" ? fileSize(size) : ""}
-          </p>
-        </div>
-        <RemoveNode props={props} />
-      </div>
-      {props.node.type.name === "image" && (
-        <>
-          {file ? (
-            <CaptureImagePreview file={file} alt={attribute(props, "alt")} />
-          ) : (
-            <img
-              src={`/api/assets/${attribute(props, "assetId")}?view=inline`}
-              alt={attribute(props, "alt") || filename}
-              className="max-h-64 max-w-full"
-            />
-          )}
-          <AttributeField props={props} name="alt" label="Alt text" />
-        </>
-      )}
-      {props.node.type.name === "file" && (
-        <p className="text-xs text-muted-foreground">
-          Preview unavailable. Original file will be retained.
-        </p>
-      )}
-      <AttributeField props={props} name="relativePath" label="Relative path" />
-    </NodeViewWrapper>
+}) =>
+  props.node.type.name === "image" ? (
+    <ImageNodeView props={props} file={file} />
+  ) : (
+    <FileNodeView props={props} />
   );
-};

@@ -132,11 +132,16 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
       .getByRole("textbox", { name: "Content", exact: true })
       .fill(title);
     await capture.getByLabel("Title", { exact: true }).fill(title);
-    await capture.getByText("Optional properties", { exact: true }).click();
-    await capture.getByLabel("Item type", { exact: true }).selectOption(type);
-    await expect(capture.getByLabel("Stance", { exact: true })).toHaveValue(
-      "unspecified"
-    );
+    const itemType = capture.getByRole("combobox", {
+      name: "Item type",
+      exact: true,
+    });
+    await itemType.click();
+    await page.getByRole("option", { name: type, exact: true }).click();
+    await expect(itemType).toContainText(type);
+    await expect(
+      capture.getByRole("combobox", { name: "Stance", exact: true })
+    ).toContainText("Unspecified");
     await capture.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: `Open Item: ${title}` }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();

@@ -734,9 +734,10 @@ test("Palette opens images, downloads original files and launches New Item in th
     await page.keyboard.press("Enter");
     const capture = page.getByRole("dialog", { name: "New Item" });
     await expect(capture).toBeVisible();
-    await expect(
-      capture.getByRole("checkbox", { name: destination, exact: true })
-    ).toBeChecked();
+    // The footer names where the draft lands: the Collection, or Inbox.
+    await expect(capture.getByText(/^Saves to /u)).toHaveText(
+      `Saves to ${destination}`
+    );
     await page.keyboard.press("Escape");
     await expect(capture).toHaveCount(0);
   };

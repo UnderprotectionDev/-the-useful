@@ -9,3 +9,4 @@ export {
   useCollectionDropTarget,
 } from "./ui/components/item-drag";
 export { CollectionBreadcrumb } from "./ui/components/collection-breadcrumb";
+export { CollectionDestinationTree } from "./ui/components/collection-destination-tree";

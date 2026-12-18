@@ -40,6 +40,7 @@ export const useCaptureFileImport = (initialSource?: FileImportSource) => {
   }, [source]);
   const result = completed?.source === source ? completed?.result : undefined;
   return {
+    source,
     selectSource: (next: FileImportSource) => {
       setCompleted(undefined);
       setSource(next);
