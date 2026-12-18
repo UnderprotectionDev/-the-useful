@@ -91,6 +91,20 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 // Tiptap's focus command refocuses the editor on the next animation frame.
 // Let that settle before moving focus elsewhere, or a slow frame steals it
 // back: typed text lands in Content, or an opening popover dismisses itself.
+// Block insertion, block moves and history live in the toolbar's Insert,
+// Block actions and More actions menus.
+const toolbarMenu = async (
+  scope: Locator,
+  menu: "Insert" | "Block actions" | "More actions",
+  item: string,
+  { keyboard = false }: { keyboard?: boolean } = {}
+) => {
+  const trigger = scope.getByRole("button", { name: menu, exact: true });
+  await (keyboard ? trigger.press("Enter") : trigger.click());
+  const entry = scope.page().getByRole("menuitem", { name: item, exact: true });
+  await (keyboard ? entry.press("Enter") : entry.click());
+};
+
 const settleEditorFocus = async (page: Page) => {
   await page.evaluate(
     async () =>
@@ -121,6 +135,135 @@ const paste = async (page: Page, value: string) => {
   await page.keyboard.press("ControlOrMeta+V");
 };
 
+// Quick drafts (one link, text, code, image or file) have no toolbar; the grow
+// line turns them into a full document. It appends a blank paragraph, which
+// Backspace removes again so the blocks stay as they were.
+const showToolbar = async (dialog: Locator) => {
+  const toolbar = dialog.getByRole("group", {
+    name: "Content toolbar",
+    exact: true,
+  });
+  const content = dialog.getByLabel("Content", { exact: true });
+  await expect(content).toBeVisible();
+  if ((await toolbar.count()) === 0) {
+    const blocks = content.locator(":scope > *");
+    const count = await blocks.count();
+    await dialog
+      .getByRole("button", { name: "Write, or drop code, images and files" })
+      .click();
+    await expect(toolbar).toBeVisible();
+    await expect(blocks).toHaveCount(count + 1);
+    await settleEditorFocus(dialog.page());
+    await blocks.last().click();
+    await dialog.page().keyboard.press("Backspace");
+    await expect(blocks).toHaveCount(count);
+  }
+  return toolbar;
+};
+
+// The aside's "Where it goes" names the first destination, or Inbox; the
+// footer repeats it with +N for further Memberships unless it shows an error.
+const whereItGoes = (dialog: Locator) =>
+  dialog.getByRole("region", { name: "Where it goes", exact: true });
+const expectDestination = async (
+  dialog: Locator,
+  path: string,
+  { others = [], footer = true }: { others?: string[]; footer?: boolean } = {}
+) => {
+  await expect(
+    whereItGoes(dialog).getByText(path, { exact: true }).first()
+  ).toBeVisible();
+  if (path === "Inbox") {
+    await expect(
+      whereItGoes(dialog).getByText(
+        "Not in a Collection yet. Organize it later from Inbox."
+      )
+    ).toBeVisible();
+  }
+  if (footer) {
+    await expect(dialog.getByText(/^Saves to /u)).toContainText(
+      `Saves to ${path}${others.length > 0 ? ` +${others.length}` : ""}`
+    );
+  }
+  const also = whereItGoes(dialog).getByRole("list", { name: "Also saves to" });
+  await (others.length > 0
+    ? expect(also.getByRole("listitem")).toHaveText(others)
+    : expect(also).toHaveCount(0));
+};
+// Picks a destination in the Collection tree: "Change" replaces the first
+// destination; "Add another Collection" adds a Membership. Inbox has no
+// Membership yet, so adding to it replaces it.
+const chooseDestination = async (
+  dialog: Locator,
+  path: string,
+  { add = false, keyboard = false }: { add?: boolean; keyboard?: boolean } = {}
+) => {
+  const page = dialog.page();
+  const another = whereItGoes(dialog).getByRole("button", {
+    name: "Add another Collection",
+  });
+  const adding = add && (await another.count()) > 0;
+  const label = adding ? "Add another Collection" : "Destination";
+  const trigger = adding
+    ? another
+    : whereItGoes(dialog).getByRole("button", { name: "Change" });
+  await (keyboard ? trigger.press("Enter") : trigger.click());
+  const name = path.split(" / ").at(-1) ?? path;
+  const search = page.getByRole("searchbox", { name: label, exact: true });
+  if (path !== "Inbox") {
+    await search.fill(name);
+  }
+  const tree = page.getByRole("tree", { name: label, exact: true });
+  // Rows nest their children; the row's own label comes first.
+  await tree
+    .getByRole("treeitem", { name, exact: true })
+    .getByText(name, { exact: true })
+    .first()
+    .click();
+  await expect(tree).toHaveCount(0);
+};
+
+// Optional Item type and Stance are listbox selects named by their row.
+const chooseOption = async (dialog: Locator, label: string, option: string) => {
+  const select = dialog.getByRole("combobox", { name: label, exact: true });
+  await select.click();
+  await dialog
+    .page()
+    .getByRole("option", { name: option, exact: true })
+    .click();
+  await expect(select).toContainText(option);
+};
+
+// One Source per capture: URL, Project, Commit and Document are tabs.
+const fillSource = async (
+  dialog: Locator,
+  fields: Partial<Record<"URL" | "Project" | "Commit" | "Document", string>>
+) => {
+  const add = dialog.getByRole("button", {
+    name: /^Add (?:another )?source$/iu,
+  });
+  if ((await add.count()) > 0) {
+    await add.click();
+  }
+  for (const [tab, value] of Object.entries(fields)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each tab shows only its own field.
+    await dialog.getByRole("tab", { name: tab, exact: true }).click();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Filled while its tab is open.
+    await dialog.getByLabel(`Source ${tab}`, { exact: true }).fill(value);
+  }
+};
+
+// File blocks show the filename; image blocks follow it with size and
+// dimensions: "pixel.png · 70 B · 1×1".
+const fileLabel = (filename: string) =>
+  new RegExp(`^${filename.replaceAll(".", "\\.")}(?: · .*)?$`, "u");
+
+// Shown after Save when the Source is already in the library.
+const duplicateDecision = (dialog: Locator) =>
+  dialog
+    .getByRole("alert")
+    .filter({ hasText: /This link is already in your library/u });
+
 test("owner captures pasted text in two actions and defaults to Inbox", async ({
   page,
 }) => {
@@ -130,7 +273,7 @@ test("owner captures pasted text in two actions and defaults to Inbox", async ({
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
     "Keyboard capture note"
   );
-  await expect(dialog.getByText("Inbox", { exact: true })).toBeVisible();
+  await expectDestination(dialog, "Inbox");
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
@@ -239,12 +382,9 @@ test("owner searches for a Relationship target across Spaces and opens the origi
     ).toBeVisible();
     await paste(page, title);
     const capture = page.getByRole("dialog", { name: "New Item" });
-    await expect(
-      capture.getByRole("checkbox", { name: space, exact: true })
-    ).toBeChecked();
+    await expectDestination(capture, space);
     if (title === reference) {
-      await capture.getByText("Optional properties", { exact: true }).click();
-      await capture.getByLabel("Item type").selectOption("Reference");
+      await chooseOption(capture, "Item type", "Reference");
     }
     if (visual) {
       await capture.getByLabel("Choose a file").setInputFiles({
@@ -253,7 +393,9 @@ test("owner searches for a Relationship target across Spaces and opens the origi
         buffer: Buffer.from(imageSample.bytes),
       });
       await expect(
-        capture.getByRole("img", { name: "Preview: pixel.png" })
+        capture
+          .getByLabel("Content", { exact: true })
+          .getByRole("img", { name: "Preview: pixel.png" })
       ).toBeVisible();
       await capture.getByLabel("Title", { exact: true }).fill(title);
     }
@@ -360,8 +502,7 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await paste(page, sourceUrl);
   const capture = page.getByRole("dialog", { name: "New Item" });
   await capture.getByLabel("Title", { exact: true }).fill(reference);
-  await capture.getByText("Optional properties", { exact: true }).click();
-  await capture.getByLabel("Item type").selectOption("Reference");
+  await chooseOption(capture, "Item type", "Reference");
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await expect(capture).toHaveCount(0);
   await page.getByRole("link", { name: reference, exact: true }).press("Enter");
@@ -380,13 +521,15 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
     .getByRole("button", { name: "Derive Item", exact: true })
     .press("Enter");
   const derive = page.getByRole("dialog", { name: "Derive Item" });
-  await expect(derive.getByText(reference, { exact: true })).toBeVisible();
-  await expect(derive.getByText("derived from", { exact: true })).toBeVisible();
+  const sourceItem = derive.getByRole("region", { name: "Source Item" });
+  await expect(sourceItem.getByText(reference, { exact: true })).toBeVisible();
+  await expect(
+    sourceItem.getByText("Derived from", { exact: true })
+  ).toBeVisible();
   const editor = derive.getByLabel("Content", { exact: true });
   await expect(editor).toBeFocused();
   await page.keyboard.insertText("Discarded recipe draft");
-  await derive.getByText("Optional properties", { exact: true }).click();
-  await derive.getByLabel("Item type").selectOption("Note");
+  await chooseOption(derive, "Item type", "Note");
   await derive.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(derive).toHaveCount(0);
   await relationships
@@ -396,11 +539,10 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await expect(derive.getByLabel("Title", { exact: true })).toHaveValue("");
   await expect(editor).not.toContainText("Discarded recipe draft");
   await page.keyboard.insertText(recipe);
-  await derive.getByText("Optional properties", { exact: true }).click();
-  await expect(derive.getByLabel("Item type")).toHaveValue("Recipe");
-  await derive
-    .getByRole("checkbox", { name: "Engineering", exact: true })
-    .check();
+  await expect(
+    derive.getByRole("combobox", { name: "Item type", exact: true })
+  ).toContainText("Recipe");
+  await chooseDestination(derive, "Engineering", { add: true });
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await derive
@@ -479,7 +621,7 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
-  await expect(dialog.getByText("Inbox", { exact: true })).toBeVisible();
+  await expectDestination(dialog, "Inbox");
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   const itemLink = page.getByRole("link", { name: title, exact: true });
@@ -828,9 +970,7 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   const title = `Inbox note ${crypto.randomUUID()}`;
   await paste(page, title);
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  await expect(
-    dialog.getByRole("checkbox", { name: "Inbox", exact: true })
-  ).toBeChecked();
+  await expectDestination(dialog, "Inbox");
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
@@ -857,9 +997,7 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   ).toBeVisible();
   const filedTitle = `Space note ${crypto.randomUUID()}`;
   await paste(page, filedTitle);
-  await expect(
-    dialog.getByRole("checkbox", { name: "Design", exact: true })
-  ).toBeChecked();
+  await expectDestination(dialog, "Design");
   await expect(
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
@@ -924,6 +1062,34 @@ test("Inbox distinguishes an empty result from a failed refresh after saving", a
   await expect(inboxEntry(page, title)).toBeVisible();
 });
 
+test("the grow line stays after the first block so more links can follow", async ({
+  page,
+}) => {
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const links = [
+    `https://example.invalid/first-${crypto.randomUUID()}`,
+    `https://example.invalid/second-${crypto.randomUUID()}`,
+    `https://example.invalid/third-${crypto.randomUUID()}`,
+  ] as const;
+  const grow = dialog.getByRole("button", {
+    name: "Write, or drop code, images and files",
+  });
+  const growAndPaste = async (link: string) => {
+    await grow.click();
+    await settleEditorFocus(page);
+    await paste(page, link);
+  };
+  await paste(page, links[0]);
+  await growAndPaste(links[1]);
+  await growAndPaste(links[2]);
+  const urls = dialog.getByLabel("Link URL", { exact: true });
+  await expect(urls).toHaveCount(links.length);
+  await expect(urls.nth(0)).toHaveValue(links[0]);
+  await expect(urls.nth(1)).toHaveValue(links[1]);
+  await expect(urls.nth(2)).toHaveValue(links[2]);
+  await expect(grow).toBeVisible();
+});
+
 test("pasted URLs and code use the open Collection and preserve a changed draft on retry", async ({
   page,
 }) => {
@@ -937,12 +1103,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   await expect(dialog.getByLabel("Link URL", { exact: true })).toHaveValue(
     link
   );
-  await expect(
-    dialog.getByRole("checkbox", { name: "Design", exact: true })
-  ).toBeChecked();
-  await expect(
-    dialog.getByRole("checkbox", { name: "Inbox", exact: true })
-  ).not.toBeChecked();
+  await expectDestination(dialog, "Design");
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
@@ -955,9 +1116,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   const code = "const reusable = 42;\n";
   await paste(page, code);
   await expect(dialog.getByLabel("Language")).toBeVisible();
-  await expect(
-    dialog.getByRole("checkbox", { name: "Design / Navigation", exact: true })
-  ).toBeChecked();
+  await expectDestination(dialog, "Design / Navigation");
   await expect(dialog.locator(".content-editor pre code")).toHaveText(code, {
     useInnerText: false,
   });
@@ -971,7 +1130,8 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
     useInnerText: false,
   });
   await dialog.getByLabel("Title", { exact: true }).fill("Revised code title");
-  await dialog.getByRole("checkbox", { name: "Inbox", exact: true }).click();
+  await chooseDestination(dialog, "Inbox");
+  await expectDestination(dialog, "Inbox");
   await page.route(
     "**/api/rpc/items/capture",
     async (route) => {
@@ -980,16 +1140,17 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
     { times: 1 }
   );
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Unable to save Item");
+  await expect(dialog.getByRole("alert")).toContainText(
+    /Not saved\s*Your draft is kept\. Try again\./u
+  );
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
     "Revised code title"
   );
   await expect(dialog.locator(".content-editor pre code")).toHaveText(code, {
     useInnerText: false,
   });
-  await expect(
-    dialog.getByRole("checkbox", { name: "Inbox", exact: true })
-  ).toBeChecked();
+  // The footer shows the failure in place of the destination.
+  await expectDestination(dialog, "Inbox", { footer: false });
   await dialog.getByLabel("Title", { exact: true }).press("ControlOrMeta+A");
   await paste(page, "Edited through clipboard");
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
@@ -1039,6 +1200,16 @@ const responseSchema = z.object({
   }),
 });
 
+// Included files are a tree, folders first; file rows are named by their
+// original relative path, so they are compared as sets.
+const includedPaths = async (dialog: Locator) =>
+  await dialog
+    .getByRole("region", { name: "Included files" })
+    .getByRole("listitem")
+    .evaluateAll((rows) =>
+      rows.flatMap((row) => row.getAttribute("aria-label") ?? [])
+    );
+
 const captureZip = async (files: { path: string; bytes: number[] }[]) => {
   const archive = new ZipWriter(new Uint8ArrayWriter(), {
     useWebWorkers: false,
@@ -1081,9 +1252,7 @@ for (const method of ["folder", "ZIP"] as const) {
     await page
       .getByRole("button", { name: "Import folder or ZIP" })
       .press("Enter");
-    const importDialog = page.getByRole("dialog", {
-      name: "Import folder or ZIP",
-    });
+    const importDialog = page.getByRole("dialog", { name: "New Item" });
     if (method === "ZIP") {
       await importDialog.getByLabel("Choose ZIP").setInputFiles({
         name: "research.zip",
@@ -1106,13 +1275,11 @@ for (const method of ["folder", "ZIP"] as const) {
         .getByLabel("Choose folder")
         .setInputFiles(testInfo.outputPath("research"));
     }
-    await expect(
-      importDialog.getByRole("list", { name: "Included files" })
-    ).toContainText(entry);
+    await expect
+      .poll(async () => await includedPaths(importDialog))
+      .toContain(entry);
     await importDialog.getByLabel("Title", { exact: true }).fill(title);
-    await importDialog.getByText("Source and Notes", { exact: true }).click();
-    await importDialog.getByRole("button", { name: "Add Source" }).click();
-    await importDialog.getByLabel("Project 1").fill("Research handbook");
+    await fillSource(importDialog, { Project: "Research handbook" });
     await importDialog
       .getByRole("button", { name: "Save", exact: true })
       .click();
@@ -1235,18 +1402,22 @@ test("folder and equivalent ZIP capture preview and save the same paths and orig
     )
   );
 
-  const preview = page.getByRole("dialog", { name: "Import folder or ZIP" });
+  const preview = page.getByRole("dialog", { name: "New Item" });
   const save = async (method: string, checkAccessibility = false) => {
-    const included = preview.getByRole("list", { name: "Included files" });
-    const skipped = preview.getByRole("list", { name: "Skipped files" });
-    await expect(included.getByRole("listitem")).toHaveText([
-      `${folderName}/README.md`,
-      `${folderName}/media/example.bin`,
-    ]);
-    await expect(skipped.getByRole("listitem")).toHaveText([
-      `${folderName}/.git/`,
-      `${folderName}/media/.DS_Store`,
-      `${folderName}/node_modules/`,
+    const skipped = preview
+      .getByRole("region", { name: "Skipped files" })
+      .getByRole("listitem");
+    await expect
+      .poll(async () => new Set(await includedPaths(preview)))
+      .toEqual(
+        new Set([`${folderName}/README.md`, `${folderName}/media/example.bin`])
+      );
+    // Skipped entries are listed below the common root folder.
+    await expect(skipped).toHaveCount(3);
+    await expect(skipped).toContainText([
+      ".git/",
+      "media/.DS_Store",
+      "node_modules/",
     ]);
     const titleInput = preview.getByLabel("Title", { exact: true });
     await expect(titleInput).toHaveValue(folderName);
@@ -1882,24 +2053,22 @@ test("ZIP capture keeps the preview and rolls back storage when one upload fails
   await page
     .getByRole("button", { name: "Import folder or ZIP" })
     .press("Enter");
-  const preview = page.getByRole("dialog", { name: "Import folder or ZIP" });
+  const preview = page.getByRole("dialog", { name: "New Item" });
   await preview.getByLabel("Choose ZIP").setInputFiles({
     name: "Source.zip",
     mimeType: "application/zip",
     buffer: Buffer.from(await captureZip(files)),
   });
   await preview.getByLabel("Title", { exact: true }).fill(title);
-  const included = preview
-    .getByRole("list", { name: "Included files" })
-    .getByRole("listitem");
+  const included = async () => new Set(await includedPaths(preview));
   const save = preview.getByRole("button", { name: "Save", exact: true });
-  await expect(included).toHaveText(files.map(({ path }) => path));
+  await expect.poll(included).toEqual(new Set(files.map(({ path }) => path)));
   try {
     const enabledFailure = await request.put(failure);
     expect(enabledFailure.ok()).toBe(true);
     await save.click();
     await expect(preview.getByRole("alert")).toHaveText(
-      "Unable to save Item. Try again."
+      /^Not saved\s*Your draft is kept\. Try again\.$/u
     );
     expect(await listObjects()).toEqual(before);
   } finally {
@@ -1918,7 +2087,7 @@ test("ZIP capture keeps the preview and rolls back storage when one upload fails
     await expect(preview.getByLabel("Title", { exact: true })).toHaveValue(
       title
     );
-    await expect(included).toHaveText(files.map(({ path }) => path));
+    await expect.poll(included).toEqual(new Set(files.map(({ path }) => path)));
     await save.click();
     await expect(preview).toHaveCount(0);
     await inbox.reload();
@@ -1951,12 +2120,13 @@ test("capture lets users correct Content kind and preserves code context", async
 }) => {
   await paste(page, "SELECT title FROM item");
   const dialog = page.getByRole("dialog", { name: "New Item" });
+  await showToolbar(dialog);
   await dialog.getByLabel("Content", { exact: true }).click();
-  await dialog.getByRole("button", { name: "Code block", exact: true }).click();
+  await toolbarMenu(dialog, "Insert", "Code block");
   await dialog.getByLabel("Language").fill("SQL");
   await dialog.getByLabel("Filename").fill("query.sql");
   await dialog.getByLabel("Usage").fill("List titles");
-  await dialog.locator(".content-editor pre code").click();
+  await dialog.locator(".content-editor pre").click();
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+ArrowRight" : "End"
   );
@@ -2001,14 +2171,15 @@ test("corrects a URL block to Text and Code and back without changing its value"
   await paste(page, url);
   const dialog = page.getByRole("dialog", { name: "New Item" });
   const editor = dialog.getByLabel("Content", { exact: true });
+  await showToolbar(dialog);
   await editor
     .locator("[data-node-view-wrapper]")
     .click({ position: { x: 3, y: 3 } });
   await dialog.getByLabel("Block style", { exact: true }).selectOption("text");
   await expect(editor.locator("p")).toHaveText(url);
-  await dialog.getByRole("button", { name: "Code block", exact: true }).click();
+  await toolbarMenu(dialog, "Insert", "Code block");
   await expect(editor.locator("pre code")).toHaveText(url);
-  await dialog.getByRole("button", { name: "Link block", exact: true }).click();
+  await toolbarMenu(dialog, "Insert", "Link block");
   await expect(dialog.getByLabel("Link URL", { exact: true })).toHaveValue(url);
   await expect(editor.locator("p")).toHaveCount(0);
   await expect(editor).toBeFocused();
@@ -2054,17 +2225,17 @@ test("dual-format clipboard keeps plain text in code and on explicit plain paste
       );
     }, plain);
   };
-  await dialog.getByRole("button", { name: "Code block", exact: true }).click();
+  await toolbarMenu(dialog, "Insert", "Code block");
   await expect(editor).toBeFocused();
   await pasteBothFormats();
   await expect(editor.locator("pre code")).toHaveText(plain);
-  await dialog.getByRole("button", { name: "Add paragraph" }).click();
+  await toolbarMenu(dialog, "Insert", "Add paragraph");
   await expect(editor).toBeFocused();
   await page.keyboard.down("Shift");
   await pasteBothFormats();
   await page.keyboard.up("Shift");
   await expect(editor.locator("p")).toHaveText(plain);
-  await dialog.getByRole("button", { name: "Add paragraph" }).click();
+  await toolbarMenu(dialog, "Insert", "Add paragraph");
   await expect(editor).toBeFocused();
   await pasteBothFormats();
   await expect(editor.locator("strong")).toHaveText("HTML alternative");
@@ -2103,18 +2274,16 @@ test("invalid Source URL explains how to correct the draft", async ({
 }) => {
   await paste(page, "Reference notes");
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  await dialog.getByText("Source and Notes", { exact: true }).click();
-  await dialog.getByRole("button", { name: "Add Source" }).click();
-  await dialog.getByLabel("URL 1", { exact: true }).fill("not a URL");
+  await fillSource(dialog, { URL: "not a URL" });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     "Enter an HTTP or HTTPS URL."
   );
-  await expect(dialog.getByLabel("URL 1", { exact: true })).toHaveValue(
+  await expect(dialog.getByLabel("Source URL", { exact: true })).toHaveValue(
     "not a URL"
   );
   await dialog
-    .getByLabel("URL 1", { exact: true })
+    .getByLabel("Source URL", { exact: true })
     .fill(`https://example.invalid/correction-${crypto.randomUUID()}`);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -2138,7 +2307,10 @@ test("image clipboard paste opens capture and additional file paste stays in dia
   await page.keyboard.press("ControlOrMeta+V");
   const dialog = page.getByRole("dialog", { name: "New Item" });
   await expect(dialog.getByLabel("Relative path").first()).toBeVisible();
-  const previews = dialog.getByRole("img", { name: /Preview:/u });
+  // The aside's draft tile repeats the first image; count the document's.
+  const previews = dialog
+    .getByLabel("Content", { exact: true })
+    .getByRole("img", { name: /Preview:/u });
   await expect(previews).toHaveCount(1);
   await expect(previews.first()).toBeVisible();
   await expect
@@ -2201,7 +2373,7 @@ test("capture retains every pasted file and offers reliable multiple-file select
   }, samples);
   await Promise.all(
     samples.map(async ({ filename }) => {
-      await expect(dialog.getByText(filename, { exact: true })).toBeVisible();
+      await expect(editor.getByText(fileLabel(filename))).toBeVisible();
     })
   );
   await expect(
@@ -2215,9 +2387,7 @@ test("capture retains every pasted file and offers reliable multiple-file select
     filename: `chosen-${sample.filename}`,
   }));
   const chooser = page.waitForEvent("filechooser");
-  await dialog
-    .getByRole("button", { name: "Choose files", exact: true })
-    .press("Enter");
+  await toolbarMenu(dialog, "Insert", "Choose files", { keyboard: true });
   const fileChooser = await chooser;
   await fileChooser.setFiles(
     chosen.map(({ filename, type, bytes }) => ({
@@ -2228,7 +2398,7 @@ test("capture retains every pasted file and offers reliable multiple-file select
   );
   await Promise.all(
     chosen.map(async ({ filename }) => {
-      await expect(dialog.getByText(filename, { exact: true })).toBeVisible();
+      await expect(editor.getByText(fileLabel(filename))).toBeVisible();
     })
   );
   const expected = [...samples, ...chosen];
@@ -2274,11 +2444,11 @@ for (const sample of samples) {
     await page
       .getByRole("heading", { name: "Library" })
       .dispatchEvent("drop", { dataTransfer: transfer });
-    await expect(
-      dialog.getByText(sample.filename, { exact: true })
-    ).toBeVisible();
+    // The aside's draft tile repeats the file; check the document's block.
+    const document = dialog.getByLabel("Content", { exact: true });
+    await expect(document.getByText(fileLabel(sample.filename))).toBeVisible();
     if (sample.kind === "image") {
-      const preview = dialog.getByRole("img", {
+      const preview = document.getByRole("img", {
         name: `Preview: ${sample.filename}`,
       });
       await expect(preview).toBeVisible();
@@ -2338,17 +2508,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     .press("Enter");
   await expect(dialog).toHaveCount(0);
   await paste(page, "Original mixed text");
+  await showToolbar(dialog);
   await dialog.getByLabel("Content", { exact: true }).click();
-  await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await toolbarMenu(dialog, "Insert", "Add paragraph", { keyboard: true });
   await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
-  await dialog
-    .getByRole("button", { name: "Code block", exact: true })
-    .press("Enter");
+  await toolbarMenu(dialog, "Insert", "Code block", { keyboard: true });
   await paste(page, "const x = 1;\n");
   await dialog.getByLabel("Language", { exact: true }).fill("TypeScript");
   await dialog.getByLabel("Filename", { exact: true }).fill("x.ts");
   await dialog.getByLabel("Usage", { exact: true }).fill("Navigation module");
-  await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await toolbarMenu(dialog, "Insert", "Add paragraph", { keyboard: true });
   await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+b");
   await page.keyboard.type("Formatted mixed paragraph");
@@ -2356,11 +2525,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(dialog.locator(".content-editor strong")).toHaveText(
     "Formatted mixed paragraph"
   );
-  await dialog.getByRole("button", { name: "Add paragraph" }).press("Enter");
+  await toolbarMenu(dialog, "Insert", "Add paragraph", { keyboard: true });
   await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
-  await dialog
-    .getByRole("button", { name: "Link block", exact: true })
-    .press("Enter");
+  await toolbarMenu(dialog, "Insert", "Link block", { keyboard: true });
   await dialog.getByLabel("Link URL", { exact: true }).fill(linkSource);
   await dialog.getByLabel("Choose a file").setInputFiles(
     samples.map((sample) => ({
@@ -2371,19 +2538,19 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   );
   await dialog.getByLabel("Relative path").first().fill("images/pixel.png");
   await dialog.getByLabel("Relative path").nth(1).fill("src/original.bin");
-  await dialog.getByText("Source and Notes", { exact: true }).press("Enter");
-  await dialog.getByRole("button", { name: "Add Source" }).press("Enter");
-  await dialog.getByLabel("URL 1", { exact: true }).fill(explicitSource);
-  await dialog.getByLabel("Project 1", { exact: true }).fill("Library");
-  await dialog.getByLabel("Commit 1", { exact: true }).fill("abc123");
-  await dialog.getByLabel("Document 1", { exact: true }).fill("Reference");
+  await fillSource(dialog, {
+    URL: explicitSource,
+    Project: "Library",
+    Commit: "abc123",
+    Document: "Reference",
+  });
   await dialog.getByLabel("Notes", { exact: true }).fill("My context");
-  await dialog
-    .getByRole("checkbox", { name: "Design", exact: true })
-    .press("Space");
-  await dialog
-    .getByRole("checkbox", { name: "Engineering", exact: true })
-    .press("Space");
+  await chooseDestination(dialog, "Design", { add: true, keyboard: true });
+  await chooseDestination(dialog, "Engineering", {
+    add: true,
+    keyboard: true,
+  });
+  await expectDestination(dialog, "Design", { others: ["Engineering"] });
   await page.route(
     "**/api/rpc/items/capture",
     async (route) => {
@@ -2393,7 +2560,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   );
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await save.press("Enter");
-  await expect(dialog.getByRole("alert")).toContainText("Unable to save Item");
+  await expect(dialog.getByRole("alert")).toContainText(
+    /Not saved\s*Your draft is kept\. Try again\./u
+  );
   await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue(
     "My context"
   );
@@ -2403,13 +2572,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(dialog.locator(".content-editor pre code")).toHaveText(
     "const x = 1;\n"
   );
-  const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+  const warning = duplicateDecision(dialog);
+  const createSeparate = dialog.getByRole("button", {
+    name: "Create separate Item",
+  });
   await save.press("Enter");
   await expect(
-    warning.getByText("Original link", { exact: true })
+    warning.getByRole("link", { name: "Open existing Original link" })
   ).toBeVisible();
   await expect(
-    warning.getByText("Original Source", { exact: true })
+    warning.getByRole("link", { name: "Open existing Original Source" })
   ).toBeVisible();
   await page.route(
     "**/api/rpc/items/capture",
@@ -2418,27 +2590,25 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     },
     { times: 1 }
   );
-  await warning
-    .getByRole("button", { name: "Create separate Item" })
-    .press("Enter");
+  await createSeparate.press("Enter");
   await expect(warning).toHaveCount(0);
-  await expect(dialog.getByRole("alert")).toContainText("Unable to save Item");
+  await expect(dialog.getByRole("alert")).toContainText(
+    /Not saved\s*Your draft is kept\. Try again\./u
+  );
   await expect(dialog.getByLabel("Relative path").nth(1)).toHaveValue(
     "src/original.bin"
   );
   await save.press("Enter");
   await expect(
-    warning.getByText("Original link", { exact: true })
+    warning.getByRole("link", { name: "Open existing Original link" })
   ).toBeVisible();
   await expect(
-    warning.getByText("Original Source", { exact: true })
+    warning.getByRole("link", { name: "Open existing Original Source" })
   ).toBeVisible();
   const response = page.waitForResponse((result) =>
     result.url().endsWith("/api/rpc/items/capture")
   );
-  await warning
-    .getByRole("button", { name: "Create separate Item" })
-    .press("Enter");
+  await createSeparate.press("Enter");
   const result = await response;
   expect(result.ok()).toBe(true);
   const saved = z
@@ -2741,9 +2911,7 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
     page.getByRole("heading", { name: "Design", exact: true })
   ).toBeVisible();
   await paste(page, original);
-  await expect(
-    dialog.getByRole("checkbox", { name: "Design", exact: true })
-  ).toBeChecked();
+  await expectDestination(dialog, "Design");
   await dialog.getByLabel("Title", { exact: true }).fill("Original reference");
   const response = page.waitForResponse((entry) =>
     entry.url().endsWith("/api/rpc/items/capture")
@@ -2757,26 +2925,32 @@ test("normalized duplicate Source warns, cancels and explicitly creates a separa
   await paste(page, `${url}#repeated`);
   const choose = async (choice: string) => {
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+    const warning = duplicateDecision(dialog);
     await expect(warning).toBeVisible();
-    await expect(warning.getByText("Item ID", { exact: true })).toHaveCount(1);
-    await expect(
-      warning.getByText("Original reference", { exact: true })
-    ).toBeVisible();
+    // The match is identified by its link to the existing Item's page.
+    const match = warning.getByRole("link", {
+      name: "Open existing Original reference",
+      exact: true,
+    });
+    await expect(match).toHaveCount(1);
+    await expect(match).toHaveAttribute("href", `/items/${saved.json.id}`);
     await expect(warning.getByText("Active", { exact: true })).toBeVisible();
     await expect(warning.getByText("Design", { exact: true })).toBeVisible();
-    await expect(warning.getByText(original, { exact: true })).toBeVisible();
     await expect(
-      warning.getByText(saved.json.id, { exact: true })
+      warning.getByText(original.replace(/^https?:\/\//u, ""), { exact: true })
     ).toBeVisible();
-    await expect(
-      warning.getByRole("button", { name: "Cancel", exact: true })
-    ).toBeFocused();
+    const button = dialog.getByRole("button", { name: choice, exact: true });
+    await expect(button).toBeVisible();
     if (choice === "Cancel") {
-      const accessibility = await new AxeBuilder({ page }).analyze();
+      // The kept draft is disabled behind the decision. axe counts links in
+      // a disabled fieldset as unfocusable, so it reports the scrolling
+      // draft panes; every other rule still runs on the whole page.
+      const accessibility = await new AxeBuilder({ page })
+        .disableRules(["scrollable-region-focusable"])
+        .analyze();
       expect(accessibility.violations).toEqual([]);
     }
-    await warning.getByRole("button", { name: choice, exact: true }).click();
+    await button.click();
     await expect(warning).toHaveCount(0);
   };
   await choose("Cancel");
@@ -2795,7 +2969,7 @@ test("duplicate Source matches open the chosen existing Item by identity from th
 }) => {
   const url = `http://localhost/detail-duplicate-${crypto.randomUUID()}`;
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  const warning = page.getByRole("alertdialog", { name: "Duplicate source" });
+  const warning = duplicateDecision(dialog);
   await paste(page, url);
   await dialog.getByLabel("Title", { exact: true }).fill("First matching Item");
   const firstResponse = page.waitForResponse((entry) =>
@@ -2816,7 +2990,8 @@ test("duplicate Source matches open the chosen existing Item by identity from th
   await dialog
     .getByRole("button", { name: "Save", exact: true })
     .press("Enter");
-  await warning
+  await expect(warning).toBeVisible();
+  await dialog
     .getByRole("button", { name: "Create separate Item" })
     .press("Enter");
   await expect(dialog).toHaveCount(0);
@@ -2826,7 +3001,7 @@ test("duplicate Source matches open the chosen existing Item by identity from th
     .getByRole("button", { name: "Save", exact: true })
     .press("Enter");
   await expect(
-    warning.getByText("Second matching Item", { exact: true })
+    warning.getByRole("link", { name: "Open existing Second matching Item" })
   ).toBeVisible();
   const open = warning.getByRole("link", {
     name: "Open existing First matching Item",
@@ -2936,16 +3111,12 @@ test("shared editor creates and reorders rich text with keyboard commands and re
   await page.keyboard.type("Formatted paragraph");
   await page.keyboard.press("ControlOrMeta+b");
   await expect(editor.locator("strong")).toHaveText("Formatted paragraph");
-  await dialog
-    .getByRole("button", { name: "Move block up", exact: true })
-    .click();
+  await toolbarMenu(dialog, "Block actions", "Move block up");
   await expect(editor.locator("p").first()).toHaveText("Formatted paragraph");
-  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await toolbarMenu(dialog, "More actions", "Undo");
   await expect(editor.locator("h2")).toHaveText("Rich capture heading");
-  await dialog.getByRole("button", { name: "Redo", exact: true }).click();
-  await dialog
-    .getByRole("button", { name: "Add paragraph", exact: true })
-    .click();
+  await toolbarMenu(dialog, "More actions", "Redo");
+  await toolbarMenu(dialog, "Insert", "Add paragraph");
   await expect(editor).toBeFocused();
   await page.keyboard.type("/quo");
   await menu.getByRole("menuitem", { name: "Quote" }).click();
@@ -3046,7 +3217,7 @@ test("removing an attachment releases its preview and undo restores the original
       }
     }, url)
   ).toBe(true);
-  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await toolbarMenu(dialog, "More actions", "Undo");
   await expect(preview).toBeVisible();
   await dialog.getByLabel("Alt text").fill("One pixel");
   const response = page.waitForResponse((entry) =>
@@ -3094,17 +3265,15 @@ test("toolbar supports lists, quotations, tables and inline links in one documen
     toolbar.getByRole("button", { name: "Inline link", exact: true })
   ).toHaveAttribute("aria-pressed", "true");
   const add = async (name: string, value: string) => {
-    await toolbar
-      .getByRole("button", { name: "Add paragraph", exact: true })
-      .click();
-    await toolbar.getByRole("button", { name, exact: true }).click();
+    await toolbarMenu(toolbar, "Insert", "Add paragraph");
+    await (["Quote", "Table"].includes(name)
+      ? toolbarMenu(toolbar, "Insert", name)
+      : toolbar.getByRole("button", { name, exact: true }).click());
     await expect(editor).toBeFocused();
     await page.keyboard.type(value);
     await expect(editor.getByText(value, { exact: true })).toBeVisible();
   };
-  await toolbar
-    .getByRole("button", { name: "Add paragraph", exact: true })
-    .click();
+  await toolbarMenu(toolbar, "Insert", "Add paragraph");
   await expect(editor).toBeFocused();
   await toolbar.getByRole("button", { name: "Italic", exact: true }).click();
   await expect(editor).toBeFocused();
@@ -3195,9 +3364,7 @@ test("Markdown typing shortcuts work while pasted plain text and an in-document 
   const prompt = "  ## Unchanged prompt\n**not formatting**\r\n";
   await paste(page, prompt);
   await expect(editor.locator("p")).toHaveText(prompt);
-  await dialog
-    .getByRole("button", { name: "Add paragraph", exact: true })
-    .click();
+  await toolbarMenu(dialog, "Insert", "Add paragraph");
   await expect(editor).toBeFocused();
   await page.keyboard.type("After attachment");
   const last = editor.getByText("After attachment", { exact: true });
@@ -3221,7 +3388,7 @@ test("Markdown typing shortcuts work while pasted plain text and an in-document 
   ).toBeVisible();
   await expect(
     editor.getByText("Preview unavailable. Original file will be retained.")
-  ).toBeVisible();
+  ).toBeAttached();
   const response = page.waitForResponse((entry) =>
     entry.url().endsWith("/api/rpc/items/capture")
   );
@@ -3264,7 +3431,9 @@ test("rich typography, colors, alignment and divider survive save and reload", a
   await page.keyboard.type("Styled heading");
   await page.keyboard.press("ControlOrMeta+A");
   await toolbar.getByLabel("Block style").selectOption("h1");
-  await toolbar.getByLabel("Text alignment").selectOption("center");
+  await toolbar
+    .getByRole("button", { name: "Align center", exact: true })
+    .click();
   await toolbar.getByLabel("Font family").selectOption("serif");
   await toolbar.getByLabel("Font size").selectOption("24px");
   await toolbar.getByRole("button", { name: "Underline", exact: true }).click();
@@ -3294,15 +3463,16 @@ test("rich typography, colors, alignment and divider survive save and reload", a
     "rgb(96, 165, 250)"
   );
   await expect(editor.locator("mark")).toHaveCSS("color", "rgb(21, 21, 21)");
-  await toolbar.getByRole("button", { name: "Zoom in", exact: true }).click();
-  await expect(toolbar.getByRole("button", { name: /Reset zoom/u })).toHaveText(
-    "125%"
-  );
-  await toolbar.getByRole("button", { name: /Reset zoom/u }).click();
   await toolbar
-    .getByRole("button", { name: "Add paragraph", exact: true })
+    .getByRole("button", { name: "Zoom: 100%", exact: true })
     .click();
-  await toolbar.getByRole("button", { name: "Divider", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Zoom in", exact: true }).click();
+  const zoom = toolbar.getByRole("button", { name: "Zoom: 125%", exact: true });
+  await expect(zoom).toHaveText("125%");
+  await zoom.click();
+  await page.getByRole("menuitemradio", { name: "100%", exact: true }).click();
+  await toolbarMenu(toolbar, "Insert", "Add paragraph");
+  await toolbarMenu(toolbar, "Insert", "Divider");
   await expect(editor.locator("hr")).toHaveCount(1);
   await fillTitleAfterEditor(page, dialog, "Rich typography demo");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();

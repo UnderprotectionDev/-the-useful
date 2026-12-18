@@ -17,7 +17,7 @@ import { assetReferences } from "@/features/items/content/serialization";
 import { useEditItemForm } from "@/features/items/hooks/use-edit-item-form";
 import { itemTypes, stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
-import { CaptureSourceFields } from "@/features/items/ui/components/capture-source-fields";
+import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
 
 const SharedEditor = lazy(
   createClientOnlyFn(

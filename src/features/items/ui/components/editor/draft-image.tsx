@@ -6,9 +6,11 @@ import { useEffect, useRef, useState } from "react";
 export const CaptureImagePreview = ({
   file,
   alt,
+  onDimensions,
 }: {
   file: File;
   alt: string;
+  onDimensions?: (size: { width: number; height: number }) => void;
 }) => {
   const imageRef = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
@@ -25,20 +27,24 @@ export const CaptureImagePreview = ({
   }, [file]);
 
   return failed ? (
-    <output className="flex items-center gap-2 rounded-md bg-muted p-3 text-sm text-muted-foreground">
+    <output className="flex items-center gap-2 text-sm text-muted-foreground">
       <ImageOffIcon aria-hidden="true" className="size-4 shrink-0" />
       Preview unavailable. You can still save the original file.
     </output>
   ) : (
-    <div className="flex min-h-24 items-center justify-center overflow-hidden rounded-md border bg-muted/40 p-2">
-      <img
-        ref={imageRef}
-        alt={alt || `Preview: ${file.name}`}
-        className="max-h-64 max-w-full rounded-md object-contain"
-        onError={() => {
-          setFailed(true);
-        }}
-      />
-    </div>
+    <img
+      ref={imageRef}
+      alt={alt || `Preview: ${file.name}`}
+      className="max-h-[260px] max-w-full rounded-sm object-contain"
+      onLoad={({ currentTarget }) => {
+        onDimensions?.({
+          width: currentTarget.naturalWidth,
+          height: currentTarget.naturalHeight,
+        });
+      }}
+      onError={() => {
+        setFailed(true);
+      }}
+    />
   );
 };

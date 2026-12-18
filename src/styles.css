@@ -132,11 +132,24 @@
   height: 0;
   pointer-events: none;
 }
+/* Capture shows the hint on the trailing empty block, not only an empty
+   document, so a mixed draft keeps "Type / for a block" visible. */
+.capture-editor p.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--subtle-foreground);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
 .content-editor .shiki {
   color: var(--shiki-dark);
 }
 .content-editor .ProseMirror-selectednode {
   outline: 2px solid var(--focus-ring);
+}
+
+.capture-editor:not(:focus-within) .ProseMirror-selectednode {
+  outline: none;
 }
 
 .content-editor h4 {

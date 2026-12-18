@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { captureFileSizeLimit } from "@/features/assets/schemas";
@@ -45,6 +45,18 @@ export interface SharedEditorHandle {
   snapshot: () => unknown;
   focus: () => void;
   pasteFiles: (files: File[]) => void;
+  // Capture's grow line: add an empty block at the end, or choose files.
+  append: (type: "paragraph" | "codeBlock") => void;
+  chooseFiles: () => void;
+}
+
+// Capture lays the editor out as its document zone; Detail keeps the panel.
+export interface CaptureLayout {
+  toolbar: boolean;
+  before?: ReactNode;
+  after?: ReactNode;
+  bodyClassName: string;
+  placeholder: string;
 }
 
 const Highlight = Extension.create({
@@ -102,8 +114,10 @@ const SharedEditor = ({
   onDerivedTitle,
   onChange,
   onReady,
+  layout,
   ref,
 }: {
+  layout?: CaptureLayout;
   initial: DocumentCapture;
   disabled: boolean;
   autoFocus?: boolean;
@@ -154,6 +168,8 @@ const SharedEditor = ({
     }
   };
   const editorRef = useRef<Editor | null>(null);
+  // Files chosen from the grow line land at the end of the document.
+  const appendChosen = useRef(false);
   const dropzone = useDropzone({
     noClick: true,
     noKeyboard: true,
@@ -170,8 +186,15 @@ const SharedEditor = ({
             .join(" ")
         );
       } else if (editorRef.current) {
-        insertFiles(editorRef.current, added);
+        insertFiles(
+          editorRef.current,
+          added,
+          appendChosen.current
+            ? editorRef.current.state.doc.content.size
+            : undefined
+        );
       }
+      appendChosen.current = false;
     },
   });
   const preferPlainPaste = useRef(false);
@@ -204,7 +227,9 @@ const SharedEditor = ({
         })
       ),
       Placeholder.configure({
-        placeholder: "Paste or write something useful… Type / for blocks.",
+        placeholder:
+          layout?.placeholder ??
+          "Paste or write something useful… Type / for blocks.",
       }),
       FileHandler.configure({
         consumePasteEvent: true,
@@ -222,8 +247,9 @@ const SharedEditor = ({
         role: "textbox",
         "aria-label": "Content",
         "aria-multiline": "true",
-        class:
-          "content-editor min-h-80 space-y-4 rounded-b-md px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
+        class: layout
+          ? "content-editor capture-editor space-y-4 text-base leading-6 outline-none"
+          : "content-editor min-h-80 space-y-4 rounded-b-md px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
       },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;
@@ -324,7 +350,81 @@ const SharedEditor = ({
         insertFiles(editor, added);
       }
     },
+    append: (type) => {
+      if (editor?.isEditable !== true) {
+        return;
+      }
+      const end = editor.state.doc.content.size;
+      const last = editor.state.doc.lastChild;
+      // Reuse a trailing empty paragraph instead of stacking blank lines.
+      if (
+        type === "paragraph" &&
+        last?.type.name === "paragraph" &&
+        last.content.size === 0
+      ) {
+        editor.chain().focus("end").run();
+        return;
+      }
+      editor
+        .chain()
+        .insertContentAt(end, { type })
+        .focus(end + 1)
+        .run();
+    },
+    chooseFiles: () => {
+      appendChosen.current = true;
+      dropzone.open();
+    },
   }));
+  const toolbar = editor && (layout === undefined || layout.toolbar) && (
+    <EditorToolbar
+      editor={editor}
+      disabled={disabled}
+      chooseFile={() => {
+        appendChosen.current = false;
+        dropzone.open();
+      }}
+      zoom={zoom}
+      onZoom={setZoom}
+    />
+  );
+  const errorMessage = error && (
+    <p role="alert" className="p-2 text-foreground">
+      {error}
+    </p>
+  );
+  const pasteNote =
+    "Some browsers paste only one file. Choose or drop multiple files instead.";
+
+  if (layout) {
+    return (
+      <fieldset
+        disabled={disabled}
+        aria-label="Content editor"
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        {...dropzone.getRootProps({ role: "group" })}
+      >
+        <input {...dropzone.getInputProps({ "aria-label": "Choose a file" })} />
+        {toolbar !== null && toolbar !== false && (
+          <div className="shrink-0 border-b border-divider px-6 py-1 sm:px-12">
+            {toolbar}
+          </div>
+        )}
+        <div className={layout.bodyClassName}>
+          {layout.before}
+          <div
+            className="relative"
+            style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
+          >
+            <EditorContent editor={editor} />
+          </div>
+          {errorMessage}
+          {layout.after}
+          <p className="text-xs text-subtle-foreground">{pasteNote}</p>
+        </div>
+      </fieldset>
+    );
+  }
 
   return (
     <fieldset
@@ -334,30 +434,15 @@ const SharedEditor = ({
       {...dropzone.getRootProps({ role: "group" })}
     >
       <input {...dropzone.getInputProps({ "aria-label": "Choose a file" })} />
-      {editor && (
-        <EditorToolbar
-          editor={editor}
-          disabled={disabled}
-          chooseFile={dropzone.open}
-          zoom={zoom}
-          onZoom={setZoom}
-        />
-      )}
-      <p className="px-3 py-1.5 text-xs text-muted-foreground">
-        Some browsers paste only one file. Choose or drop multiple files
-        instead.
-      </p>
+      {toolbar}
+      <p className="px-3 py-1.5 text-xs text-muted-foreground">{pasteNote}</p>
       <div
         className="relative"
         style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
       >
         <EditorContent editor={editor} />
       </div>
-      {error && (
-        <p role="alert" className="p-2 text-foreground">
-          {error}
-        </p>
-      )}
+      {errorMessage}
     </fieldset>
   );
 };
