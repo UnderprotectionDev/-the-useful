@@ -138,6 +138,32 @@ const countSummary = (input: WebSearchInput, data: SearchResult) => {
   return `${countLabel(items + collections, "result")} · ${countLabel(items, "Item")} · ${countLabel(collections, "Collection")}`;
 };
 
+const Searching = ({ path, query }: { path?: string; query: string }) => (
+  <>
+    <LoaderCircle
+      aria-hidden="true"
+      className="mr-2 inline size-3.5 motion-safe:animate-spin"
+    />
+    Searching {path ?? "Library"}
+    {query && ` for “${query}”`}
+  </>
+);
+
+const ItemFilterNotice = ({ input }: { input: WebSearchInput }) => {
+  if (!hasItemValueFilters(input)) {
+    return null;
+  }
+  const hasTypeFilter =
+    input.itemType !== undefined || (input.itemTypes?.length ?? 0) > 0;
+  return (
+    <span className="block">
+      {hasTypeFilter
+        ? "Item type filters hide Collection results."
+        : "Item filters hide Collection results."}
+    </span>
+  );
+};
+
 const ResultSummary = ({
   input,
   path,
@@ -162,24 +188,9 @@ const ResultSummary = ({
       )}
     >
       <output aria-live="polite" className="min-w-0 wrap-anywhere">
-        {loading && (
-          <>
-            <LoaderCircle
-              aria-hidden="true"
-              className="mr-2 inline size-3.5 motion-safe:animate-spin"
-            />
-            Searching {path ?? "Library"}
-            {input.query && ` for “${input.query}”`}
-          </>
-        )}
+        {loading && <Searching path={path} query={input.query} />}
         {data && countSummary(input, data)}
-        {data && hasItemValueFilters(input) && !empty && (
-          <span className="block">
-            {input.itemType !== undefined || (input.itemTypes?.length ?? 0) > 0
-              ? "Item type filters hide Collection results."
-              : "Item filters hide Collection results."}
-          </span>
-        )}
+        {data && !empty && <ItemFilterNotice input={input} />}
       </output>
       {!empty &&
         input.resultType !== "collections" &&
@@ -288,24 +299,11 @@ const SearchEmpty = ({
   );
 };
 
-export const SearchView = ({
-  input,
-  update,
-  onClear,
-}: {
-  input: WebSearchInput;
-  update: Update;
-  onClear: () => void;
-}) => {
+const useSearchResults = (input: WebSearchInput) => {
   const options = searchQueryOptions({ ...input, presentation: true });
   const hasCriteria = hasSearchCriteria(input);
   const result = useQuery({ ...options, enabled: hasCriteria });
   const invalidated = useIsInvalidated(options.queryKey);
-  const collections = useQuery(rpcQuery.collections.list.queryOptions());
-  const origins = useQuery(rpcQuery.search.origins.queryOptions());
-  const entries = collections.data ?? [];
-  const current = entries.find(({ id }) => id === input.collectionId);
-  const path = current && collectionPath(entries, current);
   const loading =
     hasCriteria &&
     (result.isPending || (invalidated && result.fetchStatus !== "idle"));
@@ -317,6 +315,24 @@ export const SearchView = ({
     input.page === 0 &&
     input.resultType === undefined
   );
+  return { result, hasCriteria, loading, data, empty };
+};
+
+export const SearchView = ({
+  input,
+  update,
+  onClear,
+}: {
+  input: WebSearchInput;
+  update: Update;
+  onClear: () => void;
+}) => {
+  const { result, hasCriteria, loading, data, empty } = useSearchResults(input);
+  const collections = useQuery(rpcQuery.collections.list.queryOptions());
+  const origins = useQuery(rpcQuery.search.origins.queryOptions());
+  const entries = collections.data ?? [];
+  const current = entries.find(({ id }) => id === input.collectionId);
+  const path = current && collectionPath(entries, current);
 
   return (
     <section aria-labelledby="search-title">

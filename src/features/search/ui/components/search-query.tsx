@@ -16,7 +16,7 @@ import type { WebSearchInput } from "@/features/search/schemas";
 import { cn } from "@/lib/utils";
 
 import { SearchPath } from "./search-collection-tree";
-import { searchPopupClass } from "./search-filters";
+import { searchPopupClass } from "./search-presentation";
 
 const groupLabel = "px-3 pt-1.5 pb-0.5 text-caption text-subtle-foreground";
 const suggestion =
@@ -59,6 +59,8 @@ export const SearchQuery = ({
     <search className="min-w-0">
       <form
         onSubmit={(event) => {
+          // Base UI handles highlighted suggestions. Implicit submission commits
+          // the typed query through Router and preserves the current filters.
           event.preventDefault();
           commit({});
         }}

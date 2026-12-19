@@ -1,16 +1,5 @@
-import {
-  Archive,
-  ChevronDown,
-  CircleDashed,
-  CircleMinus,
-  History,
-  Layers,
-  RotateCw,
-  Search,
-  ShieldCheck,
-  Square,
-  X,
-} from "lucide-react";
+import { ChevronDown, History, Layers, Search, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -42,12 +31,15 @@ import {
   SearchCollectionTree,
   SearchPath,
 } from "./search-collection-tree";
+import {
+  lifecycleIcons,
+  searchPopupClass,
+  validityIcons,
+} from "./search-presentation";
 
 type Update = (patch: Partial<WebSearchInput>) => void;
 type Origin = NonNullable<WebSearchInput["origin"]>;
 
-export const searchPopupClass =
-  "gap-0 rounded-md p-0 inset-ring-1 inset-ring-input max-h-(--available-height) max-w-(--available-width) overflow-y-auto";
 const headingClass =
   "px-4 pt-3 pb-1 text-caption font-normal text-subtle-foreground";
 const footerClass =
@@ -57,14 +49,6 @@ const triggerStyle =
 const activeStyle = "bg-selection inset-ring-border-raised";
 const selections = (input: WebSearchInput) =>
   input.itemTypes ?? (input.itemType === undefined ? [] : [input.itemType]);
-
-export const validityIcons = {
-  unspecified: CircleDashed,
-  verified: ShieldCheck,
-  "needs-reverification": RotateCw,
-  deprecated: CircleMinus,
-};
-export const lifecycleIcons = { active: Square, archived: Archive };
 
 const PopupHeading = ({ children }: { children: ReactNode }) => (
   <PopoverTitle className={headingClass}>{children}</PopoverTitle>
@@ -386,7 +370,7 @@ const CollectionFilterOptions = ({
 interface FilterOption {
   value: string;
   label: string;
-  icon?: typeof Square;
+  icon?: LucideIcon;
   disabled?: boolean;
   count?: number;
 }
@@ -436,7 +420,8 @@ export const SearchFilters = ({
 }) => {
   const types = selections(input);
   const makeTypes = (values: string[]) => {
-    const itemTypesFilter = itemTypes.filter((type) => values.includes(type));
+    const selectedTypes = new Set(values);
+    const itemTypesFilter = itemTypes.filter((type) => selectedTypes.has(type));
     update({
       itemType: undefined,
       itemTypes: itemTypesFilter.length ? itemTypesFilter : undefined,
@@ -511,11 +496,11 @@ export const SearchFilters = ({
     {
       label: "Lifecycle",
       options: [
-        { value: "active", label: "Active", icon: Square },
+        { value: "active", label: "Active", icon: lifecycleIcons.active },
         {
           value: "archived",
           label: "Archived",
-          icon: Archive,
+          icon: lifecycleIcons.archived,
           disabled: !input.includeArchived,
         },
       ],

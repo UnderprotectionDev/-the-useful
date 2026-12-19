@@ -307,10 +307,14 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
   await expect(page.getByRole("heading", { name: source })).toBeVisible();
 
   const relationships = await openRelationships(page);
+  const addRelationship = relationships.getByRole("button", {
+    name: "Add Relationship",
+    exact: true,
+  });
   const openTargets = async () => {
-    await relationships
-      .getByRole("button", { name: "Add Relationship", exact: true })
-      .click();
+    // The capture toast can overlap the Inspector at this viewport size.
+    await expect(addRelationship).toBeEnabled();
+    await addRelationship.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Add Relationship" });
     await dialog
       .getByRole("searchbox", { name: "Search Items", exact: true })
@@ -322,6 +326,7 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
     page.getByText("No matching Items.", { exact: true })
   ).toBeVisible();
   await first.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(addRelationship).toBeFocused();
 
   await paste(page, targetTitle);
   await expect(capture.getByLabel("Title", { exact: true })).toHaveValue(
@@ -346,6 +351,7 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
   ).toBeVisible();
 
   await second.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(addRelationship).toBeFocused();
   await paste(page, targetTitle);
   const secondId = await saveTarget();
   const ambiguous = await openTargets();
@@ -405,9 +411,9 @@ test("owner searches for a Relationship target across Spaces and opens the origi
       ).toBeVisible();
       await capture.getByLabel("Title", { exact: true }).fill(title);
     }
-    await capture
-      .getByRole("button", { name: "Save", exact: true })
-      .press("Enter");
+    const save = capture.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeEnabled();
+    await save.press("Enter");
     await expect(capture).toHaveCount(0);
     await page.getByRole("link", { name: title, exact: true }).press("Enter");
     await openItemPageFromModal(page, title);

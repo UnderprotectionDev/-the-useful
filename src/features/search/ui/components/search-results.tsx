@@ -20,7 +20,7 @@ import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
 import { cn } from "@/lib/utils";
 
 import { SearchPath } from "./search-collection-tree";
-import { lifecycleIcons, validityIcons } from "./search-filters";
+import { lifecycleIcons, validityIcons } from "./search-presentation";
 
 const gridClass =
   "grid grid-cols-1 items-start gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3";
@@ -95,39 +95,60 @@ const ItemPreview = ({
       </Card>
     );
   }
-  if (preview?.code !== null && preview?.code !== undefined) {
-    const recipe = entry.itemType === "Recipe";
+  if (preview && preview.code !== null) {
     return (
-      <Card
-        className={cn(previewClass, recipe ? "p-3" : "bg-code")}
-        aria-hidden="true"
-      >
-        {recipe ? (
-          <p className="mb-3 line-clamp-3 px-2 pt-1 text-body-sm whitespace-pre-line">
-            <Mark text={entry.previewText ?? preview.excerpt} query={query} />
-          </p>
-        ) : (
-          <p className="flex min-h-10 shrink-0 items-center gap-2 truncate border-b border-divider px-3 text-body-sm">
-            <FileCode aria-hidden="true" className="size-3.5" />
-            <Mark text={preview.filename ?? "Code"} query={query} />
-          </p>
-        )}
-        <HighlightedCode
-          preview
-          lineNumbers
-          maxLines={recipe ? 5 : 8}
-          text={preview.code}
-          language={preview.language ?? ""}
-          label={entry.title}
-          className={cn(
-            "min-h-0 flex-1 overflow-hidden rounded-sm border-0 bg-code px-2 py-2 text-mono",
-            !recipe && "rounded-none"
-          )}
-        />
-      </Card>
+      <CodePreview
+        entry={entry}
+        preview={preview}
+        code={preview.code}
+        query={query}
+      />
     );
   }
   return <TextPreview entry={entry} source={source} query={query} />;
+};
+
+const CodePreview = ({
+  entry,
+  preview,
+  code,
+  query,
+}: {
+  entry: Entry;
+  preview: GalleryItemPreview;
+  code: string;
+  query: string;
+}) => {
+  const recipe = entry.itemType === "Recipe";
+  return (
+    <Card
+      className={cn(previewClass, recipe ? "p-3" : "bg-code")}
+      aria-hidden="true"
+    >
+      {recipe ? (
+        <p className="mb-3 line-clamp-3 px-2 pt-1 text-body-sm whitespace-pre-line">
+          <Mark text={entry.previewText ?? preview.excerpt} query={query} />
+        </p>
+      ) : (
+        <p className="flex min-h-10 shrink-0 items-center gap-2 truncate border-b border-divider px-3 text-body-sm">
+          <FileCode aria-hidden="true" className="size-3.5" />
+          <Mark text={preview.filename ?? "Code"} query={query} />
+        </p>
+      )}
+      <HighlightedCode
+        preview
+        lineNumbers
+        maxLines={recipe ? 5 : 8}
+        text={code}
+        language={preview.language ?? ""}
+        label={entry.title}
+        className={cn(
+          "min-h-0 flex-1 overflow-hidden rounded-sm border-0 bg-code px-2 py-2 text-mono",
+          !recipe && "rounded-none"
+        )}
+      />
+    </Card>
+  );
 };
 
 const TextPreview = ({

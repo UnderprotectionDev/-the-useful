@@ -211,6 +211,36 @@ const SidebarInboxLink = ({
   </div>
 );
 
+const SidebarSearchLink = ({
+  className,
+  collectionId,
+  pathname,
+  lifecycleSurface,
+}: {
+  className: string;
+  collectionId?: string;
+  pathname: string;
+  lifecycleSurface: boolean;
+}) => {
+  const searchPage = pathname === "/search";
+  return (
+    <Link
+      to="/search"
+      search={searchPage ? true : { returnCollectionId: collectionId }}
+      activeOptions={{ exact: true, includeSearch: false }}
+      className={cn(
+        className,
+        "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground",
+        !lifecycleSurface && !searchPage && "border border-divider bg-card"
+      )}
+      aria-label="Search"
+      title="Search"
+    >
+      <Search aria-hidden="true" className="size-4" />
+    </Link>
+  );
+};
+
 export const LibraryTabs = ({
   captureActions,
   collectionId,
@@ -225,7 +255,6 @@ export const LibraryTabs = ({
   });
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && pathname !== "/items/new";
-  const searchPage = pathname === "/search";
   const lifecycleSurface = trash || item || pathname === "/all-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
@@ -252,22 +281,12 @@ export const LibraryTabs = ({
             alt=""
             className="size-9 shrink-0 object-contain"
           />
-          <Link
-            to="/search"
-            search={searchPage ? true : { returnCollectionId: collectionId }}
-            activeOptions={{ exact: true, includeSearch: false }}
-            className={cn(
-              linkClass,
-              "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground",
-              !lifecycleSurface &&
-                !searchPage &&
-                "border border-divider bg-card"
-            )}
-            aria-label="Search"
-            title="Search"
-          >
-            <Search aria-hidden="true" className="size-4" />
-          </Link>
+          <SidebarSearchLink
+            className={linkClass}
+            collectionId={collectionId}
+            pathname={pathname}
+            lifecycleSurface={lifecycleSurface}
+          />
           <Link
             className={cn(linkClass, item && "bg-selection text-foreground")}
             to="/"
