@@ -29,12 +29,13 @@ const TooltipContent = ({
   sideOffset = 8,
   align = "center",
   alignOffset = 0,
+  anchor,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props &
   Pick<
     TooltipPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) => (
   <TooltipPrimitive.Portal>
     <TooltipPrimitive.Positioner
@@ -42,6 +43,7 @@ const TooltipContent = ({
       alignOffset={alignOffset}
       side={side}
       sideOffset={sideOffset}
+      anchor={anchor}
       className="isolate z-90"
     >
       <TooltipPrimitive.Popup

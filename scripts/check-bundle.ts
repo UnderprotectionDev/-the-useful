@@ -43,7 +43,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the 05 Item Detail screens: the Inspector tabs, the full-screen
 // image viewer with region comments, and the in-place edit workspace, plus
 // the per-language CodeMirror parsers, each loaded only for its file type.
-const limit = 1290 * 1024;
+// Includes the 07 Item Assessment screens: the Stance popover, the Maturity
+// tooltip, the Validity menu and the Verify dialog's shadcn Calendar
+// (react-day-picker) for the checked date.
+const limit = 1320 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

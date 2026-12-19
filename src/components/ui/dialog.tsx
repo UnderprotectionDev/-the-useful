@@ -43,14 +43,18 @@ const DialogContent = ({
   children,
   showCloseButton = true,
   allowedHotkeyScopes,
+  forceOverlay = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   allowedHotkeyScopes?: string[];
+  // Draw the scrim even when Base UI counts the dialog as nested inside
+  // another dialog root that is not open.
+  forceOverlay?: boolean;
 }) => (
   <DialogPortal>
     <DialogHotkeyScope allow={allowedHotkeyScopes}>
-      <DialogOverlay />
+      <DialogOverlay forceRender={forceOverlay} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

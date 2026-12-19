@@ -12,9 +12,12 @@ export const openInspectorTab = async (
   name: "Details" | "Organize" | "History"
 ) => {
   const tab = inspector(page).getByRole("tab", { name, exact: true });
-  // Retries the click: the development server may still be hydrating.
+  // Retries the click: the development server may still be hydrating. An
+  // open tab is left alone, so a popover above it can stay open.
   await expect(async () => {
-    await tab.click();
+    if ((await tab.getAttribute("aria-selected")) !== "true") {
+      await tab.click();
+    }
     await expect(tab).toHaveAttribute("aria-selected", "true", {
       timeout: 1000,
     });
