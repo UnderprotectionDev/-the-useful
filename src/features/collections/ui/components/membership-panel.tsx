@@ -1,33 +1,18 @@
 import { ORPCError } from "@orpc/client";
-import { useForm, useSelector } from "@tanstack/react-form";
-import {
-  useMutation,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
-import { Folder, FolderPlus, Layers, X } from "lucide-react";
-import { useId } from "react";
+import { Inbox, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import { collectionPath } from "@/features/collections/hierarchy";
+import { toast } from "@/components/ui/toast";
 import { membershipQueryKeys } from "@/features/collections/membership-queries";
-import { membershipInput } from "@/features/collections/schemas";
 import type { MembershipReference } from "@/features/collections/schemas";
+import { spaceColor } from "@/features/collections/space-color";
+import { CreateCollectionForm } from "@/features/collections/ui/forms/collection-form";
 import { rpcQuery } from "@/lib/orpc/query";
+
+import { MembershipPicker } from "./membership-picker";
 
 const useInvalidateMembership = (itemId: string) => {
   const client = useQueryClient();
@@ -46,126 +31,33 @@ const membershipError = (error: unknown, fallback: string) =>
     ? error.message
     : fallback;
 
-const AddMembershipForm = ({
-  itemId,
-  memberships,
-  refreshing,
-}: {
-  itemId: string;
-  memberships: MembershipReference[];
-  refreshing: boolean;
-}) => {
-  const id = useId();
-  const hydrated = useHydrated();
-  const invalidateMembership = useInvalidateMembership(itemId);
-  const {
-    data: collections,
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(rpcQuery.collections.list.queryOptions());
-  const destinations = collections.filter(
-    ({ id: collectionId }) =>
-      !memberships.some((entry) => entry.collectionId === collectionId)
-  );
-  const mutation = useMutation(
-    rpcQuery.collections.addMembership.mutationOptions({
-      onSuccess: invalidateMembership,
-    })
-  );
-  const form = useForm({
-    defaultValues: { itemId, collectionId: "" },
-    validators: { onSubmit: membershipInput },
-    onSubmit: async ({ value, formApi }) => {
-      await mutation.mutateAsync(value);
-      formApi.reset();
-    },
-  });
-  const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
-  const selection = useSelector(
-    form.store,
-    (state) => state.values.collectionId
-  );
-
-  if (isRefetchError) {
-    return (
-      <RetryAlert
-        message="Unable to load Collections."
-        pending={isFetching}
-        onRetry={() => {
-          void refetch();
-        }}
-      />
-    );
-  }
-  const disabled = !hydrated || isSubmitting || refreshing || isFetching;
-  const canSubmit =
-    !disabled && destinations.some((entry) => entry.id === selection);
-  if (destinations.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No more Collections available.
-      </p>
-    );
-  }
+// "Design / Patterns / Pricing": Space in its colour, the Collection itself
+// in bold (Paper 06.1 membership rows).
+const MembershipPath = ({ path }: { path: string }) => {
+  const segments = path.split(" / ");
+  const space = segments[0] ?? "";
+  const name = segments.length > 1 ? segments.at(-1) : undefined;
+  const middle = segments.slice(1, -1);
   return (
-    <form
-      aria-label="Add to Collection"
-      className="space-y-2 border-t pt-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSubmit) {
-          void form.handleSubmit().catch(() => {
-            // Keep the draft and show the mutation error.
-          });
-        }
-      }}
-    >
-      <form.Field name="collectionId">
-        {(field) => (
-          <div className="space-y-1">
-            <Label htmlFor={id} className="text-sm text-muted-foreground">
-              Collection
-            </Label>
-            <NativeSelect
-              className="w-full min-w-0"
-              id={id}
-              required
-              disabled={disabled}
-              value={field.state.value}
-              onChange={(event) => {
-                field.handleChange(event.target.value);
-                mutation.reset();
-              }}
-            >
-              <NativeSelectOption value="">
-                Select a Collection
-              </NativeSelectOption>
-              {destinations.map((entry) => (
-                <NativeSelectOption value={entry.id} key={entry.id}>
-                  {collectionPath(collections, entry)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        )}
-      </form.Field>
-      {mutation.isError && (
-        <p role="alert" className="text-sm text-foreground">
-          {membershipError(
-            mutation.error,
-            "Unable to add Membership. Try again."
-          )}
-        </p>
+    <span className="min-w-0 flex-1 font-mono text-body-sm/[18px] wrap-anywhere text-muted-foreground">
+      <span style={{ color: spaceColor(space) }}>{space}</span>
+      {middle.map((segment, index) => (
+        // Path segments repeat names; their position is their identity.
+        // oxlint-disable-next-line react/no-array-index-key
+        <span key={index}> / {segment}</span>
+      ))}
+      {name !== undefined && (
+        <>
+          {" / "}
+          <span className="font-semibold text-foreground">{name}</span>
+        </>
       )}
-      <Button type="submit" className="w-full" disabled={!canSubmit}>
-        <FolderPlus aria-hidden="true" />
-        {isSubmitting ? "Adding…" : "Add to Collection"}
-      </Button>
-    </form>
+    </span>
   );
 };
 
+// The Organize tab's Memberships (Paper 06.1): every Collection path with
+// Remove, Inbox when there is none, and Add to Collection.
 export const MembershipPanel = ({
   itemId,
   memberships,
@@ -177,92 +69,154 @@ export const MembershipPanel = ({
 }) => {
   const hydrated = useHydrated();
   const invalidateMembership = useInvalidateMembership(itemId);
-  const mutation = useMutation(
-    rpcQuery.collections.removeMembership.mutationOptions({
+  const collections = useQuery(rpcQuery.collections.list.queryOptions());
+  const add = useMutation(
+    rpcQuery.collections.addMembership.mutationOptions({
       onSuccess: invalidateMembership,
+      onError: (error) => {
+        toast.add({
+          title: membershipError(error, "Unable to add Membership. Try again."),
+          type: "error",
+        });
+      },
     })
   );
+  const remove = useMutation(
+    rpcQuery.collections.removeMembership.mutationOptions({
+      onSuccess: async (_, { collectionId }) => {
+        await invalidateMembership();
+        const removed = memberships.find(
+          (entry) => entry.collectionId === collectionId
+        );
+        const left = memberships.length - 1;
+        toast.add({
+          title: `Removed from ${removed?.path.split(" / ").at(-1) ?? "Collection"}`,
+          description:
+            left === 0
+              ? "This Item is now in Inbox. Its Content and relationships are unchanged."
+              : `Still in ${left} Collection${left === 1 ? "" : "s"}. Its Content is unchanged.`,
+          type: "success",
+        });
+      },
+    })
+  );
+  const count = memberships.length;
+  // Listed by path, so each Space's Collections sit together.
+  // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
+  const sorted = [...memberships].sort((a, b) => a.path.localeCompare(b.path));
+  const busy = !hydrated || refreshing || remove.isPending;
+  const addTo = async (collectionId: string) =>
+    await add.mutateAsync({ itemId, collectionId }).catch(() => {
+      // The error toast reports it; the popover stays open.
+    });
+  const [creating, setCreating] = useState(false);
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
+  const firstMembership = collections.data?.find(
+    ({ id }) => id === memberships[0]?.collectionId
+  );
   return (
-    <section aria-label="Membership" className="min-w-0">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="flex items-center gap-2 font-semibold">
-              <Layers
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              Membership
-            </h2>
-          </CardTitle>
-          <CardAction>
-            <span
-              className="font-mono text-mono-sm text-subtle-foreground"
-              aria-live="polite"
+    <section
+      aria-label="Membership"
+      className="flex flex-col gap-0.5 border-b border-divider px-5 py-4"
+    >
+      <h3 className="pb-1.5 text-caption tracking-caption text-subtle-foreground">
+        In {count} Collection{count === 1 ? "" : "s"}
+      </h3>
+      {count > 0 ? (
+        <ul className="flex flex-col">
+          {sorted.map(({ collectionId, path }) => (
+            <li
+              key={collectionId}
+              className="group/membership flex min-h-8 items-start gap-2.5 py-[7px]"
             >
-              {memberships.length}
-            </span>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {memberships.length > 0 ? (
-            <ul className="space-y-2">
-              {memberships.map(({ collectionId, path }) => (
-                <li
-                  key={collectionId}
-                  className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/20 p-2"
-                >
-                  <Link
-                    to="/collections/$collectionId"
-                    params={{ collectionId }}
-                    className="flex min-w-0 flex-1 items-start gap-2 rounded-md p-1 text-sm font-medium text-link underline-offset-4 hover:underline focus-visible:focus-ring"
-                  >
-                    <Folder
-                      aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0"
-                    />
-                    <span className="wrap-anywhere">{path}</span>
-                  </Link>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    title="Remove from Collection"
-                    aria-label={`Remove from Collection: ${path}`}
-                    disabled={!hydrated || mutation.isPending || refreshing}
-                    onClick={() => {
-                      mutation.mutate({ itemId, collectionId });
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="rounded-md border border-dashed bg-muted/20 p-3">
-              <p className="text-sm font-medium">No Collection Membership</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Add this Item to one or more Collections to organize it.
-              </p>
-            </div>
+              <span
+                aria-hidden="true"
+                style={{
+                  backgroundColor: spaceColor(path.split(" / ")[0] ?? ""),
+                }}
+                className="relative top-[5px] size-2 shrink-0 rounded-[2px]"
+              />
+              <Link
+                to="/collections/$collectionId"
+                params={{ collectionId }}
+                className="flex min-w-0 flex-1 rounded-xs hover:underline focus-visible:focus-ring"
+              >
+                <MembershipPath path={path} />
+              </Link>
+              <button
+                type="button"
+                aria-label={`Remove from Collection: ${path}`}
+                disabled={busy}
+                className="-my-0.5 h-[22px] w-14 shrink-0 rounded-xs text-right text-body-sm/[18px] text-subtle-foreground hover:text-foreground focus-visible:focus-ring disabled:opacity-(--opacity-disabled)"
+                onClick={() => {
+                  remove.mutate({ itemId, collectionId });
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-col gap-1.5 pt-2 pb-3">
+          <p className="flex items-center gap-2 text-body font-semibold">
+            <Inbox
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            In Inbox
+          </p>
+          <p className="text-body-sm text-muted-foreground">
+            This Item has no Collection memberships. Add it to a Collection to
+            organize it.
+          </p>
+        </div>
+      )}
+      {remove.isError && (
+        <p role="alert" className="text-body-sm text-foreground">
+          {membershipError(
+            remove.error,
+            "Unable to remove Membership. Try again."
           )}
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-foreground">
-              {membershipError(
-                mutation.error,
-                "Unable to remove Membership. Try again."
-              )}
-            </p>
-          )}
-          <AddMembershipForm
-            itemId={itemId}
-            memberships={memberships}
-            refreshing={refreshing || mutation.isPending}
-          />
-        </CardContent>
-      </Card>
+        </p>
+      )}
+      {collections.isError ? (
+        <RetryAlert
+          message="Unable to load Collections."
+          pending={collections.isFetching}
+          onRetry={() => {
+            void collections.refetch();
+          }}
+        />
+      ) : (
+        <MembershipPicker
+          collections={collections.data ?? []}
+          memberIds={memberships.map(({ collectionId }) => collectionId)}
+          disabled={busy || collections.data === undefined}
+          trigger={
+            <>
+              <Plus aria-hidden="true" />
+              Add to Collection
+            </>
+          }
+          onAdd={addTo}
+          triggerRef={pickerTrigger}
+          onCreateNew={() => {
+            setCreating(true);
+          }}
+        />
+      )}
+      {creating && collections.data && (
+        <CreateCollectionForm
+          collections={collections.data}
+          current={firstMembership}
+          returnFocus={pickerTrigger}
+          onCreated={async ({ id }) => await addTo(id)}
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      )}
     </section>
   );
 };

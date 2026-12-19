@@ -482,8 +482,11 @@ export const setItemPinnedInput = z.object({
 });
 
 // Relationship selection needs location context without expanding general discovery.
+// Add Relationship lists each target with its card preview (Paper 06.2).
 export const relationshipTarget = itemSummary.extend({
   memberships: z.array(membershipReference),
+  previewAssetId: z.uuid().nullable(),
+  preview: galleryItemPreview.nullable(),
 });
 export type RelationshipTarget = z.infer<typeof relationshipTarget>;
 

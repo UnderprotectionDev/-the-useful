@@ -173,14 +173,55 @@ const stanceOptions = stances.map((stance) => ({
   label: stanceLabels[stance],
 }));
 
-// Optional properties: nothing here is needed to save.
-export const CaptureDetails = ({
+// Paper 06.3: the document's own "Item type: Recipe ▾" beside its insert row.
+export const InlineItemTypeSelect = ({
   value,
   disabled,
   onChange,
 }: {
+  value: CaptureDraft["itemType"];
+  disabled: boolean;
+  onChange: (itemType: CaptureDraft["itemType"]) => void;
+}) => (
+  <Select
+    items={itemTypeOptions}
+    value={value ?? unspecified}
+    disabled={disabled}
+    onValueChange={(next) => {
+      onChange(itemTypes.find((type) => type === next));
+    }}
+  >
+    <SelectTrigger
+      aria-label="Item type"
+      size="sm"
+      className="h-7 w-auto gap-1.5 border-transparent bg-transparent px-2 text-body-sm text-muted-foreground hover:border-transparent hover:bg-highlight [&>svg]:size-3.5"
+    >
+      Item type:
+      <span className="font-semibold text-foreground">
+        <SelectValue />
+      </span>
+    </SelectTrigger>
+    <SelectContent>
+      {itemTypeOptions.map((option) => (
+        <SelectItem key={option.value} value={option.value}>
+          {option.label}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+);
+
+// Optional properties: nothing here is needed to save.
+export const CaptureDetails = ({
+  value,
+  disabled,
+  itemType = true,
+  onChange,
+}: {
   value: Pick<CaptureDraft, "itemType" | "stance" | "tags">;
   disabled: boolean;
+  // Derive Item keeps Item type in the document instead.
+  itemType?: boolean;
   onChange: (
     next: Partial<Pick<CaptureDraft, "itemType" | "stance" | "tags">>
   ) => void;
@@ -190,15 +231,17 @@ export const CaptureDetails = ({
     className="flex flex-col border-t border-divider pt-5"
   >
     <h3 className="pb-1.5 text-caption text-subtle-foreground">Optional</h3>
-    <PropertySelect
-      label="Item type"
-      value={value.itemType}
-      items={itemTypeOptions}
-      disabled={disabled}
-      onChange={(next) => {
-        onChange({ itemType: itemTypes.find((type) => type === next) });
-      }}
-    />
+    {itemType && (
+      <PropertySelect
+        label="Item type"
+        value={value.itemType}
+        items={itemTypeOptions}
+        disabled={disabled}
+        onChange={(next) => {
+          onChange({ itemType: itemTypes.find((type) => type === next) });
+        }}
+      />
+    )}
     <PropertySelect
       label="Stance"
       value={value.stance ?? "unspecified"}

@@ -210,7 +210,7 @@ export const DuplicateAlreadyIn = ({
 }) => {
   const collection = matchCollection(collections, match);
   const lead = (
-    <div className="border-selected-ring flex h-[76px] min-w-0 flex-1 rounded-sm border-2 p-1">
+    <div className="flex h-[76px] min-w-0 flex-1 rounded-sm border-2 border-selected-ring p-1">
       <MatchThumbnail match={match} className="h-full px-2 py-1.5" />
     </div>
   );

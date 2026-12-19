@@ -192,8 +192,13 @@ export const CreateCollectionForm = ({
   collections,
   current,
   onClose,
+  onCreated,
   returnFocus,
-}: FormProps & { current?: CollectionSummary }) => {
+}: FormProps & {
+  current?: CollectionSummary;
+  // Replaces opening the new Collection (Item Inspector: add this Item to it).
+  onCreated?: (created: CollectionSummary) => Promise<unknown>;
+}) => {
   const nameRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const defaultValues: CollectionInputs["create"] = {
@@ -204,7 +209,13 @@ export const CreateCollectionForm = ({
     defaultValues,
     schema: createCollectionInput,
     mutationOptions: rpcQuery.collections.create.mutationOptions(),
-    onSaved: async ({ id }) => {
+    onSaved: async (created) => {
+      const { id } = created;
+      if (onCreated) {
+        await onCreated(created);
+        onClose();
+        return;
+      }
       onClose();
       await navigate({
         to: "/collections/$collectionId",
@@ -241,7 +252,9 @@ export const CreateCollectionForm = ({
             )}
           </p>
           <p className="text-xs text-muted-foreground">
-            The new {entryType} opens after creation.
+            {onCreated
+              ? `This Item is added to the new ${entryType}.`
+              : `The new ${entryType} opens after creation.`}
           </p>
         </div>
       }

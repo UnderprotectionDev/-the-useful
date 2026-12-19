@@ -10,7 +10,10 @@ import {
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { listActiveItemSummaries } from "./item-summary.server";
+import {
+  listActiveItemSummaries,
+  readGalleryItemPreviews,
+} from "./item-summary.server";
 import { insertRelationship } from "./relationship-record.server";
 
 export const addRelationship = ownerProcedure
@@ -38,14 +41,14 @@ export const relationshipTargets = ownerProcedure
       const entries = await listActiveItemSummaries(tx, ownerId, (id) =>
         ne(id, input.sourceItemId)
       );
-      const references = await membershipReferences(
-        tx,
-        ownerId,
-        entries.map(({ id }) => id)
-      );
+      const ids = entries.map(({ id }) => id);
+      const references = await membershipReferences(tx, ownerId, ids);
+      const previews = await readGalleryItemPreviews(tx, ownerId, ids);
+      const byId = new Map(previews.map((preview) => [preview.id, preview]));
       return entries.map((entry) => ({
         ...entry,
         memberships: references.get(entry.id) ?? [],
+        preview: byId.get(entry.id) ?? null,
       }));
     });
   });

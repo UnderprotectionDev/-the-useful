@@ -22,6 +22,7 @@ import {
   validityLabels,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import { relationshipLabel } from "@/features/items/ui/components/detail/relationship-label";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { cn } from "@/lib/utils";
 
@@ -69,9 +70,47 @@ export const originName = (origin: ItemDetail["origin"]) =>
   origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
 
 const StatusIcon = ({ children }: { children: ReactNode }) => (
-  <span className="flex items-center gap-[5px] text-label text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
+  <span className="flex shrink-0 items-center gap-[5px] text-label [&_svg]:size-3.5 [&_svg]:shrink-0">
     {children}
   </span>
+);
+
+// Reviewed: a ring with a filled centre; Active: a rounded square (Paper 05
+// meta strip).
+const ReviewedIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="text-muted-foreground">
+    <circle
+      cx="12"
+      cy="12"
+      r="8.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+    />
+    <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+  </svg>
+);
+
+const ActiveIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="text-muted-foreground">
+    <rect
+      x="4"
+      y="4"
+      width="16"
+      height="16"
+      rx="4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+    />
+  </svg>
+);
+
+// The faint middle dot between the strip's leading facts.
+const MetaDot = () => (
+  <li aria-hidden="true" className="shrink-0 px-0.5 text-border-badge">
+    ·
+  </li>
 );
 
 export const ValidityIcon = ({
@@ -125,28 +164,40 @@ export const RecordHeader = ({
       )}
       <ul
         aria-label="Item status"
-        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-label text-muted-foreground [&>li+li]:before:mr-3 [&>li+li]:before:text-subtle-foreground [&>li+li]:before:content-['·']"
+        className="flex w-full flex-wrap items-center gap-x-2 gap-y-1.5 pt-1 text-label text-muted-foreground"
       >
         {detail.itemType !== null && (
-          <li className="text-foreground">{detail.itemType}</li>
+          <>
+            <li className="shrink-0">{detail.itemType}</li>
+            <MetaDot />
+          </>
         )}
-        {collection?.path !== undefined && (
-          <li className="flex min-w-0 items-center gap-2">
-            <SpaceSwatch path={collection.path} />
-            <ItemPath path={collection.path} className="truncate" />
-            {more > 0 && (
-              <span className="text-subtle-foreground">+{more}</span>
-            )}
-          </li>
-        )}
-        <li className="flex items-center">
+        <li className="flex min-w-0 items-center gap-1.5">
+          {collection?.path === undefined ? (
+            <span className="font-mono">
+              {detail.lifecycle === "archived" ? "Archive" : "Inbox"}
+            </span>
+          ) : (
+            <>
+              <SpaceSwatch path={collection.path} />
+              <ItemPath path={collection.path} className="truncate" />
+              {more > 0 && (
+                <span className="shrink-0 font-mono text-subtle-foreground">
+                  +{more}
+                </span>
+              )}
+            </>
+          )}
+        </li>
+        <MetaDot />
+        <li className="flex shrink-0 items-center">
           <span className="sr-only">Stance: </span>
           <StancePill stance={detail.stance} />
         </li>
-        <li className="flex items-center gap-4">
+        <li className="flex shrink-0 items-center gap-2 text-foreground">
           <StatusIcon>
             {detail.maturity === "reviewed" ? (
-              <BadgeCheck aria-hidden="true" />
+              <ReviewedIcon />
             ) : (
               <CircleDot
                 aria-hidden="true"
@@ -162,31 +213,20 @@ export const RecordHeader = ({
             </StatusIcon>
           )}
           <StatusIcon>
-            <CircleCheck aria-hidden="true" />
+            {detail.lifecycle === "archived" ? (
+              <CircleCheck
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
+            ) : (
+              <ActiveIcon />
+            )}
             {detail.lifecycle === "archived" ? "Archived" : "Active"}
           </StatusIcon>
         </li>
       </ul>
     </header>
   );
-};
-
-export const relationshipLabel = (
-  itemId: string,
-  relationship: ItemDetail["relationships"][number]
-) => {
-  const outgoing = relationship.sourceItemId === itemId;
-  const { type } = relationship;
-  const text = outgoing
-    ? type
-    : {
-        "related to": "related to",
-        "derived from": "source of",
-        implements: "implemented by",
-        "alternative to": "alternative to",
-        supersedes: "superseded by",
-      }[type];
-  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 // Related Items table: relation, title and type, location (Paper 05.1).
@@ -205,7 +245,7 @@ export const RelatedItems = ({
       <h2 className="text-title font-semibold">Related Items</h2>
       {detail.lifecycle !== "trashed" && (
         <AddRelationshipDialog
-          itemId={detail.id}
+          detail={detail}
           refreshing={refreshing}
           trigger={{
             label: "Link Item",

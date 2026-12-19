@@ -81,6 +81,7 @@ export const CaptureTitle = ({
   origin,
   disabled,
   muted = false,
+  bare = false,
   onChange,
 }: {
   id: string;
@@ -88,16 +89,27 @@ export const CaptureTitle = ({
   origin?: string | null;
   disabled: boolean;
   muted?: boolean;
+  // Paper 06.3: an unlabeled document title ruled off from its body.
+  bare?: boolean;
   onChange: (value: string) => void;
 }) => (
-  <div className="flex shrink-0 flex-col gap-1.5">
-    <label
-      htmlFor={id}
-      className="text-caption text-subtle-foreground"
-      aria-hidden="true"
-    >
-      {origin === undefined || origin === null ? "Title" : `Title · ${origin}`}
-    </label>
+  <div
+    className={cn(
+      "flex shrink-0 flex-col gap-1.5",
+      bare && "border-b border-border pb-3"
+    )}
+  >
+    {!bare && (
+      <label
+        htmlFor={id}
+        className="text-caption text-subtle-foreground"
+        aria-hidden="true"
+      >
+        {origin === undefined || origin === null
+          ? "Title"
+          : `Title · ${origin}`}
+      </label>
+    )}
     <textarea
       id={id}
       aria-label="Title"
