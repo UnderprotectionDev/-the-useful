@@ -23,14 +23,6 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -83,10 +75,10 @@ import {
   formatDay,
   formatShortDay,
   originName,
-  relationshipLabel,
   StancePill,
   ValidityIcon,
 } from "./item-record";
+import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
 
@@ -432,15 +424,7 @@ const UseIt = ({ detail }: { detail: ItemDetail }) => {
   );
 };
 
-const Memberships = ({
-  detail,
-  refreshing,
-  manage = false,
-}: {
-  detail: ItemDetail;
-  refreshing: boolean;
-  manage?: boolean;
-}) => {
+const Memberships = ({ detail }: { detail: ItemDetail }) => {
   const count = detail.memberships.length;
   return (
     <InspectorSection
@@ -448,36 +432,6 @@ const Memberships = ({
         count === 0
           ? "In Inbox"
           : `In ${count} Collection${count === 1 ? "" : "s"}`
-      }
-      aside={
-        manage && (
-          <Dialog>
-            <DialogTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-my-1 text-muted-foreground"
-                />
-              }
-            >
-              Manage
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Collections</DialogTitle>
-                <DialogDescription>
-                  Add this Item to a Collection or remove it from one.
-                </DialogDescription>
-              </DialogHeader>
-              <MembershipPanel
-                itemId={detail.id}
-                memberships={detail.memberships}
-                refreshing={refreshing}
-              />
-            </DialogContent>
-          </Dialog>
-        )
       }
     >
       {count > 0 && (
@@ -769,11 +723,9 @@ const DatesFooter = ({
 
 const DetailsTab = ({
   detail,
-  refreshing,
   onHistory,
 }: {
   detail: ItemDetail;
-  refreshing: boolean;
   onHistory: () => void;
 }) => (
   <>
@@ -781,7 +733,7 @@ const DetailsTab = ({
     <StoredFiles detail={detail} />
     <SourceLinks detail={detail} />
     <UseIt detail={detail} />
-    <Memberships detail={detail} refreshing={refreshing} />
+    <Memberships detail={detail} />
     <Tags detail={detail} editable={false} />
     {detail.notes !== "" && (
       <InspectorSection label="Your note">
@@ -924,7 +876,12 @@ const MaturityCard = ({ detail }: { detail: ItemDetail }) => {
           Reviewed
         </SegmentedControlItem>
       </SegmentedControl>
-      <span className="truncate text-caption text-subtle-foreground">
+      <span
+        className={cn(
+          "truncate text-caption text-subtle-foreground",
+          detail.maturity === "reviewed" && "font-mono"
+        )}
+      >
         {/* Only the owner changes Maturity (ADR 0003). */}
         {detail.maturity === "raw"
           ? "Not reviewed yet"
@@ -1094,7 +1051,12 @@ const OrganizeTab = ({
               <MaturityCard detail={detail} />
               <StateCard label="Validity">
                 {change}
-                <span className="truncate text-caption text-subtle-foreground">
+                <span
+                  className={cn(
+                    "truncate text-caption text-subtle-foreground",
+                    verification !== null && "font-mono"
+                  )}
+                >
                   {verification === null
                     ? "Not verified"
                     : [verification.version, formatShortDay(verification.date)]
@@ -1124,79 +1086,95 @@ const OrganizeTab = ({
   );
 };
 
-const OrganizeRest = ({
+const RelationshipRow = ({
+  detail,
+  relationship,
+}: {
+  detail: ItemDetail;
+  relationship: ItemDetail["relationships"][number];
+}) => {
+  const { otherItem } = relationship;
+  const { location } = otherItem;
+  return (
+    <li>
+      <Link
+        to="/items/$itemId"
+        params={{ itemId: otherItem.id }}
+        className="group/relationship flex flex-col gap-[3px] rounded-sm p-2 hover:bg-highlight focus-visible:focus-ring"
+      >
+        <span className="text-caption text-subtle-foreground">
+          {relationshipLabel(detail.id, relationship)}
+        </span>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-label font-medium">
+            {otherItem.title}
+          </span>
+          {otherItem.itemType !== null && (
+            <span className="shrink-0 text-caption text-subtle-foreground">
+              {otherItem.itemType}
+            </span>
+          )}
+        </span>
+        {location !== undefined && (
+          <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
+            <SpaceSwatch path={location} className="size-1.5" />
+            <ItemPath path={location} spaceOnly className="truncate" />
+          </span>
+        )}
+      </Link>
+    </li>
+  );
+};
+
+// Paper 06.1: Relationships listed by meaning, each opening the other Item.
+const Relationships = ({
   detail,
   refreshing,
 }: {
   detail: ItemDetail;
   refreshing: boolean;
 }) => (
-  <>
-    <Memberships detail={detail} refreshing={refreshing} manage />
-    <Tags detail={detail} editable={detail.lifecycle !== "trashed"} />
-    <InspectorSection
-      label="Relationships"
-      aside={
-        <AddRelationshipDialog
-          itemId={detail.id}
-          refreshing={refreshing}
-          trigger={{
-            label: "Link Item",
-            variant: "ghost",
-            className: "-my-1 h-7 text-muted-foreground",
-          }}
-        />
-      }
-    >
-      {detail.relationships.length === 0 ? (
-        <p className="text-label text-muted-foreground">
-          No Relationships yet.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-4">
-          {detail.relationships.map((relationship) => (
-            <li
-              key={`${relationship.sourceItemId}:${relationship.targetItemId}:${relationship.type}`}
-              className="flex flex-col gap-1"
-            >
-              <span className="text-caption text-subtle-foreground">
-                {relationshipLabel(detail.id, relationship)}
-              </span>
-              <span className="flex items-baseline justify-between gap-3">
-                <Link
-                  to="/items/$itemId"
-                  params={{ itemId: relationship.otherItem.id }}
-                  className="min-w-0 truncate rounded-xs text-label font-medium hover:underline focus-visible:focus-ring"
-                >
-                  {relationship.otherItem.title}
-                </Link>
-                {relationship.otherItem.itemType !== null && (
-                  <span className="shrink-0 text-caption text-subtle-foreground">
-                    {relationship.otherItem.itemType}
-                  </span>
-                )}
-              </span>
-              {relationship.otherItem.location !== undefined && (
-                <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-                  <SpaceSwatch
-                    path={relationship.otherItem.location}
-                    className="size-1.5"
-                  />
-                  <span className="truncate">
-                    {relationship.otherItem.location}
-                  </span>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <DeriveItemDialog
-        source={{ id: detail.id, title: detail.title }}
+  <section
+    aria-labelledby={`${detail.id}-relationships`}
+    className="flex flex-col gap-1 border-b border-divider px-3 py-4"
+  >
+    <div className="flex items-center justify-between px-2 pb-1.5">
+      <h3
+        id={`${detail.id}-relationships`}
+        className="text-caption tracking-caption text-subtle-foreground"
+      >
+        Relationships
+      </h3>
+      <AddRelationshipDialog
+        detail={detail}
         refreshing={refreshing}
+        trigger={{
+          label: "Add Relationship",
+          variant: "ghost",
+          className:
+            "-my-1 h-6 gap-1 px-1.5 text-caption font-normal text-muted-foreground [&_svg]:size-3",
+        }}
       />
-    </InspectorSection>
-  </>
+    </div>
+    {detail.relationships.length === 0 ? (
+      <p className="px-2 text-label text-muted-foreground">
+        No Relationships yet.
+      </p>
+    ) : (
+      <ul className="flex flex-col">
+        {detail.relationships.map((relationship) => (
+          <RelationshipRow
+            key={`${relationship.sourceItemId}:${relationship.targetItemId}:${relationship.type}`}
+            detail={detail}
+            relationship={relationship}
+          />
+        ))}
+      </ul>
+    )}
+    <div className="px-2 pt-2">
+      <DeriveItemDialog source={detail} refreshing={refreshing} />
+    </div>
+  </section>
 );
 
 const HistoryTab = ({ detail }: { detail: ItemDetail }) => (
@@ -1317,7 +1295,6 @@ export const ItemInspector = ({
           {details ?? (
             <DetailsTab
               detail={detail}
-              refreshing={refreshing}
               onHistory={() => {
                 onTabChange("history");
               }}
@@ -1325,10 +1302,20 @@ export const ItemInspector = ({
           )}
         </TabsContent>
         <TabsContent value="organize">
-          {detail.lifecycle !== "trashed" && (
-            <OrganizeTab detail={detail} refreshing={refreshing} />
+          {detail.lifecycle === "trashed" ? (
+            <Memberships detail={detail} />
+          ) : (
+            <>
+              <MembershipPanel
+                itemId={detail.id}
+                memberships={detail.memberships}
+                refreshing={refreshing}
+              />
+              <OrganizeTab detail={detail} refreshing={refreshing} />
+            </>
           )}
-          <OrganizeRest detail={detail} refreshing={refreshing} />
+          <Tags detail={detail} editable={detail.lifecycle !== "trashed"} />
+          <Relationships detail={detail} refreshing={refreshing} />
         </TabsContent>
         <TabsContent value="history">
           <HistoryTab detail={detail} />

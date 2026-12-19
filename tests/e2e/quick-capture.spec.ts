@@ -18,7 +18,9 @@ import { test } from "./fixtures/browser";
 import {
   archiveItem,
   inspector,
-  manageMemberships,
+  addMembership,
+  findMembershipTarget,
+  openMemberships,
   openInspectorTab,
   openRelationships,
   startMoveToTrash,
@@ -306,18 +308,19 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
 
   const relationships = await openRelationships(page);
   const openTargets = async () => {
-    await relationships.getByRole("button", { name: "Link Item" }).click();
+    await relationships
+      .getByRole("button", { name: "Add Relationship", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Add Relationship" });
-    const target = dialog.getByRole("combobox", { name: "Target Item" });
-    await expect(target).toBeEnabled();
-    await target.fill(targetTitle);
+    await dialog
+      .getByRole("searchbox", { name: "Search Items", exact: true })
+      .fill(targetTitle);
     return dialog;
   };
   const first = await openTargets();
   await expect(
     page.getByText("No matching Items.", { exact: true })
   ).toBeVisible();
-  await page.keyboard.press("Escape");
   await first.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await paste(page, targetTitle);
@@ -342,7 +345,6 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
     page.getByRole("option", { name: inboxLabel, exact: true })
   ).toBeVisible();
 
-  await page.keyboard.press("Escape");
   await second.getByRole("button", { name: "Cancel", exact: true }).click();
   await paste(page, targetTitle);
   const secondId = await saveTarget();
@@ -357,16 +359,14 @@ test("ordinary capture refreshes a previously opened Relationship target list", 
   await expect(
     page.getByRole("option", { name: secondLabel, exact: true })
   ).toBeVisible();
-  const target = ambiguous.getByRole("combobox", { name: "Target Item" });
-  await target.fill(secondLabel);
-  await target.press("ArrowDown");
-  await target.press("Enter");
+  await page.getByRole("option", { name: secondLabel, exact: true }).click();
   await ambiguous
     .getByRole("button", { name: "Add Relationship", exact: true })
     .press("Enter");
   await expect(ambiguous).toHaveCount(0);
+  // Each row reads its meaning, title, type and location.
   await expect(
-    relationships.getByRole("link", { name: targetTitle, exact: true })
+    relationships.getByRole("link", { name: targetTitle })
   ).toHaveAttribute("href", `/items/${secondId}`);
 });
 
@@ -426,10 +426,10 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   const implementationUrl = await captureIn("Engineering", implementation);
   const relationships = await openRelationships(page);
   await relationships
-    .getByRole("button", { name: "Link Item", exact: true })
+    .getByRole("button", { name: "Add Relationship", exact: true })
     .press("Enter");
   const dialog = page.getByRole("dialog", { name: "Add Relationship" });
-  const target = dialog.getByRole("combobox", { name: "Target Item" });
+  const target = dialog.getByRole("searchbox", { name: "Search Items" });
   await target.fill(`not a matching title ${suffix}`);
   await expect(
     page.getByText("No matching Items.", { exact: true })
@@ -443,10 +443,10 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   await expect(
     page.getByRole("option", { name: productLabel, exact: true })
   ).toBeVisible();
-  await target.fill(designLabel);
-  await target.press("ArrowDown");
-  await target.press("Enter");
-  await dialog.getByLabel("Relationship type").selectOption("implements");
+  await page.getByRole("option", { name: designLabel, exact: true }).click();
+  await dialog.getByRole("radio", { name: "implements", exact: true }).click();
+  // The chosen Item starts as the source; Swap makes This Item implement it.
+  await dialog.getByRole("button", { name: "Swap", exact: true }).click();
   await dialog
     .getByRole("button", { name: "Add Relationship", exact: true })
     .press("Enter");
@@ -455,21 +455,19 @@ test("owner searches for a Relationship target across Spaces and opens the origi
     relationships.getByText("Implements", { exact: true })
   ).toBeVisible();
   await expect(
-    relationships.getByRole("link", { name: reference, exact: true })
+    relationships.getByRole("link", { name: reference })
   ).toHaveAttribute("href", new URL(referenceUrl).pathname);
   await page.reload();
   await openRelationships(page);
   await expect(
-    relationships.getByRole("link", { name: reference, exact: true })
+    relationships.getByRole("link", { name: reference })
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Content" })).toContainText(
     implementation
   );
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
-  await relationships
-    .getByRole("link", { name: reference, exact: true })
-    .press("Enter");
+  await relationships.getByRole("link", { name: reference }).press("Enter");
   await expect(page).toHaveURL(samePath(referenceUrl));
   await expect(content).toContainText(reference);
   await expect(image).toBeVisible();
@@ -491,7 +489,7 @@ test("owner searches for a Relationship target across Spaces and opens the origi
     relationships.getByText("Implemented by", { exact: true })
   ).toBeVisible();
   await relationships
-    .getByRole("link", { name: implementation, exact: true })
+    .getByRole("link", { name: implementation })
     .press("Enter");
   await expect(page).toHaveURL(samePath(implementationUrl));
 });
@@ -535,9 +533,14 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   const derive = page.getByRole("dialog", { name: "Derive Item" });
   const sourceItem = derive.getByRole("region", { name: "Source Item" });
   await expect(sourceItem.getByText(reference, { exact: true })).toBeVisible();
-  await expect(
-    sourceItem.getByText("Derived from", { exact: true })
-  ).toBeVisible();
+  await expect(derive).toHaveAccessibleDescription(
+    `Derived from ${reference} · Source stays unchanged.`
+  );
+  // Item type sits beside the insert row; Stance and Tags under More properties.
+  const itemType = derive.getByRole("combobox", {
+    name: "Item type",
+    exact: true,
+  });
   const editor = derive.getByLabel("Content", { exact: true });
   await expect(editor).toBeFocused();
   await page.keyboard.insertText("Discarded recipe draft");
@@ -551,10 +554,23 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await expect(derive.getByLabel("Title", { exact: true })).toHaveValue("");
   await expect(editor).not.toContainText("Discarded recipe draft");
   await page.keyboard.insertText(recipe);
+  await expect(itemType).toContainText("Recipe");
+  const destination = derive.getByRole("region", { name: "Destination" });
+  await destination.getByRole("button", { name: "Add to Collection" }).click();
+  await page
+    .getByRole("searchbox", { name: "Search Collections", exact: true })
+    .fill("Engineering");
+  await page
+    .getByRole("tree", { name: "Collections", exact: true })
+    .getByRole("treeitem", { name: "Engineering", exact: true })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Add to Collection" });
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picker).toHaveCount(0);
   await expect(
-    derive.getByRole("combobox", { name: "Item type", exact: true })
-  ).toContainText("Recipe");
-  await chooseDestination(derive, "Engineering", { add: true });
+    destination.getByText("Engineering", { exact: true })
+  ).toBeVisible();
+  await expect(derive).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   await derive
@@ -573,9 +589,7 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   await expect(
     relationships.getByText("Derived from", { exact: true })
   ).toBeVisible();
-  await relationships
-    .getByRole("link", { name: reference, exact: true })
-    .press("Enter");
+  await relationships.getByRole("link", { name: reference }).press("Enter");
   await expect(page).toHaveURL(samePath(referenceUrl));
   await expect(
     page.getByRole("heading", { name: reference, exact: true })
@@ -599,9 +613,7 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
   ).toBeVisible();
   await page.reload();
   await openRelationships(page);
-  await relationships
-    .getByRole("link", { name: recipe, exact: true })
-    .press("Enter");
+  await relationships.getByRole("link", { name: recipe }).press("Enter");
   await expect(page).toHaveURL(recipeUrl);
 });
 
@@ -613,7 +625,10 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   const secondName = `Engineering reference ${suffix}`;
   const createDestination = async (space: string, name: string) => {
     await page.getByRole("link", { name: space, exact: true }).click();
-    await page.getByRole("button", { name: "New Collection" }).first().click();
+    await page.getByRole("button", { name: "Collection actions" }).click();
+    await page
+      .getByRole("menuitem", { name: "New Collection inside", exact: true })
+      .click();
     await page.getByLabel("Name", { exact: true }).fill(name);
     await page
       .getByRole("button", { name: "Create Collection", exact: true })
@@ -647,40 +662,28 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   const itemLink = page.getByRole("link", { name: title, exact: true });
   await openFromInbox(page, title);
   const itemURL = page.url();
-  // Memberships are managed in a dialog from the Inspector's Organize tab.
-  const membership = await manageMemberships(page);
-  await expect(membership).toBeVisible();
-  const destination = membership.getByLabel("Collection", { exact: true });
+  // Memberships are managed in the Inspector's Organize tab.
+  const membership = await openMemberships(page);
+  await expect(membership.getByText("In Inbox", { exact: true })).toBeVisible();
+  const destination = membership.getByRole("button", {
+    name: "Add to Collection",
+  });
   await expect(destination).toBeVisible();
+  // The narrow layout keeps the Inspector out of the reading flow.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(destination).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth
     )
   ).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
-  const addMembership = async (space: string, name: string) => {
-    await destination.selectOption({ label: `${space} / ${name}` });
-    await membership
-      .getByRole("button", { name: "Add to Collection" })
-      .press("Enter");
-    await expect(
-      membership.getByRole("link", { name: `${space} / ${name}`, exact: true })
-    ).toBeVisible();
-    await expect(
-      destination.getByRole("option", {
-        name: `${space} / ${name}`,
-        exact: true,
-      })
-    ).toHaveCount(0);
-  };
-  await addMembership("Design", firstName);
-  await addMembership("Engineering", secondName);
+  await expect(destination).toBeVisible();
+  await addMembership(page, `Design / ${firstName}`);
+  await addMembership(page, `Engineering / ${secondName}`);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   const openFromCollection = async (path: string, url: string) => {
-    const panel = await manageMemberships(page);
+    const panel = await openMemberships(page);
     await panel.getByRole("link", { name: path, exact: true }).click();
     await expect(page).toHaveURL(url);
     await expect(itemLink).toBeVisible();
@@ -718,7 +721,7 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await openItemPageFromModal(page, title);
   const firstPath = `Design / ${firstName}`;
   const secondPath = `Engineering / ${secondName}`;
-  await manageMemberships(page);
+  await openMemberships(page);
   await membership
     .getByRole("button", {
       name: `Remove from Collection: ${firstPath}`,
@@ -726,12 +729,14 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     })
     .press("Enter");
   await expect(
+    page.getByText(`Removed from ${firstName}`, { exact: true })
+  ).toBeVisible();
+  await expect(
     membership.getByRole("link", { name: firstPath, exact: true })
   ).toHaveCount(0);
   await expect(
     membership.getByRole("link", { name: secondPath, exact: true })
   ).toBeVisible();
-  await page.keyboard.press("Escape");
   await visitCollection("Design", firstName);
   await expect(page).toHaveURL(firstURL);
   await expect(itemLink).toHaveCount(0);
@@ -741,17 +746,17 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   await itemLink.press("Enter");
   await openItemPageFromModal(page, title);
   await expect(page).toHaveURL(samePath(itemURL));
-  await manageMemberships(page);
+  await openMemberships(page);
   await membership
     .getByRole("button", {
       name: `Remove from Collection: ${secondPath}`,
       exact: true,
     })
     .press("Enter");
+  await expect(membership.getByText("In Inbox", { exact: true })).toBeVisible();
   await expect(
-    membership.getByText("No Collection Membership", { exact: true })
+    page.getByText("This Item is now in Inbox.", { exact: false })
   ).toBeVisible();
-  await page.keyboard.press("Escape");
   await visitCollection("Engineering", secondName);
   await expect(itemLink).toHaveCount(0);
   await visitInbox();
@@ -772,9 +777,11 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await openFromInbox(page, title);
-  const membership = await manageMemberships(page);
-  const destination = membership.getByLabel("Collection", { exact: true });
-  await destination.selectOption({ label: "Design" });
+  const membership = await openMemberships(page);
+  const destination = membership.getByRole("button", {
+    name: "Add to Collection",
+  });
+  const design = await findMembershipTarget(page, "Design");
   const addRpc = "**/api/rpc/collections/addMembership";
   const detailRpc = "**/api/rpc/items/detail";
   let writes = 0;
@@ -785,23 +792,22 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await page.route(detailRpc, async (route) => {
     await route.abort("failed");
   });
-  await page.getByRole("button", { name: "Add to Collection" }).click();
+  await design.getByText("Design", { exact: true }).first().click();
   await expect(
     page.getByRole("alert").filter({ hasText: "Unable to refresh Item" })
   ).toBeVisible({ timeout: 15_000 });
-  await expect(
-    page.getByRole("button", { name: "Add to Collection" })
-  ).toHaveCount(0);
+  await expect(destination).toHaveCount(0);
   await page.unroute(detailRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  // The refresh failure replaced the page; open the dialog again.
-  await manageMemberships(page);
+  // The refresh failure replaced the page; open the Organize tab again.
+  await openMemberships(page);
   await expect(
     membership.getByRole("button", { name: "Remove from Collection: Design" })
   ).toBeVisible();
   await expect(
-    destination.getByRole("option", { name: "Design", exact: true })
-  ).toHaveCount(0);
+    await findMembershipTarget(page, "Design")
+  ).toHaveAccessibleDescription("Added");
+  await page.keyboard.press("Escape");
   expect(writes).toBe(1);
 
   const listRpc = "**/api/rpc/collections/list";
@@ -821,9 +827,8 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   await page.unroute(listRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(destination).toBeVisible();
-  await expect(
-    destination.getByRole("option", { name: "Engineering", exact: true })
-  ).toHaveCount(1);
+  await expect(await findMembershipTarget(page, "Engineering")).toHaveCount(1);
+  await page.keyboard.press("Escape");
   expect(writes).toBe(1);
 });
 
@@ -878,16 +883,8 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   const childURL = await createChild(child);
   const sharedTitle = `Shared after deletion ${suffix}`;
   const sharedURL = await capture(sharedTitle);
-  const membership = await manageMemberships(page);
-  await membership
-    .getByLabel("Collection", { exact: true })
-    .selectOption({ label: "Engineering" });
-  await membership
-    .getByRole("button", { name: "Add to Collection" })
-    .press("Enter");
-  await expect(
-    membership.getByRole("link", { name: "Engineering", exact: true })
-  ).toBeVisible();
+  await addMembership(page, "Engineering");
+  const membership = await openMemberships(page);
   await membership
     .getByRole("link", { name: `Design / ${root} / ${child}` })
     .click();

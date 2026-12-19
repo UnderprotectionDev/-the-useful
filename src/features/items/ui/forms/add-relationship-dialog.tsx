@@ -1,91 +1,614 @@
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useHydrated } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Link, useHydrated } from "@tanstack/react-router";
+import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  CodeXml,
+  Globe,
+  Image,
+  Plus,
+  Search,
+  Text,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
-import { relationshipInput, relationshipTypes } from "@/features/items/schemas";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
+import {
+  itemTypes,
+  relationshipInput,
+  relationshipTypes,
+} from "@/features/items/schemas";
 import type {
+  ItemDetail,
   RelationshipInput,
   RelationshipTarget,
 } from "@/features/items/schemas";
+import {
+  ItemPath,
+  SpaceSwatch,
+} from "@/features/items/ui/components/detail/item-path";
+import { relationshipLabel } from "@/features/items/ui/components/detail/relationship-label";
+import {
+  detailCardPreview,
+  PreviewFigure,
+} from "@/features/items/ui/components/item-card-preview";
+import type { CardPreview } from "@/features/items/ui/components/item-card-preview";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
-const targetOptions = (targets: RelationshipTarget[]) => {
-  const entries = targets.map((entry) => ({
-    ...entry,
-    label: [
+type RelationshipType = RelationshipInput["type"];
+// Both directions read the same: no arrowhead and nothing to swap.
+const symmetric = new Set<RelationshipType>(["related to", "alternative to"]);
+
+const hostname = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./u, "");
+  } catch {
+    return url;
+  }
+};
+
+const targetPreview = (target: RelationshipTarget): CardPreview => ({
+  imageId: target.previewAssetId,
+  code: target.preview?.code ?? null,
+  language: target.preview?.language ?? null,
+  excerpt:
+    [target.preview?.excerpt, target.description].find(
+      (text) => text !== undefined && text !== null && text !== ""
+    ) ?? target.title,
+  url: target.preview?.url ?? null,
+});
+
+const ResultThumb = ({ preview }: { preview: CardPreview }) => {
+  let Icon = Text;
+  if (preview.imageId !== null) {
+    Icon = Image;
+  } else if (preview.code !== null) {
+    Icon = CodeXml;
+  } else if (preview.url !== null) {
+    Icon = Globe;
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-sm border border-border bg-card text-subtle-foreground",
+        preview.code !== null &&
+          preview.imageId === null &&
+          "bg-code text-muted-foreground"
+      )}
+    >
+      <Icon className="size-4" />
+    </span>
+  );
+};
+
+// "Design / Patterns / Pricing" with the Space in its colour.
+const Path = ({
+  path,
+  plain = false,
+}: {
+  path: string | undefined;
+  plain?: boolean;
+}) => {
+  const location = path ?? "Inbox";
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {path !== undefined && <SpaceSwatch path={location} />}
+      <span className="truncate text-caption text-subtle-foreground">
+        {plain || path === undefined ? (
+          location
+        ) : (
+          <ItemPath path={location} spaceOnly />
+        )}
+      </span>
+    </span>
+  );
+};
+
+const ItemCard = ({
+  title,
+  itemType,
+  path,
+  preview,
+  aside,
+}: {
+  title: string;
+  itemType: string | null;
+  path: string | undefined;
+  preview: CardPreview;
+  aside: ReactNode;
+}) => (
+  <article
+    aria-label={title}
+    className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border border-border bg-background"
+  >
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden border-b border-divider bg-code">
+      <PreviewFigure preview={preview} title={title} />
+    </div>
+    <div className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-1.5 pt-3.5 pr-3.5 pb-4 pl-4">
+      <h3 className="min-h-9 min-w-0 flex-1 basis-0 text-body-sm/[18px] font-medium wrap-anywhere">
+        {title}
+      </h3>
+      <div className="flex min-w-7 shrink-0 justify-end">{aside}</div>
+      <div className="flex w-full flex-col items-start gap-1">
+        {itemType !== null && (
+          <span className="text-body-sm/[18px] text-muted-foreground">
+            {itemType}
+          </span>
+        )}
+        <Path path={path} />
+      </div>
+    </div>
+  </article>
+);
+
+const EmptyCard = () => (
+  <div className="flex min-w-0 items-center justify-center rounded-md border border-dashed border-border p-6 text-center text-body-sm text-muted-foreground">
+    Choose an Item to link
+  </div>
+);
+
+const Connector = ({
+  type,
+  onSwap,
+  disabled,
+}: {
+  type: RelationshipType;
+  onSwap: () => void;
+  disabled: boolean;
+}) => {
+  const directed = !symmetric.has(type);
+  return (
+    <div className="flex flex-col items-center justify-center gap-2.5">
+      <span className="text-body-sm/[18px] font-semibold">{type}</span>
+      <svg
+        aria-hidden="true"
+        width="128"
+        height="12"
+        viewBox="0 0 128 12"
+        className="shrink-0 text-border-strong"
+      >
+        <path
+          d={directed ? "M0 6H126" : "M0 6H128"}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+        />
+        {directed && (
+          <path
+            d="M120 1l6 5-6 5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      </svg>
+      {directed && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-border-raised font-normal"
+          disabled={disabled}
+          onClick={onSwap}
+        >
+          <ArrowLeftRight
+            aria-hidden="true"
+            className="text-muted-foreground"
+          />
+          Swap
+        </Button>
+      )}
+    </div>
+  );
+};
+
+// Accessible names spell out type and location, plus the Item ID when two
+// Items would still read the same.
+const targetLabels = (targets: RelationshipTarget[]) => {
+  const labels = targets.map((entry) =>
+    [
       entry.title,
       ...(entry.itemType === null ? [] : [entry.itemType]),
       entry.memberships.length === 0
         ? "Inbox"
         : entry.memberships.map(({ path }) => path).join("; "),
-    ].join(" — "),
-  }));
+    ].join(" — ")
+  );
   const counts = new Map<string, number>();
-  for (const { label } of entries) {
+  for (const label of labels) {
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return entries.map((entry) => ({
-    ...entry,
-    label:
-      counts.get(entry.label) === 1
-        ? entry.label
-        : `${entry.label} — Item ID: ${entry.id}`,
-  }));
+  return new Map(
+    targets.map((entry, index) => {
+      const label = labels[index] ?? entry.title;
+      return [
+        entry.id,
+        counts.get(label) === 1 ? label : `${label} — Item ID: ${entry.id}`,
+      ];
+    })
+  );
 };
 
-type TargetOption = ReturnType<typeof targetOptions>[number];
+const ResultRow = ({
+  target,
+  label,
+  linked,
+}: {
+  target: RelationshipTarget;
+  label: string;
+  linked: string | undefined;
+}) => {
+  const preview = targetPreview(target);
+  const path = target.memberships[0]?.path;
+  return (
+    <ListboxItem
+      value={target.id}
+      label={label}
+      aria-label={label}
+      className="flex cursor-default items-start gap-3 rounded-sm border border-transparent p-3 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:border-selected-ring data-selected:bg-selection"
+    >
+      <ResultThumb preview={preview} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex items-baseline gap-2.5">
+          <span className="min-w-0 flex-1 text-body-sm/[18px] font-medium wrap-anywhere">
+            {target.title}
+          </span>
+          {target.itemType !== null && (
+            <span className="shrink-0 text-caption text-subtle-foreground">
+              {target.itemType}
+            </span>
+          )}
+        </span>
+        <Path path={path} plain />
+        {linked !== undefined && (
+          <span className="flex items-center gap-1 pt-0.5 text-caption tracking-caption text-muted-foreground">
+            <Check
+              aria-hidden="true"
+              className="size-3 text-subtle-foreground"
+              strokeWidth={2.2}
+            />
+            Linked · {linked}
+          </span>
+        )}
+        {linked === undefined &&
+          preview.url !== null &&
+          preview.imageId === null && (
+            <span className="pt-0.5 text-caption text-subtle-foreground">
+              {hostname(preview.url)}
+            </span>
+          )}
+      </span>
+    </ListboxItem>
+  );
+};
 
+type TypeFilter = (typeof itemTypes)[number] | "All";
+
+const SearchBox = ({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <div className="relative shrink-0">
+    <Search
+      aria-hidden="true"
+      className="pointer-events-none absolute top-3 left-3 size-4 text-subtle-foreground"
+    />
+    <input
+      type="search"
+      aria-label="Search Items"
+      placeholder="Search Items…"
+      value={value}
+      // oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog opens to find an Item
+      autoFocus
+      className="h-10 w-full rounded-sm border border-border-strong bg-background pr-9 pl-[38px] text-body-sm text-foreground outline-none placeholder:text-subtle-foreground focus-visible:focus-ring [&::-webkit-search-cancel-button]:hidden"
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+    />
+    {value !== "" && (
+      <button
+        type="button"
+        aria-label="Clear search"
+        className="absolute top-2.5 right-2.5 grid size-5 place-items-center rounded-xs text-subtle-foreground hover:text-foreground focus-visible:focus-ring"
+        onClick={() => {
+          onChange("");
+        }}
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </button>
+    )}
+  </div>
+);
+
+const TypeFilterMenu = ({
+  value,
+  onChange,
+}: {
+  value: TypeFilter;
+  onChange: (value: TypeFilter) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="font-medium"
+          aria-label={`Item type: ${value}`}
+        />
+      }
+    >
+      <span className="font-normal text-muted-foreground">Type:</span>
+      {value}
+      <ChevronDown aria-hidden="true" className="text-subtle-foreground" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-44">
+      <DropdownMenuRadioGroup
+        value={value}
+        onValueChange={(next: TypeFilter) => {
+          onChange(next);
+        }}
+      >
+        {(["All", ...itemTypes] as const).map((entry) => (
+          <DropdownMenuRadioItem key={entry} value={entry}>
+            {entry}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
+const TypeControl = ({
+  id,
+  type,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  type: RelationshipType;
+  disabled: boolean;
+  onChange: (type: RelationshipType) => void;
+}) => (
+  <div className="flex flex-col gap-2.5">
+    <span
+      id={id}
+      className="text-body-sm/[18px] font-semibold text-muted-foreground"
+    >
+      Relationship type
+    </span>
+    <SegmentedControl
+      aria-labelledby={id}
+      value={type}
+      disabled={disabled}
+      onValueChange={(value: string | null) => {
+        const next = relationshipTypes.find((entry) => entry === value);
+        if (next !== undefined) {
+          onChange(next);
+        }
+      }}
+      className="flex w-full rounded-sm border-border bg-card p-0.5"
+    >
+      {relationshipTypes.map((entry) => (
+        <SegmentedControlItem
+          key={entry}
+          value={entry}
+          className="flex-1 px-2.5 text-body-sm font-normal"
+        >
+          {entry}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  </div>
+);
+
+const FooterStatus = ({ error }: { error: Error | null }) => {
+  if (error === null) {
+    return (
+      <p className="text-body-sm text-muted-foreground">
+        Both Items remain unchanged.
+      </p>
+    );
+  }
+  return (
+    <p role="alert" className="text-body-sm text-foreground">
+      {error instanceof ORPCError && error.code === "NOT_FOUND"
+        ? error.message
+        : "Unable to add Relationship. Try again."}
+    </p>
+  );
+};
+
+const TargetCard = ({ target }: { target: RelationshipTarget }) => (
+  <ItemCard
+    title={target.title}
+    itemType={target.itemType}
+    path={target.memberships[0]?.path}
+    preview={targetPreview(target)}
+    aside={
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Open ${target.title}`}
+        className="size-[22px] text-muted-foreground"
+        render={
+          <Link
+            to="/items/$itemId"
+            params={{ itemId: target.id }}
+            target="_blank"
+          />
+        }
+      >
+        <ArrowUpRight aria-hidden="true" className="size-3.5" />
+      </Button>
+    }
+  />
+);
+
+const defaultTrigger = {
+  variant: "outline" as "outline" | "ghost",
+  className: "w-full",
+  icon: <Plus aria-hidden="true" />,
+  label: "Add Relationship",
+};
+
+const matchesTarget = (
+  entry: RelationshipTarget,
+  term: string,
+  typeFilter: TypeFilter
+) =>
+  (typeFilter === "All" || entry.itemType === typeFilter) &&
+  (term === "" ||
+    [
+      entry.title,
+      entry.itemType ?? "",
+      ...entry.memberships.map(({ path }) => path),
+    ].some((text) => text.toLowerCase().includes(term)));
+
+const matchCount = (count: number, loading: boolean) =>
+  loading
+    ? "Loading Items…"
+    : `${count} match${count === 1 ? "" : "es"} · All Spaces`;
+
+const DialogHeading = ({
+  detail,
+  closeDisabled,
+}: {
+  detail: ItemDetail;
+  closeDisabled: boolean;
+}) => (
+  <div className="flex h-16 shrink-0 items-center gap-3 border-b border-divider pr-3.5 pl-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <DialogTitle className="text-title/[22px] font-semibold tracking-title">
+        Add Relationship
+      </DialogTitle>
+      <DialogDescription className="truncate text-body-sm/[18px] text-subtle-foreground">
+        From{" "}
+        <span className="font-medium text-muted-foreground">
+          {detail.title}
+        </span>
+        {detail.itemType !== null && ` · ${detail.itemType}`}
+      </DialogDescription>
+    </div>
+    <DialogClose
+      render={
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Close"
+          className="text-muted-foreground"
+          disabled={closeDisabled}
+        />
+      }
+    >
+      <X aria-hidden="true" className="size-4" />
+    </DialogClose>
+  </div>
+);
+
+const TargetList = ({
+  entries,
+  loaded,
+  value,
+  disabled,
+  linked,
+  onChange,
+}: {
+  entries: RelationshipTarget[];
+  loaded: boolean;
+  value: string;
+  disabled: boolean;
+  linked: Map<string, string>;
+  onChange: (value: string) => void;
+}) => {
+  const labels = targetLabels(entries);
+  if (entries.length === 0) {
+    return loaded ? (
+      <p className="px-2 py-3 text-body-sm text-muted-foreground">
+        No matching Items.
+      </p>
+    ) : null;
+  }
+  return (
+    <Listbox
+      aria-label="Items"
+      value={value === "" ? null : value}
+      disabled={disabled}
+      onValueChange={(next: string | null) => {
+        onChange(next ?? "");
+      }}
+      className="flex flex-col gap-1 outline-none"
+    >
+      {entries.map((entry) => (
+        <ResultRow
+          key={entry.id}
+          target={entry}
+          label={labels.get(entry.id) ?? entry.title}
+          linked={linked.get(entry.id)}
+        />
+      ))}
+    </Listbox>
+  );
+};
+
+// Paper 06.2: find the other Item, choose the type, and see both Items with
+// the direction between them before linking.
 export const AddRelationshipDialog = ({
-  itemId,
+  detail,
   refreshing,
   trigger,
 }: {
-  // The trigger's look where it sits (Item page "Link Item").
+  // The trigger's look where it sits (Inspector, Related Items).
   trigger?: {
     label: string;
     variant?: "outline" | "ghost";
     className?: string;
     icon?: ReactNode;
   };
-  itemId: string;
+  detail: ItemDetail;
   refreshing: boolean;
 }) => {
-  const id = useId();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("All");
   const client = useQueryClient();
   const targets = useQuery({
     ...rpcQuery.items.relationshipTargets.queryOptions({
-      input: { sourceItemId: itemId },
+      input: { sourceItemId: detail.id },
     }),
     enabled: open,
   });
@@ -105,27 +628,74 @@ export const AddRelationshipDialog = ({
       },
     })
   );
-  const defaults: RelationshipInput = {
-    sourceItemId: itemId,
+  // Paper 06.2 reads left to right: the chosen Item points at This Item.
+  const defaults: RelationshipInput & { chosenIsSource: boolean } = {
+    sourceItemId: detail.id,
     targetItemId: "",
     type: "related to",
+    chosenIsSource: true,
   };
   const form = useForm({
     defaultValues: defaults,
-    validators: { onSubmit: relationshipInput },
     onSubmit: async ({ value, formApi }) => {
-      await mutation.mutateAsync(value);
+      const input = relationshipInput.parse(
+        value.chosenIsSource && !symmetric.has(value.type)
+          ? {
+              sourceItemId: value.targetItemId,
+              targetItemId: detail.id,
+              type: value.type,
+            }
+          : {
+              sourceItemId: detail.id,
+              targetItemId: value.targetItemId,
+              type: value.type,
+            }
+      );
+      await mutation.mutateAsync(input);
       formApi.reset();
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
-  const targetId = useSelector(
+  const { targetItemId, type, chosenIsSource } = useSelector(
     form.store,
-    (state) => state.values.targetItemId
+    (state) => state.values
   );
-  const entries = targetOptions(targets.data ?? []);
+  const term = search.trim().toLowerCase();
+  // Title matches lead; Items found only by type or path follow.
+  const entries = (targets.data ?? [])
+    .filter((entry) => matchesTarget(entry, term, typeFilter))
+    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
+    .sort(
+      (a, b) =>
+        Number(!a.title.toLowerCase().includes(term)) -
+        Number(!b.title.toLowerCase().includes(term))
+    );
+  const selected = targets.data?.find((entry) => entry.id === targetItemId);
+  const linked = new Map(
+    detail.relationships.map((relationship) => [
+      relationship.otherItem.id,
+      relationshipLabel(detail.id, relationship),
+    ])
+  );
   const disabled = isSubmitting || targets.isFetching || targets.isError;
-  const canSubmit = !disabled && entries.some((entry) => entry.id === targetId);
+  const canSubmit = !disabled && selected !== undefined;
+  const thisCard = (
+    <ItemCard
+      title={detail.title}
+      itemType={detail.itemType}
+      path={detail.memberships[0]?.path}
+      preview={detailCardPreview(detail)}
+      aside={
+        <span className="flex h-[22px] items-center rounded-full border border-border-badge px-2 text-caption font-medium text-subtle-foreground">
+          This Item
+        </span>
+      }
+    />
+  );
+  const otherCard =
+    selected === undefined ? <EmptyCard /> : <TargetCard target={selected} />;
+  const chosenFirst = chosenIsSource || symmetric.has(type);
+  const look = { ...defaultTrigger, ...trigger };
 
   return (
     <Dialog
@@ -138,6 +708,8 @@ export const AddRelationshipDialog = ({
         if (next) {
           form.reset();
           mutation.reset();
+          setSearch("");
+          setTypeFilter("All");
         }
         setOpen(next);
       }}
@@ -145,25 +717,22 @@ export const AddRelationshipDialog = ({
       <DialogTrigger
         render={
           <Button
-            variant={trigger?.variant ?? "outline"}
-            className={trigger?.className ?? "w-full"}
+            variant={look.variant}
+            className={look.className}
             disabled={!hydrated || refreshing}
           />
         }
       >
-        {trigger?.icon ?? <Plus aria-hidden="true" />}
-        {trigger?.label ?? "Add Relationship"}
+        {look.icon}
+        {look.label}
       </DialogTrigger>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Add Relationship</DialogTitle>
-          <DialogDescription>
-            Link this Item to another Item without changing the Content of
-            either Item.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[calc(100dvh-2rem)] w-[min(1200px,calc(100%-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:max-w-none"
+      >
+        <DialogHeading detail={detail} closeDisabled={isSubmitting} />
         <form
-          className="space-y-4"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
             if (canSubmit) {
@@ -173,109 +742,89 @@ export const AddRelationshipDialog = ({
             }
           }}
         >
-          {targets.isFetching && <output>Loading Items…</output>}
-          {targets.isError && (
-            <RetryAlert
-              message="Unable to load Items."
-              pending={targets.isFetching}
-              onRetry={() => {
-                void targets.refetch();
-              }}
-            />
-          )}
-          <form.Field name="targetItemId">
-            {(field) => (
-              <div className="space-y-2">
-                <Label htmlFor={`${id}-target`}>Target Item</Label>
-                <Combobox<TargetOption>
-                  items={entries}
-                  value={
-                    entries.find((entry) => entry.id === field.state.value) ??
-                    null
-                  }
-                  itemToStringLabel={(entry) => entry.label}
-                  itemToStringValue={(entry) => entry.id}
-                  isItemEqualToValue={(entry, selected) =>
-                    entry.id === selected.id
-                  }
-                  onValueChange={(entry) => {
-                    field.handleChange(entry?.id ?? "");
+          <div className="flex h-[514px] max-h-[calc(100dvh-11.5rem)] min-h-0">
+            <div className="flex w-[400px] shrink-0 flex-col gap-3 border-r border-divider pt-5 pr-4 pb-4 pl-5">
+              <SearchBox value={search} onChange={setSearch} />
+              <div className="flex shrink-0 items-center justify-between pl-2">
+                <output className="text-caption tracking-caption text-subtle-foreground">
+                  {matchCount(
+                    entries.length,
+                    targets.isFetching && targets.data === undefined
+                  )}
+                </output>
+                <TypeFilterMenu value={typeFilter} onChange={setTypeFilter} />
+              </div>
+              {targets.isError && (
+                <RetryAlert
+                  message="Unable to load Items."
+                  pending={targets.isFetching}
+                  onRetry={() => {
+                    void targets.refetch();
+                  }}
+                />
+              )}
+              <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
+                <TargetList
+                  entries={entries}
+                  loaded={targets.data !== undefined}
+                  value={targetItemId}
+                  disabled={disabled}
+                  linked={linked}
+                  onChange={(value) => {
+                    form.setFieldValue("targetItemId", value);
                     mutation.reset();
                   }}
-                  disabled={disabled}
-                >
-                  <ComboboxInput
-                    id={`${id}-target`}
-                    placeholder="Search Items…"
-                    disabled={disabled}
-                    showClear
-                  />
-                  <ComboboxContent>
-                    <ComboboxEmpty>No matching Items.</ComboboxEmpty>
-                    <ComboboxList>
-                      {(entry: TargetOption) => (
-                        <ComboboxItem
-                          key={entry.id}
-                          value={entry}
-                          className="wrap-anywhere"
-                        >
-                          {entry.label}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
+                />
               </div>
-            )}
-          </form.Field>
-          <form.Field name="type">
-            {(field) => (
-              <div className="space-y-2">
-                <Label htmlFor={`${id}-type`}>Relationship type</Label>
-                <NativeSelect
-                  id={`${id}-type`}
-                  className="w-full"
-                  value={field.state.value}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-5 px-6 py-5">
+              <TypeControl
+                id={`${detail.id}-relationship-type`}
+                type={type}
+                disabled={isSubmitting}
+                onChange={(next) => {
+                  form.setFieldValue("type", next);
+                  mutation.reset();
+                }}
+              />
+              <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
+                {chosenFirst ? otherCard : thisCard}
+                <Connector
+                  type={type}
                   disabled={isSubmitting}
-                  onChange={(event) => {
-                    const type = relationshipTypes.find(
-                      (entry) => entry === event.target.value
-                    );
-                    if (type !== undefined) {
-                      field.handleChange(type);
-                      mutation.reset();
-                    }
+                  onSwap={() => {
+                    form.setFieldValue("chosenIsSource", !chosenIsSource);
                   }}
-                >
-                  {relationshipTypes.map((type) => (
-                    <NativeSelectOption key={type} value={type}>
-                      {type}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                />
+                {chosenFirst ? thisCard : otherCard}
               </div>
-            )}
-          </form.Field>
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-foreground">
-              {mutation.error instanceof ORPCError &&
-              mutation.error.code === "NOT_FOUND"
-                ? mutation.error.message
-                : "Unable to add Relationship. Try again."}
-            </p>
-          )}
-          <DialogFooter>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-4 border-t border-divider py-4 pr-5 pl-6">
+            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <FooterStatus error={mutation.error} />
+            </div>
             <DialogClose
               render={
-                <Button variant="outline" size="lg" disabled={isSubmitting} />
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="font-semibold"
+                  disabled={isSubmitting}
+                />
               }
             >
               Cancel
             </DialogClose>
-            <Button type="submit" size="lg" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              size="lg"
+              className="px-5 font-bold"
+              disabled={!canSubmit}
+            >
               {isSubmitting ? "Adding…" : "Add Relationship"}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

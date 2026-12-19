@@ -139,7 +139,7 @@ const CollectionStepper = ({
       <span className="ml-2">{step("previous")}</span>
       <span
         aria-live="polite"
-        className="text-label whitespace-nowrap text-muted-foreground tabular-nums"
+        className="font-mono text-label whitespace-nowrap text-muted-foreground tabular-nums"
       >
         {sequence.position} of {sequence.total}
       </span>
@@ -194,7 +194,9 @@ export const ItemHeaderPath = ({
         className="hidden min-w-0 items-center gap-2 md:flex"
       >
         {collection?.path === undefined ? (
-          <span className="text-label text-subtle-foreground">{fallback}</span>
+          <span className="font-mono text-label text-subtle-foreground">
+            {fallback}
+          </span>
         ) : (
           <>
             <SpaceSwatch path={collection.path} />

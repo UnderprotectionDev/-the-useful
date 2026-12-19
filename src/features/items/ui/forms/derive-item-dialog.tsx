@@ -19,7 +19,7 @@ export const DeriveItemDialog = ({
   source,
   refreshing,
 }: {
-  source: Pick<ItemDetail, "id" | "title">;
+  source: ItemDetail;
   refreshing: boolean;
 }) => {
   const hydrated = useHydrated();

@@ -281,3 +281,20 @@ body:has(
     outline-offset: 2px;
   }
 }
+
+/* Derive Item (Paper 06.3): a quote reads as an italic line with its source
+   below, not a ruled block. */
+.derive-editor .content-editor blockquote {
+  border-left: 0;
+  padding-left: 0;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+.derive-editor .content-editor blockquote > p + p {
+  font-style: normal;
+  font-size: var(--text-body-sm);
+  line-height: var(--text-body-sm--line-height);
+}
+.derive-editor .content-editor blockquote a {
+  color: inherit;
+}

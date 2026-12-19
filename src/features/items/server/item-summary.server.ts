@@ -47,12 +47,6 @@ export const listItemSummaries = async (
   return entries.map(serializeSummary);
 };
 
-export const listActiveItemSummaries = async (
-  db: Pick<DatabaseTransaction, "select">,
-  ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL
-) => await listItemSummaries(db, ownerId, "active", scope);
-
 // Only the selected page's lightweight fields and one private image reference
 // are returned. The Item owner retains responsibility for Active discovery.
 // Correlated with the outer Item row.
@@ -74,6 +68,27 @@ export const itemPreviewAssetId = (
     )
     .orderBy(asset.id)
     .limit(1)})`;
+
+// Active Items with their first image, for pickers that show a thumbnail.
+export const listActiveItemSummaries = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  scope: (itemId: SQLWrapper) => SQL
+) => {
+  const entries = await db
+    .select({
+      id: item.id,
+      title: item.title,
+      itemType: item.itemType,
+      description: item.description,
+      createdAt: item.createdAt,
+      previewAssetId: itemPreviewAssetId(db, ownerId),
+    })
+    .from(item)
+    .where(discoveryScope(ownerId, "active", scope))
+    .orderBy(...discoveryOrder);
+  return entries.map(serializeSummary);
+};
 
 export const browseActiveItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,

@@ -28,7 +28,8 @@ export const SpaceSwatch = ({
 );
 
 // "Design / Patterns / Pricing": the whole path in Space colour, or only the
-// Space name when `spaceOnly` (Inspector membership rows).
+// Space name when `spaceOnly` (Inspector membership rows). Paths are set in
+// the monospaced cut, like every location in Paper.
 export const ItemPath = ({
   path,
   spaceOnly = false,
@@ -40,7 +41,7 @@ export const ItemPath = ({
 }) => {
   const space = spaceName(path);
   return (
-    <span style={spaceInk(path)} className={cn("min-w-0", className)}>
+    <span style={spaceInk(path)} className={cn("min-w-0 font-mono", className)}>
       {spaceOnly ? (
         <>
           <span className="text-(--space-ink)">{space}</span>

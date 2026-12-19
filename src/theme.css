@@ -34,6 +34,7 @@
   --color-border-badge: var(--border-badge);
   --color-input: var(--input);
   --color-border-strong: var(--border-strong);
+  --color-selected-ring: var(--selected-ring);
   --color-ring: var(--ring);
   --color-focus-ring: var(--focus-ring);
   --color-scrim: var(--scrim);
@@ -246,6 +247,8 @@
   --border-badge: #646464;
   --input: #858585;
   --border-strong: var(--input);
+  /* Outline of a selected result row or card (DS neutral-300). */
+  --selected-ring: #a5a5a5;
   /* Selection ring (selected cards) and hover lift on control edges.
      Never keyboard focus: that is --focus-ring. */
   --ring: #a5a5a5;

@@ -9,7 +9,12 @@ import type { QueryKey } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { XIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type {
+  ClipboardEvent,
+  ComponentProps,
+  ReactNode,
+  RefObject,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +39,10 @@ import {
   CaptureDestination,
   MiniTile,
 } from "@/features/items/ui/components/capture-destination";
-import { CaptureDetails } from "@/features/items/ui/components/capture-details";
+import {
+  CaptureDetails,
+  InlineItemTypeSelect,
+} from "@/features/items/ui/components/capture-details";
 import {
   CaptureGrowLine,
   CaptureKindBar,
@@ -46,6 +54,12 @@ import {
 } from "@/features/items/ui/components/capture-file-import";
 import { CaptureFooter } from "@/features/items/ui/components/capture-footer";
 import { CaptureSourceAndNotes } from "@/features/items/ui/components/capture-source-fields";
+import {
+  DeriveAside,
+  DeriveHeader,
+  DeriveInsertRow,
+  DeriveSource,
+} from "@/features/items/ui/components/derive-workspace";
 import {
   DuplicateAlreadyIn,
   DuplicateDecision,
@@ -79,6 +93,7 @@ import type {
   FileImportSource,
 } from "@/features/items/ui/forms/file-import";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
 const SharedEditor = lazy(
@@ -208,6 +223,7 @@ const captureLayout = ({
   decision,
   title,
   grow,
+  insertRow,
 }: {
   quick: boolean;
   summary: CaptureSummary;
@@ -215,7 +231,25 @@ const captureLayout = ({
   decision: ReactNode;
   title: ReactNode;
   grow: ReactNode;
+  // Derive Item: Paper 06.3's plain document with an insert row.
+  insertRow?: ReactNode;
 }): CaptureLayout => {
+  if (insertRow !== undefined) {
+    return {
+      toolbar: false,
+      before: (
+        <>
+          {decision}
+          {title}
+          {insertRow}
+        </>
+      ),
+      bodyClassName:
+        "derive-editor flex flex-col gap-4 px-5 pt-8 pb-7 sm:px-10 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
+      placeholder: "Type / for a block, or drop files here",
+      pasteNote: false,
+    };
+  }
   if (!quick) {
     return {
       toolbar: !duplicate,
@@ -267,15 +301,6 @@ const EditorFallback = () => (
   </div>
 );
 
-const DerivedFrom = ({ title }: { title: string }) => (
-  <section aria-label="Source Item" className="flex flex-col gap-1.5">
-    <h3 className="text-caption text-subtle-foreground">Derived from</h3>
-    <p className="text-sm font-semibold wrap-anywhere text-foreground">
-      {title}
-    </p>
-  </section>
-);
-
 type DuplicateMatch = NonNullable<
   ComponentProps<typeof DuplicateAlreadyIn>["match"]
 >;
@@ -283,7 +308,6 @@ type DuplicateMatch = NonNullable<
 // Where it goes, Optional properties, then Source and Notes.
 const CaptureAside = ({
   collections,
-  derivedFrom,
   match,
   values,
   summary,
@@ -295,7 +319,6 @@ const CaptureAside = ({
   onNotesChange,
 }: {
   collections: CollectionSummary[];
-  derivedFrom?: Pick<ItemDetail, "id" | "title">;
   match?: DuplicateMatch;
   values: CaptureDraft;
   summary: CaptureSummary;
@@ -307,7 +330,6 @@ const CaptureAside = ({
   onNotesChange: (next: string) => void;
 }) => (
   <aside className="flex w-full shrink-0 flex-col gap-6 border-t border-divider px-5 pt-6 pb-7 sm:px-6 lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
-    {derivedFrom && <DerivedFrom title={derivedFrom.title} />}
     {match ? (
       <DuplicateAlreadyIn
         match={match}
@@ -453,6 +475,98 @@ const ImportBody = ({
   );
 };
 
+type DetailsChange = ComponentProps<typeof CaptureDetails>["onChange"];
+
+const applyDetails = (
+  form: ReturnType<typeof useCaptureForm>,
+  next: Parameters<DetailsChange>[0]
+) => {
+  if ("itemType" in next) {
+    form.setFieldValue("itemType", next.itemType);
+  }
+  if ("stance" in next) {
+    form.setFieldValue("stance", next.stance);
+  }
+  if (next.tags !== undefined) {
+    form.setFieldValue("tags", next.tags);
+  }
+};
+
+// Derive Item names its source in the header; Capture shows the draft status.
+const ModeHeader = ({
+  derivedFrom,
+  title,
+  status,
+  disabled,
+  onClose,
+}: ComponentProps<typeof CaptureHeader> & { derivedFrom?: ItemDetail }) =>
+  derivedFrom ? (
+    <DeriveHeader source={derivedFrom} disabled={disabled} onClose={onClose} />
+  ) : (
+    <CaptureHeader
+      title={title}
+      status={status}
+      disabled={disabled}
+      onClose={onClose}
+    />
+  );
+
+// Derive Item keeps the source's Destination first and folds the rest under
+// More properties; Capture shows its usual aside.
+const ModeAside = ({
+  derivedFrom,
+  ...props
+}: ComponentProps<typeof CaptureAside> & { derivedFrom?: ItemDetail }) => {
+  const {
+    collections,
+    values,
+    summary,
+    disabled,
+    onCollectionsChange,
+    onDetailsChange,
+    onSourcesChange,
+    onNotesChange,
+  } = props;
+  if (derivedFrom === undefined) {
+    return <CaptureAside {...props} />;
+  }
+  return (
+    <DeriveAside
+      collections={collections}
+      source={derivedFrom}
+      value={values}
+      disabled={disabled}
+      onCollectionsChange={onCollectionsChange}
+    >
+      <CaptureDetails
+        value={values}
+        disabled={disabled}
+        itemType={false}
+        onChange={onDetailsChange}
+      />
+      <CaptureSourceAndNotes
+        sources={values.sources}
+        notes={values.notes ?? ""}
+        summary={summary}
+        disabled={disabled}
+        onSourcesChange={onSourcesChange}
+        onNotesChange={onNotesChange}
+      />
+    </DeriveAside>
+  );
+};
+
+// Files pasted anywhere in the dialog go to the editor.
+const pasteFiles = (
+  event: ClipboardEvent<HTMLFormElement>,
+  editor: SharedEditorHandle | null
+) => {
+  if (!event.defaultPrevented && event.clipboardData.files.length > 0) {
+    event.preventDefault();
+    editor?.pasteFiles([...event.clipboardData.files]);
+  }
+};
+
 const useCaptureMutation = () => {
   const client = useQueryClient();
   return useMutation(
@@ -474,6 +588,42 @@ const useCaptureMutation = () => {
   );
 };
 
+// The duplicate decision a CONFLICT carries, if the last save hit one.
+const duplicateConflict = (
+  error: ReturnType<typeof useCaptureMutation>["error"]
+) => (isDefinedError(error) && error.code === "CONFLICT" ? error.data : null);
+
+// Derive Item's insert row: Block, Code, Image, File and the Item type.
+const DeriveDocumentRow = ({
+  editor,
+  disabled,
+  editorReady,
+  itemType,
+  onItemTypeChange,
+}: {
+  editor: RefObject<SharedEditorHandle | null>;
+  disabled: boolean;
+  editorReady: boolean;
+  itemType: CaptureDraft["itemType"];
+  onItemTypeChange: (itemType: CaptureDraft["itemType"]) => void;
+}) => (
+  <DeriveInsertRow
+    disabled={disabled || !editorReady}
+    onAppend={(type) => {
+      editor.current?.append(type);
+    }}
+    onChooseFiles={() => {
+      editor.current?.chooseFiles();
+    }}
+  >
+    <InlineItemTypeSelect
+      value={itemType}
+      disabled={disabled}
+      onChange={onItemTypeChange}
+    />
+  </DeriveInsertRow>
+);
+
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
@@ -482,7 +632,8 @@ export const QuickCaptureForm = ({
   onSaved,
 }: {
   defaults: CaptureDefaults;
-  derivedFrom?: Pick<ItemDetail, "id" | "title">;
+  // Derive Item (Paper 06.3): the source beside the editor.
+  derivedFrom?: ItemDetail;
   fileImport?: { source?: FileImportSource };
   onClose: () => void;
   onSaved: (item: SavedItem) => void;
@@ -513,10 +664,7 @@ export const QuickCaptureForm = ({
   }, [editorReady, prefilled]);
   const id = useId();
   const mutation = useCaptureMutation();
-  const duplicate =
-    isDefinedError(mutation.error) && mutation.error.code === "CONFLICT"
-      ? mutation.error.data
-      : null;
+  const duplicate = duplicateConflict(mutation.error);
   const form = useCaptureForm(
     defaults.metadata,
     async (input) =>
@@ -575,6 +723,7 @@ export const QuickCaptureForm = ({
             value: values.title,
           })}
           muted={state.duplicate}
+          bare={derivedFrom !== undefined}
           disabled={disabled || !ready}
           onChange={field.handleChange}
         />
@@ -607,11 +756,34 @@ export const QuickCaptureForm = ({
         }}
       />
     ),
+    insertRow: derivedFrom && (
+      <DeriveDocumentRow
+        editor={editorRef}
+        disabled={disabled}
+        editorReady={editorReady}
+        itemType={values.itemType}
+        onItemTypeChange={(itemType) => {
+          applyDetails(form, { itemType });
+        }}
+      />
+    ),
   });
   const ghost = draftGhost(state, values, () =>
     firstImageFile(doc, defaults.content.files)
   );
   const [firstMatch] = duplicate?.matches ?? [];
+  const onCollectionsChange = (next: string[]) => {
+    form.setFieldValue("collectionIds", next);
+  };
+  const onDetailsChange: DetailsChange = (next) => {
+    applyDetails(form, next);
+  };
+  const onSourcesChange = (next: CaptureDraft["sources"]) => {
+    form.setFieldValue("sources", next);
+  };
+  const onNotesChange = (next: string) => {
+    form.setFieldValue("notes", next);
+  };
   return (
     <Dialog
       open
@@ -622,11 +794,18 @@ export const QuickCaptureForm = ({
       }}
     >
       <DialogContent
-        className="flex h-[calc(100dvh-2rem)] w-[min(1120px,calc(100%-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-xl border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+        className={cn(
+          "flex h-[calc(100dvh-2rem)] max-w-none",
+          derivedFrom
+            ? "w-[min(1320px,calc(100%-2rem))]"
+            : "w-[min(1120px,calc(100%-2rem))]",
+          "flex-col gap-0 overflow-hidden rounded-xl border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+        )}
         initialFocus={prefilled ? saveRef : undefined}
         showCloseButton={false}
       >
-        <CaptureHeader
+        <ModeHeader
+          derivedFrom={derivedFrom}
           title={mode.title}
           status={draftStatus(state, error !== undefined)}
           disabled={isSubmitting}
@@ -635,13 +814,7 @@ export const QuickCaptureForm = ({
         <form
           className="flex min-h-0 flex-1 flex-col"
           onPaste={(event) => {
-            if (
-              !event.defaultPrevented &&
-              event.clipboardData.files.length > 0
-            ) {
-              event.preventDefault();
-              editorRef.current?.pasteFiles([...event.clipboardData.files]);
-            }
+            pasteFiles(event, editorRef.current);
           }}
           noValidate
           onSubmit={(event) => {
@@ -654,6 +827,21 @@ export const QuickCaptureForm = ({
           }}
         >
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+            {derivedFrom && (
+              <DeriveSource
+                source={derivedFrom}
+                onQuote={(quote) => {
+                  setGrown(true);
+                  editorRef.current?.quote(quote, {
+                    title: derivedFrom.title,
+                    href: new URL(
+                      `/items/${derivedFrom.id}`,
+                      window.location.origin
+                    ).href,
+                  });
+                }}
+              />
+            )}
             <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
               {importing ? (
                 <ImportBody
@@ -683,34 +871,18 @@ export const QuickCaptureForm = ({
                 </Suspense>
               )}
             </div>
-            <CaptureAside
-              collections={collections}
+            <ModeAside
               derivedFrom={derivedFrom}
+              collections={collections}
               match={firstMatch}
               values={values}
               summary={summary}
               disabled={disabled}
               ghost={ghost}
-              onCollectionsChange={(next) => {
-                form.setFieldValue("collectionIds", next);
-              }}
-              onDetailsChange={(next) => {
-                if ("itemType" in next) {
-                  form.setFieldValue("itemType", next.itemType);
-                }
-                if ("stance" in next) {
-                  form.setFieldValue("stance", next.stance);
-                }
-                if (next.tags !== undefined) {
-                  form.setFieldValue("tags", next.tags);
-                }
-              }}
-              onSourcesChange={(next) => {
-                form.setFieldValue("sources", next);
-              }}
-              onNotesChange={(next) => {
-                form.setFieldValue("notes", next);
-              }}
+              onCollectionsChange={onCollectionsChange}
+              onDetailsChange={onDetailsChange}
+              onSourcesChange={onSourcesChange}
+              onNotesChange={onNotesChange}
             />
           </div>
           <CaptureFooter

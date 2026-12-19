@@ -48,6 +48,8 @@ export interface SharedEditorHandle {
   // Capture's grow line: add an empty block at the end, or choose files.
   append: (type: "paragraph" | "codeBlock") => void;
   chooseFiles: () => void;
+  // Derive's "Quote in new Item": a quote of the source, then its title.
+  quote: (text: string, attribution: { title: string; href: string }) => void;
 }
 
 // Capture lays the editor out as its document zone; Detail keeps the panel.
@@ -60,6 +62,8 @@ export interface CaptureLayout {
   // Dock the toolbar inside the body after `before`, sticky while scrolling
   // (Item page edit mode); otherwise it sits above the body.
   toolbarInBody?: boolean;
+  // Derive Item (Paper 06.3) shows no paste note under its document.
+  pasteNote?: boolean;
 }
 
 const Highlight = Extension.create({
@@ -378,6 +382,43 @@ const SharedEditor = ({
       appendChosen.current = true;
       dropzone.open();
     },
+    quote: (text, attribution) => {
+      if (editor?.isEditable !== true) {
+        return;
+      }
+      // An empty draft's lone paragraph gives way to the quote.
+      const end = editor.state.doc.content.size;
+      const at = editor.isEmpty ? { from: 0, to: end } : end;
+      editor
+        .chain()
+        .insertContentAt(at, [
+          {
+            type: "blockquote",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: `“${text}”` }],
+              },
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "— " },
+                  {
+                    type: "text",
+                    text: attribution.title,
+                    marks: [
+                      { type: "link", attrs: { href: attribution.href } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          { type: "paragraph" },
+        ])
+        .focus("end")
+        .run();
+    },
   }));
   const toolbar = editor && (layout === undefined || layout.toolbar) && (
     <EditorToolbar
@@ -432,7 +473,9 @@ const SharedEditor = ({
           </div>
           {errorMessage}
           {layout.after}
-          <p className="text-xs text-subtle-foreground">{pasteNote}</p>
+          {layout.pasteNote !== false && (
+            <p className="text-xs text-subtle-foreground">{pasteNote}</p>
+          )}
         </div>
       </fieldset>
     );

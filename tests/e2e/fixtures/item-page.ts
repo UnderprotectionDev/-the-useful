@@ -52,21 +52,48 @@ export const startMoveToTrash = async (page: Page) => {
   return page.getByRole("alertdialog", { name: "Move to Trash" });
 };
 
-// Opens (or keeps) the Organize tab's Manage Collections dialog; returns its
-// Membership panel.
-export const manageMemberships = async (page: Page) => {
-  const dialog = page.getByRole("dialog", { name: "Collections" });
-  if ((await dialog.count()) === 0) {
-    await openInspectorTab(page, "Organize");
-    await inspector(page)
-      .getByRole("button", { name: "Manage", exact: true })
-      .click();
-  }
-  await expect(dialog).toBeVisible();
-  return dialog.getByRole("region", { name: "Membership", exact: true });
+// The Organize tab's Membership panel: Collection paths with Remove, and
+// Add to Collection.
+export const openMemberships = async (page: Page) => {
+  await openInspectorTab(page, "Organize");
+  const panel = inspector(page).getByRole("region", {
+    name: "Membership",
+    exact: true,
+  });
+  await expect(panel).toBeVisible();
+  return panel;
 };
 
-// The Organize tab's Relationships list, with Link Item and Derive Item.
+// Opens Add to Collection and finds the Collection by its own name; returns
+// its row in the Collection tree.
+export const findMembershipTarget = async (page: Page, path: string) => {
+  const panel = await openMemberships(page);
+  await panel.getByRole("button", { name: "Add to Collection" }).click();
+  const name = path.split(" / ").at(-1) ?? path;
+  await page
+    .getByRole("searchbox", { name: "Search Collections", exact: true })
+    .fill(name);
+  return page
+    .getByRole("tree", { name: "Collections", exact: true })
+    .getByRole("treeitem", { name, exact: true });
+};
+
+// Adds a Membership from the Add to Collection popover, then closes it.
+export const addMembership = async (page: Page, path: string) => {
+  const row = await findMembershipTarget(page, path);
+  const name = path.split(" / ").at(-1) ?? path;
+  await row.getByText(name, { exact: true }).first().click();
+  const panel = await openMemberships(page);
+  await expect(
+    panel.getByRole("link", { name: path, exact: true })
+  ).toBeVisible();
+  await expect(row).toHaveAccessibleDescription("Added");
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+};
+
+// The Organize tab's Relationships list, with Add Relationship and Derive
+// Item.
 export const openRelationships = async (page: Page) => {
   await openInspectorTab(page, "Organize");
   return inspector(page).getByRole("region", {
