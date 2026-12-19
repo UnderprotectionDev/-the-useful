@@ -9,7 +9,10 @@ import { agentReadProcedure } from "@/server/access/agent-procedure.server";
 
 import { searchLibrary } from "./search.server";
 
-const agentSearchResult = searchResult.extend({
+const agentSearchResult = searchResult.pick({ hasNext: true }).extend({
+  collections: searchResult.shape.collections.element
+    .pick({ collectionId: true, path: true, name: true, description: true })
+    .array(),
   items: searchResult.shape.items.element
     .pick({
       id: true,

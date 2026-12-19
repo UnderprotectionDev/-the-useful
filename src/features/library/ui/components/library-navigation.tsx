@@ -22,7 +22,6 @@ import type { ReactNode, RefObject } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -226,6 +225,7 @@ export const LibraryTabs = ({
   });
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && pathname !== "/items/new";
+  const searchPage = pathname === "/search";
   const lifecycleSurface = trash || item || pathname === "/all-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
@@ -252,25 +252,22 @@ export const LibraryTabs = ({
             alt=""
             className="size-9 shrink-0 object-contain"
           />
-          <DialogTrigger
-            nativeButton={false}
-            render={
-              <Link
-                to="."
-                search={(previous) => ({ ...previous, searchModal: {} })}
-                resetScroll={false}
-                className={cn(
-                  linkClass,
-                  "mt-4",
-                  !lifecycleSurface && "border border-divider bg-card"
-                )}
-                aria-label="Search"
-                title="Search"
-              />
-            }
+          <Link
+            to="/search"
+            search={searchPage ? true : { returnCollectionId: collectionId }}
+            activeOptions={{ exact: true, includeSearch: false }}
+            className={cn(
+              linkClass,
+              "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground",
+              !lifecycleSurface &&
+                !searchPage &&
+                "border border-divider bg-card"
+            )}
+            aria-label="Search"
+            title="Search"
           >
             <Search aria-hidden="true" className="size-4" />
-          </DialogTrigger>
+          </Link>
           <Link
             className={cn(linkClass, item && "bg-selection text-foreground")}
             to="/"
@@ -369,20 +366,10 @@ export const LibraryTabs = ({
             <Layers aria-hidden="true" className="size-4" />
             Library
           </Link>
-          <DialogTrigger
-            nativeButton={false}
-            render={
-              <Link
-                to="."
-                search={(previous) => ({ ...previous, searchModal: {} })}
-                resetScroll={false}
-                className={tabClass}
-              />
-            }
-          >
+          <Link to="/search" className={tabClass}>
             <Search aria-hidden="true" className="size-4" />
             Search
-          </DialogTrigger>
+          </Link>
           <Link to="/all-items" className={tabClass}>
             <List aria-hidden="true" className="size-4" />
             All Items

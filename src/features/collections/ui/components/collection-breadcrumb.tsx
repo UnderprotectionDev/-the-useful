@@ -440,12 +440,8 @@ const SpaceSwitcher = ({
                       const text = query.trim();
                       close();
                       void navigate({
-                        to: ".",
-                        search: (previous) => ({
-                          ...previous,
-                          searchModal: { query: text },
-                        }),
-                        resetScroll: false,
+                        to: "/search",
+                        search: { query: text },
                       });
                     }}
                     className="h-8 min-h-0 gap-2.5 rounded-md px-2.5 text-sidebar-foreground [&>svg:last-child]:hidden"

@@ -1,115 +1,290 @@
 import { noop, useQuery } from "@tanstack/react-query";
-import type { UseQueryResult } from "@tanstack/react-query";
-import { useHydrated } from "@tanstack/react-router";
-import { Search } from "lucide-react";
-import { useState } from "react";
+import {
+  History,
+  Layers,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+  SearchX,
+  XCircle,
+} from "lucide-react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Input } from "@/components/ui/input";
+import { collectionPath } from "@/features/collections/public";
+import { itemTypes } from "@/features/items/schemas";
 import { searchQueryOptions } from "@/features/search/query-options";
-import { hasSearchCriteria } from "@/features/search/schemas";
-import type { SearchInput, SearchResult } from "@/features/search/schemas";
-import { SearchFilters } from "@/features/search/ui/components/search-filters";
 import {
-  CollectionResults,
-  ItemResults,
+  hasItemValueFilters,
+  hasSearchCriteria,
+  searchResultType,
+} from "@/features/search/schemas";
+import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
+import { SearchPath } from "@/features/search/ui/components/search-collection-tree";
+import {
+  SearchFilters,
+  SearchHistory,
+  SearchScope,
+} from "@/features/search/ui/components/search-filters";
+import { SearchQuery } from "@/features/search/ui/components/search-query";
+import {
+  SearchResults,
+  SearchSkeleton,
 } from "@/features/search/ui/components/search-results";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
+import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
-const SearchEmpty = ({ initial }: { initial: boolean }) => (
-  <Empty className="border bg-card">
-    <EmptyHeader>
-      <EmptyMedia variant="icon">
-        <Search aria-hidden="true" />
-      </EmptyMedia>
-      <EmptyTitle>{initial ? "Search your Library" : "No results"}</EmptyTitle>
-      <EmptyDescription>
-        {initial
-          ? "Enter a query or choose Item filters to find relevant results."
-          : "Try another query, widen the Collection scope, or clear filters."}
-      </EmptyDescription>
-    </EmptyHeader>
-  </Empty>
-);
+type Update = (patch: Partial<WebSearchInput>) => void;
+const number = new Intl.NumberFormat("en");
+const countLabel = (count: number, label: string) =>
+  `${number.format(count)} ${label}${count === 1 ? "" : "s"}`;
 
-const Results = ({
-  result,
-  invalidated,
+const ResultsTabs = ({
   input,
-  onPage,
-  onOpenItem,
+  data,
+  update,
 }: {
-  result: UseQueryResult<SearchResult>;
-  invalidated: boolean;
-  input: SearchInput;
-  onPage: (page: number) => void;
-  onOpenItem?: (id: string) => void;
+  input: WebSearchInput;
+  data?: SearchResult;
+  update: Update;
 }) => {
-  const hydrated = useHydrated();
-  if (!hasSearchCriteria(input)) {
-    return <SearchEmpty initial />;
+  const facets = data?.facets;
+  const types = [
+    {
+      type: "all",
+      label: "All",
+      count: facets && facets.items + facets.collections,
+    },
+    ...itemTypes.map((type) => ({
+      type,
+      label: type,
+      count: facets && (facets.types[type] ?? 0),
+    })),
+    { type: "collections", label: "Collections", count: facets?.collections },
+  ];
+  return (
+    <fieldset
+      aria-label="Result type"
+      className="flex flex-wrap items-center gap-1.5 pt-3"
+    >
+      {types.map(({ type, label, count }) => {
+        const selected = type === (input.resultType ?? "all");
+        return (
+          <Button
+            key={type}
+            variant="ghost"
+            size="sm"
+            aria-pressed={selected}
+            disabled={count === 0 && !selected}
+            className={cn(
+              "gap-2 px-2.5 font-normal text-muted-foreground aria-pressed:bg-selection aria-pressed:font-semibold aria-pressed:text-foreground",
+              type === "collections" && "ml-1"
+            )}
+            onClick={() => {
+              update({
+                resultType:
+                  type === "all" ? undefined : searchResultType.parse(type),
+              });
+            }}
+          >
+            {label}
+            {count !== undefined && (
+              <span className="font-normal text-muted-foreground">
+                {number.format(count)}
+              </span>
+            )}
+          </Button>
+        );
+      })}
+    </fieldset>
+  );
+};
+
+const countSummary = (input: WebSearchInput, data: SearchResult) => {
+  const { facets } = data;
+  const items = facets?.items ?? data.items.length;
+  const collections = facets?.collections ?? data.collections.length;
+  if (input.resultType === "collections") {
+    return countLabel(collections, "Collection");
   }
-  if (result.isError) {
-    return (
-      <RetryAlert
-        message="Unable to search. Check the scope or try again."
-        onRetry={() => {
-          result.refetch().catch(noop);
-        }}
-      />
+  if (input.resultType !== undefined) {
+    return countLabel(
+      facets?.types[input.resultType] ?? data.items.length,
+      "Item"
     );
   }
-  // Invalidated results can still exist in Query's cache while a refresh is
-  // pending. Never present those rows as current (especially after Trash).
-  if (result.isPending || (invalidated && result.fetchStatus !== "idle")) {
-    return <output>Searching…</output>;
+  const history = facets?.history ?? 0;
+  if (items + collections === 0) {
+    return "0 results";
   }
-  const { collections, items, hasNext } = result.data;
-  return (
-    <div className="space-y-5">
-      {collections.length > 0 && <CollectionResults entries={collections} />}
-      {items.length > 0 && <ItemResults entries={items} onOpen={onOpenItem} />}
-      {items.length === 0 && collections.length === 0 && (
-        <SearchEmpty initial={false} />
+  if (collections === 0) {
+    return `${countLabel(items, "Item")}${history ? ` · ${history} included by history` : ""}`;
+  }
+  return `${countLabel(items + collections, "result")} · ${countLabel(items, "Item")} · ${countLabel(collections, "Collection")}`;
+};
+
+const ResultSummary = ({
+  input,
+  path,
+  data,
+  loading,
+  empty,
+  update,
+}: {
+  input: WebSearchInput;
+  path?: string;
+  data?: SearchResult;
+  loading: boolean;
+  empty: boolean;
+  update: Update;
+}) => (
+  <>
+    {!empty && <ResultsTabs input={input} data={data} update={update} />}
+    <div
+      className={cn(
+        "flex flex-wrap items-start justify-between gap-x-6 gap-y-1 border-b border-divider pb-3 text-body-sm leading-label text-muted-foreground",
+        empty ? "pt-4" : "pt-2"
       )}
-      {(input.page > 0 || hasNext) && (
-        <nav
-          aria-label="Search pagination"
-          className="flex items-center justify-between gap-3"
-        >
-          <Button
-            variant="outline"
-            disabled={!hydrated || input.page === 0}
-            onClick={() => {
-              onPage(input.page - 1);
-            }}
-          >
-            Previous
-          </Button>
-          <output className="text-sm text-muted-foreground">
-            Page {input.page + 1}
-          </output>
-          <Button
-            variant="outline"
-            disabled={!hydrated || !hasNext}
-            onClick={() => {
-              onPage(input.page + 1);
-            }}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
+    >
+      <output aria-live="polite" className="min-w-0 wrap-anywhere">
+        {loading && (
+          <>
+            <LoaderCircle
+              aria-hidden="true"
+              className="mr-2 inline size-3.5 motion-safe:animate-spin"
+            />
+            Searching {path ?? "Library"}
+            {input.query && ` for “${input.query}”`}
+          </>
+        )}
+        {data && countSummary(input, data)}
+        {data && hasItemValueFilters(input) && !empty && (
+          <span className="block">
+            {input.itemType !== undefined || (input.itemTypes?.length ?? 0) > 0
+              ? "Item type filters hide Collection results."
+              : "Item filters hide Collection results."}
+          </span>
+        )}
+      </output>
+      {!empty &&
+        input.resultType !== "collections" &&
+        !input.includeArchived &&
+        !input.includeDeprecated && (
+          <span>
+            <History aria-hidden="true" className="mr-2 inline size-3.5" />
+            Archived and Deprecated Items are excluded
+          </span>
+        )}
     </div>
+  </>
+);
+
+const SearchEmpty = ({
+  initial,
+  input,
+  path,
+  update,
+}: {
+  initial: boolean;
+  input: WebSearchInput;
+  path?: string;
+  update: Update;
+}) => {
+  let title = "No results";
+  if (initial) {
+    title = "Search your Library";
+  } else if (input.query) {
+    title = `No results for “${input.query}”`;
+  }
+  return (
+    <Empty className="mx-auto max-w-140 gap-4 border-0 px-3 pt-16 pb-24 text-center md:pt-30">
+      <EmptyHeader className="max-w-full gap-2.5">
+        <EmptyMedia className="mb-1 text-muted-foreground [&_svg]:size-4">
+          {initial ? (
+            <Search aria-hidden="true" />
+          ) : (
+            <SearchX aria-hidden="true" />
+          )}
+        </EmptyMedia>
+        <EmptyTitle className="text-title font-semibold wrap-anywhere">
+          {title}
+        </EmptyTitle>
+        <EmptyDescription className="text-body wrap-anywhere">
+          {initial &&
+            "Enter a query or choose Item filters to find relevant results."}
+          {!initial &&
+            (path === undefined ? (
+              "Try a different query or clear filters to broaden your search."
+            ) : (
+              <>
+                You’re searching {input.directOnly ? "direct members of" : "in"}{" "}
+                <SearchPath path={`${path}.`} />{" "}
+                {input.directOnly
+                  ? "Include subcollections or search the whole Library."
+                  : "Try another query or search the whole Library."}
+              </>
+            ))}
+        </EmptyDescription>
+      </EmptyHeader>
+      {!initial && (
+        <EmptyContent className="max-w-full gap-1">
+          <div className="flex flex-wrap justify-center gap-2">
+            {input.directOnly && input.collectionId !== undefined && (
+              <Button
+                onClick={() => {
+                  update({ directOnly: false });
+                }}
+              >
+                Include subcollections
+              </Button>
+            )}
+            {input.collectionId !== undefined && (
+              <Button
+                variant="outline"
+                className="inset-ring-border"
+                onClick={() => {
+                  update({
+                    directOnly: false,
+                    collectionId: undefined,
+                    collectionFilter: undefined,
+                  });
+                }}
+              >
+                <Layers aria-hidden="true" className="size-3.5" /> Search
+                Library
+              </Button>
+            )}
+          </div>
+          {(!input.includeArchived || !input.includeDeprecated) && (
+            <Button
+              variant="ghost"
+              className="font-normal text-muted-foreground"
+              onClick={() => {
+                update({ includeArchived: true, includeDeprecated: true });
+              }}
+            >
+              <History aria-hidden="true" className="size-3.5" /> Include
+              archived and deprecated
+            </Button>
+          )}
+        </EmptyContent>
+      )}
+    </Empty>
   );
 };
 
@@ -117,62 +292,196 @@ export const SearchView = ({
   input,
   update,
   onClear,
-  onOpenItem,
 }: {
-  input: SearchInput;
-  update: (patch: Partial<SearchInput>) => void;
+  input: WebSearchInput;
+  update: Update;
   onClear: () => void;
-  onOpenItem?: (id: string) => void;
 }) => {
-  const hydrated = useHydrated();
-  const [draft, setDraft] = useState<{ query: string; value: string } | null>(
-    null
-  );
-  const queryText = draft?.query === input.query ? draft.value : input.query;
-  const options = searchQueryOptions(input);
-  const result = useQuery({ ...options, enabled: hasSearchCriteria(input) });
+  const options = searchQueryOptions({ ...input, presentation: true });
+  const hasCriteria = hasSearchCriteria(input);
+  const result = useQuery({ ...options, enabled: hasCriteria });
   const invalidated = useIsInvalidated(options.queryKey);
+  const collections = useQuery(rpcQuery.collections.list.queryOptions());
+  const origins = useQuery(rpcQuery.search.origins.queryOptions());
+  const entries = collections.data ?? [];
+  const current = entries.find(({ id }) => id === input.collectionId);
+  const path = current && collectionPath(entries, current);
+  const loading =
+    hasCriteria &&
+    (result.isPending || (invalidated && result.fetchStatus !== "idle"));
+  const data =
+    hasCriteria && !loading && !result.isError ? result.data : undefined;
+  const empty = Boolean(
+    data &&
+    data.items.length + data.collections.length === 0 &&
+    input.page === 0 &&
+    input.resultType === undefined
+  );
+
   return (
-    <section className="space-y-4">
-      <Card className="gap-3 p-4">
-        <search>
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setDraft(null);
-              update({ query: queryText });
+    <section aria-labelledby="search-title">
+      <h1 id="search-title" tabIndex={-1} className="pb-4 text-h2 font-bold">
+        Search
+      </h1>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,5.44fr)_minmax(0,4.4fr)_minmax(0,3fr)]">
+        <SearchQuery
+          input={input}
+          path={path}
+          collections={entries}
+          update={update}
+        />
+        <SearchScope
+          input={input}
+          path={path}
+          collections={entries}
+          update={update}
+        />
+        <SearchHistory input={input} update={update} />
+      </div>
+      <SearchFilters
+        input={input}
+        update={update}
+        onClear={onClear}
+        collections={entries}
+        origins={origins.data ?? []}
+        path={path}
+        facets={data?.facets}
+      />
+      {collections.isError && (
+        <RetryAlert
+          message="Unable to load Collections."
+          onRetry={() => {
+            collections.refetch().catch(noop);
+          }}
+        />
+      )}
+      {origins.isError && (
+        <RetryAlert
+          message="Unable to load Origins."
+          onRetry={() => {
+            origins.refetch().catch(noop);
+          }}
+        />
+      )}
+      {hasCriteria && (
+        <ResultSummary
+          input={input}
+          path={path}
+          data={data}
+          loading={loading}
+          empty={empty}
+          update={update}
+        />
+      )}
+      {!hasCriteria || empty ? (
+        <SearchEmpty
+          initial={!hasCriteria}
+          input={input}
+          path={path}
+          update={update}
+        />
+      ) : (
+        <div className="pt-6 pb-12">
+          <ResultBody
+            loading={loading}
+            data={data}
+            error={result.isError}
+            input={input}
+            path={path}
+            update={update}
+            retry={() => {
+              result.refetch().catch(noop);
+            }}
+          />
+        </div>
+      )}
+    </section>
+  );
+};
+
+const ResultBody = ({
+  loading,
+  data,
+  error,
+  input,
+  path,
+  update,
+  retry,
+}: {
+  loading: boolean;
+  data?: SearchResult;
+  error: boolean;
+  input: WebSearchInput;
+  path?: string;
+  update: Update;
+  retry: () => void;
+}) => {
+  if (loading) {
+    return <SearchSkeleton />;
+  }
+  if (error) {
+    return (
+      <Alert
+        variant="destructive"
+        className="max-w-190 border-border bg-card py-3"
+      >
+        <XCircle aria-hidden="true" className="size-3.5" />
+        <AlertTitle>Search couldn’t finish</AlertTitle>
+        <AlertDescription className="text-body-sm">
+          The Library didn’t respond, so no results are shown. Your query, scope
+          and filters are kept.
+        </AlertDescription>
+        <AlertAction>
+          <Button variant="ghost" size="sm" onClick={retry}>
+            <RefreshCw aria-hidden="true" className="size-3.5" /> Retry
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
+  if (data === undefined) {
+    return null;
+  }
+  return (
+    <>
+      {data.items.length + data.collections.length > 0 ? (
+        <SearchResults data={data} input={input} />
+      ) : (
+        <SearchEmpty
+          initial={false}
+          input={input}
+          path={path}
+          update={update}
+        />
+      )}
+      {(input.page > 0 || data.hasNext) && (
+        <nav
+          aria-label="Search pagination"
+          className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-4"
+        >
+          <Button
+            variant="outline"
+            disabled={input.page === 0}
+            onClick={() => {
+              update({ page: input.page - 1 });
             }}
           >
-            <label className="min-w-0 flex-1 space-y-1 text-sm font-medium">
-              <span>Search Library</span>
-              <Input
-                type="search"
-                value={queryText}
-                maxLength={300}
-                onChange={(event) => {
-                  setDraft({ query: input.query, value: event.target.value });
-                }}
-                placeholder="Title, text, code, Tag, Source…"
-                disabled={!hydrated}
-              />
-            </label>
-            <Button type="submit" disabled={!hydrated}>
-              <Search aria-hidden="true" /> Search
-            </Button>
-          </form>
-        </search>
-        <SearchFilters input={input} update={update} onClear={onClear} />
-      </Card>
-      <Results
-        result={result}
-        invalidated={invalidated}
-        input={input}
-        onPage={(page) => {
-          update({ page });
-        }}
-        onOpenItem={onOpenItem}
-      />
-    </section>
+            Previous
+          </Button>
+          <output className="text-body-sm text-muted-foreground">
+            Page {input.page + 1}
+          </output>
+          <Button
+            variant="outline"
+            disabled={!data.hasNext}
+            onClick={() => {
+              update({ page: input.page + 1 });
+            }}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+    </>
   );
 };

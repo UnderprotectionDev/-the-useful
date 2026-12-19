@@ -63,37 +63,34 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     collectionIds: [child.id],
   });
   await page.goto(`/collections/${parent.id}`);
-  const scopeTrigger = page.getByRole("button", {
-    name: /^Search in /u,
-  });
-  const searchTrigger = page.getByRole("button", {
-    name: "Search",
-    exact: true,
-  });
-  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
-  const input = dialog.getByRole("searchbox", { name: "Search Library" });
-  await searchTrigger.focus();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const scopeTrigger = page.getByRole("link", { name: /^Search in /u });
+  const searchTrigger = page.getByRole("link", { name: "Search", exact: true });
+  const resultsPage = page.getByRole("region", { name: "Search", exact: true });
+  const input = resultsPage.getByRole("combobox", { name: "Search Library" });
+  const scopeMenu = page.getByRole("button", { name: /^Search in:/u });
+  const history = page.getByRole("button", { name: /^History:/u });
   await searchTrigger.press("Enter");
-  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === "/search");
+  await expect(
+    resultsPage.getByRole("heading", { name: "Search", level: 1 })
+  ).toBeFocused();
+  await expect(scopeMenu).toContainText("Library");
+  await page.getByRole("link", { name: "Close Search page" }).press("Enter");
   await expect(page).toHaveURL(
     (url) => url.pathname === `/collections/${parent.id}`
   );
-  await expect(input).toBeFocused();
-  await expect(
-    dialog.getByRole("combobox", { name: "Collection", exact: true })
-  ).toHaveValue("");
-  await input.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(searchTrigger).toBeFocused();
-  await scopeTrigger.focus();
   await scopeTrigger.press("Enter");
-  await expect(dialog).toBeVisible();
-  await expect(input).toBeFocused();
-  await expect(
-    dialog.getByRole("combobox", { name: "Collection", exact: true })
-  ).toHaveValue(parent.id);
+  await expect(resultsPage).toBeVisible();
+  await expect(scopeMenu).toContainText(parent.name);
   await expect(page).toHaveURL(
-    (url) => url.pathname === `/collections/${parent.id}`
+    (url) =>
+      url.pathname === "/search" &&
+      url.searchParams.get("collectionId") === parent.id
   );
   let searchRequests = 0;
   page.on("request", (request) => {
@@ -103,12 +100,15 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   });
   await input.fill("keyboard target");
   await input.press("Enter");
-  const item = dialog.getByRole("link", { name: record.title, exact: true });
+  const item = resultsPage.getByRole("link", {
+    name: record.title,
+    exact: true,
+  });
   await expect(item).toBeVisible();
   await expect(
-    dialog.getByRole("link", { name: child.name, exact: true })
+    resultsPage.getByRole("link", { name: child.name, exact: true })
   ).toBeVisible();
-  const preview = dialog
+  const preview = resultsPage
     .getByRole("listitem")
     .filter({
       has: page.getByRole("link", { name: record.title, exact: true }),
@@ -123,13 +123,74 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
   expect(searchRequests).toBe(1);
-  await page.getByLabel("Collection scope").selectOption("direct");
+
+  await input.fill("keyboard");
+  await expect(page.getByText(/^Results below still show/u)).toBeVisible();
+  await input.press("Escape");
+  await expect(input).toHaveValue("keyboard target");
+
+  await resultsPage.getByRole("button", { name: "Collections 1" }).click();
+  await resultsPage
+    .getByRole("button", { name: "Validity", exact: true })
+    .click();
+  await page.getByRole("checkbox", { name: /^Unspecified/u }).press("Space");
+  await page.keyboard.press("Escape");
+  await expect(
+    resultsPage.getByRole("button", { name: "All 1" })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(item).toBeVisible();
+  await resultsPage.getByRole("button", { name: /^Remove Validity:/u }).click();
+
+  await item.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("link", { name: "Open as page" })
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(item).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(`/collections/${parent.id}`);
+  await page.goForward();
+  await expect(item).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Collection", exact: true })
+    .press("Enter");
+  const collectionFilter = page.getByRole("treeitem", {
+    name: child.name,
+    exact: true,
+  });
+  await collectionFilter.press("Space");
+  await expect(collectionFilter).toHaveAttribute("aria-checked", "true");
+  await expect(item).toBeVisible();
+  await expect(
+    resultsPage.getByRole("link", { name: child.name, exact: true })
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: /^Remove Collection:/u })
+    .press("Enter");
+  await expect(
+    resultsPage.getByRole("link", { name: child.name, exact: true })
+  ).toBeVisible();
+
+  await scopeMenu.press("Enter");
+  await expect(page.getByRole("tree", { name: "Search scope" })).toBeVisible();
+  await page
+    .getByRole("radio", { name: /^Direct members only/u })
+    .press("Space");
+  await page.keyboard.press("Escape");
   await expect(item).toHaveCount(0);
-  await page.getByLabel("Collection scope").selectOption("subtree");
+  await scopeMenu.press("Enter");
+  await page
+    .getByRole("radio", { name: /^Include subcollections/u })
+    .press("Space");
+  await page.keyboard.press("Escape");
   await expect(item).toBeVisible();
   await input.fill("nonexistentsearchterm");
   await input.press("Enter");
-  await expect(page.getByText("No results", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^No results for/u)).toBeVisible();
   await input.fill("keyboard target");
   await input.press("Enter");
   await item.focus();
@@ -138,7 +199,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
   await page.goBack();
-  const collectionResult = dialog.getByRole("link", {
+  const collectionResult = resultsPage.getByRole("link", {
     name: child.name,
     exact: true,
   });
@@ -153,8 +214,8 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   });
   await input.fill("Useful keyboard example");
   await input.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("Unable to search");
-  await expect(page.getByText("No results", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Search couldn’t finish");
+  await expect(page.getByText(/^No results for/u)).toHaveCount(0);
   await page.unroute(searchRpc);
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(item).toBeVisible();
@@ -175,9 +236,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     );
     await agedRequest;
     await expect(item).toBeVisible();
-    await expect(dialog.getByText("Searching…", { exact: true })).toHaveCount(
-      0
-    );
+    await expect(resultsPage.getByText(/^Searching /u)).toHaveCount(0);
   } finally {
     aged.resolve(undefined);
     await page.unrouteAll({ behavior: "wait" });
@@ -208,31 +267,31 @@ test("owner searches and opens Collection and Item results with the keyboard", a
       await requested;
       await expect(input).toBeVisible();
       await expect(item).toHaveCount(0, { timeout: 1000 });
-      await expect(
-        dialog.getByText("Searching…", { exact: true })
-      ).toBeVisible();
+      await expect(resultsPage.getByText(/^Searching /u)).toBeVisible();
     } finally {
       refresh.resolve(undefined);
       await page.unrouteAll({ behavior: "wait" });
     }
-    await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
+    await expect(resultsPage.getByText(/^No results for/u)).toBeVisible();
     await expect(item).toHaveCount(0);
   };
   await backWhileRefreshing();
 
   // Prime a history result, then Trash the record. The same cached query
   // must not show it during its refresh even with both history flags enabled.
-  const archivedFilter = dialog.getByRole("checkbox", {
-    name: "Include archived",
+  const archivedFilter = page.getByRole("checkbox", {
+    name: "Archived Items",
   });
-  const deprecatedFilter = dialog.getByRole("checkbox", {
-    name: "Include deprecated",
+  const deprecatedFilter = page.getByRole("checkbox", {
+    name: "Deprecated Items",
   });
+  await history.press("Enter");
   await archivedFilter.press("Space");
   await expect(item).toBeVisible();
   await deprecatedFilter.press("Space");
   await expect(deprecatedFilter).toBeChecked();
   await expect(item).toBeVisible();
+  await page.keyboard.press("Escape");
   await item.press("Enter");
   // Results open in the Item modal; "Open as page" replaces it with the page.
   await page.getByRole("link", { name: "Open as page" }).click();
@@ -243,8 +302,10 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     .click();
   await expect(page).toHaveURL("/trash");
   await backWhileRefreshing();
+  await history.press("Enter");
   await expect(archivedFilter).toBeChecked();
   await expect(deprecatedFilter).toBeChecked();
+  await page.keyboard.press("Escape");
 
   await Promise.all(
     Array.from(
@@ -264,7 +325,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   });
   await input.fill("pagingexample");
   await input.press("Enter");
-  const results = page.getByRole("list", { name: "Matching Items" });
+  const results = page.getByRole("list", { name: "Search results" });
   await expect(results.getByRole("link")).toHaveCount(24);
   await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(results.getByRole("link")).toHaveCount(1);
@@ -338,25 +399,34 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
     })
   );
   await page.goto(`/search?collectionId=${scope.id}`);
-  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
-  await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL((url) => url.pathname === "/");
   await expect(
-    dialog.getByRole("combobox", { name: "Collection", exact: true })
-  ).toHaveValue(scope.id);
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const history = page.getByRole("button", { name: /^History:/u });
+  await expect(
+    page.getByRole("button", { name: /^Search in:/u })
+  ).toContainText(scope.name);
   const archivedFilter = page.getByRole("checkbox", {
-    name: "Include archived",
+    name: "Archived Items",
   });
   const deprecatedFilter = page.getByRole("checkbox", {
-    name: "Include deprecated",
+    name: "Deprecated Items",
   });
-  const results = page.getByRole("list", { name: "Matching Items" });
+  const openHistory = async () => {
+    await history.press("Enter");
+    await expect(archivedFilter).toBeFocused();
+  };
+  await openHistory();
+  const results = page.getByRole("list", { name: "Search results" });
   await expect(archivedFilter).not.toBeChecked();
   await expect(deprecatedFilter).not.toBeChecked();
+  await page.keyboard.press("Escape");
   await expect(
     page.getByText("Search your Library", { exact: true })
   ).toBeVisible();
-  const input = page.getByRole("searchbox", { name: "Search Library" });
+  const input = page.getByRole("combobox", { name: "Search Library" });
   await input.fill("historypagingexample");
   await input.press("Enter");
   await expect(results.getByRole("link")).toHaveCount(1);
@@ -364,17 +434,21 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
     results.getByRole("link", { name: current.title })
   ).toBeVisible();
 
+  await openHistory();
   await archivedFilter.press("Space");
   await expect(archivedFilter).toBeChecked();
   await expect(results.getByRole("link")).toHaveCount(24);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Next", exact: true }).press("Enter");
   await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
   await expect(results.getByRole("link")).toHaveCount(1);
 
+  await openHistory();
   await deprecatedFilter.press("Space");
   await expect(deprecatedFilter).toBeChecked();
   await expect(archivedFilter).toBeChecked();
   await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   const bothRow = results.getByRole("listitem").filter({
     has: page.getByRole("link", { name: both.title, exact: true }),
   });
@@ -401,6 +475,7 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${archived.id}`);
   await page.goBack();
+  await openHistory();
   await expect(archivedFilter).toBeChecked();
   await expect(deprecatedFilter).toBeChecked();
   await archivedFilter.press("Space");
@@ -413,39 +488,53 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
     0
   );
 
-  const validity = page.getByRole("combobox", {
-    name: "Validity",
-    exact: true,
-  });
-  await validity.selectOption("deprecated");
+  await page.keyboard.press("Escape");
+  const validity = page.getByRole("button", { name: "Validity", exact: true });
+  await validity.press("Enter");
+  await page
+    .getByRole("dialog", { name: "Validity", exact: true })
+    .getByRole("checkbox", { name: /^Deprecated/u })
+    .press("Space");
+  await page.keyboard.press("Escape");
   await expect(results.getByRole("link")).toHaveCount(1);
   await expect(
     results.getByRole("link", { name: deprecated.title })
   ).toBeVisible();
+  await openHistory();
   await deprecatedFilter.press("Space");
   await expect(deprecatedFilter).not.toBeChecked();
-  await expect(validity).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "Remove Validity: Deprecated" })
+  ).toHaveCount(0);
   await expect(
     results.getByRole("link", { name: current.title })
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeFocused();
+  await openHistory();
   await deprecatedFilter.press("Space");
+  await expect(deprecatedFilter).toBeChecked();
   await expect(results.getByRole("link")).toHaveCount(2);
+  await page.keyboard.press("Escape");
 
   await input.fill("");
   await input.press("Enter");
   await expect(page).toHaveURL(
-    (url) =>
-      !(url.searchParams.get("searchModal") ?? "").includes(
-        "historypagingexample"
-      )
+    (url) => (url.searchParams.get("query") ?? "") === ""
   );
   await page.reload();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
   await expect(
     results.getByRole("link", { name: deprecated.title })
   ).toBeVisible();
   const clear = page.getByRole("button", { name: "Clear filters" });
   await expect(clear).toBeEnabled();
   await clear.press("Enter");
+  await openHistory();
   await expect(archivedFilter).not.toBeChecked();
   await expect(deprecatedFilter).not.toBeChecked();
   await expect(

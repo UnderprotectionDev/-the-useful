@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-export const routeFocusTarget = () => {
+const routeFocusTarget = () => {
   const main = document.querySelector<HTMLElement>("#main-content");
   return main?.querySelector<HTMLElement>('h1[tabindex="-1"]') ?? main;
 };

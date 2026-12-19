@@ -48,7 +48,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // (react-day-picker) for the checked date.
 // Includes Paper 08 Archive and Trash, with deletion impact, Item submenus,
 // and the temporary All Items row derived from the Undo toast.
-const limit = 1323 * 1024;
+// Includes Paper 09 Search, with contextual suggestions and result previews.
+const limit = 1352 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

@@ -140,3 +140,5 @@ Ticket 54 adds Settings and the Library export action. ZIP generation and Markdo
 Ticket 55 adds the Collection package dialog with its Include archived Switch. Folder planning, Markdown and ZIP streaming run on the server. The client build measured 1,014,803 gzip bytes of JS and CSS. The total budget is 992 KiB (1,015,808 bytes). Sharing the package URL params with the server changed the client chunk split; the build measured 1,016,054 bytes, and the budget is 993 KiB (1,016,832 bytes).
 
 The Paper 08 Archive and Trash screens, including deletion impact, Item submenus, and the temporary All Items row, measured 1,353,948 gzip bytes of JS and CSS. The total budget is 1,323 KiB (1,354,752 bytes).
+
+Paper 09 Search adds the full-page Search workspace with a Base UI query suggestion popup, UI SDK Collection trees, and Item and Collection result previews. The client build measured 1,382,867 gzip bytes of JS and CSS. The total budget is 1,352 KiB (1,384,448 bytes).

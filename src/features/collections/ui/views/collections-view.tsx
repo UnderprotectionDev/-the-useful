@@ -5,7 +5,6 @@ import { useId, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DialogTrigger } from "@/components/ui/dialog";
 import {
   collectionLineage,
   collectionPath,
@@ -320,23 +319,17 @@ const CollectionPage = ({
             <CollectionPin id={current.id} />
           </div>
           <div className="flex max-w-full shrink-0 flex-wrap gap-2">
-            <DialogTrigger
-              nativeButton={false}
-              render={
-                <Link
-                  to="."
-                  search={(previous) => ({
-                    ...previous,
-                    searchModal: { collectionId: current.id },
-                  })}
-                  resetScroll={false}
-                  className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border px-2.5 text-body-sm outline-none hover:bg-highlight focus-visible:focus-ring"
-                />
-              }
+            <Link
+              to="/search"
+              search={{
+                collectionId: current.id,
+                returnCollectionId: current.id,
+              }}
+              className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border px-2.5 text-body-sm outline-none hover:bg-highlight focus-visible:focus-ring"
             >
               <Search aria-hidden="true" className="size-3.5" />
               <span className="truncate">Search in {current.name}</span>
-            </DialogTrigger>
+            </Link>
             <CollectionPackageDialog
               collection={current}
               collections={collections}

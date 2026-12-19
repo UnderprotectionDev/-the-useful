@@ -234,9 +234,7 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   await page.keyboard.press("Tab");
   await expect(pin).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: /^Search in /u })
-  ).toBeFocused();
+  await expect(page.getByRole("link", { name: /^Search in /u })).toBeFocused();
 
   const childLink = page
     .getByRole("region", { name: "Collections", exact: true })
@@ -263,29 +261,30 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     page.getByRole("heading", { name: child.name, exact: true })
   ).toBeFocused();
 
-  const scopedSearch = page.getByRole("button", {
-    name: /^Search in /u,
+  const scopedSearch = page.getByRole("link", { name: /^Search in /u });
+  const search = page.getByRole("region", { name: "Search", exact: true });
+  const searchHeading = search.getByRole("heading", {
+    name: "Search",
+    exact: true,
   });
-  const search = page.getByRole("dialog", { name: "Search", exact: true });
-  const input = search.getByRole("searchbox", { name: "Search Library" });
+  const input = search.getByRole("combobox", { name: "Search Library" });
+  const scopeMenu = search.getByRole("button", { name: /^Search in:/u });
   await openByTab(page, scopedSearch);
-  await expect(input).toBeFocused();
-  await expect(
-    search.getByRole("combobox", { name: "Collection", exact: true })
-  ).toHaveValue(child.id);
-  await page.keyboard.press("Escape");
+  await expect(searchHeading).toBeFocused();
+  await expect(scopeMenu).toContainText(child.name);
+  await page.getByRole("link", { name: "Close Search page" }).press("Enter");
   await expect(search).toHaveCount(0);
-  await expect(scopedSearch).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: child.name, exact: true })
+  ).toBeFocused();
 
-  const globalSearch = navigation.getByRole("button", {
+  const globalSearch = navigation.getByRole("link", {
     name: "Search",
     exact: true,
   });
   await openByTab(page, globalSearch);
-  await expect(input).toBeFocused();
-  await expect(
-    search.getByRole("combobox", { name: "Collection", exact: true })
-  ).toHaveValue("");
+  await expect(searchHeading).toBeFocused();
+  await expect(scopeMenu).toContainText("Library");
   await input.fill(record.title);
   await input.press("Enter");
   await search

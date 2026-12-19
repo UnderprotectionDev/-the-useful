@@ -1,5 +1,5 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useMatch, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronDown, House, Layers, Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { CSSProperties, RefObject } from "react";
@@ -126,11 +126,13 @@ const OpenPages = ({
   count,
   collections,
   triggerRef,
+  searchOpen,
 }: {
   groups: PageGroup[];
   count: number;
   collections: CollectionSummary[];
   triggerRef: RefObject<HTMLButtonElement | null>;
+  searchOpen: boolean;
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger
@@ -187,9 +189,18 @@ const OpenPages = ({
           )}
         </DropdownMenuGroup>
       ))}
-      {groups.every(
-        ({ pages, items = [] }) => pages.length + items.length === 0
-      ) && <DropdownMenuLabel>No open pages</DropdownMenuLabel>}
+      {searchOpen && (
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Current page</DropdownMenuLabel>
+          <DropdownMenuItem render={<Link to="/search" search={true} />}>
+            Search
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      )}
+      {!searchOpen &&
+        groups.every(
+          ({ pages, items = [] }) => pages.length + items.length === 0
+        ) && <DropdownMenuLabel>No open pages</DropdownMenuLabel>}
     </DropdownMenuContent>
   </DropdownMenu>
 );
@@ -233,6 +244,65 @@ const ContextTab = ({
       <Link
         to={closeTo}
         aria-label={`Close ${title} page`}
+        className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle-foreground hover:bg-highlight focus-visible:focus-ring"
+      >
+        <X aria-hidden="true" className="size-3" />
+      </Link>
+    </div>
+  );
+};
+
+const SearchTab = ({
+  collections,
+  query,
+  collectionId,
+  returnCollectionId,
+}: {
+  collections: CollectionSummary[];
+  query: string;
+  collectionId?: string;
+  returnCollectionId?: string;
+}) => {
+  const scope = collections.find(({ id }) => id === collectionId);
+  const tabInk: CSSProperties & { "--search-scope-ink": string } = {
+    "--search-scope-ink": spaceColor(
+      scope ? (collectionLineage(collections, scope)[0]?.name ?? "") : ""
+    ),
+  };
+  const back = collections.find(({ id }) => id === returnCollectionId);
+  return (
+    <div
+      className="flex h-[46px] w-36 min-w-10 items-center gap-1 rounded-[10px] bg-background px-1.5 sm:w-62 sm:gap-2 sm:pr-2.5 sm:pl-3.5"
+      style={tabInk}
+    >
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-label font-semibold">
+          Search{query && ` · ${query}`}
+        </span>
+        <span
+          className={cn(
+            "block truncate text-caption",
+            scope ? "text-(--search-scope-ink)" : "text-subtle-foreground"
+          )}
+        >
+          {scope && (
+            <span
+              aria-hidden="true"
+              className="mr-1.5 inline-block size-1.5 rounded-[2px] bg-(--search-scope-ink)"
+            />
+          )}
+          {scope ? collectionPath(collections, scope) : "Library"}
+        </span>
+      </div>
+      <Link
+        {...(back
+          ? ({
+              to: "/collections/$collectionId",
+              params: { collectionId: back.id },
+            } as const)
+          : ({ to: "/" } as const))}
+        aria-label="Close Search page"
+        replace
         className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle-foreground hover:bg-highlight focus-visible:focus-ring"
       >
         <X aria-hidden="true" className="size-3" />
@@ -291,6 +361,11 @@ export const CollectionTopBar = ({
   const { data: pinnedItems = [] } = useQuery(
     rpcQuery.items.listPinned.queryOptions()
   );
+  const search = useMatch({
+    from: "/_owner/search",
+    shouldThrow: false,
+    select: (match) => match.search,
+  });
   const { itemId: currentItemId } = useParams({ strict: false });
   const navigate = useNavigate();
   const { open, recent } = useCollectionPageHistory();
@@ -361,7 +436,10 @@ export const CollectionTopBar = ({
       {pinned.length + pinnedItems.length > 0 && (
         <nav
           aria-label="Pinned"
-          className="flex max-w-[35%] shrink-0 scrollbar-none items-center gap-4 overflow-x-auto border-r border-divider py-1 pr-4 pl-1"
+          className={cn(
+            "flex max-w-[35%] shrink-0 scrollbar-none items-center gap-4 overflow-x-auto border-r border-divider py-1 pr-4 pl-1",
+            search !== undefined && "max-sm:gap-1 max-sm:pr-1.5"
+          )}
         >
           <Pin
             aria-hidden="true"
@@ -389,7 +467,10 @@ export const CollectionTopBar = ({
           <nav
             ref={tabStrip}
             aria-label="Open Collection pages"
-            className="flex min-w-0 scrollbar-none items-center gap-0.5 overflow-x-auto"
+            className={cn(
+              "flex min-w-0 scrollbar-none items-center gap-0.5 overflow-x-auto",
+              search !== undefined && "max-sm:max-w-1/5"
+            )}
           >
             {openPages.map((entry) => {
               const { ink, parentPath } = spaceDetails(collections, entry);
@@ -443,10 +524,20 @@ export const CollectionTopBar = ({
             })}
           </nav>
         )}
-        <ContextPage pathname={pathname} itemId={currentItemId} />
+        {search === undefined ? (
+          <ContextPage pathname={pathname} itemId={currentItemId} />
+        ) : (
+          <SearchTab
+            collections={collections}
+            query={search.query}
+            collectionId={search.collectionId}
+            returnCollectionId={search.returnCollectionId}
+          />
+        )}
       </div>
       <OpenPages
-        count={openPages.length}
+        count={openPages.length + Number(search !== undefined)}
+        searchOpen={search !== undefined}
         collections={collections}
         triggerRef={menuButton}
         groups={[

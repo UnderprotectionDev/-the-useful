@@ -1,5 +1,5 @@
 export { CaptureBoundary, useNewItem } from "./ui/components/capture-boundary";
-export { ItemSummaryRow, opensInPlace } from "./ui/components/item-summary-row";
+export { opensInPlace } from "./ui/components/item-summary-row";
 export { ItemDialog } from "./ui/components/item-dialog";
 export { GalleryPreview } from "./ui/components/gallery-preview";
 export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
