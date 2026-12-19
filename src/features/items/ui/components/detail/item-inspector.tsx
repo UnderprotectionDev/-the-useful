@@ -1,12 +1,9 @@
-import { ORPCError } from "@orpc/client";
-import { useMutation } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   Bot,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
   Code,
   File,
   Globe,
@@ -15,27 +12,20 @@ import {
   Lock,
   Pencil,
   Plus,
-  RotateCw,
   X,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MembershipPanel } from "@/features/collections/public";
 import type {
@@ -46,83 +36,32 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
-import {
-  formatOrigin,
-  stanceLabels,
-  stances,
-  validityLabels,
-} from "@/features/items/schemas";
-import type { ItemDetail, UpdateItemInput } from "@/features/items/schemas";
+import { useItemUpdate } from "@/features/items/hooks/use-item-update";
+import { formatOrigin } from "@/features/items/schemas";
+import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import {
   formatBytes,
   readingFiles,
 } from "@/features/items/ui/components/content/detail-content";
-import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
-import { ValidityDialog } from "@/features/items/ui/forms/validity-dialog";
-import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
+import {
+  cardTrigger,
+  Evidence,
+  ItemAssessment,
+  StateCard,
+} from "./item-assessment";
 import { InspectorFrame, InspectorSection } from "./item-page-layout";
 import { ItemPath, SpaceSwatch } from "./item-path";
-import {
-  formatAgo,
-  formatDay,
-  formatShortDay,
-  originName,
-  StancePill,
-  ValidityIcon,
-} from "./item-record";
+import { ActiveIcon, formatAgo, formatDay, originName } from "./item-record";
 import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
-
-const stanceHelp = {
-  unspecified: "No stance yet",
-  inspiration: "Look at it, don't copy it",
-  preference: "Use it unless there is a reason not to",
-  rule: "Always follow it",
-  alternative: "Another option to consider",
-  avoid: "Kept as a counter-example",
-} as const satisfies Record<ItemDetail["stance"], string>;
-
-// Small owner updates from the Inspectors (Stance, Maturity, Tags, alt text).
-export const useItemUpdate = (detail: Pick<ItemDetail, "id" | "revision">) => {
-  const refresh = useInvalidateItemLifecycle(detail.id);
-  const mutation = useMutation(
-    rpcQuery.items.update.mutationOptions({
-      onSuccess: refresh,
-      onError: async (error) => {
-        if (
-          error instanceof ORPCError &&
-          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-        ) {
-          await refresh();
-        }
-      },
-    })
-  );
-  return {
-    pending: mutation.isPending,
-    error: mutation.isError
-      ? lifecycleErrorMessage(mutation.error, "Unable to save. Try again.")
-      : undefined,
-    update: (
-      patch: Omit<UpdateItemInput, "id" | "revision">,
-      options?: { onSuccess?: () => void }
-    ) => {
-      mutation.mutate(
-        { id: detail.id, revision: detail.revision, ...patch },
-        options
-      );
-    },
-  };
-};
 
 const InspectorRow = ({
   label,
@@ -747,160 +686,6 @@ const DetailsTab = ({
   </>
 );
 
-const StateCard = ({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) => {
-  const labelId = useId();
-  return (
-    <section
-      aria-labelledby={labelId}
-      className="flex min-w-0 flex-col gap-1.5 rounded-md border border-divider p-3"
-    >
-      <h4 id={labelId} className="text-caption text-subtle-foreground">
-        {label}
-      </h4>
-      {children}
-    </section>
-  );
-};
-
-const cardTrigger =
-  "flex w-full min-w-0 items-center gap-1.5 rounded-xs text-left text-label font-medium focus-visible:focus-ring disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0 [&>svg:last-child]:ml-auto";
-
-const StanceCard = ({ detail }: { detail: ItemDetail }) => {
-  const hydrated = useHydrated();
-  const update = useItemUpdate(detail);
-  return (
-    <StateCard label="Stance">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          disabled={!hydrated || update.pending}
-          className={cardTrigger}
-          aria-label={`Stance: ${stanceLabels[detail.stance]}`}
-        >
-          <StancePill stance={detail.stance} />
-          <ChevronDown aria-hidden="true" className="text-subtle-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side="left"
-          align="start"
-          sideOffset={12}
-          alignOffset={-40}
-          className="w-[280px]"
-        >
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="text-caption text-subtle-foreground">
-              How agents should treat this Item
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={detail.stance}
-              onValueChange={(value) => {
-                const stance = stances.find((entry) => entry === value);
-                if (stance !== undefined && stance !== detail.stance) {
-                  update.update({ stance });
-                }
-              }}
-            >
-              {stances.map((stance) => (
-                <DropdownMenuRadioItem
-                  closeOnClick
-                  key={stance}
-                  value={stance}
-                  className="items-start gap-2.5 py-1.5 pr-3 data-checked:bg-accent [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border border-input",
-                      stance === detail.stance && "border-primary"
-                    )}
-                  >
-                    {stance === detail.stance && (
-                      <span className="size-1.5 rounded-full bg-primary" />
-                    )}
-                  </span>
-                  <span className="flex flex-col">
-                    <span className="font-medium">{stanceLabels[stance]}</span>
-                    <span className="text-caption text-subtle-foreground">
-                      {stanceHelp[stance]}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <span className="truncate text-caption text-subtle-foreground">
-        {/* Agents never set Stance (ADR 0003). */}
-        {detail.stance === "unspecified"
-          ? stanceHelp.unspecified
-          : "Set by you"}
-      </span>
-      {update.error !== undefined && (
-        <p role="alert" className="text-caption">
-          {update.error}
-        </p>
-      )}
-    </StateCard>
-  );
-};
-
-const MaturityCard = ({ detail }: { detail: ItemDetail }) => {
-  const hydrated = useHydrated();
-  const update = useItemUpdate(detail);
-  return (
-    <StateCard label="Maturity">
-      <SegmentedControl
-        aria-label="Maturity"
-        value={detail.maturity}
-        disabled={!hydrated || update.pending}
-        className="self-start"
-        onValueChange={(value) => {
-          if (
-            (value === "raw" || value === "reviewed") &&
-            value !== detail.maturity
-          ) {
-            update.update({ maturity: value });
-          }
-        }}
-      >
-        <SegmentedControlItem value="raw" className="h-6 px-2.5">
-          Raw
-        </SegmentedControlItem>
-        <SegmentedControlItem value="reviewed" className="h-6 px-2.5">
-          Reviewed
-        </SegmentedControlItem>
-      </SegmentedControl>
-      <span
-        className={cn(
-          "truncate text-caption text-subtle-foreground",
-          detail.maturity === "reviewed" && "font-mono"
-        )}
-      >
-        {/* Only the owner changes Maturity (ADR 0003). */}
-        {detail.maturity === "raw"
-          ? "Not reviewed yet"
-          : [
-              "By you",
-              detail.reviewedAt !== null && formatShortDay(detail.reviewedAt),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-      </span>
-      {update.error !== undefined && (
-        <p role="alert" className="text-caption">
-          {update.error}
-        </p>
-      )}
-    </StateCard>
-  );
-};
-
 const LifecycleCard = ({
   detail,
   refreshing,
@@ -915,7 +700,7 @@ const LifecycleCard = ({
     <StateCard label="Lifecycle">
       {archived ? (
         <>
-          <span className="text-label font-semibold">Archived</span>
+          <span className="text-label">Archived</span>
           <UnarchiveItemButton id={detail.id} refreshing={refreshing} />
         </>
       ) : (
@@ -926,10 +711,7 @@ const LifecycleCard = ({
               className={cardTrigger}
               aria-label="Lifecycle: Active"
             >
-              <CircleCheck
-                aria-hidden="true"
-                className="text-muted-foreground"
-              />
+              <ActiveIcon />
               Active
               <ChevronDown
                 aria-hidden="true"
@@ -954,7 +736,7 @@ const LifecycleCard = ({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <span className="truncate text-caption text-subtle-foreground">
+          <span className="text-caption text-subtle-foreground">
             Shown in normal browsing
           </span>
           <ArchiveItemDialog
@@ -969,122 +751,19 @@ const LifecycleCard = ({
   );
 };
 
-const evidenceRows = (evidence: NonNullable<ItemDetail["verification"]>) => [
-  { label: "Version", value: evidence.version },
-  { label: "Scope", value: evidence.scope },
-  { label: "Conditions", value: evidence.conditions },
-  {
-    label: "Checked",
-    value: `${formatDay(evidence.date)} · by ${
-      evidence.origin === "user" ? "you" : originName(evidence.origin)
-    }`,
-  },
-  { label: "Note", value: evidence.notes },
-];
-
-const Evidence = ({
-  evidence,
-}: {
-  evidence: NonNullable<ItemDetail["verification"]>;
-}) => (
-  <dl className="flex flex-col">
-    {evidenceRows(evidence)
-      .filter((row) => row.value !== "")
-      .map((row) => (
-        <InspectorRow key={row.label} label={row.label}>
-          {row.value}
-        </InspectorRow>
-      ))}
-  </dl>
-);
-
 const OrganizeTab = ({
   detail,
   refreshing,
 }: {
   detail: ItemDetail;
   refreshing: boolean;
-}) => {
-  const editable = detail.lifecycle !== "trashed";
-  const { verification } = detail;
-  return (
-    <ValidityDialog
-      detail={detail}
-      refreshing={refreshing}
-      change={{
-        render: (
-          <button
-            type="button"
-            aria-label={`Validity: ${validityLabels[detail.validity]}`}
-            className={cardTrigger}
-          />
-        ),
-        children: (
-          <>
-            <ValidityIcon validity={detail.validity} />
-            {validityLabels[detail.validity]}
-            <ChevronDown
-              aria-hidden="true"
-              className="text-subtle-foreground"
-            />
-          </>
-        ),
-      }}
-      verify={{
-        render: <Button variant="outline" size="sm" className="-my-1" />,
-        children: (
-          <>
-            <RotateCw aria-hidden="true" />
-            {detail.verification !== null ||
-            detail.verificationHistory.length > 0 ||
-            detail.validity === "needs-reverification"
-              ? "Reverify"
-              : "Verify"}
-          </>
-        ),
-      }}
-      renderTriggers={({ change, verify }) => (
-        <>
-          <InspectorSection label="Stance & state">
-            <div className="grid grid-cols-2 gap-2">
-              <StanceCard detail={detail} />
-              <MaturityCard detail={detail} />
-              <StateCard label="Validity">
-                {change}
-                <span
-                  className={cn(
-                    "truncate text-caption text-subtle-foreground",
-                    verification !== null && "font-mono"
-                  )}
-                >
-                  {verification === null
-                    ? "Not verified"
-                    : [verification.version, formatShortDay(verification.date)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                </span>
-              </StateCard>
-              <LifecycleCard detail={detail} refreshing={refreshing} />
-            </div>
-          </InspectorSection>
-          <InspectorSection label="Verified against" aside={editable && verify}>
-            {verification === null ? (
-              <p className="text-label text-muted-foreground">
-                No current verification recorded.
-              </p>
-            ) : (
-              <Evidence evidence={verification} />
-            )}
-            <p className="text-caption/[15px] text-subtle-foreground">
-              Meaning-preserving wording edits keep verification. Technical
-              changes require reverification.
-            </p>
-          </InspectorSection>
-        </>
-      )}
-    />
-  );
-};
+}) => (
+  <ItemAssessment
+    detail={detail}
+    refreshing={refreshing}
+    lifecycle={<LifecycleCard detail={detail} refreshing={refreshing} />}
+  />
+);
 
 const RelationshipRow = ({
   detail,
@@ -1306,12 +985,12 @@ export const ItemInspector = ({
             <Memberships detail={detail} />
           ) : (
             <>
+              <OrganizeTab detail={detail} refreshing={refreshing} />
               <MembershipPanel
                 itemId={detail.id}
                 memberships={detail.memberships}
                 refreshing={refreshing}
               />
-              <OrganizeTab detail={detail} refreshing={refreshing} />
             </>
           )}
           <Tags detail={detail} editable={detail.lifecycle !== "trashed"} />

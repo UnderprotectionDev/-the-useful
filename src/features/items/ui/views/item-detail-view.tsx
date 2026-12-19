@@ -22,6 +22,7 @@ import {
 } from "@/features/items/ui/components/content/stored-image";
 import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
+import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import { ItemInspector } from "@/features/items/ui/components/detail/item-inspector";
 import type { InspectorTab } from "@/features/items/ui/components/detail/item-inspector";
 import {
@@ -196,6 +197,7 @@ export const ItemDetailView = ({
           >
             <ReadingColumn>
               <RecordHeader detail={detail} origin={origin} />
+              <AssessmentNotices detail={detail} />
               {detail.templates?.map((target) => {
                 const title = templateTitle(target.blockIndex);
                 return (

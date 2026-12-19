@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
 import {
@@ -12,6 +13,51 @@ import {
   inspector,
   openInspectorTab,
 } from "./fixtures/item-page";
+
+const ordinal = (n: number) => {
+  if (n % 100 >= 11 && n % 100 <= 13) {
+    return "th";
+  }
+  return ["th", "st", "nd", "rd"][n % 10] ?? "th";
+};
+
+// A local day `daysAgo` before today, as the Verify dialog's calendar labels
+// it and as the Item page prints it.
+const pastDay = (daysAgo: number) => {
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  const month = day.toLocaleString("en-US", { month: "long" });
+  return {
+    day,
+    label: `${month} ${day.getDate()}${ordinal(day.getDate())}, ${day.getFullYear()}`,
+    printed: new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(day),
+  };
+};
+
+// Choose "Date checked" in the Verify dialog's calendar.
+const chooseDateChecked = async (
+  page: Page,
+  dialog: Locator,
+  daysAgo: number
+) => {
+  const target = pastDay(daysAgo);
+  await dialog
+    .getByRole("button", { name: "Date checked", exact: true })
+    .click();
+  if (target.day.getMonth() !== new Date().getMonth()) {
+    await page
+      .getByRole("button", { name: "Go to the Previous Month" })
+      .click();
+  }
+  await page
+    .getByRole("button", { name: new RegExp(target.label, "u") })
+    .click();
+  return target.printed;
+};
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   test.skip(
@@ -229,6 +275,23 @@ test("owner distinguishes an Avoid Reference from a scoped Rule Principle", asyn
   await expect(assessment).toContainText("Rule");
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+
+  // The Stance card's popover changes the Rule scope without Edit mode.
+  await assessment.getByRole("button", { name: "Stance: Rule" }).click();
+  const scope = page.getByLabel("Rule scope", { exact: true });
+  await expect(scope).toHaveValue("Keyboard-operated desktop navigation");
+  await scope.fill("Touch navigation");
+  await page.getByRole("button", { name: "Save stance", exact: true }).click();
+  await expect(scope).toHaveCount(0);
+  await page.reload();
+  await expect(useIt).toContainText("Touch navigation");
+  await openInspectorTab(page, "Organize");
+  await assessment.getByRole("button", { name: "Stance: Rule" }).click();
+  await page.getByRole("radio", { name: /^Avoid/u }).click();
+  await page.getByRole("button", { name: "Save stance", exact: true }).click();
+  await expect(
+    assessment.getByRole("button", { name: "Stance: Avoid" })
+  ).toBeVisible();
 });
 
 test("owner marks an Item Reviewed and Raw again with the keyboard", async ({
@@ -295,52 +358,61 @@ test("owner records and reviews technical Validity evidence", async ({
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${title}` }).click();
   await openInspectorTab(page, "Organize");
-  // The Validity card opens Change Validity; its evidence is listed under
-  // "Verified against" and earlier evidence on the History tab.
+  // The Validity card's menu sets Validity; Verified opens Verify Item. The
+  // evidence is listed under "Verified against" and earlier evidence on the
+  // History tab.
   const validity = page.getByRole("region", { name: "Validity", exact: true });
   const evidence = page.getByRole("region", {
     name: "Verified against",
     exact: true,
   });
   const edit = validity.getByRole("button", { name: /^Validity: /u });
+  const choose = async (name: string) => {
+    await edit.click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  };
   await expect(edit).toHaveAccessibleName("Validity: Unspecified");
   await expect(edit).toBeEnabled();
   await edit.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Change Validity" });
-  const selector = dialog.getByLabel("Validity", { exact: true });
-  await expect(selector.locator("option")).toHaveText([
+  await expect(page.getByRole("menuitemradio")).toHaveText([
     "Unspecified",
-    "Verified",
+    "Verify…",
     "Needs reverification",
     "Deprecated",
   ]);
-  await selector.selectOption("verified");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await choose("Verify…");
+  const dialog = page.getByRole("dialog", { name: "Verify Item" });
+  await dialog.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(dialog.getByText("Enter the verification scope.")).toBeVisible();
-  await selector.selectOption("needs-reverification");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await choose("Needs reverification");
   await expect(edit).toHaveAccessibleName("Validity: Needs reverification");
-  await edit.click();
-  await selector.selectOption("verified");
-  await dialog
-    .getByLabel("Verification scope", { exact: true })
+  await expect(evidence).toContainText("No previous verification is recorded.");
+  // An Item that needs reverification is reverified, even without a basis.
+  await choose("Reverify…");
+  const reverify = page.getByRole("dialog", { name: "Reverify Item" });
+  await expect(reverify).toContainText("No previous verification is recorded.");
+  await expect(
+    reverify.getByLabel("Version you checked", { exact: true })
+  ).toBeFocused();
+  await reverify
+    .getByLabel("Where did you check it?", { exact: true })
     .fill("Desktop browsers");
-  await dialog.getByLabel("Version", { exact: true }).fill("2.4");
-  await dialog
+  await reverify.getByLabel("Version you checked", { exact: true }).fill("2.4");
+  await reverify
     .getByLabel("Conditions", { exact: true })
     .fill("Keyboard navigation enabled");
-  await dialog
-    .getByLabel("Verification date", { exact: true })
-    .fill("2026-12-09");
-  await dialog
-    .getByLabel("Verification notes", { exact: true })
+  const checked = await chooseDateChecked(page, reverify, 1);
+  await reverify
+    .getByLabel("What did you observe?", { exact: true })
     .fill("Checked the example.");
   const dialogAccessibility = await new AxeBuilder({ page }).analyze();
   expect(dialogAccessibility.violations).toEqual([]);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  await reverify.getByRole("button", { name: "Reverify", exact: true }).click();
+  await expect(reverify).toHaveCount(0);
   await expect(edit).toHaveAccessibleName("Validity: Verified");
   await page.reload();
   await openInspectorTab(page, "Organize");
@@ -350,7 +422,7 @@ test("owner records and reviews technical Validity evidence", async ({
       "Desktop browsers",
       "2.4",
       "Keyboard navigation enabled",
-      "9 Dec 2026 · by you",
+      `${checked} · by you`,
       "Checked the example.",
     ].map(async (value) => {
       await expect(evidence.getByText(value, { exact: true })).toBeVisible();
@@ -363,24 +435,19 @@ test("owner records and reviews technical Validity evidence", async ({
   ).toBeChecked();
   const detailAccessibility = await new AxeBuilder({ page }).analyze();
   expect(detailAccessibility.violations).toEqual([]);
-  await edit.click();
-  await expect(
-    dialog.getByRole("button", { name: "Save", exact: true })
-  ).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await openInspectorTab(page, "History");
   await expect(
     page.getByRole("region", { name: "Verification history", exact: true })
   ).toContainText("No earlier verification.");
   await openInspectorTab(page, "Organize");
-  await edit.click();
-  await selector.selectOption("deprecated");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
+  await choose("Deprecated");
   await expect(edit).toHaveAccessibleName("Validity: Deprecated");
   await page.reload();
   await openInspectorTab(page, "Organize");
   await expect(edit).toHaveAccessibleName("Validity: Deprecated");
+  await expect(
+    page.getByRole("region", { name: "Last verified against", exact: true })
+  ).toContainText("Kept as history. You deprecated this Item.");
 });
 
 test("owner reverifies technical edits and retains current and previous evidence through Archive", async ({
@@ -425,15 +492,13 @@ test("owner reverifies technical edits and retains current and previous evidence
   await expect(verify).toBeEnabled();
   await verify.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Verify", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Verify Item", exact: true });
   await dialog
-    .getByLabel("Verification scope", { exact: true })
+    .getByLabel("Where did you check it?", { exact: true })
     .fill("Number return");
+  const firstChecked = await chooseDateChecked(page, dialog, 1);
   await dialog
-    .getByLabel("Verification date", { exact: true })
-    .fill("2026-12-09");
-  await dialog
-    .getByLabel("Verification notes", { exact: true })
+    .getByLabel("What did you observe?", { exact: true })
     .fill("Checked integer.");
   await dialog.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(validity).toHaveAccessibleName("Validity: Verified");
@@ -467,8 +532,14 @@ test("owner reverifies technical edits and retains current and previous evidence
   await page.reload();
   await openInspectorTab(page, "Organize");
   await expect(validity).toHaveAccessibleName("Validity: Needs reverification");
+  // Only the retired basis is left: the section names it the last one.
+  const lastEvidence = page.getByRole("region", {
+    name: "Last verified against",
+    exact: true,
+  });
+  await expect(lastEvidence).toContainText("Moved to history on");
   await expect(
-    evidence.getByText("No current verification recorded.")
+    page.getByRole("region", { name: "Needs reverification", exact: true })
   ).toBeVisible();
   await openInspectorTab(page, "History");
   await expect(
@@ -478,7 +549,7 @@ test("owner reverifies technical edits and retains current and previous evidence
     history.getByText("Checked integer.", { exact: true })
   ).toBeVisible();
   await openInspectorTab(page, "Organize");
-  const reverify = evidence.getByRole("button", {
+  const reverify = lastEvidence.getByRole("button", {
     name: "Reverify",
     exact: true,
   });
@@ -486,23 +557,28 @@ test("owner reverifies technical edits and retains current and previous evidence
   await reverify.focus();
   await page.keyboard.press("Enter");
   const reverifyDialog = page.getByRole("dialog", {
-    name: "Reverify",
+    name: "Reverify Item",
     exact: true,
   });
-  const scope = reverifyDialog.getByLabel("Verification scope", {
+  const scope = reverifyDialog.getByLabel("Where did you check it?", {
     exact: true,
   });
-  const date = reverifyDialog.getByLabel("Verification date", { exact: true });
-  const notes = reverifyDialog.getByLabel("Verification notes", {
+  const notes = reverifyDialog.getByLabel("What did you observe?", {
     exact: true,
   });
   await expect(scope).toHaveValue("");
-  await expect(date).toHaveValue("");
   await expect(notes).toHaveValue("");
+  await expect(reverifyDialog).toContainText("Last time: Number return");
+  // The content changed, so the earlier basis cannot be kept.
+  await expect(
+    reverifyDialog.getByRole("checkbox", { name: /^Keep the /u })
+  ).toBeDisabled();
   await scope.fill("Python integer return");
-  await date.fill("2026-12-10");
+  const today = pastDay(0).printed;
   await notes.fill("Checked the revised Python example.");
-  await reverifyDialog.getByLabel("Version", { exact: true }).fill("3.14");
+  await reverifyDialog
+    .getByLabel("Version you checked", { exact: true })
+    .fill("3.14");
   await reverifyDialog
     .getByLabel("Conditions", { exact: true })
     .fill("Python interpreter");
@@ -518,13 +594,13 @@ test("owner reverifies technical edits and retains current and previous evidence
     await expect(reviewed).toBeChecked();
     await openInspectorTab(page, "History");
     await expect(current).toContainText("Python integer return");
-    await expect(current).toContainText("10 Dec 2026");
+    await expect(current).toContainText(today);
     await expect(current).toContainText("Checked the revised Python example.");
     await expect(current).toContainText("3.14");
     await expect(current).toContainText("Python interpreter");
     await expect(current).not.toContainText("Checked integer.");
     await expect(history).toContainText("Number return");
-    await expect(history).toContainText("9 Dec 2026");
+    await expect(history).toContainText(firstChecked);
     await expect(history).toContainText("Checked integer.");
     await expect(history).not.toContainText("Python integer return");
   };
@@ -643,17 +719,16 @@ test("source file tabs autosave bytes with BOM and line endings and preserve und
     .getByRole("region", { name: "Validity", exact: true })
     .getByRole("button", { name: /^Validity: /u });
   await validity.click();
-  const verification = page.getByRole("dialog", { name: "Change Validity" });
+  await page
+    .getByRole("menuitemradio", { name: "Verify…", exact: true })
+    .click();
+  const verification = page.getByRole("dialog", { name: "Verify Item" });
   await verification
-    .getByLabel("Validity", { exact: true })
-    .selectOption("verified");
-  await verification
-    .getByLabel("Verification scope", { exact: true })
+    .getByLabel("Where did you check it?", { exact: true })
     .fill("Original source bytes");
   await verification
-    .getByLabel("Verification date", { exact: true })
-    .fill("2026-12-09");
-  await verification.getByRole("button", { name: "Save", exact: true }).click();
+    .getByRole("button", { name: "Verify", exact: true })
+    .click();
   await expect(validity).toHaveAccessibleName("Validity: Verified");
   await editItem(page);
   await page

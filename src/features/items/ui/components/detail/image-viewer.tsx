@@ -25,6 +25,7 @@ import {
   assetReferences,
   mapContentAssets,
 } from "@/features/items/content/serialization";
+import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import type { ItemDetail } from "@/features/items/schemas";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import { formatBytes } from "@/features/items/ui/components/content/detail-content";
@@ -37,7 +38,6 @@ import {
 import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
 import { cn } from "@/lib/utils";
 
-import { useItemUpdate } from "./item-inspector";
 import {
   HeaderDivider,
   InspectorToggle,

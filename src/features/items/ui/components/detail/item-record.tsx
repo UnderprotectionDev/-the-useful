@@ -1,17 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import {
-  BadgeCheck,
   Bot,
   Link2,
   Pencil,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  CircleDot,
+  CircleCheckBig,
   Minus,
   RotateCw,
   ShieldCheck,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -91,7 +91,7 @@ const ReviewedIcon = () => (
   </svg>
 );
 
-const ActiveIcon = () => (
+export const ActiveIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="text-muted-foreground">
     <rect
       x="4"
@@ -99,6 +99,19 @@ const ActiveIcon = () => (
       width="16"
       height="16"
       rx="4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+    />
+  </svg>
+);
+
+const RawIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="text-muted-foreground">
+    <circle
+      cx="12"
+      cy="12"
+      r="8.5"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.75"
@@ -191,25 +204,35 @@ export const RecordHeader = ({
         </li>
         <MetaDot />
         <li className="flex shrink-0 items-center">
-          <span className="sr-only">Stance: </span>
-          <StancePill stance={detail.stance} />
+          {detail.stance === "unspecified" ? (
+            "Stance unspecified"
+          ) : (
+            <>
+              <span className="sr-only">Stance: </span>
+              <StancePill stance={detail.stance} />
+            </>
+          )}
         </li>
         <li className="flex shrink-0 items-center gap-2 text-foreground">
           <StatusIcon>
-            {detail.maturity === "reviewed" ? (
-              <ReviewedIcon />
-            ) : (
-              <CircleDot
-                aria-hidden="true"
-                className="text-subtle-foreground"
-              />
-            )}
+            {detail.maturity === "reviewed" ? <ReviewedIcon /> : <RawIcon />}
             {detail.maturity === "reviewed" ? "Reviewed" : "Raw"}
           </StatusIcon>
-          {detail.validity !== "unspecified" && (
+          {detail.validity === "unspecified" ? (
+            <span className="shrink-0 text-muted-foreground">
+              Validity unspecified
+            </span>
+          ) : (
             <StatusIcon>
               <ValidityIcon validity={detail.validity} />
-              {validityLabels[detail.validity]}
+              <span
+                className={cn(
+                  detail.validity === "deprecated" &&
+                    "text-muted-foreground line-through"
+                )}
+              >
+                {validityLabels[detail.validity]}
+              </span>
             </StatusIcon>
           )}
           <StatusIcon>
@@ -316,7 +339,99 @@ export const RelatedItems = ({
   </section>
 );
 
-// "How this Item got here": created, verified, updated (Paper 05.1 colophon).
+interface HistoryEvent {
+  key: string;
+  icon: LucideIcon;
+  label: string;
+  text: string;
+  note?: string;
+  // ISO date or time; undated events (no stored time) lead the list.
+  when?: string;
+}
+
+const checkedText = (evidence: NonNullable<ItemDetail["verification"]>) =>
+  `${[evidence.version, evidence.scope].filter(Boolean).join(" on ")}, by ${
+    evidence.origin === "user" ? "you" : originName(evidence.origin)
+  }`;
+
+const sentence = (text: string) =>
+  text === "" || /[.!?]$/u.test(text) ? text : `${text}.`;
+
+// The stored assessment events, newest first (Paper 07 colophon). Only what
+// the Item records is shown: Stance, Lifecycle and content edits by the
+// owner keep no dated history of their own.
+const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
+  const agent = detail.origin === "user" ? null : originName(detail.origin);
+  const via = detail.createdByConnectionId === null ? "" : " via MCP";
+  const successor = detail.relationships.find(
+    (relationship) =>
+      relationship.type === "supersedes" &&
+      relationship.targetItemId === detail.id
+  )?.otherItem;
+  const events: (HistoryEvent | false)[] = [
+    detail.validity === "deprecated" && {
+      key: "deprecated",
+      icon: Minus,
+      label: "Deprecated",
+      text: "Marked as deprecated by you",
+      note:
+        successor === undefined
+          ? undefined
+          : `Superseded by ${successor.title}.`,
+    },
+    detail.verification !== null && {
+      key: "verified",
+      icon: ShieldCheck,
+      label: "Verified",
+      text: checkedText(detail.verification),
+      note: sentence(detail.verification.conditions) || undefined,
+      when: detail.verification.date,
+    },
+    ...detail.verificationHistory.map((evidence) => ({
+      key: `verified-${evidence.revision}`,
+      icon: ShieldCheck,
+      label: "Verified",
+      text: checkedText(evidence),
+      note: [
+        sentence(evidence.conditions),
+        `Moved to history on ${formatShortDay(evidence.retiredAt)}.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      when: evidence.date,
+    })),
+    detail.maturity === "reviewed" && {
+      key: "reviewed",
+      icon: CircleCheckBig,
+      label: "Reviewed",
+      text: "Marked as reviewed by you",
+      note:
+        agent === null
+          ? undefined
+          : `${agent} can no longer edit it. Marking it Raw again won't reopen editing.`,
+      when: detail.reviewedAt ?? undefined,
+    },
+    {
+      key: "created",
+      icon: agent === null ? Pencil : Bot,
+      label: "Created",
+      text: agent === null ? "Saved by you" : `Saved by ${agent}${via}`,
+      when: detail.createdAt,
+    },
+  ];
+  return (
+    events
+      .filter((event) => event !== false)
+      // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
+      .sort(
+        (a, b) =>
+          (b.when === undefined ? Infinity : new Date(b.when).getTime()) -
+          (a.when === undefined ? Infinity : new Date(a.when).getTime())
+      )
+  );
+};
+
+// "How this Item got here": the Item's assessment timeline (Paper 07).
 export const Colophon = ({
   detail,
   onHistory,
@@ -324,74 +439,74 @@ export const Colophon = ({
   detail: ItemDetail;
   onHistory: () => void;
 }) => {
-  const rows = [
-    {
-      icon: detail.origin === "user" ? Pencil : Bot,
-      label: "Created",
-      text:
-        detail.origin === "user"
-          ? "Saved by you"
-          : `Saved by ${originName(detail.origin)}${
-              detail.createdByConnectionId === null ? "" : " via MCP"
-            }`,
-      when: formatDay(detail.createdAt),
-    },
-    detail.maturity === "reviewed" && {
-      icon: BadgeCheck,
-      label: "Reviewed",
-      text: "Marked as reviewed by you",
-      when: detail.reviewedAt === null ? "" : formatDay(detail.reviewedAt),
-    },
-    detail.verification !== null && {
-      icon: ShieldCheck,
-      label: "Verified",
-      text: `Checked against ${
-        detail.verification.version || detail.verification.scope
-      }`,
-      when: formatDay(detail.verification.date),
-    },
-    {
-      icon: Pencil,
-      label: "Updated",
-      // Agents only revise their own untouched Items (ADR 0003), so an
-      // owner-saved or owner-locked Item was last changed by the owner.
-      text:
-        detail.origin === "user" || detail.agentEditLocked === true
-          ? "Last changed by you"
-          : `Last changed by ${originName(detail.origin)}`,
-      when: formatAgo(detail.updatedAt),
-    },
-  ].filter((row) => row !== false);
+  const events = historyEvents(detail);
   return (
     <section
       aria-label="How this Item got here"
       className="flex w-full max-w-[760px] flex-col gap-5 border-t border-divider pt-7"
     >
-      <div className="flex items-center justify-between">
-        <h2 className="text-title font-semibold">How this Item got here</h2>
-        <button
-          type="button"
-          className="rounded-xs text-label text-link hover:underline focus-visible:focus-ring"
-          onClick={onHistory}
-        >
-          Verification history
-        </button>
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-title/[22px] font-semibold tracking-title">
+          How this Item got here
+        </h2>
+        {(detail.verification !== null ||
+          detail.verificationHistory.length > 0) && (
+          <button
+            type="button"
+            className="rounded-xs text-label text-link hover:underline focus-visible:focus-ring"
+            onClick={onHistory}
+          >
+            Verification history
+          </button>
+        )}
       </div>
-      <ol className="flex flex-col gap-4">
-        {rows.map(({ icon: Icon, label, text, when }) => (
-          <li key={label} className="flex items-center gap-3 text-label">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-divider text-muted-foreground">
-              <Icon aria-hidden="true" className="size-3" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="text-subtle-foreground">{label} · </span>
-              <span className="font-medium">{text}</span>
-            </span>
-            <span className="shrink-0 text-caption text-subtle-foreground">
-              {when}
-            </span>
-          </li>
-        ))}
+      <ol className="flex flex-col">
+        {events.map(({ key, icon: Icon, label, text, note, when }, index) => {
+          const last = index === events.length - 1;
+          return (
+            <li key={key} className="flex gap-3.5">
+              <span className="flex w-7 shrink-0 flex-col items-center">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
+                  <Icon aria-hidden="true" className="size-3.5" />
+                </span>
+                {!last && (
+                  <span
+                    aria-hidden="true"
+                    className="min-h-4 w-px grow bg-border"
+                  />
+                )}
+              </span>
+              <span
+                className={cn(
+                  "flex min-w-0 grow justify-between gap-4 pt-[5px]",
+                  !last && "pb-[22px]"
+                )}
+              >
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="text-label font-medium wrap-anywhere">
+                    <span className="font-normal text-subtle-foreground">
+                      {label} ·{" "}
+                    </span>
+                    {text}
+                  </span>
+                  {note !== undefined && (
+                    <span className="text-body-sm/[19px] wrap-anywhere text-subtle-foreground">
+                      {note}
+                    </span>
+                  )}
+                </span>
+                {when !== undefined && (
+                  <time
+                    dateTime={when}
+                    className="shrink-0 font-mono text-caption/[18px] text-subtle-foreground"
+                  >
+                    {formatDay(when)}
+                  </time>
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

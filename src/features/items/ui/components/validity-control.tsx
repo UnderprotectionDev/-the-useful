@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatOrigin, validityLabels } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
-import { ValidityDialog } from "@/features/items/ui/forms/validity-dialog";
 import { evidenceFields } from "@/features/items/ui/forms/verification-fields";
 
 const dateFormat = new Intl.DateTimeFormat("en-CA", {
@@ -68,13 +67,8 @@ const EvidenceDetails = ({
   </dl>
 );
 
-export const ValidityControl = ({
-  detail,
-  refreshing,
-}: {
-  detail: ItemDetail;
-  refreshing: boolean;
-}) => (
+// Read-only Validity for a trashed Item; the Item page owns the controls.
+export const ValidityControl = ({ detail }: { detail: ItemDetail }) => (
   <section aria-label="Validity">
     <Card>
       <CardHeader>
@@ -83,14 +77,9 @@ export const ValidityControl = ({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span aria-live="polite">
-            <ValidityBadge validity={detail.validity} />
-          </span>
-          {detail.lifecycle !== "trashed" && (
-            <ValidityDialog detail={detail} refreshing={refreshing} />
-          )}
-        </div>
+        <span aria-live="polite">
+          <ValidityBadge validity={detail.validity} />
+        </span>
         {detail.verification === null ? (
           <p className="text-sm text-muted-foreground">
             No current verification recorded.

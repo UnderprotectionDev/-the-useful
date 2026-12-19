@@ -181,7 +181,7 @@ export const DetailProperties = ({
         detail={detail}
         refreshing={refreshing}
       />
-      <ValidityControl detail={detail} refreshing={refreshing} />
+      <ValidityControl detail={detail} />
       {(showSources || showUsage) && (
         <section aria-label="Relevant properties">
           <Card>

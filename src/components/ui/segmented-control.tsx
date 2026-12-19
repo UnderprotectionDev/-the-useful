@@ -13,10 +13,12 @@ import { cn } from "@/lib/utils";
 // only draws the Paper segmented switch (sidebar well, selection pill).
 const SegmentedControl = ({
   className,
+  indicatorClassName,
   children,
   ...props
 }: Omit<ComponentProps<typeof SegmentedControlPrimitive>, "children"> & {
   children: ReactNode;
+  indicatorClassName?: string;
 }) => (
   <SegmentedControlPrimitive
     className={cn(
@@ -25,7 +27,12 @@ const SegmentedControl = ({
     )}
     {...props}
   >
-    <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm border border-border bg-selection transition-[left,width] duration-200 ease-out not-data-visible:hidden data-[activation-direction=none]:transition-none motion-reduce:transition-none" />
+    <SegmentedControlIndicator
+      className={cn(
+        "absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm border border-border bg-selection transition-[left,width] duration-200 ease-out not-data-visible:hidden data-[activation-direction=none]:transition-none motion-reduce:transition-none",
+        indicatorClassName
+      )}
+    />
     {children}
   </SegmentedControlPrimitive>
 );
