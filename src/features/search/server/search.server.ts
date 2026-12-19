@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
+import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -28,9 +29,12 @@ import {
   membershipReferences,
   requireCollection,
 } from "@/features/collections/public.server";
-import { itemPreviewAssetId } from "@/features/items/public.server";
+import {
+  itemPreviewAssetId,
+  readGalleryItemPreviews,
+} from "@/features/items/public.server";
 import { hasItemValueFilters } from "@/features/search/schemas";
-import type { SearchInput, SearchResult } from "@/features/search/schemas";
+import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 
 const pageSize = 24;
 
@@ -46,7 +50,7 @@ const matches = (document: SQLWrapper, query: string) => {
   );
 };
 
-const scopeIds = (ownerId: string, input: SearchInput): SQL | undefined => {
+const scopeIds = (ownerId: string, input: WebSearchInput): SQL | undefined => {
   if (input.collectionId !== undefined && input.directOnly) {
     return sql`SELECT id FROM collection WHERE id = ${input.collectionId} AND owner_id = ${ownerId}`;
   }
@@ -55,7 +59,7 @@ const scopeIds = (ownerId: string, input: SearchInput): SQL | undefined => {
     : sql`${descendants(ownerId, input.collectionId)} SELECT id FROM descendants`;
 };
 
-const originFilter = (origin: SearchInput["origin"]) => {
+const originFilter = (origin: WebSearchInput["origin"]) => {
   if (origin === "agent" || origin === "ai") {
     return sql`${item.origin} LIKE ${`${origin}:%`}`;
   }
@@ -65,7 +69,7 @@ const originFilter = (origin: SearchInput["origin"]) => {
 const matchingItems = (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: SearchInput
+  input: WebSearchInput
 ): SQL | undefined => {
   const { query } = input;
   // Each indexed document contributes candidates independently. UNION deduplicates
@@ -110,12 +114,105 @@ const matchingItems = (
   return inArray(item.id, ids);
 };
 
+const itemConditions = (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: WebSearchInput
+) => {
+  const scope = scopeIds(ownerId, input);
+  const filters = input.collectionFilter;
+  const types = input.itemTypes;
+  return and(
+    eq(item.ownerId, ownerId),
+    inArray(
+      item.lifecycle,
+      input.includeArchived ? ["active", "archived"] : ["active"]
+    ),
+    input.lifecycle === undefined
+      ? undefined
+      : eq(item.lifecycle, input.lifecycle),
+    input.includeDeprecated ? undefined : ne(item.validity, "deprecated"),
+    input.itemType === undefined
+      ? undefined
+      : eq(item.itemType, input.itemType),
+    types !== undefined && types.length > 0
+      ? inArray(item.itemType, types)
+      : undefined,
+    originFilter(input.origin),
+    input.maturity === undefined
+      ? undefined
+      : eq(item.maturity, input.maturity),
+    input.validity === undefined
+      ? undefined
+      : eq(item.validity, input.validity),
+    input.stance === undefined ? undefined : eq(item.stance, input.stance),
+    scope === undefined
+      ? undefined
+      : inArray(
+          item.id,
+          tx
+            .select({ id: membership.itemId })
+            .from(membership)
+            .where(sql`${membership.collectionId} IN (${scope})`)
+        ),
+    (filters?.length ?? 0) > 0
+      ? sql`${item.id} IN (
+          WITH RECURSIVE branches(id) AS (
+            SELECT id FROM collection WHERE owner_id = ${ownerId} AND id IN ${filters}
+            UNION SELECT c.id FROM collection c JOIN branches b ON c.parent_id = b.id
+            WHERE c.owner_id = ${ownerId}
+          ) SELECT m.item_id FROM membership m JOIN branches b ON m.collection_id = b.id
+        )`
+      : undefined,
+    input.query === "" ? undefined : matchingItems(tx, ownerId, input)
+  );
+};
+
+const itemFacets = async (
+  tx: DatabaseTransaction,
+  conditions: SQL | undefined
+) => {
+  const rows = await tx
+    .select({
+      type: item.itemType,
+      validity: item.validity,
+      lifecycle: item.lifecycle,
+      total: count(),
+    })
+    .from(item)
+    .where(conditions)
+    .groupBy(item.itemType, item.validity, item.lifecycle);
+  const facets: NonNullable<SearchResult["facets"]> = {
+    items: 0,
+    collections: 0,
+    history: 0,
+    types: {},
+    validity: {},
+  };
+  for (const { type, validity, lifecycle, total } of rows) {
+    facets.items += total;
+    facets.validity[validity] = (facets.validity[validity] ?? 0) + total;
+    if (type !== null) {
+      facets.types[type] = (facets.types[type] ?? 0) + total;
+    }
+    if (lifecycle === "archived" || validity === "deprecated") {
+      facets.history += total;
+    }
+  }
+  return facets;
+};
+
 const itemResults = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: SearchInput
+  input: WebSearchInput
 ) => {
-  const scope = scopeIds(ownerId, input);
+  const conditions = itemConditions(tx, ownerId, input);
+  const facets =
+    input.presentation === true ? await itemFacets(tx, conditions) : undefined;
+  if (input.resultType === "collections") {
+    return { items: [], hasNext: false, facets };
+  }
   const entries = await tx
     .select({
       id: item.id,
@@ -127,6 +224,16 @@ const itemResults = async (
         SearchResult["items"][number]["lifecycle"]
       >`${item.lifecycle}`,
       maturity: item.maturity,
+      previewText:
+        input.presentation === true
+          ? sql<
+              string | null
+            >`left(jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "paragraph")') #>> '{content,0,text}', 360)`
+          : sql<string | null>`NULL`,
+      tags:
+        input.presentation === true
+          ? item.tags
+          : sql<string[]>`ARRAY[]::text[]`,
       validity: item.validity,
       stance: item.stance,
       origin: item.origin,
@@ -136,33 +243,10 @@ const itemResults = async (
     .from(item)
     .where(
       and(
-        eq(item.ownerId, ownerId),
-        inArray(
-          item.lifecycle,
-          input.includeArchived ? ["active", "archived"] : ["active"]
-        ),
-        input.includeDeprecated ? undefined : ne(item.validity, "deprecated"),
-        input.itemType === undefined
+        conditions,
+        input.resultType === undefined
           ? undefined
-          : eq(item.itemType, input.itemType),
-        originFilter(input.origin),
-        input.maturity === undefined
-          ? undefined
-          : eq(item.maturity, input.maturity),
-        input.validity === undefined
-          ? undefined
-          : eq(item.validity, input.validity),
-        input.stance === undefined ? undefined : eq(item.stance, input.stance),
-        scope === undefined
-          ? undefined
-          : inArray(
-              item.id,
-              tx
-                .select({ id: membership.itemId })
-                .from(membership)
-                .where(sql`${membership.collectionId} IN (${scope})`)
-            ),
-        input.query === "" ? undefined : matchingItems(tx, ownerId, input)
+          : eq(item.itemType, input.resultType)
       )
     )
     .orderBy(
@@ -188,17 +272,61 @@ const itemResults = async (
       memberships: references.get(entry.id) ?? [],
     })),
     hasNext: entries.length > pageSize,
+    facets,
   };
+};
+
+const collectionStatsRow = z.object({
+  id: z.uuid(),
+  itemCount: z.int(),
+  matchingItems: z.int(),
+  previewAssetIds: z.uuid().array(),
+});
+type CollectionStats = Omit<z.infer<typeof collectionStatsRow>, "id">;
+
+const collectionStats = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: WebSearchInput,
+  collectionIds: string[]
+): Promise<Map<string, CollectionStats>> => {
+  if (input.presentation !== true || collectionIds.length === 0) {
+    return new Map();
+  }
+  const matchConditions = itemConditions(tx, ownerId, input);
+  const rows = await tx.execute(sql`
+    WITH RECURSIVE branch(id, root_id) AS (
+      SELECT id, id FROM collection WHERE owner_id = ${ownerId} AND id IN ${collectionIds}
+      UNION SELECT c.id, b.root_id FROM collection c JOIN branch b ON c.parent_id = b.id
+      WHERE c.owner_id = ${ownerId}
+    ), candidates AS (
+      SELECT DISTINCT b.root_id, item.id, item.created_at, (${matchConditions}) AS matched,
+        ${itemPreviewAssetId(tx, ownerId)} AS preview
+      FROM branch b JOIN membership m ON m.collection_id = b.id
+      JOIN item ON item.id = m.item_id AND item.owner_id = ${ownerId} AND item.lifecycle <> 'trashed'
+    )
+    SELECT c.root_id AS id, count(*)::int AS "itemCount",
+      count(*) FILTER (WHERE c.matched)::int AS "matchingItems",
+      ARRAY(SELECT p.preview FROM candidates p WHERE p.root_id = c.root_id AND p.preview IS NOT NULL
+        GROUP BY p.preview ORDER BY max(p.created_at) DESC, p.preview LIMIT 3) AS "previewAssetIds"
+    FROM candidates c GROUP BY c.root_id
+  `);
+  return new Map(
+    collectionStatsRow
+      .array()
+      .parse(rows)
+      .map(({ id, ...row }) => [id, row])
+  );
 };
 
 const collectionResults = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: SearchInput
+  input: WebSearchInput
 ) => {
   // Item-only filters do not produce unrelated Collection hits.
   if (!input.query || hasItemValueFilters(input)) {
-    return { collections: [], hasNext: false };
+    return { collections: [], hasNext: false, total: 0 };
   }
   const scope = scopeIds(ownerId, input);
   const subtreeScope =
@@ -210,6 +338,18 @@ const collectionResults = async (
           eq(collection.parentId, input.collectionId)
         )
       : subtreeScope;
+  const conditions = and(
+    eq(collection.ownerId, ownerId),
+    collectionScope,
+    matches(collectionSearchDocument(collection), input.query)
+  );
+  const [{ total } = { total: 0 }] =
+    input.presentation === true
+      ? await tx.select({ total: count() }).from(collection).where(conditions)
+      : [];
+  if (input.resultType !== undefined && input.resultType !== "collections") {
+    return { collections: [], hasNext: false, total };
+  }
   const entries = await tx
     .select({
       id: collection.id,
@@ -218,13 +358,7 @@ const collectionResults = async (
       parentId: collection.parentId,
     })
     .from(collection)
-    .where(
-      and(
-        eq(collection.ownerId, ownerId),
-        collectionScope,
-        matches(collectionSearchDocument(collection), input.query)
-      )
-    )
+    .where(conditions)
     .orderBy(asc(collection.name), asc(collection.id))
     .limit(pageSize + 1)
     .offset(input.page * pageSize);
@@ -236,14 +370,28 @@ const collectionResults = async (
     })
     .from(collection)
     .where(eq(collection.ownerId, ownerId));
+  const page = entries.slice(0, pageSize);
+  const stats = await collectionStats(
+    tx,
+    ownerId,
+    input,
+    page.map(({ id }) => id)
+  );
   return {
-    collections: entries.slice(0, pageSize).map((entry) => ({
+    collections: page.map((entry) => ({
       collectionId: entry.id,
       name: entry.name,
       description: entry.description,
       path: collectionPath(tree, entry),
+      ...(input.presentation === true &&
+        (stats.get(entry.id) ?? {
+          itemCount: 0,
+          matchingItems: 0,
+          previewAssetIds: [],
+        })),
     })),
     hasNext: entries.length > pageSize,
+    total,
   };
 };
 
@@ -265,7 +413,7 @@ export const listSearchOrigins = async (ownerId: string) => {
 // Transport-independent owner-scoped operation. The caller authorizes ownerId.
 export const searchLibrary = async (
   ownerId: string,
-  input: SearchInput
+  input: WebSearchInput
 ): Promise<SearchResult> => {
   const db = getDatabase();
   if (!db) {
@@ -282,6 +430,14 @@ export const searchLibrary = async (
         items: items.items,
         collections: collections.collections,
         hasNext: items.hasNext || collections.hasNext,
+        ...(items.facets && {
+          facets: { ...items.facets, collections: collections.total },
+          gallery: await readGalleryItemPreviews(
+            tx,
+            ownerId,
+            items.items.map(({ id }) => id)
+          ),
+        }),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }

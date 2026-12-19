@@ -36,14 +36,12 @@ export const AllItemsHeader = ({
       </div>
       <div className="flex w-full items-center gap-2 sm:w-auto">
         <Link
-          to="."
-          search={(previous) => ({
-            ...previous,
-            searchModal:
-              type === "deprecated"
-                ? { includeDeprecated: true, validity: "deprecated" }
-                : { itemType: type },
-          })}
+          to="/search"
+          search={
+            type === "deprecated"
+              ? { includeDeprecated: true, validity: "deprecated" }
+              : { itemType: type }
+          }
           className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm border border-border-strong px-2.5 font-sans text-body-sm text-subtle-foreground outline-none hover:bg-highlight focus-visible:focus-ring sm:w-70 sm:flex-none"
         >
           <Search aria-hidden="true" className="size-3.5 shrink-0" />

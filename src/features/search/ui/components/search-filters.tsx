@@ -1,285 +1,619 @@
-import { noop, useQuery } from "@tanstack/react-query";
-import { useHydrated } from "@tanstack/react-router";
-import { useId } from "react";
+import { ChevronDown, History, Layers, Search, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
-import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { collectionPath } from "@/features/collections/public";
+import type { CollectionSummary } from "@/features/collections/schemas";
 import {
   formatOrigin,
   itemTypes,
   stanceLabels,
   validityLabels,
+  validities,
 } from "@/features/items/schemas";
-import { searchInput } from "@/features/search/schemas";
-import type { SearchInput } from "@/features/search/schemas";
-import { rpcQuery } from "@/lib/orpc/query";
+import { webSearchInput } from "@/features/search/schemas";
+import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
+import { cn } from "@/lib/utils";
 
-const Filter = ({
-  label,
-  value,
-  options,
+import {
+  libraryScope,
+  SearchCollectionTree,
+  SearchPath,
+} from "./search-collection-tree";
+import {
+  lifecycleIcons,
+  searchPopupClass,
+  validityIcons,
+} from "./search-presentation";
+
+type Update = (patch: Partial<WebSearchInput>) => void;
+type Origin = NonNullable<WebSearchInput["origin"]>;
+
+const headingClass =
+  "px-4 pt-3 pb-1 text-caption font-normal text-subtle-foreground";
+const footerClass =
+  "border-t border-border-raised px-4 py-2.5 text-body-sm text-subtle-foreground";
+const triggerStyle =
+  "gap-1.5 font-normal inset-ring-border aria-expanded:inset-ring-input";
+const activeStyle = "bg-selection inset-ring-border-raised";
+const selections = (input: WebSearchInput) =>
+  input.itemTypes ?? (input.itemType === undefined ? [] : [input.itemType]);
+
+const PopupHeading = ({ children }: { children: ReactNode }) => (
+  <PopoverTitle className={headingClass}>{children}</PopoverTitle>
+);
+
+const Choice = ({
+  children,
+  checked,
   onChange,
   disabled,
+  count,
 }: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-  disabled: boolean;
+  children: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  count?: number;
 }) => (
-  <label className="min-w-0 space-y-1 text-sm text-muted-foreground">
-    <span>{label}</span>
-    <NativeSelect
-      className="w-full"
-      value={value}
+  <label className="flex min-h-8 items-center gap-2 rounded-sm px-2.5 text-body-sm hover:bg-highlight has-disabled:text-subtle-foreground">
+    <Checkbox
+      checked={checked}
       disabled={disabled}
-      onChange={(event) => {
-        onChange(event.target.value);
-      }}
-    >
-      {options.map((option) => (
-        <NativeSelectOption key={option.value} value={option.value}>
-          {option.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+      onCheckedChange={onChange}
+    />
+    {children}
+    {count !== undefined && (
+      <span className="ml-auto text-subtle-foreground">{count}</span>
+    )}
   </label>
 );
 
-const options = (all: string, labels: Record<string, string>) => [
-  { value: "", label: all },
-  ...Object.entries(labels).map(([value, label]) => ({ value, label })),
-];
-
-const validityOptions = (input: SearchInput) =>
-  options(
-    input.includeDeprecated
-      ? "All Validity values"
-      : "All current Validity values",
-    {
-      unspecified: validityLabels.unspecified,
-      verified: validityLabels.verified,
-      "needs-reverification": validityLabels["needs-reverification"],
-      ...(input.includeDeprecated || input.validity === "deprecated"
-        ? { deprecated: validityLabels.deprecated }
-        : {}),
+const MainTrigger = ({
+  children,
+  active = false,
+}: {
+  children: ReactNode;
+  active?: boolean;
+}) => (
+  <PopoverTrigger
+    render={
+      <Button
+        variant="outline"
+        className={cn(
+          triggerStyle,
+          "h-10 w-full min-w-0 justify-start",
+          active && activeStyle
+        )}
+      />
     }
+  >
+    {children}
+    <ChevronDown
+      aria-hidden="true"
+      className="ml-auto size-3 text-subtle-foreground group-aria-expanded/button:rotate-180"
+    />
+  </PopoverTrigger>
+);
+
+export const SearchScope = ({
+  input,
+  update,
+  collections,
+  path,
+}: {
+  input: WebSearchInput;
+  update: Update;
+  collections: CollectionSummary[];
+  path: string | undefined;
+}) => {
+  const id = useId();
+  return (
+    <Popover>
+      <MainTrigger>
+        <span className="shrink-0 text-subtle-foreground">Search in:</span>
+        <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+          {input.collectionId === undefined ? (
+            <>
+              <Layers aria-hidden="true" className="size-3.5" />{" "}
+              <span className="font-semibold">Library</span>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 truncate">
+                {path === undefined ? (
+                  "Collection unavailable"
+                ) : (
+                  <SearchPath path={path} />
+                )}
+              </span>
+              <span className="shrink-0">
+                ·{" "}
+                {input.directOnly
+                  ? "direct members only"
+                  : "with subcollections"}
+              </span>
+            </>
+          )}
+        </span>
+      </MainTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        className={cn(
+          searchPopupClass,
+          "w-(--anchor-width) min-w-[min(100vw-24px,19rem)]"
+        )}
+      >
+        <PopupHeading>Search in</PopupHeading>
+        <SearchCollectionTree
+          collections={collections}
+          scope={input.collectionId}
+          onScope={(value) => {
+            update({
+              collectionId: value === libraryScope ? undefined : value,
+              directOnly: false,
+              collectionFilter: undefined,
+            });
+          }}
+        />
+        {input.collectionId !== undefined && (
+          <RadioGroup
+            aria-label="Collection membership"
+            className="gap-0 border-t border-border-raised p-1.5"
+            value={input.directOnly ? "direct" : "subtree"}
+            onValueChange={(value) => {
+              update({ directOnly: value === "direct" });
+            }}
+          >
+            <label
+              htmlFor={`${id}-subtree`}
+              className="flex items-start gap-2 rounded-sm px-3 py-1.5 text-body-sm hover:bg-highlight"
+            >
+              <RadioGroupItem
+                id={`${id}-subtree`}
+                value="subtree"
+                className="mt-0.5"
+              />
+              <span>
+                Include subcollections
+                <span className="block text-subtle-foreground">
+                  Items in this Collection and its subcollections
+                </span>
+              </span>
+            </label>
+            <label
+              htmlFor={`${id}-direct`}
+              className="flex items-start gap-2 rounded-sm px-3 py-1.5 text-body-sm hover:bg-highlight"
+            >
+              <RadioGroupItem
+                id={`${id}-direct`}
+                value="direct"
+                className="mt-0.5"
+              />
+              <span>
+                Direct members only
+                <span className="block text-subtle-foreground">
+                  Items placed in this Collection itself
+                </span>
+              </span>
+            </label>
+          </RadioGroup>
+        )}
+      </PopoverContent>
+    </Popover>
   );
+};
+
+export const SearchHistory = ({
+  input,
+  update,
+}: {
+  input: WebSearchInput;
+  update: Update;
+}) => {
+  const history = [
+    input.includeArchived && "Archived",
+    input.includeDeprecated && "Deprecated",
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  return (
+    <Popover>
+      <MainTrigger active={Boolean(history)}>
+        <History
+          aria-hidden="true"
+          className="size-3.5 text-muted-foreground"
+        />
+        <span className="truncate">
+          History: <span className="font-semibold">{history || "Off"}</span>
+        </span>
+      </MainTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        className={cn(searchPopupClass, "w-(--anchor-width) min-w-60")}
+      >
+        <PopupHeading>Include in search</PopupHeading>
+        <div className="px-1.5 pb-1">
+          <Choice
+            checked={input.includeArchived}
+            onChange={(includeArchived) => {
+              update({
+                includeArchived,
+                lifecycle:
+                  !includeArchived && input.lifecycle === "archived"
+                    ? undefined
+                    : input.lifecycle,
+              });
+            }}
+          >
+            Archived Items
+          </Choice>
+          <Choice
+            checked={input.includeDeprecated}
+            onChange={(includeDeprecated) => {
+              update({
+                includeDeprecated,
+                validity:
+                  !includeDeprecated && input.validity === "deprecated"
+                    ? undefined
+                    : input.validity,
+              });
+            }}
+          >
+            Deprecated Items
+          </Choice>
+        </div>
+        <p className={footerClass}>Items that are both need both.</p>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const FilterPopup = ({
+  label,
+  count = 0,
+  children,
+}: {
+  label: string;
+  count?: number;
+  children: ReactNode;
+}) => (
+  <Popover>
+    <PopoverTrigger
+      aria-label={count > 0 ? `${label} · ${count}` : label}
+      render={
+        <Button
+          variant="outline"
+          className={cn(triggerStyle, count > 0 && activeStyle)}
+        />
+      }
+    >
+      {label}
+      {count > 0 && ` · ${count}`}
+      <ChevronDown
+        aria-hidden="true"
+        className="size-3 text-subtle-foreground group-aria-expanded/button:rotate-180"
+      />
+    </PopoverTrigger>
+    <PopoverContent
+      align="start"
+      sideOffset={6}
+      className={cn(searchPopupClass, "w-[310px]")}
+    >
+      {children}
+    </PopoverContent>
+  </Popover>
+);
+
+const CollectionFilterOptions = ({
+  collections,
+  input,
+  update,
+  path,
+}: {
+  collections: CollectionSummary[];
+  input: WebSearchInput;
+  update: Update;
+  path?: string;
+}) => {
+  const [term, setTerm] = useState("");
+  return (
+    <>
+      <PopupHeading>
+        {path === undefined
+          ? "Collections in Library"
+          : `Collections in ${path}`}
+      </PopupHeading>
+      <div className="relative border-b border-border-raised px-1.5 pb-1">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2.5 left-4 size-3 text-subtle-foreground"
+        />
+        <Input
+          type="search"
+          aria-label="Find a Collection"
+          placeholder="Find a Collection…"
+          value={term}
+          onChange={(event) => {
+            setTerm(event.target.value);
+          }}
+          className="bg-transparent pl-8 text-body-sm inset-ring-0"
+        />
+      </div>
+      <SearchCollectionTree
+        collections={collections}
+        scope={input.collectionId}
+        term={term}
+        filter={input.collectionFilter ?? []}
+        onFilter={(ids) => {
+          update({ collectionFilter: ids.length ? ids : undefined });
+        }}
+      />
+      <p className={footerClass}>Filters include subcollections.</p>
+    </>
+  );
+};
+
+interface FilterOption {
+  value: string;
+  label: string;
+  icon?: LucideIcon;
+  disabled?: boolean;
+  count?: number;
+}
+
+interface FilterDefinition {
+  label: string;
+  selected: string[];
+  options: FilterOption[];
+  change: (values: string[]) => void;
+  footer?: string;
+}
+
+const setChoice = (values: string[], value: string, checked: boolean) =>
+  checked ? [...values, value] : values.filter((entry) => entry !== value);
+
+const single = (value: string | undefined) =>
+  value === undefined ? [] : [value];
+const originName = (value: Origin) => {
+  if (value === "agent") {
+    return "Agent";
+  }
+  if (value === "ai") {
+    return "AI";
+  }
+  return formatOrigin(value);
+};
+
+const pairs = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const SearchFilters = ({
   input,
   update,
   onClear,
+  collections,
+  origins,
+  path,
+  facets,
 }: {
-  input: SearchInput;
-  update: (patch: Partial<SearchInput>) => void;
+  input: WebSearchInput;
+  update: Update;
   onClear: () => void;
+  collections: CollectionSummary[];
+  origins: Origin[];
+  path?: string;
+  facets?: SearchResult["facets"];
 }) => {
-  const hydrated = useHydrated();
-  const id = useId();
-  const collections = useQuery(rpcQuery.collections.list.queryOptions());
-  const origins = useQuery(rpcQuery.search.origins.queryOptions());
-  const originLabels = Object.fromEntries(
-    (origins.data ?? [])
-      .filter((value) => value !== "user")
-      .map((value) => [value, formatOrigin(value)])
+  const types = selections(input);
+  const makeTypes = (values: string[]) => {
+    const selectedTypes = new Set(values);
+    const itemTypesFilter = itemTypes.filter((type) => selectedTypes.has(type));
+    update({
+      itemType: undefined,
+      itemTypes: itemTypesFilter.length ? itemTypesFilter : undefined,
+      resultType: undefined,
+    });
+  };
+  const definitions: FilterDefinition[] = [
+    {
+      label: "Item type",
+      options: itemTypes.map((value) => ({ value, label: value })),
+      selected: types,
+      change: makeTypes,
+    },
+    {
+      label: "Collection",
+      options: collections.map((entry) => ({
+        value: entry.id,
+        label: collectionPath(collections, entry),
+      })),
+      selected: input.collectionFilter ?? [],
+      change: (values) => {
+        update({ collectionFilter: values.length ? values : undefined });
+      },
+    },
+    {
+      label: "Origin",
+      options: [...new Set<Origin>(["user", "agent", "ai", ...origins])].map(
+        (value) => ({
+          value,
+          label: originName(value),
+        })
+      ),
+      selected: single(input.origin),
+      change: (values) => {
+        update({ origin: webSearchInput.shape.origin.parse(values.at(-1)) });
+      },
+    },
+    {
+      label: "Maturity",
+      options: pairs({ raw: "Raw", reviewed: "Reviewed" }),
+      selected: single(input.maturity),
+      change: (values) => {
+        update({
+          maturity: webSearchInput.shape.maturity.parse(values.at(-1)),
+        });
+      },
+    },
+    {
+      label: "Validity",
+      options: validities.map((value) => ({
+        value,
+        label: validityLabels[value],
+        icon: validityIcons[value],
+        disabled: value === "deprecated" && !input.includeDeprecated,
+        count:
+          input.validity === undefined &&
+          (value !== "deprecated" || input.includeDeprecated) &&
+          facets
+            ? (facets.validity[value] ?? 0)
+            : undefined,
+      })),
+      selected: single(input.validity),
+      change: (values) => {
+        update({
+          validity: webSearchInput.shape.validity.parse(values.at(-1)),
+        });
+      },
+      footer: input.includeDeprecated
+        ? undefined
+        : "Turn on Deprecated Items in History.",
+    },
+    {
+      label: "Lifecycle",
+      options: [
+        { value: "active", label: "Active", icon: lifecycleIcons.active },
+        {
+          value: "archived",
+          label: "Archived",
+          icon: lifecycleIcons.archived,
+          disabled: !input.includeArchived,
+        },
+      ],
+      selected: single(input.lifecycle),
+      change: (values) => {
+        update({
+          lifecycle: webSearchInput.shape.lifecycle.parse(values.at(-1)),
+        });
+      },
+      footer: input.includeArchived
+        ? undefined
+        : "Turn on Archived Items in History.",
+    },
+    {
+      label: "Stance",
+      options: pairs(stanceLabels),
+      selected: single(input.stance),
+      change: (values) => {
+        update({ stance: webSearchInput.shape.stance.parse(values.at(-1)) });
+      },
+    },
+  ];
+  const chips = definitions.flatMap(({ label, options, selected, change }) =>
+    selected.map((value) => ({
+      key: `${label}-${value}`,
+      label,
+      value:
+        options.find((option) => option.value === value)?.label ??
+        "Unavailable",
+      remove: () => {
+        change(setChoice(selected, value, false));
+      },
+    }))
   );
 
-  const collectionOptions = [
-    { value: "", label: "Library" },
-    ...(collections.data ?? []).map((entry) => ({
-      value: entry.id,
-      label: collectionPath(collections.data ?? [], entry),
-    })),
-  ];
-  if (
-    input.collectionId !== undefined &&
-    !collectionOptions.some(({ value }) => value === input.collectionId)
-  ) {
-    collectionOptions.push({
-      value: input.collectionId,
-      label: "Collection unavailable",
-    });
-  }
   return (
-    <>
-      {collections.isError && (
-        <RetryAlert
-          message="Unable to load Collections."
-          onRetry={() => {
-            collections.refetch().catch(noop);
-          }}
-        />
-      )}
-      {origins.isError && (
-        <RetryAlert
-          message="Unable to load Origins."
-          onRetry={() => {
-            origins.refetch().catch(noop);
-          }}
-        />
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Filter
-          label="Collection"
-          value={input.collectionId ?? ""}
-          options={collectionOptions}
-          disabled={!hydrated || collections.isPending}
-          onChange={(value) => {
-            update({
-              collectionId: value === "" ? undefined : value,
-              directOnly: false,
-            });
-          }}
-        />
-        <Filter
-          label="Collection scope"
-          value={input.directOnly ? "direct" : "subtree"}
-          options={[
-            { value: "subtree", label: "Include subcollections" },
-            { value: "direct", label: "Direct members only" },
-          ]}
-          disabled={!hydrated || input.collectionId === undefined}
-          onChange={(value) => {
-            update({ directOnly: value === "direct" });
-          }}
-        />
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-divider pt-3 pb-4">
+      <div className="flex flex-wrap gap-2">
+        {definitions.map(({ label, selected, options, change, footer }) => (
+          <FilterPopup key={label} label={label} count={selected.length}>
+            {label === "Collection" ? (
+              <CollectionFilterOptions
+                collections={collections}
+                input={input}
+                update={update}
+                path={path}
+              />
+            ) : (
+              <>
+                <PopupHeading>{label}</PopupHeading>
+                <div className="px-1.5 pb-1.5">
+                  {options.map(
+                    ({ value, label: name, icon: Icon, disabled, count }) => (
+                      <Choice
+                        key={value}
+                        checked={selected.includes(value)}
+                        disabled={disabled}
+                        count={count}
+                        onChange={(checked) => {
+                          change(setChoice(selected, value, checked));
+                        }}
+                      >
+                        {Icon && (
+                          <Icon
+                            aria-hidden="true"
+                            className={cn(
+                              "size-3.5 text-subtle-foreground",
+                              value === "verified" && "text-success",
+                              value === "needs-reverification" && "text-warning"
+                            )}
+                          />
+                        )}
+                        {name}
+                      </Choice>
+                    )
+                  )}
+                </div>
+                {footer !== undefined && (
+                  <p className={footerClass}>{footer}</p>
+                )}
+              </>
+            )}
+          </FilterPopup>
+        ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Filter
-          label="Item type"
-          value={input.itemType ?? ""}
-          options={options(
-            "All types",
-            Object.fromEntries(itemTypes.map((type) => [type, type]))
-          )}
-          disabled={!hydrated}
-          onChange={(value) => {
-            update({
-              itemType: searchInput.shape.itemType.parse(
-                value === "" ? undefined : value
-              ),
-            });
-          }}
-        />
-        <Filter
-          label="Origin"
-          value={input.origin ?? ""}
-          options={options("All Origins", {
-            user: "User",
-            agent: "Agent connection",
-            ai: "AI service",
-            ...originLabels,
-            ...(input.origin !== undefined && input.origin.includes(":")
-              ? { [input.origin]: originLabels[input.origin] ?? input.origin }
-              : {}),
-          })}
-          disabled={!hydrated}
-          onChange={(value) => {
-            update({
-              origin: searchInput.shape.origin.parse(
-                value === "" ? undefined : value
-              ),
-            });
-          }}
-        />
-        <Filter
-          label="Maturity"
-          value={input.maturity ?? ""}
-          options={options("All Maturity values", {
-            raw: "Raw",
-            reviewed: "Reviewed",
-          })}
-          disabled={!hydrated}
-          onChange={(value) => {
-            update({
-              maturity: searchInput.shape.maturity.parse(
-                value === "" ? undefined : value
-              ),
-            });
-          }}
-        />
-        <Filter
-          label="Validity"
-          value={input.validity ?? ""}
-          options={validityOptions(input)}
-          disabled={!hydrated}
-          onChange={(value) => {
-            update({
-              validity: searchInput.shape.validity.parse(
-                value === "" ? undefined : value
-              ),
-            });
-          }}
-        />
-        <Filter
-          label="Stance"
-          value={input.stance ?? ""}
-          options={options("All Stances", stanceLabels)}
-          disabled={!hydrated}
-          onChange={(value) => {
-            update({
-              stance: searchInput.shape.stance.parse(
-                value === "" ? undefined : value
-              ),
-            });
-          }}
-        />
-        <div className="flex flex-wrap items-end gap-2">
+      {(chips.length > 0 ||
+        input.includeArchived ||
+        input.includeDeprecated) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map(({ key, label, value, remove }) => (
+            <Button
+              key={key}
+              size="sm"
+              variant="secondary"
+              className="max-w-full gap-1 font-normal inset-ring-1 inset-ring-border"
+              aria-label={`Remove ${label}: ${value}`}
+              onClick={remove}
+            >
+              <span className="text-subtle-foreground">{label}:</span>{" "}
+              <span className="truncate">{value}</span>{" "}
+              <X aria-hidden="true" className="size-3" />
+            </Button>
+          ))}
           <Button
+            size="sm"
             variant="ghost"
-            disabled={!hydrated}
-            onClick={() => {
-              onClear();
-            }}
+            className="font-normal"
+            onClick={onClear}
           >
             Clear filters
           </Button>
         </div>
-      </div>
-      <fieldset className="space-y-2">
-        <legend className="mb-1 text-sm font-medium">History</legend>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${id}-archived`}
-              checked={input.includeArchived}
-              disabled={!hydrated}
-              onCheckedChange={(checked) => {
-                update({ includeArchived: checked });
-              }}
-            />
-            <Label htmlFor={`${id}-archived`}>Include archived</Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${id}-deprecated`}
-              checked={input.includeDeprecated}
-              disabled={!hydrated}
-              onCheckedChange={(checked) => {
-                update({
-                  includeDeprecated: checked,
-                  validity:
-                    !checked && input.validity === "deprecated"
-                      ? undefined
-                      : input.validity,
-                });
-              }}
-            />
-            <Label htmlFor={`${id}-deprecated`}>Include deprecated</Label>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Trash is always excluded.
-        </p>
-      </fieldset>
-    </>
+      )}
+    </div>
   );
 };

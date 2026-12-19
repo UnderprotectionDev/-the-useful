@@ -11,7 +11,7 @@ import { ItemDragProvider } from "@/features/collections/public";
 import { CaptureBoundary } from "@/features/items/public";
 import { LibraryTabs } from "@/features/library/ui/components/library-navigation";
 import { searchModalParams } from "@/features/search/params";
-import { CommandPalette, SearchBoundary } from "@/features/search/public";
+import { CommandPalette } from "@/features/search/public";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -20,24 +20,22 @@ const OwnerLayout = () => {
   useRouteHeadingFocus();
   return (
     <ItemDragProvider>
-      <SearchBoundary>
-        <CaptureBoundary
-          collectionId={collectionId}
-          libraryShell
-          renderToolbar={(captureActions) => (
-            <LibraryTabs
-              captureActions={captureActions}
-              collectionId={collectionId}
-              libraryShell
-            />
-          )}
-          renderActions={({ destination, openNewItem }) => (
-            <CommandPalette destination={destination} onNewItem={openNewItem} />
-          )}
-        >
-          <Outlet />
-        </CaptureBoundary>
-      </SearchBoundary>
+      <CaptureBoundary
+        collectionId={collectionId}
+        libraryShell
+        renderToolbar={(captureActions) => (
+          <LibraryTabs
+            captureActions={captureActions}
+            collectionId={collectionId}
+            libraryShell
+          />
+        )}
+        renderActions={({ destination, openNewItem }) => (
+          <CommandPalette destination={destination} onNewItem={openNewItem} />
+        )}
+      >
+        <Outlet />
+      </CaptureBoundary>
     </ItemDragProvider>
   );
 };
@@ -45,7 +43,7 @@ const OwnerLayout = () => {
 export const Route = createFileRoute("/_owner")({
   validateSearch: searchModalParams,
   headers: () => ({ "Cache-Control": "private, no-store" }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     try {
       await rpc.library.open();
     } catch (error) {
@@ -63,6 +61,14 @@ export const Route = createFileRoute("/_owner")({
         }
       }
       throw error;
+    }
+    if (search.searchModal !== undefined) {
+      redirect({
+        to: "/search",
+        search: { ...search.searchModal, searchItem: search.searchItem },
+        replace: true,
+        throw: true,
+      });
     }
   },
   loader: async ({ context }) => {
