@@ -1,4 +1,5 @@
-import { and, eq, inArray, lte, notExists, or, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, notExists, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import type { DatabaseTransaction, getDatabase } from "@/db/client.server";
 import {
@@ -6,11 +7,92 @@ import {
   asset,
   pendingAssetDeletion,
 } from "@/db/schema/assets";
-import { itemAsset, itemRetainedAsset } from "@/db/schema/items";
+import {
+  itemAsset,
+  itemRetainedAsset,
+  itemType as itemTypeEnum,
+} from "@/db/schema/items";
 import { logger } from "@/server/logger.server";
 import { removeStoredFile } from "@/server/storage/storage.server";
 
 type Database = NonNullable<ReturnType<typeof getDatabase>>;
+
+// The same current and retained references used by permanent deletion.
+const fileReferences = sql`(
+  SELECT item_id, asset_id FROM item_asset
+  UNION
+  SELECT item_id, asset_id FROM item_retained_asset
+)`;
+
+export const readSharedItemFiles = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  itemId: string
+) => {
+  const rows = await tx.execute(sql`WITH refs AS ${fileReferences}
+    SELECT a.id AS "assetId", a.filename, a.media_type AS "mediaType",
+      CASE WHEN a.width IS NOT NULL AND a.height IS NOT NULL THEN a.id END AS "previewAssetId",
+      i.id, i.title, i.item_type AS "itemType", left(i.description, 500) AS description
+    FROM refs own
+    JOIN asset a ON a.id = own.asset_id AND a.owner_id = ${ownerId}
+    JOIN refs peer ON peer.asset_id = a.id AND peer.item_id <> ${itemId}
+    JOIN item i ON i.id = peer.item_id AND i.owner_id = ${ownerId}
+    WHERE own.item_id = ${itemId}
+    ORDER BY lower(a.filename), a.id, i.title, i.id`);
+
+  const references = z
+    .array(
+      z.object({
+        assetId: z.uuid(),
+        filename: z.string(),
+        mediaType: z.string().nullable(),
+        previewAssetId: z.uuid().nullable(),
+        id: z.uuid(),
+        title: z.string(),
+        itemType: z.enum(itemTypeEnum.enumValues).nullable(),
+        description: z.string().nullable(),
+      })
+    )
+    .parse(rows);
+  const files = new Map<
+    string,
+    {
+      assetId: string;
+      filename: string;
+      mediaType: string | null;
+      previewAssetId: string | null;
+      usedBy: Pick<
+        (typeof references)[number],
+        "id" | "title" | "itemType" | "description"
+      >[];
+    }
+  >();
+  for (const {
+    assetId,
+    filename,
+    mediaType,
+    previewAssetId,
+    id,
+    title,
+    itemType,
+    description,
+  } of references) {
+    const reference = { id, title, itemType, description };
+    const known = files.get(assetId);
+    if (known) {
+      known.usedBy.push(reference);
+    } else {
+      files.set(assetId, {
+        assetId,
+        filename,
+        mediaType,
+        previewAssetId,
+        usedBy: [reference],
+      });
+    }
+  }
+  return [...files.values()];
+};
 
 export const lockItemAssets = async (
   tx: DatabaseTransaction,
@@ -26,21 +108,9 @@ export const lockItemAssets = async (
     .where(
       and(
         eq(asset.ownerId, ownerId),
-        or(
-          inArray(
-            asset.id,
-            tx
-              .select({ id: itemAsset.assetId })
-              .from(itemAsset)
-              .where(eq(itemAsset.itemId, id))
-          ),
-          inArray(
-            asset.id,
-            tx
-              .select({ id: itemRetainedAsset.assetId })
-              .from(itemRetainedAsset)
-              .where(eq(itemRetainedAsset.itemId, id))
-          )
+        inArray(
+          asset.id,
+          sql`(SELECT asset_id FROM ${fileReferences} AS candidates WHERE item_id = ${id})`
         )
       )
     )

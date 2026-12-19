@@ -2,8 +2,9 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
+import { X } from "lucide-react";
 import { useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import {
   AlertDialog,
@@ -17,6 +18,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // Conflict and missing-Item messages explain why the action no longer applies.
 export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
@@ -24,6 +26,12 @@ export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
   (error.code === "CONFLICT" || error.code === "NOT_FOUND")
     ? error.message
     : fallback;
+
+export interface LifecycleDialogControl {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger?: RefObject<HTMLElement | null>;
+}
 
 interface ConfirmationProps<TData, TError, TInput> {
   action: string;
@@ -40,8 +48,55 @@ interface ConfirmationProps<TData, TError, TInput> {
   invalidate: () => Promise<void>;
   afterClose?: () => Promise<void>;
   // Opened from elsewhere (the Item page More menu) instead of its own button.
-  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+  control?: LifecycleDialogControl;
+  appearance?: "restore" | "delete";
+  onComplete?: (data: TData) => void;
 }
+
+const ConfirmationHeader = ({
+  appearance,
+  title,
+  description,
+  icon,
+  pending,
+}: {
+  appearance?: "restore" | "delete";
+  title: string;
+  description: ReactNode;
+  icon: ReactNode;
+  pending: boolean;
+}) => (
+  <AlertDialogHeader
+    className={
+      appearance === undefined
+        ? undefined
+        : "flex flex-row items-center gap-3.5 text-left"
+    }
+  >
+    {appearance === "delete" && (
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-destructive text-destructive [&_svg]:size-4">
+        {icon}
+      </span>
+    )}
+    <AlertDialogTitle>{title}</AlertDialogTitle>
+    {appearance === "restore" && (
+      <AlertDialogCancel
+        aria-label="Close"
+        variant="ghost"
+        size="icon-sm"
+        className="ml-auto text-muted-foreground"
+        disabled={pending}
+      >
+        <X aria-hidden="true" />
+      </AlertDialogCancel>
+    )}
+    <AlertDialogDescription
+      className={appearance === undefined ? undefined : "sr-only"}
+    >
+      {description}
+    </AlertDialogDescription>
+  </AlertDialogHeader>
+);
 
 export const LifecycleConfirmation = <TData, TError, TInput>({
   action,
@@ -58,6 +113,8 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   invalidate,
   afterClose,
   control,
+  appearance,
+  onComplete,
 }: ConfirmationProps<TData, TError, TInput>) => {
   const hydrated = useHydrated();
   const [ownOpen, setOwnOpen] = useState(false);
@@ -66,10 +123,11 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const mutation = useMutation({
     ...options,
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       await invalidate();
       setOpen(false);
       await afterClose?.();
+      onComplete?.(data);
     },
   });
   return (
@@ -80,7 +138,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
           details.cancel();
           return;
         }
-        if (next) {
+        if (next || mutation.isError) {
           mutation.reset();
         }
         setOpen(next);
@@ -89,7 +147,8 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
       {control === undefined && (
         <AlertDialogTrigger
           className={buttonVariants({
-            variant: destructive ? "destructive" : "outline",
+            variant: appearance === "restore" ? "default" : "outline",
+            size: appearance === "restore" ? "sm" : "default",
           })}
           disabled={!hydrated || refreshing}
         >
@@ -97,28 +156,46 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
           {action}
         </AlertDialogTrigger>
       )}
-      <AlertDialogContent initialFocus={cancelRef}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
+      <AlertDialogContent
+        forceBackdrop
+        initialFocus={cancelRef}
+        finalFocus={control?.trigger}
+        className={cn(
+          appearance !== undefined &&
+            "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto shadow-popover ring-1 ring-border-raised ring-inset [@media(min-height:850px)]:top-[26.5dvh] [@media(min-height:850px)]:max-h-[70dvh] [@media(min-height:850px)]:translate-y-0",
+          appearance === "restore" && "data-[size=default]:sm:max-w-[460px]",
+          appearance === "delete" && "data-[size=default]:sm:max-w-[420px]"
+        )}
+      >
+        <ConfirmationHeader
+          appearance={appearance}
+          title={title}
+          description={description}
+          icon={icon}
+          pending={mutation.isPending}
+        />
         {children}
         {mutation.isError && (
           <p role="alert" className="text-sm text-foreground">
             {lifecycleErrorMessage(mutation.error, failureMessage)}
           </p>
         )}
-        <AlertDialogFooter>
+        <AlertDialogFooter
+          className={
+            appearance === undefined ? undefined : "flex-row justify-end"
+          }
+        >
           <AlertDialogCancel ref={cancelRef} disabled={mutation.isPending}>
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            variant={destructive ? "destructive" : "default"}
+            variant={destructive ? "destructive-solid" : "default"}
             disabled={mutation.isPending || refreshing}
             onClick={() => {
               mutation.mutate(input);
             }}
           >
+            {appearance !== undefined && icon}
             {mutation.isPending ? pendingLabel : action}
           </AlertDialogAction>
         </AlertDialogFooter>

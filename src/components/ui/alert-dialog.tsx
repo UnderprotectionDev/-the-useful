@@ -37,14 +37,16 @@ const AlertDialogContent = ({
   className,
   size = "default",
   side = "center",
+  forceBackdrop = false,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: "default" | "sm";
   side?: "center" | "right";
+  forceBackdrop?: boolean;
 }) => (
   <AlertDialogPortal>
     <DialogHotkeyScope>
-      <AlertDialogOverlay forceRender={side === "right"} />
+      <AlertDialogOverlay forceRender={forceBackdrop || side === "right"} />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}

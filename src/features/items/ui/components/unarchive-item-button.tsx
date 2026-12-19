@@ -10,21 +10,19 @@ import { rpcQuery } from "@/lib/orpc/query";
 export const UnarchiveItemButton = ({
   id,
   refreshing,
+  compact = false,
 }: {
   id: string;
   refreshing: boolean;
+  compact?: boolean;
 }) => {
   const hydrated = useHydrated();
-  const invalidateLifecycle = useInvalidateItemLifecycle(id);
-  const mutation = useMutation(
-    rpcQuery.items.unarchive.mutationOptions({
-      onSuccess: invalidateLifecycle,
-    })
-  );
+  const mutation = useUnarchiveItem(id);
   return (
     <div className="space-y-2">
       <Button
         variant="outline"
+        size={compact ? "sm" : "default"}
         disabled={!hydrated || refreshing || mutation.isPending}
         onClick={() => {
           mutation.mutate({ id });
@@ -42,5 +40,14 @@ export const UnarchiveItemButton = ({
         </p>
       )}
     </div>
+  );
+};
+
+export const useUnarchiveItem = (id: string) => {
+  const invalidateLifecycle = useInvalidateItemLifecycle(id);
+  return useMutation(
+    rpcQuery.items.unarchive.mutationOptions({
+      onSuccess: invalidateLifecycle,
+    })
   );
 };

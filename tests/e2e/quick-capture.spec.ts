@@ -3729,13 +3729,19 @@ for (const previous of ["Active", "Archived"] as const) {
     await trashConfirmation
       .getByRole("button", { name: "Move to Trash" })
       .click();
+    await expect(page).toHaveURL(keepMembership ? "/trash" : "/all-items");
+    if (!keepMembership) {
+      await trash.click();
+    }
     await link.click();
     const trashURL = page.url();
     if (!keepMembership) {
       // Cache the Trashed Item while its Collection still exists, then
       // remove its last Membership by deleting that Collection.
       await expect(
-        page.getByText(`Design / ${collectionName}`, { exact: true })
+        page
+          .getByRole("complementary", { name: "Trashed Item details" })
+          .getByText(`Design / ${collectionName}`, { exact: true })
       ).toBeVisible();
       await page.getByRole("link", { name: "Library", exact: true }).click();
       await design.click();
@@ -3765,17 +3771,25 @@ for (const previous of ["Active", "Archived"] as const) {
       await trash.click();
       await link.click();
       await expect(
-        page.getByText("No Memberships.", { exact: true })
+        page.getByText("Inbox · No Memberships.", { exact: true })
       ).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Deleted Collections" })
+      ).toContainText(`Design / ${collectionName}`);
     }
     const restore = page.getByRole("button", { name: "Restore", exact: true });
     await expect(restore).toBeEnabled();
     await restore.focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("alertdialog", { name: "Restore Item" });
+    const dialog = page.getByRole("alertdialog", { name: "Restore Item?" });
     await expect(dialog).toContainText(previous);
     await expect(dialog).toContainText(title);
     await expect(dialog).toContainText(keepMembership ? "Design" : "Inbox");
+    if (!keepMembership) {
+      await expect(
+        dialog.getByRole("list", { name: "Deleted Collections" })
+      ).toContainText(`Design / ${collectionName}`);
+    }
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations).toEqual([]);
@@ -3888,7 +3902,7 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   ).toBeVisible();
   const link = page.getByRole("link", { name: title, exact: true });
   await expect(link).toBeVisible();
-  await expect(link.locator("..")).toContainText("Previously Archived");
+  await expect(link).toContainText("Archived");
   await link.click();
   await expect(
     page.getByRole("heading", { name: title, exact: true })
@@ -3898,7 +3912,9 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   ).toBeVisible();
   await page.reload();
   await expect(
-    page.getByText("Previously Archived", { exact: true })
+    page
+      .getByRole("complementary", { name: "Trashed Item details" })
+      .getByText("Archived", { exact: true })
   ).toBeVisible();
   await page.getByRole("link", { name: "Archive", exact: true }).click();
   await expect(
@@ -3926,11 +3942,14 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
   await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
+  await expect(page).toHaveURL("/all-items");
   await expect(
-    page.getByRole("heading", { name: "Trash", exact: true })
+    page.getByRole("listitem").filter({ hasText: `${title} · moved to Trash` })
   ).toBeVisible();
+  await expect(page.getByText("Moved to Trash", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
   const trashedItem = page.getByRole("link", { name: title, exact: true });
-  await expect(trashedItem.locator("..")).toContainText("Previously Active");
+  await expect(trashedItem).toContainText("Active");
   await inbox.click();
   await expect(
     page.getByRole("link", { name: title, exact: true })
@@ -3960,13 +3979,21 @@ test("owner must separately confirm permanent deletion and can cancel without lo
   await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
+  await expect(page).toHaveURL("/all-items");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });
   await entry.click();
   const trashedURL = page.url();
-  const trigger = page.getByRole("button", { name: "Delete permanently" });
-  await trigger.focus();
-  await page.keyboard.press("Enter");
-  const dialog = page.getByRole("alertdialog", { name: "Delete permanently" });
+  const trigger = page.getByRole("button", { name: "More Trash actions" });
+  const openDelete = async () => {
+    await expect(trigger).toBeEnabled();
+    await trigger.press("Enter");
+    await page
+      .getByRole("menuitem", { name: "Delete permanently…" })
+      .press("Enter");
+  };
+  await openDelete();
+  const dialog = page.getByRole("alertdialog", { name: "Delete permanently?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(title);
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -3979,7 +4006,7 @@ test("owner must separately confirm permanent deletion and can cancel without lo
   await expect(
     page.getByRole("region", { name: "Content" }).getByText(title)
   ).toBeVisible();
-  await trigger.click();
+  await openDelete();
   await page.route(
     "**/api/rpc/items/deletePermanently",
     async (route) => {
@@ -4042,13 +4069,16 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
   await trashConfirmation
     .getByRole("button", { name: "Move to Trash" })
     .click();
+  await expect(page).toHaveURL("/all-items");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });
   await entry.click();
-  await page.getByRole("button", { name: "Delete permanently" }).click();
+  await page.getByRole("button", { name: "More Trash actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete permanently…" }).click();
   await fetch(failure, { method: "PUT" });
   try {
     await page
-      .getByRole("alertdialog", { name: "Delete permanently" })
+      .getByRole("alertdialog", { name: "Delete permanently?" })
       .getByRole("button", { name: "Delete permanently" })
       .click();
     await expect(

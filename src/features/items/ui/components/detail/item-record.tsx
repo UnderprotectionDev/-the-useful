@@ -5,7 +5,7 @@ import {
   Pencil,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
+  Archive,
   CircleCheckBig,
   Minus,
   RotateCw,
@@ -237,10 +237,7 @@ export const RecordHeader = ({
           )}
           <StatusIcon>
             {detail.lifecycle === "archived" ? (
-              <CircleCheck
-                aria-hidden="true"
-                className="text-muted-foreground"
-              />
+              <Archive aria-hidden="true" className="text-muted-foreground" />
             ) : (
               <ActiveIcon />
             )}

@@ -2,23 +2,39 @@ import { useNavigate } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 
 import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
+import { useLifecycleUndo } from "@/features/items/hooks/use-lifecycle-undo";
+import type {
+  MovedItemNotice,
+  PreviousLifecycle,
+} from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 
+import type { LifecycleDialogControl } from "./lifecycle-confirmation";
 import { LifecycleConfirmation } from "./lifecycle-confirmation";
 
 export const TrashItemDialog = ({
-  id,
-  title,
+  detail,
+  lifecycle,
   refreshing,
   control,
 }: {
-  id: string;
-  title: string;
+  detail: MovedItemNotice;
+  lifecycle: PreviousLifecycle;
   refreshing: boolean;
-  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+  control?: LifecycleDialogControl;
 }) => {
+  const { id, title, createdAt, itemType, validity } = detail;
   const invalidate = useInvalidateItemLifecycle(id, "trash");
   const navigate = useNavigate();
+  const notify = useLifecycleUndo(
+    id,
+    title,
+    "trash",
+    lifecycle,
+    lifecycle === "active"
+      ? { id, title, createdAt, itemType, validity }
+      : undefined
+  );
   return (
     <LifecycleConfirmation
       action="Move to Trash"
@@ -27,18 +43,23 @@ export const TrashItemDialog = ({
       pendingLabel="Moving…"
       failureMessage="Unable to move Item to Trash. Try again."
       refreshing={refreshing}
+      onComplete={notify}
+      destructive
       control={control}
       options={rpcQuery.items.trash.mutationOptions()}
       input={{ id }}
       invalidate={invalidate}
       afterClose={async () => {
-        await navigate({ to: "/trash", replace: true });
+        await navigate({
+          to: lifecycle === "active" ? "/all-items" : "/trash",
+          replace: true,
+        });
       }}
       description={
         <>
           Move <strong className="wrap-anywhere">{title}</strong> to Trash? Its
           previous Lifecycle, Content, files, Memberships and Relationships will
-          be kept. This is not permanent deletion.
+          be kept for Restore.
         </>
       }
     />

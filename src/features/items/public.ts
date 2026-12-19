@@ -9,9 +9,12 @@ export {
   HighlightedCode,
 } from "./ui/components/content/detail-content";
 export { DetailProperties } from "./ui/components/detail-properties";
-export { PermanentDeleteDialog } from "./ui/components/permanent-delete-dialog";
+export { HistoryTab } from "./ui/components/detail/item-inspector";
+export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
+export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 
 export { useInvalidateItemLifecycle } from "./hooks/use-invalidate-item-lifecycle";
+export type { LifecycleDialogControl } from "./ui/components/lifecycle-confirmation";
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
 export { quickCopyBlocks } from "./content/quick-copy";

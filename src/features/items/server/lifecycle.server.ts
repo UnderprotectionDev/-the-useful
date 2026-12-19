@@ -5,11 +5,16 @@ import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { item } from "@/db/schema/items";
+import { trashedMembershipRemoval } from "@/db/schema/memberships";
+import { membershipReferences } from "@/features/collections/public.server";
 import { itemSummary, trashedItemSummary } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { lockItem, recordOwnerItemChange } from "./item-record.server";
-import { listItemSummaries } from "./item-summary.server";
+import {
+  listItemSummaries,
+  readGalleryItemPreviews,
+} from "./item-summary.server";
 
 const lifecycleTransition = (
   from: (typeof item.$inferSelect.lifecycle)[],
@@ -20,14 +25,20 @@ const lifecycleTransition = (
   conflictMessage: string
 ) =>
   ownerProcedure
-    .input(z.object({ id: z.uuid() }))
-    .handler(async ({ input: { id }, context }) => {
+    .input(
+      z.object({
+        id: z.uuid(),
+        expectedRevision: z.int().nonnegative().optional(),
+      })
+    )
+    .output(z.object({ revision: z.int().nonnegative() }))
+    .handler(async ({ input: { id, expectedRevision }, context }) => {
       const db = getDatabase();
       if (!db) {
         throw new ORPCError("INTERNAL_SERVER_ERROR");
       }
       const ownerId = context.owner.id;
-      await db.transaction(async (tx) => {
+      return await db.transaction(async (tx) => {
         await lockItem(tx, ownerId, id);
         const [updated] = await tx
           .update(item)
@@ -36,16 +47,28 @@ const lifecycleTransition = (
             and(
               eq(item.id, id),
               eq(item.ownerId, ownerId),
-              inArray(item.lifecycle, from)
+              inArray(item.lifecycle, from),
+              expectedRevision === undefined
+                ? undefined
+                : eq(item.revision, expectedRevision)
             )
           )
-          .returning({ id: item.id });
+          .returning({ revision: item.revision });
         if (!updated) {
           throw new ORPCError("CONFLICT", {
-            message: conflictMessage,
+            message:
+              expectedRevision === undefined
+                ? conflictMessage
+                : "This Item changed after the action.",
           });
         }
+        if (changes.previousLifecycle === null) {
+          await tx
+            .delete(trashedMembershipRemoval)
+            .where(eq(trashedMembershipRemoval.itemId, id));
+        }
         await recordOwnerItemChange(tx, ownerId, id);
+        return { revision: updated.revision + 1 };
       });
     });
 
@@ -90,7 +113,29 @@ export const trashed = ownerProcedure
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
-    return trashedItemSummary
-      .array()
-      .parse(await listItemSummaries(db, context.owner.id, "trashed"));
+    const ownerId = context.owner.id;
+    return await db.transaction(
+      async (tx) => {
+        const entries = await listItemSummaries(tx, ownerId, "trashed");
+        if (entries.length === 0) {
+          return [];
+        }
+        const ids = entries.map(({ id }) => id);
+        const memberships = await membershipReferences(tx, ownerId, ids);
+        const previews = await readGalleryItemPreviews(tx, ownerId, ids);
+        const previewById = new Map(
+          previews.map((preview) => [preview.id, preview])
+        );
+        return trashedItemSummary.array().parse(
+          entries.map(({ updatedAt, ...entry }) => ({
+            ...entry,
+            // Trashed Items are read-only. Their last owner change moved them here.
+            movedAt: updatedAt?.toISOString() ?? null,
+            memberships: memberships.get(entry.id) ?? [],
+            preview: previewById.get(entry.id),
+          }))
+        );
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" }
+    );
   });

@@ -1,10 +1,11 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray, notExists, notInArray } from "drizzle-orm";
-import type { SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, notInArray, sql } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
+import { z } from "zod";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { collection } from "@/db/schema/collections";
-import { membership } from "@/db/schema/memberships";
+import { membership, trashedMembershipRemoval } from "@/db/schema/memberships";
 import { collectionPath } from "@/features/collections/hierarchy";
 import type { MembershipReference } from "@/features/collections/schemas";
 
@@ -179,3 +180,47 @@ export const withoutMembership = (
       .from(membership)
       .where(eq(membership.itemId, itemId))
   );
+
+// Serializes Collection deletion against Trash, Restore and permanent deletion.
+export const recordTrashedMembershipRemovals = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  subtree: SQL
+) => {
+  await tx.execute(sql`${subtree}
+    SELECT i.id FROM item i
+    WHERE i.owner_id = ${ownerId} AND EXISTS (
+      SELECT 1 FROM membership m JOIN descendants d ON d.id = m.collection_id
+      WHERE m.item_id = i.id
+    )
+    ORDER BY i.id FOR UPDATE OF i`);
+
+  const rows = await tx.execute(
+    sql`${subtree}
+    SELECT m.item_id AS "itemId", m.collection_id AS "collectionId"
+    FROM membership m JOIN descendants d ON d.id = m.collection_id
+    JOIN item i ON i.id = m.item_id
+    WHERE i.owner_id = ${ownerId} AND i.lifecycle = 'trashed'`
+  );
+  const affected = z
+    .array(z.object({ itemId: z.uuid(), collectionId: z.uuid() }))
+    .parse(rows);
+  if (affected.length === 0) {
+    return;
+  }
+  const references = await membershipReferences(tx, ownerId, [
+    ...new Set(affected.map(({ itemId }) => itemId)),
+  ]);
+  const removed = affected.flatMap(({ itemId, collectionId }) => {
+    const reference = references
+      .get(itemId)
+      ?.find((entry) => entry.collectionId === collectionId);
+    return reference ? [{ itemId, ...reference }] : [];
+  });
+  if (removed.length > 0) {
+    await tx
+      .insert(trashedMembershipRemoval)
+      .values(removed)
+      .onConflictDoNothing();
+  }
+};

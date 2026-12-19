@@ -10,6 +10,7 @@ import {
   Eye,
   Link2,
   SlidersHorizontal,
+  Trash2,
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -25,7 +26,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { toast } from "@/components/ui/toast";
+import { toast, useToastManager } from "@/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
@@ -48,9 +49,11 @@ import type {
   AllItemSummary,
   GalleryItemPreview,
   ItemOrder,
+  MovedItemNotice,
 } from "@/features/items/schemas";
 import { allItemsOptions } from "@/features/library/queries";
 import { AllItemsHeader } from "@/features/library/ui/components/all-items-states";
+import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -92,12 +95,12 @@ interface DateGroup {
   key: string;
   label: string;
   range: string;
-  items: AllItemSummary[];
+  items: (AllItemSummary | MovedItemNotice)[];
 }
 
 // Reading-index groups: Today, Yesterday, the rest of this month, then one
 // group per earlier month. Dates are read in UTC like every other date.
-const groupByDate = (items: AllItemSummary[], now: number) => {
+const groupByDate = (items: DateGroup["items"], now: number) => {
   const today = utcDay(now);
   const current = new Date(now);
   const groups: DateGroup[] = [];
@@ -495,7 +498,7 @@ const GroupHeader = ({
   >
     <h2 className="font-sans text-body-sm font-semibold">{group.label}</h2>
     <span className="font-mono text-xs leading-4 text-subtle-foreground">
-      {group.items.length}
+      {group.items.filter((entry) => "memberships" in entry).length}
     </span>
     <span aria-hidden="true" className="h-px flex-1 bg-divider" />
     <span className="font-mono text-xs leading-4 text-subtle-foreground">
@@ -556,6 +559,59 @@ const LoadMore = ({
   );
 };
 
+const MovedItemRow = ({ title }: { title: string }) => (
+  <li className="flex min-h-12 items-center gap-3 rounded-md border border-divider px-3 py-1.5 sm:gap-6">
+    <span className="grid w-14 shrink-0 place-items-center text-subtle-foreground md:w-28">
+      <Trash2 aria-hidden="true" className="size-4" />
+    </span>
+    <div className="min-w-0 space-y-0.5 text-caption text-subtle-foreground">
+      <p className="wrap-anywhere">
+        <span className="font-semibold text-muted-foreground">{title}</span> ·
+        moved to Trash
+      </p>
+      <p>Kept in Trash until you delete it permanently.</p>
+    </div>
+  </li>
+);
+
+const useMovedItemRows = (
+  items: AllItemSummary[],
+  type?: AllItemsFilter,
+  order?: ItemOrder
+) => {
+  const { toasts } = useToastManager<{ movedItem?: MovedItemNotice }>();
+  const rows = new Map<string, AllItemSummary | MovedItemNotice>();
+  for (const { type: toastType, data, transitionStatus } of toasts) {
+    if (
+      toastType !== "trash" ||
+      transitionStatus === "ending" ||
+      data?.movedItem === undefined
+    ) {
+      continue;
+    }
+    const item = data.movedItem;
+    const filter =
+      item.validity === "deprecated" ? "deprecated" : item.itemType;
+    if (type === filter || (type === undefined && filter !== "deprecated")) {
+      rows.set(item.id, item);
+    }
+  }
+  if (rows.size === 0) {
+    return items;
+  }
+  for (const item of items) {
+    rows.set(item.id, item);
+  }
+  const direction = order === "oldest" ? 1 : -1;
+  // oxlint-disable-next-line unicorn/no-array-sort -- Sort a new array for the ES2022 target.
+  return [...rows.values()].sort(
+    (first, second) =>
+      direction *
+      (first.createdAt.localeCompare(second.createdAt) ||
+        first.id.localeCompare(second.id))
+  );
+};
+
 export const AllItemsView = ({
   type,
   order,
@@ -566,16 +622,19 @@ export const AllItemsView = ({
   item?: string;
 }) => {
   const navigate = useNavigate();
+  const options = allItemsOptions({ type, order });
+  const invalidated = useIsInvalidated(options.queryKey);
   const {
     data,
     dataUpdatedAt: now,
     isRefetchError,
+    fetchStatus,
     isFetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
     refetch,
-  } = useSuspenseInfiniteQuery(allItemsOptions({ type, order }));
+  } = useSuspenseInfiniteQuery(options);
   const items = data.pages.flatMap((page) => page.items);
   const previews = new Map(
     data.pages.flatMap((page) => page.gallery).map((entry) => [entry.id, entry])
@@ -598,7 +657,8 @@ export const AllItemsView = ({
         }
       : undefined;
   };
-  const groups = groupByDate(items, now);
+  const shownItems = useMovedItemRows(items, type, order);
+  const groups = groupByDate(shownItems, now);
   let list: ReactNode;
   if (isRefetchError) {
     list = (
@@ -610,7 +670,13 @@ export const AllItemsView = ({
         }}
       />
     );
-  } else if (items.length === 0) {
+  } else if (invalidated && fetchStatus !== "idle") {
+    list = (
+      <output className="py-6 text-body-sm text-muted-foreground">
+        Loading Items…
+      </output>
+    );
+  } else if (groups.length === 0) {
     list = (
       <div className="flex flex-col items-center gap-2 py-24 text-center">
         <h2 className="font-sans text-title font-semibold">No Items yet</h2>
@@ -632,16 +698,20 @@ export const AllItemsView = ({
                 aria-label={`${group.label} Items`}
                 className="flex flex-col gap-0.5"
               >
-                {group.items.map((entry) => (
-                  <ItemRow
-                    key={entry.id}
-                    entry={entry}
-                    preview={previews.get(entry.id)}
-                    now={now}
-                    selected={entry.id === item}
-                    onOpen={open}
-                  />
-                ))}
+                {group.items.map((entry) =>
+                  "memberships" in entry ? (
+                    <ItemRow
+                      key={entry.id}
+                      entry={entry}
+                      preview={previews.get(entry.id)}
+                      now={now}
+                      selected={entry.id === item}
+                      onOpen={open}
+                    />
+                  ) : (
+                    <MovedItemRow key={entry.id} title={entry.title} />
+                  )
+                )}
               </ul>
             </section>
           ))}

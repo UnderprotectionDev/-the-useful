@@ -53,7 +53,11 @@ import {
   requireCollection,
 } from "./collection-lookup.server";
 import { descendants, subtreeItems } from "./descendants.server";
-import { addMemberships, removeMembership } from "./memberships.server";
+import {
+  addMemberships,
+  recordTrashedMembershipRemovals,
+  removeMembership,
+} from "./memberships.server";
 
 const withInitializedHierarchy = async <T>(
   ownerId: string,
@@ -184,6 +188,7 @@ export const collections = {
               });
             }
             const subtree = descendants(ownerId, input.id);
+            await recordTrashedMembershipRemovals(tx, ownerId, subtree);
             await closeAgentEditsForItems(
               tx,
               ownerId,

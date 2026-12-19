@@ -29,7 +29,7 @@ export const useItemUpdate = (detail: Pick<ItemDetail, "id" | "revision">) => {
       : undefined,
     update: (
       patch: Omit<UpdateItemInput, "id" | "revision">,
-      options?: { onSuccess?: () => void }
+      options?: { onSuccess?: () => void; onError?: () => void }
     ) => {
       mutation.mutate(
         { id: detail.id, revision: detail.revision, ...patch },

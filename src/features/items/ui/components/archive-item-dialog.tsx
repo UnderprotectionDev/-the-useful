@@ -1,8 +1,10 @@
 import { Archive } from "lucide-react";
 
 import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
+import { useLifecycleUndo } from "@/features/items/hooks/use-lifecycle-undo";
 import { rpcQuery } from "@/lib/orpc/query";
 
+import type { LifecycleDialogControl } from "./lifecycle-confirmation";
 import { LifecycleConfirmation } from "./lifecycle-confirmation";
 
 export const ArchiveItemDialog = ({
@@ -14,9 +16,10 @@ export const ArchiveItemDialog = ({
   id: string;
   title: string;
   refreshing: boolean;
-  control?: { open: boolean; onOpenChange: (open: boolean) => void };
+  control?: LifecycleDialogControl;
 }) => {
   const invalidate = useInvalidateItemLifecycle(id, "library");
+  const notify = useLifecycleUndo(id, title, "archive", "active");
   return (
     <LifecycleConfirmation
       action="Archive"
@@ -25,6 +28,7 @@ export const ArchiveItemDialog = ({
       pendingLabel="Archiving…"
       failureMessage="Unable to archive Item. Try again."
       refreshing={refreshing}
+      onComplete={notify}
       control={control}
       options={rpcQuery.items.archive.mutationOptions()}
       input={{ id }}

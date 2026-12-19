@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { item, itemSource, itemVerification } from "@/db/schema/items";
+import { trashedMembershipRemoval } from "@/db/schema/memberships";
+import { readSharedItemFiles } from "@/features/assets/public.server";
 import { membershipReferences } from "@/features/collections/public.server";
 import { findSkillEntry } from "@/features/items/content/skill-entry";
 import { readTemplateTargets } from "@/features/items/content/templates";
@@ -77,8 +79,26 @@ const readDetail = async (
           ? reference
           : { ...reference, otherItem: { ...reference.otherItem, location } };
       });
+      const trashImpact =
+        visibility === "trash"
+          ? {
+              removedMemberships: await tx
+                .select({
+                  collectionId: trashedMembershipRemoval.collectionId,
+                  path: trashedMembershipRemoval.path,
+                })
+                .from(trashedMembershipRemoval)
+                .where(eq(trashedMembershipRemoval.itemId, id))
+                .orderBy(
+                  trashedMembershipRemoval.path,
+                  trashedMembershipRemoval.collectionId
+                ),
+              keptFiles: await readSharedItemFiles(tx, ownerId, id),
+            }
+          : {};
       return {
         ...entry,
+        ...trashImpact,
         agentObservationOrigin:
           entry.agentObservation === null ? null : entry.origin,
         ...(entry.createdByConnectionId !== null &&

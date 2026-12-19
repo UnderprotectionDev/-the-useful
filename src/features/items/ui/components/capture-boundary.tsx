@@ -149,6 +149,7 @@ export const CaptureBoundary = ({
                 compact ? "rounded-xl" : "col-start-2 row-start-1 sm:order-last"
               )}
               size={compact ? "icon-lg" : "lg"}
+              data-new-item=""
               aria-description={`Saves to ${destination}`}
               disabled={!hydrated}
               onClick={openNewItem}

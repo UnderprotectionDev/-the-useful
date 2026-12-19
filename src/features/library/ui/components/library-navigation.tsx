@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   Cable,
@@ -193,6 +193,12 @@ export const LibraryTabs = ({
   collectionId?: string;
   libraryShell: boolean;
 }) => {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const trash = pathname === "/trash" || pathname.startsWith("/trash/");
+  const item = pathname.startsWith("/items/") && pathname !== "/items/new";
+  const lifecycleSurface = trash || item || pathname === "/all-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
     rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
@@ -206,7 +212,7 @@ export const LibraryTabs = ({
       "relative grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
     return (
       <>
-        <CollectionTopBar id={collectionId} />
+        <CollectionTopBar id={collectionId} pathname={pathname} />
         <nav
           ref={navigation}
           aria-label="Library navigation"
@@ -224,7 +230,11 @@ export const LibraryTabs = ({
                 to="."
                 search={(previous) => ({ ...previous, searchModal: {} })}
                 resetScroll={false}
-                className={cn(linkClass, "mt-4 border border-divider bg-card")}
+                className={cn(
+                  linkClass,
+                  "mt-4",
+                  !lifecycleSurface && "border border-divider bg-card"
+                )}
                 aria-label="Search"
                 title="Search"
               />
@@ -233,7 +243,7 @@ export const LibraryTabs = ({
             <Search aria-hidden="true" className="size-4" />
           </DialogTrigger>
           <Link
-            className={linkClass}
+            className={cn(linkClass, item && "bg-selection text-foreground")}
             to="/"
             activeOptions={{ exact: true, includeSearch: false }}
             aria-label="Library"
@@ -242,7 +252,10 @@ export const LibraryTabs = ({
             <Layers aria-hidden="true" className="size-4" />
           </Link>
           <Link
-            className={linkClass}
+            className={cn(
+              linkClass,
+              "data-[status=active]:bg-selection data-[status=active]:text-foreground"
+            )}
             to="/all-items"
             aria-label="All Items"
             title="All Items"
@@ -283,7 +296,15 @@ export const LibraryTabs = ({
             </Link>
           )}
           <div aria-hidden="true" className="h-px w-6 shrink-0 bg-divider" />
-          {captureActions}
+          <div
+            className={cn(
+              "flex flex-col items-center gap-2",
+              lifecycleSurface &&
+                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border"
+            )}
+          >
+            {captureActions}
+          </div>
           <div className="mt-auto flex flex-col items-center gap-2">
             <Link
               className={linkClass}
@@ -302,7 +323,7 @@ export const LibraryTabs = ({
               <Cable aria-hidden="true" className="size-4" />
             </Link>
             <Link
-              className={linkClass}
+              className={cn(linkClass, trash && "bg-selection text-foreground")}
               to="/trash"
               aria-label="Trash"
               title="Trash"

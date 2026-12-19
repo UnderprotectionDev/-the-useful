@@ -194,7 +194,94 @@ const OpenPages = ({
   </DropdownMenu>
 );
 
-export const CollectionTopBar = ({ id }: { id?: string }) => {
+const ContextTab = ({
+  title,
+  path,
+  count,
+  closeTo = "/",
+}: {
+  title: string;
+  path?: string;
+  count?: number;
+  closeTo?: "/" | "/archive";
+}) => {
+  const ink: CSSProperties & { "--pin-ink": string } = {
+    "--pin-ink": spaceColor(path?.split(" / ")[0] ?? ""),
+  };
+  return (
+    <div
+      className="flex h-[46px] w-36 shrink-0 items-center gap-2 rounded-[10px] bg-background pr-2.5 pl-3.5 sm:w-62"
+      style={ink}
+    >
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-label font-semibold">{title}</span>
+        {path !== undefined && (
+          <span className="block truncate text-caption text-(--pin-ink)">
+            <span
+              aria-hidden="true"
+              className="mr-1.5 inline-block size-1.5 rounded-[2px] bg-(--pin-ink)"
+            />
+            {path}
+          </span>
+        )}
+        {count !== undefined && (
+          <span className="block text-caption text-subtle-foreground">
+            {count} {count === 1 ? "Item" : "Items"}
+          </span>
+        )}
+      </div>
+      <Link
+        to={closeTo}
+        aria-label={`Close ${title} page`}
+        className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle-foreground hover:bg-highlight focus-visible:focus-ring"
+      >
+        <X aria-hidden="true" className="size-3" />
+      </Link>
+    </div>
+  );
+};
+
+const ContextPage = ({
+  pathname,
+  itemId,
+}: {
+  pathname: string;
+  itemId?: string;
+}) => {
+  const trash = pathname === "/trash" || pathname.startsWith("/trash/");
+  const item = pathname.startsWith("/items/") && itemId !== undefined;
+  const listing = useQuery(
+    rpcQuery.items.trashed.queryOptions({ enabled: trash })
+  );
+  const detail = useQuery(
+    rpcQuery.items.detail.queryOptions({
+      input: { id: itemId ?? "" },
+      enabled: item,
+    })
+  );
+  if (trash) {
+    return <ContextTab title="Trash" count={listing.data?.length} />;
+  }
+  if (item) {
+    const [membership] = detail.data?.memberships ?? [];
+    return (
+      <ContextTab
+        title={detail.data?.title ?? "Item"}
+        path={membership?.path}
+        closeTo={detail.data?.lifecycle === "archived" ? "/archive" : "/"}
+      />
+    );
+  }
+  return pathname === "/all-items" ? <ContextTab title="All Items" /> : null;
+};
+
+export const CollectionTopBar = ({
+  id,
+  pathname,
+}: {
+  id?: string;
+  pathname: string;
+}) => {
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
@@ -297,64 +384,67 @@ export const CollectionTopBar = ({ id }: { id?: string }) => {
           ))}
         </nav>
       )}
-      {openPages.length > 0 && (
-        <nav
-          ref={tabStrip}
-          aria-label="Open Collection pages"
-          className="flex min-w-0 flex-1 scrollbar-none items-center gap-0.5 overflow-x-auto"
-        >
-          {openPages.map((entry) => {
-            const { ink, parentPath } = spaceDetails(collections, entry);
-            const active = entry.id === activeId;
-            return (
-              <div
-                key={entry.id}
-                ref={active ? activeTab : undefined}
-                className={cn(
-                  "group/tab flex h-[46px] w-32 max-w-full shrink-0 items-center rounded-[10px] pr-2.5 pl-3.5 hover:bg-highlight sm:w-52 sm:max-w-none",
-                  active &&
-                    "bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)] hover:bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)]"
-                )}
-                style={ink}
-              >
-                <Link
-                  to="/collections/$collectionId"
-                  params={{ collectionId: entry.id }}
-                  activeOptions={{ exact: true, includeSearch: false }}
-                  title={collectionPath(collections, entry)}
-                  className="min-w-0 flex-1 rounded-sm outline-none focus-visible:focus-ring"
+      <div className="flex min-w-0 flex-1 items-center gap-0.5">
+        {openPages.length > 0 && (
+          <nav
+            ref={tabStrip}
+            aria-label="Open Collection pages"
+            className="flex min-w-0 scrollbar-none items-center gap-0.5 overflow-x-auto"
+          >
+            {openPages.map((entry) => {
+              const { ink, parentPath } = spaceDetails(collections, entry);
+              const active = entry.id === activeId;
+              return (
+                <div
+                  key={entry.id}
+                  ref={active ? activeTab : undefined}
+                  className={cn(
+                    "group/tab flex h-[46px] w-32 max-w-full shrink-0 items-center rounded-[10px] pr-2.5 pl-3.5 hover:bg-highlight sm:w-52 sm:max-w-none",
+                    active &&
+                      "bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)] hover:bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)]"
+                  )}
+                  style={ink}
                 >
-                  <span className="block truncate text-label font-semibold">
-                    {entry.name}
-                  </span>
-                  <span className="block truncate text-caption text-(--pin-ink)">
-                    <span
-                      aria-hidden="true"
-                      className="mr-1.5 inline-block size-1.5 rounded-[2px] bg-(--pin-ink)"
-                    />
-                    {parentPath}
-                  </span>
-                </Link>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className={
-                    active
-                      ? undefined
-                      : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                  }
-                  aria-label={`Close ${entry.name} page`}
-                  onClick={() => {
-                    void close(entry.id);
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </Button>
-              </div>
-            );
-          })}
-        </nav>
-      )}
+                  <Link
+                    to="/collections/$collectionId"
+                    params={{ collectionId: entry.id }}
+                    activeOptions={{ exact: true, includeSearch: false }}
+                    title={collectionPath(collections, entry)}
+                    className="min-w-0 flex-1 rounded-sm outline-none focus-visible:focus-ring"
+                  >
+                    <span className="block truncate text-label font-semibold">
+                      {entry.name}
+                    </span>
+                    <span className="block truncate text-caption text-(--pin-ink)">
+                      <span
+                        aria-hidden="true"
+                        className="mr-1.5 inline-block size-1.5 rounded-[2px] bg-(--pin-ink)"
+                      />
+                      {parentPath}
+                    </span>
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className={
+                      active
+                        ? undefined
+                        : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    }
+                    aria-label={`Close ${entry.name} page`}
+                    onClick={() => {
+                      void close(entry.id);
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              );
+            })}
+          </nav>
+        )}
+        <ContextPage pathname={pathname} itemId={currentItemId} />
+      </div>
       <OpenPages
         count={openPages.length}
         collections={collections}
