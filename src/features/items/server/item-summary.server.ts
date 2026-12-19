@@ -40,10 +40,19 @@ export const listItemSummaries = async (
       description: item.description,
       createdAt: item.createdAt,
       previousLifecycle: item.previousLifecycle,
+      updatedAt: item.updatedAt,
+      previewAssetId:
+        lifecycle === "trashed"
+          ? itemPreviewAssetId(db, ownerId)
+          : sql<null>`null`,
     })
     .from(item)
     .where(discoveryScope(ownerId, lifecycle, scope))
-    .orderBy(...discoveryOrder);
+    .orderBy(
+      ...(lifecycle === "trashed"
+        ? [sql`${item.updatedAt} DESC NULLS LAST`, desc(item.id)]
+        : discoveryOrder)
+    );
   return entries.map(serializeSummary);
 };
 

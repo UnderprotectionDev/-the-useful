@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   Cable,
@@ -184,6 +184,34 @@ const AccountMenu = ({
 
 const number = new Intl.NumberFormat("en-US");
 
+const SidebarInboxLink = ({
+  className,
+  count,
+}: {
+  className: string;
+  count?: number;
+}) => (
+  <div className="relative shrink-0">
+    <Link
+      className={className}
+      to="/inbox"
+      aria-label="Inbox"
+      aria-description={count === undefined ? undefined : `${count} Items`}
+      title="Inbox"
+    >
+      <Inbox aria-hidden="true" className="size-4" />
+    </Link>
+    {count !== undefined && count > 0 && (
+      <Badge
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
+      >
+        {count}
+      </Badge>
+    )}
+  </div>
+);
+
 export const LibraryTabs = ({
   captureActions,
   collectionId,
@@ -193,6 +221,12 @@ export const LibraryTabs = ({
   collectionId?: string;
   libraryShell: boolean;
 }) => {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const trash = pathname === "/trash" || pathname.startsWith("/trash/");
+  const item = pathname.startsWith("/items/") && pathname !== "/items/new";
+  const lifecycleSurface = trash || item || pathname === "/all-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
     rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
@@ -201,12 +235,13 @@ export const LibraryTabs = ({
     rpcQuery.library.home.queryOptions({ enabled: libraryShell })
   );
   const count = isError ? undefined : data;
+  const showReview = count !== undefined && count > 0;
   if (libraryShell) {
     const linkClass =
       "relative grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
     return (
       <>
-        <CollectionTopBar id={collectionId} />
+        <CollectionTopBar id={collectionId} pathname={pathname} />
         <nav
           ref={navigation}
           aria-label="Library navigation"
@@ -224,7 +259,11 @@ export const LibraryTabs = ({
                 to="."
                 search={(previous) => ({ ...previous, searchModal: {} })}
                 resetScroll={false}
-                className={cn(linkClass, "mt-4 border border-divider bg-card")}
+                className={cn(
+                  linkClass,
+                  "mt-4",
+                  !lifecycleSurface && "border border-divider bg-card"
+                )}
                 aria-label="Search"
                 title="Search"
               />
@@ -233,7 +272,7 @@ export const LibraryTabs = ({
             <Search aria-hidden="true" className="size-4" />
           </DialogTrigger>
           <Link
-            className={linkClass}
+            className={cn(linkClass, item && "bg-selection text-foreground")}
             to="/"
             activeOptions={{ exact: true, includeSearch: false }}
             aria-label="Library"
@@ -242,33 +281,18 @@ export const LibraryTabs = ({
             <Layers aria-hidden="true" className="size-4" />
           </Link>
           <Link
-            className={linkClass}
+            className={cn(
+              linkClass,
+              "data-[status=active]:bg-selection data-[status=active]:text-foreground"
+            )}
             to="/all-items"
             aria-label="All Items"
             title="All Items"
           >
             <LayoutGrid aria-hidden="true" className="size-4" />
           </Link>
-          <div className="relative shrink-0">
-            <Link
-              className={linkClass}
-              to="/inbox"
-              aria-label="Inbox"
-              aria-description={home ? `${home.inboxCount} Items` : undefined}
-              title="Inbox"
-            >
-              <Inbox aria-hidden="true" className="size-4" />
-            </Link>
-            {home && home.inboxCount > 0 && (
-              <Badge
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
-              >
-                {home.inboxCount}
-              </Badge>
-            )}
-          </div>
-          {count !== undefined && count > 0 && (
+          <SidebarInboxLink className={linkClass} count={home?.inboxCount} />
+          {showReview && (
             <Link
               className={linkClass}
               to="/unreviewed-agent-items"
@@ -283,7 +307,15 @@ export const LibraryTabs = ({
             </Link>
           )}
           <div aria-hidden="true" className="h-px w-6 shrink-0 bg-divider" />
-          {captureActions}
+          <div
+            className={cn(
+              "flex flex-col items-center gap-2",
+              lifecycleSurface &&
+                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border"
+            )}
+          >
+            {captureActions}
+          </div>
           <div className="mt-auto flex flex-col items-center gap-2">
             <Link
               className={linkClass}
@@ -302,7 +334,7 @@ export const LibraryTabs = ({
               <Cable aria-hidden="true" className="size-4" />
             </Link>
             <Link
-              className={linkClass}
+              className={cn(linkClass, trash && "bg-selection text-foreground")}
               to="/trash"
               aria-label="Trash"
               title="Trash"
@@ -359,7 +391,7 @@ export const LibraryTabs = ({
             <Inbox aria-hidden="true" className="size-4" />
             Inbox
           </Link>
-          {count !== undefined && count > 0 && <ReviewLink count={count} />}
+          {showReview && <ReviewLink count={count} />}
           <Link to="/archive" className={tabClass}>
             <Archive aria-hidden="true" className="size-4" />
             Archive

@@ -1,6 +1,10 @@
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
   ArrowUpRight,
+  Link2,
+  Search,
+  LayoutGrid,
+  Folder,
   Bot,
   ChevronDown,
   ChevronRight,
@@ -673,6 +677,35 @@ const DetailsTab = ({
     <SourceLinks detail={detail} />
     <UseIt detail={detail} />
     <Memberships detail={detail} />
+    {detail.lifecycle === "archived" && (
+      <InspectorSection label="Available now" className="text-label">
+        <div className="flex flex-col gap-3">
+          <Link
+            to="/items/$itemId"
+            params={{ itemId: detail.id }}
+            className="flex items-center gap-2 hover:underline"
+          >
+            <Link2 aria-hidden="true" className="size-3.5" /> Item link
+          </Link>
+          <Link
+            to="/search"
+            search={{ includeArchived: true }}
+            className="flex items-center gap-2 hover:underline"
+          >
+            <Search aria-hidden="true" className="size-3.5" /> History search
+          </Link>
+        </div>
+        <p className="text-caption text-subtle-foreground">
+          Hidden while archived
+        </p>
+        <p className="flex items-center gap-2">
+          <LayoutGrid aria-hidden="true" className="size-3.5" /> All Items
+        </p>
+        <p className="flex items-center gap-2">
+          <Folder aria-hidden="true" className="size-3.5" /> Collection lists
+        </p>
+      </InspectorSection>
+    )}
     <Tags detail={detail} editable={false} />
     {detail.notes !== "" && (
       <InspectorSection label="Your note">
@@ -856,7 +889,7 @@ const Relationships = ({
   </section>
 );
 
-const HistoryTab = ({ detail }: { detail: ItemDetail }) => (
+export const HistoryTab = ({ detail }: { detail: ItemDetail }) => (
   <>
     <InspectorSection label="Timeline">
       <dl className="flex flex-col">

@@ -4,6 +4,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { getDatabase } from "@/db/client.server";
 import { item } from "@/db/schema/items";
+import { trashedMembershipRemoval } from "@/db/schema/memberships";
 import {
   addTagsInput,
   itemBatchInput,
@@ -42,6 +43,11 @@ const batchLifecycleTransition = (
           .update(item)
           .set(changes)
           .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
+        if (visibility === "trash") {
+          await tx
+            .delete(trashedMembershipRemoval)
+            .where(inArray(trashedMembershipRemoval.itemId, ids));
+        }
         await recordOwnerItemChanges(tx, ownerId, ids);
       });
       return { ids };

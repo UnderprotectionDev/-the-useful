@@ -3,6 +3,7 @@
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import {
   XIcon,
+  ArchiveIcon,
   CopyIcon,
   Trash2Icon,
   CircleCheckIcon,
@@ -76,7 +77,7 @@ const ToastViewport = ({
   <ToastPrimitive.Viewport
     data-slot="toast-viewport"
     className={cn(
-      "pointer-events-none fixed inset-x-4 bottom-4 z-65 mx-auto w-auto max-w-[360px] outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+      "pointer-events-none fixed inset-x-4 bottom-4 z-65 mx-auto w-auto max-w-[360px] outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full sm:has-[[data-type=archive]:only-child]:bottom-[max(16px,calc(100dvh-884px))]",
       className
     )}
     {...props}
@@ -200,6 +201,12 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
     icon = <CopyIcon className="text-subtle-foreground" aria-hidden="true" />;
   }
 
+  if (type === "archive") {
+    icon = (
+      <ArchiveIcon className="text-subtle-foreground" aria-hidden="true" />
+    );
+  }
+
   if (type === "trash") {
     icon = <Trash2Icon className="text-subtle-foreground" aria-hidden="true" />;
   }
@@ -226,10 +233,19 @@ const ToastList = () => {
   const { toasts } = ToastPrimitive.useToastManager();
 
   return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
+    <Toast
+      key={toastItem.id}
+      toast={toastItem}
+      className={
+        toastItem.type === "trash" || toastItem.type === "archive"
+          ? "ring-1 ring-border-raised ring-inset"
+          : undefined
+      }
+    >
       <ToastContent
         className={
-          Boolean(toastItem.description) && toastItem.type !== "copy"
+          Boolean(toastItem.description) &&
+          !["copy", "archive", "trash"].includes(toastItem.type ?? "")
             ? "items-start"
             : undefined
         }
@@ -243,7 +259,9 @@ const ToastList = () => {
                 : undefined
             }
           />
-          {toastItem.type !== "copy" && <ToastDescription />}
+          {toastItem.type !== "copy" && (
+            <ToastDescription className="whitespace-pre-line" />
+          )}
         </div>
         {toastItem.type === "copy" && (
           <ToastDescription className="shrink-0 font-mono text-mono-sm text-subtle-foreground" />

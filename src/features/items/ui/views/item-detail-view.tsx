@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { Archive } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -8,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { codeBlocks } from "@/features/items/content/agent-context";
 import { assetReferences } from "@/features/items/content/serialization";
 import { templateTitle } from "@/features/items/content/templates";
+import type { ItemDetail } from "@/features/items/schemas";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
 import {
   DetailContent,
@@ -32,6 +34,7 @@ import {
   InspectorToggle,
   ItemHeaderPath,
   ItemMoreMenu,
+  itemCollection,
   ModeSwitch,
   OpenSource,
   sourceUrl,
@@ -47,11 +50,16 @@ import {
   useInspectorState,
 } from "@/features/items/ui/components/detail/item-page-layout";
 import {
+  ItemPath,
+  SpaceSwatch,
+} from "@/features/items/ui/components/detail/item-path";
+import {
   Colophon,
   CollectionNeighbours,
   RecordHeader,
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
+import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -60,6 +68,51 @@ const EditItemForm = lazy(async () => {
     await import("@/features/items/ui/forms/edit-item-form");
   return { default: Form };
 });
+
+const ArchivedItemNotice = ({
+  detail,
+  origin,
+  refreshing,
+}: {
+  detail: ItemDetail;
+  origin?: ItemOrigin;
+  refreshing: boolean;
+}) => {
+  if (detail.lifecycle !== "archived") {
+    return null;
+  }
+  const [first] = detail.memberships;
+  const destination = itemCollection(detail, origin)?.path ?? first?.path;
+  return (
+    <section
+      aria-label="Archived Item"
+      className="flex w-full max-w-[720px] flex-wrap items-start gap-3 rounded-md border border-border bg-card px-4 py-3.5 text-body-sm"
+    >
+      <Archive
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-48 flex-1 space-y-1.5">
+        <p className="font-medium">Archived · hidden from lists and Inbox</p>
+        <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          Unarchive returns to
+          {destination === undefined ? (
+            " Inbox"
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <SpaceSwatch path={destination} />
+              <ItemPath path={destination} />
+            </span>
+          )}
+        </p>
+        <p className="text-muted-foreground">
+          Content, Relationships and files are kept.
+        </p>
+      </div>
+      <UnarchiveItemButton id={detail.id} refreshing={refreshing} compact />
+    </section>
+  );
+};
 
 // The Item page (Paper 05): Preview and Edit modes over one frame, an
 // Inspector beside the reading column, and the image viewer.
@@ -170,7 +223,16 @@ export const ItemDetailView = ({
           open={inspector.open}
           onOpenChange={inspector.handleOpenChange}
         />
-        {editable && <ItemMoreMenu detail={detail} refreshing={isFetching} />}
+        {editable && (
+          <ItemMoreMenu
+            detail={detail}
+            refreshing={isFetching}
+            onOrganize={() => {
+              setTab("organize");
+              inspector.handleOpenChange(true);
+            }}
+          />
+        )}
       </div>
     </>
   );
@@ -196,7 +258,14 @@ export const ItemDetailView = ({
             }
           >
             <ReadingColumn>
-              <RecordHeader detail={detail} origin={origin} />
+              <div className="flex w-full flex-col gap-5">
+                <RecordHeader detail={detail} origin={origin} />
+                <ArchivedItemNotice
+                  detail={detail}
+                  origin={origin}
+                  refreshing={isFetching}
+                />
+              </div>
               <AssessmentNotices detail={detail} />
               {detail.templates?.map((target) => {
                 const title = templateTitle(target.blockIndex);

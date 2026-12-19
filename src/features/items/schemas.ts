@@ -385,6 +385,23 @@ export const previousLifecycleLabels = {
 export const trashedItemDetail = itemDetail.extend({
   lifecycle: z.literal("trashed"),
   previousLifecycle,
+  removedMemberships: membershipReference.array(),
+  keptFiles: z.array(
+    z.object({
+      assetId: z.uuid(),
+      filename: z.string(),
+      mediaType: z.string().nullable(),
+      previewAssetId: z.uuid().nullable(),
+      usedBy: z.array(
+        z.object({
+          id: z.uuid(),
+          title: z.string(),
+          itemType: z.enum(itemTypes).nullable(),
+          description: z.string().nullable(),
+        })
+      ),
+    })
+  ),
 });
 
 // Lightweight Item identity and display metadata for discovery.
@@ -468,7 +485,19 @@ export const unreviewedItem = browseItemSummary
     revision: itemDetail.shape.revision,
     memberships: membershipReference.array(),
   });
-export const trashedItemSummary = itemSummary.extend({ previousLifecycle });
+export const trashedItemSummary = itemSummary.extend({
+  previousLifecycle,
+  movedAt: z.iso.datetime().nullable(),
+  previewAssetId: z.uuid().nullable(),
+  memberships: membershipReference.array(),
+  preview: galleryItemPreview.optional(),
+});
+export type TrashedItemSummary = z.infer<typeof trashedItemSummary>;
+export type TrashedItemDetail = z.infer<typeof trashedItemDetail>;
+export type MovedItemNotice = Pick<
+  ItemDetail,
+  "id" | "title" | "createdAt" | "itemType" | "validity"
+>;
 
 // A pinned Item is a top-bar destination; `path` is its first Membership, the
 // Space that colours its pin, or null while the Item sits in Inbox.

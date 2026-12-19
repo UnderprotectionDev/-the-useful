@@ -1,18 +1,24 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import {
+  Archive,
+  ArchiveRestore,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code,
   Copy,
+  Download,
+  Folder,
   Ellipsis,
   Eye,
   Link2,
   PanelRight,
   Pencil,
+  Pin,
   SquareArrowOutUpRight,
+  Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -20,7 +26,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -28,7 +41,10 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { toast } from "@/components/ui/toast";
-import { useCollectionItemSequence } from "@/features/collections/public";
+import {
+  useCollectionItemSequence,
+  useRemoveMembership,
+} from "@/features/collections/public";
 import {
   agentContext,
   codeBlocks,
@@ -37,12 +53,15 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
+import { useItemUpdate } from "@/features/items/hooks/use-item-update";
+import { stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import { useItemPin } from "@/features/items/ui/components/item-pin";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
-import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+import { useUnarchiveItem } from "@/features/items/ui/components/unarchive-item-button";
+import { downloadFile } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 import { ItemPath, SpaceSwatch } from "./item-path";
@@ -466,28 +485,118 @@ export const HeaderDivider = () => (
   <span aria-hidden="true" className="h-5 w-px shrink-0 bg-divider" />
 );
 
-// Pin and Lifecycle actions.
+const ItemOrganizationMenus = ({
+  detail,
+  refreshing,
+  onOrganize,
+}: {
+  detail: ItemDetail;
+  refreshing: boolean;
+  onOrganize: () => void;
+}) => {
+  const hydrated = useHydrated();
+  const stance = useItemUpdate(detail);
+  const remove = useRemoveMembership(detail.id, detail.memberships);
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger
+          disabled={!hydrated || refreshing || remove.isPending}
+        >
+          <Folder aria-hidden="true" /> Manage memberships
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-w-72">
+          <DropdownMenuItem onClick={onOrganize}>
+            Manage Collections…
+          </DropdownMenuItem>
+          {detail.memberships.map(({ collectionId, path }) => (
+            <DropdownMenuItem
+              key={collectionId}
+              className="whitespace-normal"
+              onClick={() => {
+                remove.mutate(
+                  { itemId: detail.id, collectionId },
+                  {
+                    onError: () => {
+                      toast.add({
+                        title: "Unable to remove Membership. Try again.",
+                        type: "error",
+                      });
+                    },
+                  }
+                );
+              }}
+            >
+              Remove from {path}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger
+          disabled={!hydrated || refreshing || stance.pending}
+        >
+          <Pencil aria-hidden="true" /> Edit Stance
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuRadioGroup
+            value={detail.stance}
+            onValueChange={(value) => {
+              const next = stances.find((entry) => entry === value);
+              if (next !== undefined && next !== detail.stance) {
+                stance.update(
+                  { stance: next },
+                  {
+                    onError: () => {
+                      toast.add({
+                        title: "Unable to update Stance. Try again.",
+                        type: "error",
+                      });
+                    },
+                  }
+                );
+              }
+            }}
+          >
+            {stances.map((value) => (
+              <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                {stanceLabels[value]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={onOrganize}>
+            Stance &amp; state…
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
+  );
+};
+
+// Item actions share the same implementations as their header and Inspector controls.
 export const ItemMoreMenu = ({
   detail,
   refreshing,
+  onOrganize,
 }: {
-  detail: Pick<ItemDetail, "id" | "title" | "lifecycle">;
+  detail: ItemDetail;
   refreshing: boolean;
+  onOrganize?: () => void;
 }) => {
   const pin = useItemPin(detail.id);
+  const unarchive = useUnarchiveItem(detail.id);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<"archive" | "trash" | null>(null);
-  const control = (name: "archive" | "trash") => ({
-    open: dialog === name,
-    onOpenChange: (open: boolean) => {
-      setDialog(open ? name : null);
-    },
-  });
+  const url = sourceUrl(detail);
+  const files = assetReferences(detail.content);
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <Button
+              ref={menuRef}
               variant="ghost"
               size="icon"
               aria-label="More Item actions"
@@ -497,51 +606,142 @@ export const ItemMoreMenu = ({
         >
           <Ellipsis aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={!pin.ready || pin.pending}
-            onClick={() => {
-              pin.toggle();
-            }}
-          >
-            {pin.pinned ? "Unpin" : "Pin"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {detail.lifecycle === "active" && (
+        <DropdownMenuContent align="end" sideOffset={4} className="w-[260px]">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Item</DropdownMenuLabel>
+            {url !== undefined && (
+              <DropdownMenuItem
+                render={
+                  <a
+                    aria-label="Open source"
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+              >
+                <Eye aria-hidden="true" /> Open source
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
-              disabled={refreshing}
               onClick={() => {
-                setDialog("archive");
+                void copyText(
+                  agentContext(detail),
+                  "Agent context copied",
+                  detail.title
+                );
               }}
             >
-              Archive…
+              <Copy aria-hidden="true" /> Copy for agent
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={refreshing}
-            onClick={() => {
-              setDialog("trash");
-            }}
-          >
-            Move to Trash…
-          </DropdownMenuItem>
+            {files.length > 0 && (
+              <DropdownMenuItem
+                onClick={() => {
+                  void downloadFile(
+                    `/api/items/${detail.id}/package`,
+                    `${detail.title}.zip`
+                  ).catch(() => {
+                    toast.add({
+                      title: "Unable to download files. Try again.",
+                      type: "error",
+                    });
+                  });
+                }}
+              >
+                <Download aria-hidden="true" /> Download files
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              onClick={() => {
+                void copyText(
+                  window.location.href,
+                  "Item link copied",
+                  detail.title
+                );
+              }}
+            >
+              <Link2 aria-hidden="true" /> Copy link
+            </DropdownMenuItem>
+            {onOrganize !== undefined && (
+              <ItemOrganizationMenus
+                detail={detail}
+                refreshing={refreshing}
+                onOrganize={onOrganize}
+              />
+            )}
+            <DropdownMenuItem
+              disabled={!pin.ready || pin.pending}
+              onClick={() => {
+                pin.toggle();
+              }}
+            >
+              <Pin aria-hidden="true" /> {pin.pinned ? "Unpin" : "Pin"}
+            </DropdownMenuItem>
+            {detail.lifecycle === "active" ? (
+              <DropdownMenuItem
+                disabled={refreshing}
+                onClick={() => {
+                  setDialog("archive");
+                }}
+              >
+                <Archive aria-hidden="true" /> Archive…
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabled={refreshing || unarchive.isPending}
+                onClick={() => {
+                  unarchive.mutate(
+                    { id: detail.id },
+                    {
+                      onError: () => {
+                        toast.add({
+                          title: "Unable to unarchive Item. Try again.",
+                          type: "error",
+                        });
+                      },
+                    }
+                  );
+                }}
+              >
+                <ArchiveRestore aria-hidden="true" /> Unarchive
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={refreshing}
+              onClick={() => {
+                setDialog("trash");
+              }}
+            >
+              <Trash2 aria-hidden="true" /> Move to Trash…
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {detail.lifecycle === "archived" && (
-        <UnarchiveItemButton id={detail.id} refreshing={refreshing} />
-      )}
       <ArchiveItemDialog
         id={detail.id}
         title={detail.title}
         refreshing={refreshing}
-        control={control("archive")}
+        control={{
+          open: dialog === "archive",
+          onOpenChange: (open) => {
+            setDialog(open ? "archive" : null);
+          },
+          trigger: menuRef,
+        }}
       />
       <TrashItemDialog
-        id={detail.id}
-        title={detail.title}
+        detail={detail}
+        lifecycle={detail.lifecycle === "archived" ? "archived" : "active"}
         refreshing={refreshing}
-        control={control("trash")}
+        control={{
+          open: dialog === "trash",
+          onOpenChange: (open) => {
+            setDialog(open ? "trash" : null);
+          },
+          trigger: menuRef,
+        }}
       />
     </>
   );

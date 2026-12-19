@@ -2929,7 +2929,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(
           await safe(writer.items.trash({ id: crypto.randomUUID() }))
         ).toMatchObject({ error: { code: "NOT_FOUND" } });
-        await writer.items.trash(input);
+        const moved = await writer.items.trash(input);
+        expect(moved.revision).toBe(before.revision + 1);
+        expect(
+          await safe(
+            writer.items.restore({
+              ...input,
+              expectedRevision: before.revision,
+            })
+          )
+        ).toMatchObject({ error: { code: "CONFLICT" } });
         expect(await safe(anonymous.items.trashed())).toMatchObject({
           error: { code: "UNAUTHORIZED" },
         });
@@ -2955,6 +2964,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           {
             id: captured.id,
             previousLifecycle,
+            movedAt: trashed.updatedAt,
+            memberships: before.memberships,
           }
         );
         expect(await safe(writer.items.trash(input))).toMatchObject({
@@ -3179,6 +3190,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         },
       });
       await writer.items.trash({ id: captured.id });
+      const impact = await reader.items.trashedDetail({ id: captured.id });
+      expect(impact.keptFiles).toMatchObject([
+        {
+          assetId: sharedCurrent.assetId,
+          filename: "shared-current.bin",
+          usedBy: [{ id: survivor.id }],
+        },
+        {
+          assetId: sharedRetained.assetId,
+          filename: "shared-retained.bin",
+          usedBy: [{ id: survivor.id }],
+        },
+      ]);
       const before = await reader.items.detail({ id: survivor.id });
       expect(
         await writer.items.deletePermanently({

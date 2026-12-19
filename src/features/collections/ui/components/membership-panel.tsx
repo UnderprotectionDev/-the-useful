@@ -56,6 +56,33 @@ const MembershipPath = ({ path }: { path: string }) => {
   );
 };
 
+// Used by the Membership panel and Item action menu.
+export const useRemoveMembership = (
+  itemId: string,
+  memberships: MembershipReference[]
+) => {
+  const invalidateMembership = useInvalidateMembership(itemId);
+  return useMutation(
+    rpcQuery.collections.removeMembership.mutationOptions({
+      onSuccess: async (_, { collectionId }) => {
+        await invalidateMembership();
+        const removed = memberships.find(
+          (entry) => entry.collectionId === collectionId
+        );
+        const left = memberships.length - 1;
+        toast.add({
+          title: `Removed from ${removed?.path.split(" / ").at(-1) ?? "Collection"}`,
+          description:
+            left === 0
+              ? "This Item is now in Inbox. Its Content and relationships are unchanged."
+              : `Still in ${left} Collection${left === 1 ? "" : "s"}. Its Content is unchanged.`,
+          type: "success",
+        });
+      },
+    })
+  );
+};
+
 // The Organize tab's Memberships (Paper 06.1): every Collection path with
 // Remove, Inbox when there is none, and Add to Collection.
 export const MembershipPanel = ({
@@ -81,25 +108,7 @@ export const MembershipPanel = ({
       },
     })
   );
-  const remove = useMutation(
-    rpcQuery.collections.removeMembership.mutationOptions({
-      onSuccess: async (_, { collectionId }) => {
-        await invalidateMembership();
-        const removed = memberships.find(
-          (entry) => entry.collectionId === collectionId
-        );
-        const left = memberships.length - 1;
-        toast.add({
-          title: `Removed from ${removed?.path.split(" / ").at(-1) ?? "Collection"}`,
-          description:
-            left === 0
-              ? "This Item is now in Inbox. Its Content and relationships are unchanged."
-              : `Still in ${left} Collection${left === 1 ? "" : "s"}. Its Content is unchanged.`,
-          type: "success",
-        });
-      },
-    })
-  );
+  const remove = useRemoveMembership(itemId, memberships);
   const count = memberships.length;
   // Listed by path, so each Space's Collections sit together.
   // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.

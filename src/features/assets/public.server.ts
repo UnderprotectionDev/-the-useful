@@ -8,6 +8,7 @@ export {
   cleanUpAssets,
   countPendingAssetCleanup,
   lockItemAssets,
+  readSharedItemFiles,
   queueUnreferencedAssets,
   retryPendingAssetCleanup,
 } from "./server/delete-asset.server";

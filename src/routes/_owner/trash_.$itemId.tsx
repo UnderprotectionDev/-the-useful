@@ -2,27 +2,31 @@ import { ORPCError } from "@orpc/client";
 import { createFileRoute, getRouteApi, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { TrashError } from "@/features/trash/ui/views/trash-view";
-import { TrashedItemView } from "@/features/trash/ui/views/trashed-item-view";
+import { trashSearch } from "@/features/trash/params";
+import { TrashError, TrashView } from "@/features/trash/ui/views/trash-view";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/trash_/$itemId");
 const ItemPage = () => {
   const { itemId } = route.useParams();
-  return <TrashedItemView key={itemId} itemId={itemId} />;
+  return <TrashView was={route.useSearch().was} itemId={itemId} />;
 };
 
 export const Route = createFileRoute("/_owner/trash_/$itemId")({
+  validateSearch: trashSearch,
   loader: async ({ params, context }) => {
     if (!z.uuid().safeParse(params.itemId).success) {
       notFound({ throw: true });
     }
     try {
-      await context.queryClient.query(
-        rpcQuery.items.trashedDetail.queryOptions({
-          input: { id: params.itemId },
-        })
-      );
+      await Promise.all([
+        context.queryClient.query(rpcQuery.items.trashed.queryOptions()),
+        context.queryClient.query(
+          rpcQuery.items.trashedDetail.queryOptions({
+            input: { id: params.itemId },
+          })
+        ),
+      ]);
     } catch (error) {
       if (error instanceof ORPCError && error.code === "NOT_FOUND") {
         notFound({ throw: true });
