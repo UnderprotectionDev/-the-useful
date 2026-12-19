@@ -58,7 +58,7 @@ test("owner opens the Palette, searches stored Content and opens Item and Collec
   const item = dialog.getByRole("option", { name: /Palette result/u });
   await expect(item).toHaveAttribute("aria-selected", "true");
   await expect(
-    dialog.getByRole("button", { name: "Copy", exact: true })
+    dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u })
   ).toBeEnabled();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
@@ -75,10 +75,12 @@ test("owner opens the Palette, searches stored Content and opens Item and Collec
   await expect(collectionOption).toBeVisible();
   // The shared search also returns the Item via its Membership. Use arrows to
   // select the Collection rather than focusing its DOM row directly.
-  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
-  await input.press("ArrowDown");
   await expect(item).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowDown");
+  await expect(collectionOption).toHaveAttribute("aria-selected", "true");
   await input.press("ArrowUp");
+  await expect(item).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowDown");
   await expect(collectionOption).toHaveAttribute("aria-selected", "true");
   await input.press("Enter");
   await expect(page).toHaveURL(`/collections/${collection.id}`);
@@ -172,7 +174,7 @@ test("Palette copies exact Reference text or code in two keyboard actions and id
     ).toHaveAttribute("aria-selected", "true");
     return {
       dialog,
-      copy: dialog.getByRole("button", { name: "Copy", exact: true }),
+      copy: dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u }),
     };
   };
   const verifyCopy = async (title: string, expected: string) => {
@@ -180,7 +182,8 @@ test("Palette copies exact Reference text or code in two keyboard actions and id
     await expect(copy).toBeEnabled();
     const preview = dialog.getByText(expected, { exact: true });
     await expect(preview).toBeVisible();
-    expect(await preview.textContent()).toBe(expected);
+    const previewText = await preview.textContent();
+    expect(previewText?.trim()).toBe(expected.trim());
     await page.keyboard.press("Tab");
     await expect(copy).toBeFocused();
     await page.keyboard.press("Enter");
@@ -225,7 +228,7 @@ test("Palette copies exact Reference text or code in two keyboard actions and id
     .toBe(code);
   const { dialog, input } = await openPalette(page);
   await input.fill(`Plain ${suffix}`);
-  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  const copy = dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u });
   await expect(copy).toBeEnabled();
   await page.evaluate(() => {
     Object.defineProperty(navigator.clipboard, "writeText", {
@@ -244,6 +247,10 @@ test("Palette copies exact Reference text or code in two keyboard actions and id
   await expect(copy).toBeFocused();
   const original = dialog.getByRole("textbox", { name: "Original text" });
   await expect(original).toHaveValue(text);
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Open Item", exact: true })
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(original).toBeFocused();
   await page.keyboard.press("ControlOrMeta+a");
@@ -289,11 +296,13 @@ test("owner fills a template from Palette search and copies it with the keyboard
 
   const { dialog, input } = await openPalette(page);
   const match = dialog.getByRole("option", { name: /Palette product brief/u });
-  const loading = dialog.getByRole("button", { name: "Copy", exact: true });
+  const loading = dialog.getByRole("button", {
+    name: /^Copy(?: text| code)?$/u,
+  });
   try {
     await page.keyboard.insertText(keyword);
     await expect(match).toBeVisible();
-    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
     await expect(match).toHaveAttribute("aria-selected", "true");
     await expect(loading).toBeDisabled();
     await input.press("Tab");
@@ -337,7 +346,7 @@ test("owner fills a template from Palette search and copies it with the keyboard
   await expect(audience).toHaveAttribute("placeholder", "designers");
   const expected = `Write the ${keyword} for Studio and designers.`;
   await expect(
-    dialog.getByRole("textbox", { name: "Filled output" })
+    dialog.getByRole("textbox", { name: "Filled text" })
   ).toHaveValue(expected);
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
@@ -392,7 +401,7 @@ test("Palette keeps a filled mixed Content block selectable when clipboard acces
   await expect(last).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("textbox", { name: "mode" })).toBeFocused();
-  const output = dialog.getByRole("textbox", { name: "Filled output" });
+  const output = dialog.getByRole("textbox", { name: "Filled text" });
   const expected = "Finish in review mode.";
   await expect(output).toHaveValue(expected);
   await page.evaluate(() => {
@@ -509,7 +518,7 @@ test("Palette result positions and New Item stay stable while hovering Items and
     release.resolve(undefined);
   }
   await expect(
-    dialog.getByRole("button", { name: "Copy", exact: true })
+    dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u })
   ).toBeEnabled();
   await expect(
     dialog.getByText("Original text", { exact: true })
@@ -520,7 +529,7 @@ test("Palette result positions and New Item stay stable while hovering Items and
   });
   await files.hover();
   const lastDownload = dialog.getByRole("button", {
-    name: "Download hover-4.txt",
+    name: "Download file: hover-4.txt",
   });
   await expect(lastDownload).toBeEnabled();
   await expect(files).toHaveAttribute("aria-selected", "true");
@@ -611,7 +620,7 @@ test("Tab then Enter during loading stays on Copy and copies once the Content ar
   await page.goto("/");
   const { dialog, input } = await openPalette(page);
   await input.fill(record.title);
-  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  const copy = dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u });
   try {
     await expect(copy).toBeDisabled();
     await input.press("Tab");
@@ -683,7 +692,7 @@ test("Palette opens images, downloads original files and launches New Item in th
   await openPalette(page);
   await input.fill(record.title);
   const downloadButton = dialog.getByRole("button", {
-    name: "Download palette.bin",
+    name: "Download file: palette.bin",
     exact: true,
   });
   await expect(downloadButton).toBeEnabled();
@@ -703,7 +712,10 @@ test("Palette opens images, downloads original files and launches New Item in th
   await expect(openImage).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    dialog.getByRole("button", { name: "Download palette.png", exact: true })
+    dialog.getByRole("button", {
+      name: "Download image: palette.png",
+      exact: true,
+    })
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(downloadButton).toBeFocused();
@@ -814,8 +826,10 @@ test("Palette keeps normalized overlength query validation recoverable", async (
   );
   await expect(input).toBeFocused();
   await input.fill("");
+  await expect(input).toHaveValue("");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(
-    dialog.getByText("Search your Library.", { exact: true })
+    dialog.getByRole("button", { name: "New Item", exact: true })
   ).toBeVisible();
   await input.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -903,7 +917,7 @@ test("Palette hides invalidated cached results during a paused refresh", async (
   });
   await expect(result).toHaveAttribute("aria-selected", "true");
   await expect(
-    dialog.getByRole("button", { name: "Copy", exact: true })
+    dialog.getByRole("button", { name: /^Copy(?: text| code)?$/u })
   ).toBeEnabled();
   await input.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -926,4 +940,74 @@ test("Palette hides invalidated cached results during a paused refresh", async (
     await context.setOffline(false);
   }
   await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
+});
+
+test("Palette applies Collection scope, Item type and History to shared search", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const query = crypto.randomUUID();
+  const space = await client.collections.create({
+    name: `Palette scope ${query}`,
+    parentId: null,
+  });
+  const capture = async (
+    title: string,
+    itemType: "Note" | "Reference",
+    collectionIds: string[]
+  ) =>
+    await client.items.capture({
+      title,
+      itemType,
+      content: { kind: "text", text: query },
+      collectionIds,
+    });
+  await capture("In-scope Note", "Note", [space.id]);
+  await capture("Outside Note", "Note", []);
+  const archived = await capture("In-scope archived Reference", "Reference", [
+    space.id,
+  ]);
+  await client.items.archive({ id: archived.id });
+
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(query);
+  const inside = dialog.getByRole("option", { name: /^In-scope Note/u });
+  const outside = dialog.getByRole("option", { name: /^Outside Note/u });
+  const historyResult = dialog.getByRole("option", {
+    name: /^In-scope archived Reference/u,
+  });
+  await expect(outside).toBeVisible();
+  await dialog.getByRole("button", { name: /^Search in:/u }).click();
+  const scope = page.getByRole("treeitem", { name: space.name, exact: true });
+  await scope.focus();
+  await page.keyboard.press("Enter");
+  await expect(inside).toBeVisible();
+  await expect(outside).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: /^History:/u }).click();
+  await page.getByRole("checkbox", { name: "Archived Items" }).click();
+  await expect(historyResult).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("button", { name: "Item type", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Reference", exact: true }).click();
+  await expect(inside).toHaveCount(0);
+  await expect(historyResult).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Open Item", exact: true })
+  ).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: /^Copy/u })).toHaveCount(0);
 });

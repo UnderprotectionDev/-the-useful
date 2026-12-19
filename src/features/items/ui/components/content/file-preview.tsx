@@ -19,6 +19,15 @@ const loadText = createClientOnlyFn(
   }
 );
 
+export const useOriginalFileText = (assetId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["original-file-text", assetId],
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async ({ signal }) => await loadText(assetId, signal),
+  });
+
 const languageNames = new Map([
   ["css", "CSS"],
   ["diff", "Diff"],
@@ -50,13 +59,7 @@ export const FilePreview = ({
     ? (filename.split(".").pop()?.toLowerCase() ?? "")
     : "";
   const language = textFile ? languageNames.get(extension) : undefined;
-  const text = useQuery({
-    queryKey: ["original-file-text", assetId],
-    enabled: textFile,
-    staleTime: Infinity,
-    retry: false,
-    queryFn: async ({ signal }) => await loadText(assetId, signal),
-  });
+  const text = useOriginalFileText(assetId, textFile);
   return (
     <section aria-label="Selected file" className="min-w-0 space-y-3">
       <div className="space-y-1">

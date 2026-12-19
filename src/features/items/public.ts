@@ -24,6 +24,7 @@ export {
   copyOriginal,
   DownloadContent,
 } from "./ui/components/content/detail-actions";
+export { useOriginalFileText } from "./ui/components/content/file-preview";
 export { InspectImage } from "./ui/components/content/inspect-image";
 
 export { contentExtensions } from "./content/extensions";

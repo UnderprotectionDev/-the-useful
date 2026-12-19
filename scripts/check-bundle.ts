@@ -49,7 +49,8 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes Paper 08 Archive and Trash, with deletion impact, Item submenus,
 // and the temporary All Items row derived from the Undo toast.
 // Includes Paper 09 Search, with contextual suggestions and result previews.
-const limit = 1352 * 1024;
+// Includes the Paper Command Palette split view, scoped filters and previews.
+const limit = 1360 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
