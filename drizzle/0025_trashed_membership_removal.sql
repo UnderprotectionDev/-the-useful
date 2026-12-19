@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '1s';--> statement-breakpoint
+SET LOCAL statement_timeout = '5s';--> statement-breakpoint
 CREATE TABLE "trashed_membership_removal" (
 	"item_id" uuid NOT NULL,
 	"collection_id" uuid NOT NULL,

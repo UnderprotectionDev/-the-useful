@@ -590,13 +590,6 @@ export const ItemMoreMenu = ({
   const [dialog, setDialog] = useState<"archive" | "trash" | null>(null);
   const url = sourceUrl(detail);
   const files = assetReferences(detail.content);
-  const control = (name: "archive" | "trash") => ({
-    open: dialog === name,
-    onOpenChange: (open: boolean) => {
-      setDialog(open ? name : null);
-    },
-    trigger: menuRef,
-  });
   return (
     <>
       <DropdownMenu>
@@ -730,13 +723,25 @@ export const ItemMoreMenu = ({
         id={detail.id}
         title={detail.title}
         refreshing={refreshing}
-        control={control("archive")}
+        control={{
+          open: dialog === "archive",
+          onOpenChange: (open) => {
+            setDialog(open ? "archive" : null);
+          },
+          trigger: menuRef,
+        }}
       />
       <TrashItemDialog
         detail={detail}
         lifecycle={detail.lifecycle === "archived" ? "archived" : "active"}
         refreshing={refreshing}
-        control={control("trash")}
+        control={{
+          open: dialog === "trash",
+          onOpenChange: (open) => {
+            setDialog(open ? "trash" : null);
+          },
+          trigger: menuRef,
+        }}
       />
     </>
   );

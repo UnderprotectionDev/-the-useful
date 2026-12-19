@@ -98,6 +98,11 @@ const ConfirmationHeader = ({
   </AlertDialogHeader>
 );
 
+const confirmationWidths = {
+  restore: "data-[size=default]:sm:max-w-[460px]",
+  delete: "data-[size=default]:sm:max-w-[420px]",
+};
+
 export const LifecycleConfirmation = <TData, TError, TInput>({
   action,
   title,
@@ -146,10 +151,11 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
     >
       {control === undefined && (
         <AlertDialogTrigger
-          className={buttonVariants({
-            variant: appearance === "restore" ? "default" : "outline",
-            size: appearance === "restore" ? "sm" : "default",
-          })}
+          className={buttonVariants(
+            appearance === "restore"
+              ? { variant: "default", size: "sm" }
+              : { variant: "outline", size: "default" }
+          )}
           disabled={!hydrated || refreshing}
         >
           {icon}
@@ -160,12 +166,14 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         forceBackdrop
         initialFocus={cancelRef}
         finalFocus={control?.trigger}
-        className={cn(
-          appearance !== undefined &&
-            "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto shadow-popover ring-1 ring-border-raised ring-inset [@media(min-height:850px)]:top-[26.5dvh] [@media(min-height:850px)]:max-h-[70dvh] [@media(min-height:850px)]:translate-y-0",
-          appearance === "restore" && "data-[size=default]:sm:max-w-[460px]",
-          appearance === "delete" && "data-[size=default]:sm:max-w-[420px]"
-        )}
+        className={
+          appearance === undefined
+            ? undefined
+            : cn(
+                "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto shadow-popover ring-1 ring-border-raised ring-inset [@media(min-height:850px)]:top-[26.5dvh] [@media(min-height:850px)]:max-h-[70dvh] [@media(min-height:850px)]:translate-y-0",
+                confirmationWidths[appearance]
+              )
+        }
       >
         <ConfirmationHeader
           appearance={appearance}

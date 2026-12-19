@@ -195,6 +195,69 @@ const TrashRows = ({
   </div>
 );
 
+const TrashFilters = ({
+  items,
+  was,
+}: {
+  items: TrashedItemSummary[];
+  was?: PreviousLifecycle;
+}) => {
+  const active = items.filter(
+    (item) => item.previousLifecycle === "active"
+  ).length;
+  const filters = [
+    { label: "All", value: undefined, count: items.length },
+    { label: "Was Active", value: "active" as const, count: active },
+    {
+      label: "Was Archived",
+      value: "archived" as const,
+      count: items.length - active,
+    },
+  ];
+  return (
+    <nav aria-label="Previous Lifecycle" className="mt-1 flex flex-wrap gap-1">
+      {filters.map(({ label, value, count }) => (
+        <Link
+          key={label}
+          to="/trash"
+          search={{ was: value }}
+          aria-current={was === value ? "page" : undefined}
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "sm" }),
+            "h-7 gap-2 px-2.5 font-normal text-muted-foreground",
+            was === value && "bg-selection text-foreground hover:bg-selection"
+          )}
+        >
+          {label}
+          <span className="font-mono text-mono-sm text-subtle-foreground">
+            {count}
+          </span>
+        </Link>
+      ))}
+    </nav>
+  );
+};
+
+const TrashEmptyState = ({ empty }: { empty: boolean }) => (
+  <div className="mt-6 grid flex-1 place-items-center border-t border-divider pb-20">
+    <Empty className="border-0 p-0">
+      <EmptyHeader className="max-w-[440px]">
+        <EmptyMedia className="mb-3 text-subtle-foreground">
+          <Trash2 aria-hidden="true" className="size-7" />
+        </EmptyMedia>
+        <EmptyTitle className="text-title">
+          {empty ? "Trash is empty" : "No matching Items"}
+        </EmptyTitle>
+        <EmptyDescription className="text-body text-wrap">
+          {empty
+            ? "Items you move to Trash stay here until you delete them permanently. Agents can't see Trash."
+            : "Choose All to see every Item in Trash."}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  </div>
+);
+
 export const TrashView = ({
   itemId,
   was,
@@ -213,18 +276,6 @@ export const TrashView = ({
     was === undefined
       ? items
       : items.filter((item) => item.previousLifecycle === was);
-  const active = items.filter(
-    (item) => item.previousLifecycle === "active"
-  ).length;
-  const filters = [
-    { label: "All", value: undefined, count: items.length },
-    { label: "Was Active", value: "active" as const, count: active },
-    {
-      label: "Was Archived",
-      value: "archived" as const,
-      count: items.length - active,
-    },
-  ];
   const Heading = itemId === undefined ? "h1" : "h2";
   return (
     <div data-page="flush" className="flex h-[calc(100dvh-64px)] min-h-0">
@@ -267,60 +318,19 @@ export const TrashView = ({
           )}
           <PendingDeletionCleanup />
           {!isRefetchError && items.length > 0 && (
-            <nav
-              aria-label="Previous Lifecycle"
-              className="mt-1 flex flex-wrap gap-1"
-            >
-              {filters.map(({ label, value, count }) => (
-                <Link
-                  key={label}
-                  to="/trash"
-                  search={{ was: value }}
-                  aria-current={was === value ? "page" : undefined}
-                  className={cn(
-                    buttonVariants({ variant: "ghost", size: "sm" }),
-                    "h-7 gap-2 px-2.5 font-normal text-muted-foreground",
-                    was === value &&
-                      "bg-selection text-foreground hover:bg-selection"
-                  )}
-                >
-                  {label}
-                  <span className="font-mono text-mono-sm text-subtle-foreground">
-                    {count}
-                  </span>
-                </Link>
-              ))}
-            </nav>
+            <TrashFilters items={items} was={was} />
           )}
-          {!isRefetchError && visible.length > 0 && (
-            <TrashRows
-              items={visible}
-              itemId={itemId}
-              was={was}
-              now={dataUpdatedAt}
-            />
-          )}
-          {!isRefetchError && visible.length === 0 && (
-            <div className="mt-6 grid flex-1 place-items-center border-t border-divider pb-20">
-              <Empty className="border-0 p-0">
-                <EmptyHeader className="max-w-[440px]">
-                  <EmptyMedia className="mb-3 text-subtle-foreground">
-                    <Trash2 aria-hidden="true" className="size-7" />
-                  </EmptyMedia>
-                  <EmptyTitle className="text-title">
-                    {items.length === 0
-                      ? "Trash is empty"
-                      : "No matching Items"}
-                  </EmptyTitle>
-                  <EmptyDescription className="text-body text-wrap">
-                    {items.length === 0
-                      ? "Items you move to Trash stay here until you delete them permanently. Agents can't see Trash."
-                      : "Choose All to see every Item in Trash."}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            </div>
-          )}
+          {!isRefetchError &&
+            (visible.length === 0 ? (
+              <TrashEmptyState empty={items.length === 0} />
+            ) : (
+              <TrashRows
+                items={visible}
+                itemId={itemId}
+                was={was}
+                now={dataUpdatedAt}
+              />
+            ))}
         </section>
       </ScrollArea>
       {itemId !== undefined && (

@@ -3903,6 +3903,15 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   const link = page.getByRole("link", { name: title, exact: true });
   await expect(link).toBeVisible();
   await expect(link).toContainText("Archived");
+  const filters = page.getByRole("navigation", { name: "Previous Lifecycle" });
+  const wasActive = filters.getByRole("link", { name: /^Was Active/u });
+  const wasArchived = filters.getByRole("link", { name: /^Was Archived/u });
+  await wasActive.click();
+  await expect(wasActive).toHaveAttribute("aria-current", "page");
+  await expect(link).toHaveCount(0);
+  await wasArchived.click();
+  await expect(wasArchived).toHaveAttribute("aria-current", "page");
+  await expect(link).toBeVisible();
   await link.click();
   await expect(
     page.getByRole("heading", { name: title, exact: true })

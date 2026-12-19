@@ -184,6 +184,34 @@ const AccountMenu = ({
 
 const number = new Intl.NumberFormat("en-US");
 
+const SidebarInboxLink = ({
+  className,
+  count,
+}: {
+  className: string;
+  count?: number;
+}) => (
+  <div className="relative shrink-0">
+    <Link
+      className={className}
+      to="/inbox"
+      aria-label="Inbox"
+      aria-description={count === undefined ? undefined : `${count} Items`}
+      title="Inbox"
+    >
+      <Inbox aria-hidden="true" className="size-4" />
+    </Link>
+    {count !== undefined && count > 0 && (
+      <Badge
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
+      >
+        {count}
+      </Badge>
+    )}
+  </div>
+);
+
 export const LibraryTabs = ({
   captureActions,
   collectionId,
@@ -207,6 +235,7 @@ export const LibraryTabs = ({
     rpcQuery.library.home.queryOptions({ enabled: libraryShell })
   );
   const count = isError ? undefined : data;
+  const showReview = count !== undefined && count > 0;
   if (libraryShell) {
     const linkClass =
       "relative grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
@@ -262,26 +291,8 @@ export const LibraryTabs = ({
           >
             <LayoutGrid aria-hidden="true" className="size-4" />
           </Link>
-          <div className="relative shrink-0">
-            <Link
-              className={linkClass}
-              to="/inbox"
-              aria-label="Inbox"
-              aria-description={home ? `${home.inboxCount} Items` : undefined}
-              title="Inbox"
-            >
-              <Inbox aria-hidden="true" className="size-4" />
-            </Link>
-            {home && home.inboxCount > 0 && (
-              <Badge
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
-              >
-                {home.inboxCount}
-              </Badge>
-            )}
-          </div>
-          {count !== undefined && count > 0 && (
+          <SidebarInboxLink className={linkClass} count={home?.inboxCount} />
+          {showReview && (
             <Link
               className={linkClass}
               to="/unreviewed-agent-items"
@@ -380,7 +391,7 @@ export const LibraryTabs = ({
             <Inbox aria-hidden="true" className="size-4" />
             Inbox
           </Link>
-          {count !== undefined && count > 0 && <ReviewLink count={count} />}
+          {showReview && <ReviewLink count={count} />}
           <Link to="/archive" className={tabClass}>
             <Archive aria-hidden="true" className="size-4" />
             Archive
