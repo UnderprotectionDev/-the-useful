@@ -59,20 +59,41 @@ const CommandDialog = ({
 
 const CommandInput = ({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) => (
-  <div data-slot="command-input-wrapper" className="p-1.5 pb-0">
-    <InputGroup className="h-8! rounded-sm! border-input bg-background shadow-none! has-[[data-slot=command-input]:focus-visible]:border-border-strong has-[[data-slot=command-input]:focus-visible]:focus-ring *:data-[slot=input-group-addon]:pl-2!">
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  variant?: "default" | "palette";
+}) => (
+  <div
+    data-slot="command-input-wrapper"
+    className={variant === "palette" ? "px-3 pt-2" : "p-1.5 pb-0"}
+  >
+    <InputGroup
+      className={cn(
+        "rounded-sm! border-input bg-background",
+        variant === "palette"
+          ? "h-10! gap-2 px-3 [--focus-ring-gap:var(--popover)] has-[:focus-visible]:focus-ring-gap *:data-[slot=input-group-addon]:order-first *:data-[slot=input-group-addon]:px-0!"
+          : "h-8! shadow-none! has-[[data-slot=command-input]:focus-visible]:border-border-strong has-[[data-slot=command-input]:focus-visible]:focus-ring *:data-[slot=input-group-addon]:pl-2!"
+      )}
+    >
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
           "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-disabled",
+          variant === "palette" &&
+            "p-0 text-body caret-primary placeholder:text-subtle-foreground disabled:opacity-100",
           className
         )}
         {...props}
       />
       <InputGroupAddon>
-        <SearchIcon className="size-4 shrink-0 opacity-50" />
+        <SearchIcon
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0",
+            variant === "default" && "opacity-50"
+          )}
+        />
       </InputGroupAddon>
     </InputGroup>
   </div>

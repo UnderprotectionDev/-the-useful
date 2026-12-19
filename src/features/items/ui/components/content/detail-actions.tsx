@@ -53,7 +53,7 @@ export const DownloadButton = ({
   // Visible text; an icon-only button shows none.
   text?: string;
   variant?: "default" | "outline" | "ghost";
-  size?: "default" | "sm" | "icon-sm";
+  size?: "default" | "sm" | "icon-sm" | "lg";
   className?: string;
 }) => {
   const [downloading, setDownloading] = useState(false);
@@ -97,16 +97,21 @@ export const DownloadContent = ({
   assetId,
   filename,
   label = filename,
+  text = "Download",
+  size,
 }: {
   assetId: string;
   filename: string;
   label?: string;
+  text?: string;
+  size?: "default" | "lg";
 }) => (
   <DownloadButton
     path={`/api/assets/${assetId}`}
     filename={filename}
     label={`Download ${label}`}
-    text="Download"
+    text={text}
+    size={size}
   />
 );
 
