@@ -152,6 +152,63 @@ export const StancePill = ({ stance }: { stance: ItemDetail["stance"] }) => (
   </span>
 );
 
+const TemplateMeta = ({ variableCount }: { variableCount: number }) =>
+  variableCount > 0 && (
+    <>
+      <li>Template</li>
+      <MetaDot />
+      <li>
+        {variableCount} {variableCount === 1 ? "variable" : "variables"}
+      </li>
+      <MetaDot />
+    </>
+  );
+
+const ItemStance = ({
+  stance,
+  isTemplate,
+}: Pick<ItemDetail, "stance"> & { isTemplate: boolean }) =>
+  (stance !== "unspecified" || !isTemplate) && (
+    <>
+      <MetaDot />
+      <li className="flex shrink-0 items-center">
+        {stance === "unspecified" ? (
+          "Stance unspecified"
+        ) : (
+          <>
+            <span className="sr-only">Stance: </span>
+            <StancePill stance={stance} />
+          </>
+        )}
+      </li>
+    </>
+  );
+
+const ItemValidity = ({
+  validity,
+  isTemplate,
+}: Pick<ItemDetail, "validity"> & { isTemplate: boolean }) => {
+  if (validity === "unspecified") {
+    return isTemplate ? null : (
+      <span className="shrink-0 text-muted-foreground">
+        Validity unspecified
+      </span>
+    );
+  }
+  return (
+    <StatusIcon>
+      <ValidityIcon validity={validity} />
+      <span
+        className={cn(
+          validity === "deprecated" && "text-muted-foreground line-through"
+        )}
+      >
+        {validityLabels[validity]}
+      </span>
+    </StatusIcon>
+  );
+};
+
 // Title, description and the meta strip (Paper 05.1 record header).
 export const RecordHeader = ({
   detail,
@@ -162,8 +219,14 @@ export const RecordHeader = ({
 }) => {
   const collection = itemCollection(detail, origin);
   const more = detail.memberships.length - 1;
+  const [template] = detail.templates ?? [];
+  const variableCount =
+    template?.blockIndex === null ? template.variables.length : 0;
   return (
-    <header className="flex w-full max-w-[848px] flex-col gap-4">
+    <header
+      className="flex w-full max-w-[848px] flex-col gap-4 data-[template]:gap-5"
+      data-template={variableCount > 0 ? "" : undefined}
+    >
       <h1
         tabIndex={-1}
         className="max-w-[720px] text-display font-bold tracking-display wrap-anywhere outline-none"
@@ -185,6 +248,7 @@ export const RecordHeader = ({
             <MetaDot />
           </>
         )}
+        <TemplateMeta variableCount={variableCount} />
         <li className="flex min-w-0 items-center gap-1.5">
           {collection?.path === undefined ? (
             <span className="font-mono">
@@ -202,39 +266,17 @@ export const RecordHeader = ({
             </>
           )}
         </li>
-        <MetaDot />
-        <li className="flex shrink-0 items-center">
-          {detail.stance === "unspecified" ? (
-            "Stance unspecified"
-          ) : (
-            <>
-              <span className="sr-only">Stance: </span>
-              <StancePill stance={detail.stance} />
-            </>
-          )}
-        </li>
+        <ItemStance stance={detail.stance} isTemplate={variableCount > 0} />
+        {variableCount > 0 && detail.stance === "unspecified" && <MetaDot />}
         <li className="flex shrink-0 items-center gap-2 text-foreground">
           <StatusIcon>
             {detail.maturity === "reviewed" ? <ReviewedIcon /> : <RawIcon />}
             {detail.maturity === "reviewed" ? "Reviewed" : "Raw"}
           </StatusIcon>
-          {detail.validity === "unspecified" ? (
-            <span className="shrink-0 text-muted-foreground">
-              Validity unspecified
-            </span>
-          ) : (
-            <StatusIcon>
-              <ValidityIcon validity={detail.validity} />
-              <span
-                className={cn(
-                  detail.validity === "deprecated" &&
-                    "text-muted-foreground line-through"
-                )}
-              >
-                {validityLabels[detail.validity]}
-              </span>
-            </StatusIcon>
-          )}
+          <ItemValidity
+            validity={detail.validity}
+            isTemplate={variableCount > 0}
+          />
           <StatusIcon>
             {detail.lifecycle === "archived" ? (
               <Archive aria-hidden="true" className="text-muted-foreground" />

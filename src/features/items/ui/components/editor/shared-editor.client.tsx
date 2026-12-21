@@ -40,6 +40,7 @@ import type { DocumentCapture } from "@/features/items/schemas";
 import { SlashMenu } from "./editor-actions";
 import { EditorToolbar } from "./editor-toolbar.client";
 import { AssetNodeView, CodeNodeView, LinkNodeView } from "./node-views";
+import { MakeVariable, TemplateDecorations } from "./template-editor.client";
 
 export interface SharedEditorHandle {
   snapshot: () => unknown;
@@ -64,6 +65,9 @@ export interface CaptureLayout {
   toolbarInBody?: boolean;
   // Derive Item (Paper 06.3) shows no paste note under its document.
   pasteNote?: boolean;
+  template?: {
+    enabled: boolean;
+  };
 }
 
 const Highlight = Extension.create({
@@ -114,6 +118,15 @@ class DraftFiles {
   }
 }
 
+const templateDecorations = (layout: CaptureLayout | undefined) =>
+  layout?.template ? [TemplateDecorations] : [];
+
+const templateAction = (layout: CaptureLayout | undefined, editor: Editor) =>
+  layout?.template?.enabled === true ? <MakeVariable editor={editor} /> : null;
+
+const editorTemplateAttribute = (layout: CaptureLayout) =>
+  layout.template?.enabled === true ? "" : undefined;
+
 const SharedEditor = ({
   initial,
   disabled,
@@ -130,7 +143,7 @@ const SharedEditor = ({
   autoFocus?: boolean;
   onDerivedTitle?: (title: string) => void;
   onChange?: (document: ContentDocument | null) => void;
-  onReady: () => void;
+  onReady: (editor: Editor) => void;
   ref: Ref<SharedEditorHandle>;
 }) => {
   const [error, setError] = useState("");
@@ -211,6 +224,7 @@ const SharedEditor = ({
     autofocus: autoFocus === true ? "start" : false,
     editable: !disabled,
     extensions: [
+      ...templateDecorations(layout),
       ...contentExtensions.filter(
         ({ name }) =>
           !["codeBlock", "image", "file", "linkBlock"].includes(name)
@@ -309,7 +323,9 @@ const SharedEditor = ({
         return true;
       },
     },
-    onCreate: onReady,
+    onCreate: ({ editor: active }) => {
+      onReady(active);
+    },
     onUpdate: ({ editor: target }) => {
       const result = contentDocumentShape.safeParse({
         version: 1,
@@ -423,6 +439,7 @@ const SharedEditor = ({
   const toolbar = editor && (layout === undefined || layout.toolbar) && (
     <EditorToolbar
       editor={editor}
+      templateAction={templateAction(layout, editor)}
       disabled={disabled}
       chooseFile={() => {
         appendChosen.current = false;
@@ -461,12 +478,16 @@ const SharedEditor = ({
           {toolbar !== null &&
             toolbar !== false &&
             layout.toolbarInBody === true && (
-              <div className="sticky top-0 z-10 -mt-2 rounded-md border border-divider bg-background px-2 py-1">
+              <div
+                data-template-toolbar={editorTemplateAttribute(layout)}
+                className="sticky top-0 z-10 -mt-2 rounded-md border border-divider bg-background px-2 py-1 data-[template-toolbar]:mt-6 data-[template-toolbar]:rounded-none data-[template-toolbar]:border-x-0 data-[template-toolbar]:px-0 data-[template-toolbar]:py-0"
+              >
                 {toolbar}
               </div>
             )}
           <div
-            className="relative"
+            className="relative data-[template-editor]:mt-5 data-[template-editor]:[&_[data-editor-variable]]:rounded-sm data-[template-editor]:[&_[data-editor-variable]]:bg-primary/10 data-[template-editor]:[&_[data-editor-variable]]:text-link"
+            data-template-editor={editorTemplateAttribute(layout)}
             style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
           >
             <EditorContent editor={editor} />

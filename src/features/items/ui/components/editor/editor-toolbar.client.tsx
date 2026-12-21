@@ -276,8 +276,10 @@ export const EditorToolbar = ({
   disabled,
   zoom,
   onZoom,
+  templateAction,
 }: {
   editor: Editor;
+  templateAction?: ReactNode;
   zoom: number;
   onZoom: (value: number) => void;
   chooseFile: () => void;
@@ -523,6 +525,7 @@ export const EditorToolbar = ({
               </>
             }
           />
+          {templateAction}
           <span className="grow" />
           <ToolbarMenu
             label="Block actions"

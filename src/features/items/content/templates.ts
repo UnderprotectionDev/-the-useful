@@ -6,6 +6,21 @@ import { containsNodeType, originalText } from "./serialization";
 const token =
   /(?<!\{)(?<escape>\\)?(?<literal>\{\{(?<name>[\p{L}_][\p{L}\p{N}_-]*(?: [\p{L}\p{N}_-]+)*)(?::(?<defaultValue>[^{}\r\n]*))?\}\})(?!\})/gu;
 
+export const templateTokens = (source: string) =>
+  [...source.matchAll(token)].flatMap(({ groups, index, 0: text }) =>
+    groups?.name === undefined
+      ? []
+      : [
+          {
+            from: index,
+            to: index + text.length,
+            name: groups.name,
+            defaultValue: groups.defaultValue,
+            escaped: groups.escape !== undefined,
+          },
+        ]
+  );
+
 const templateVariable = z.object({
   name: z.string().min(1),
   defaultValue: z.string().optional(),
@@ -88,6 +103,7 @@ export const fillTemplate = (
     })
   );
   return {
+    values,
     complete: ![...values.values()].includes(undefined),
     output: source.replaceAll(
       token,

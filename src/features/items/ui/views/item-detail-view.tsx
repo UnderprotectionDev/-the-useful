@@ -75,6 +75,7 @@ import {
   RecordHeader,
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
+import { TemplatePreview } from "@/features/items/ui/components/detail/template-preview";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -372,148 +373,174 @@ export const ItemDetailView = ({
         };
   };
   const editable = detail.lifecycle !== "trashed";
-  const header = (
-    <>
-      <ItemHeaderPath
-        detail={detail}
-        origin={origin}
-        stepper={!filesOnly}
-        title={fileFocused ? detail.title : undefined}
-      />
-      {editable && (
-        <ModeSwitch
-          mode="preview"
-          disabled={isFetching}
-          onModeChange={setMode}
-        />
-      )}
-      <div className="flex flex-1 basis-0 items-center justify-end gap-2">
-        <ItemPreviewActions detail={detail} tree={filesOnly ? tree : []} />
-        <HeaderDivider />
-        <InspectorToggle
-          everywhere
-          open={inspector.open}
-          onOpenChange={inspector.handleOpenChange}
+  const [template] = detail.templates ?? [];
+  const inline = editable && template?.blockIndex === null;
+  const render = (slots?: {
+    actions: ReactNode;
+    status: ReactNode;
+    content: ReactNode;
+  }) => {
+    const header = (
+      <>
+        <ItemHeaderPath
+          detail={detail}
+          origin={origin}
+          stepper={!filesOnly}
+          title={fileFocused ? detail.title : undefined}
         />
         {editable && (
-          <ItemMoreMenu
-            detail={detail}
-            refreshing={isFetching}
-            onOrganize={() => {
-              setTab("organize");
-              inspector.handleOpenChange(true);
-            }}
+          <ModeSwitch
+            mode="preview"
+            disabled={isFetching}
+            onModeChange={setMode}
           />
         )}
-      </div>
-    </>
-  );
-  return (
-    <RegionCommentItemContext value={detail}>
-      <ImageViewerContext value={setViewing}>
-        <ImageViewerReturnContext value={returning}>
-          <ItemPageLayout
-            header={header}
-            readingLabel="Item"
-            inspector={
-              <ResponsiveInspector state={inspector} label="Inspector">
-                <ItemFileInspector
-                  detail={detail}
-                  refreshing={isFetching}
-                  tab={tab}
-                  onTabChange={setTab}
-                  filesOnly={filesOnly}
-                  files={tree}
-                  tree={
-                    <FileTree
-                      files={tree}
-                      title={detail.title}
-                      selected={selected ? fileKey(selected) : null}
-                      entryPath={detail.skill?.entryPath}
-                      onSelect={selectFile}
-                    />
-                  }
-                  onHistory={openHistory}
-                  onClose={() => {
-                    inspector.handleOpenChange(false);
-                  }}
-                />
-              </ResponsiveInspector>
-            }
-          >
-            <ReadingColumn
-              className={cn(
-                filesOnly && "mx-auto max-w-[808px] gap-8 px-6 pt-12 lg:px-6"
-              )}
+        <div className="flex flex-1 basis-0 items-center justify-end gap-2">
+          {slots?.actions ?? (
+            <ItemPreviewActions detail={detail} tree={filesOnly ? tree : []} />
+          )}
+          <HeaderDivider />
+          <InspectorToggle
+            everywhere
+            open={inspector.open}
+            onOpenChange={inspector.handleOpenChange}
+          />
+          {editable && (
+            <ItemMoreMenu
+              detail={detail}
+              refreshing={isFetching}
+              onOrganize={() => {
+                setTab("organize");
+                inspector.handleOpenChange(true);
+              }}
+            />
+          )}
+        </div>
+      </>
+    );
+    return (
+      <RegionCommentItemContext value={detail}>
+        <ImageViewerContext value={setViewing}>
+          <ImageViewerReturnContext value={returning}>
+            <ItemPageLayout
+              header={header}
+              readingLabel="Item"
+              inspector={
+                <ResponsiveInspector state={inspector} label="Inspector">
+                  <ItemFileInspector
+                    detail={detail}
+                    refreshing={isFetching}
+                    tab={tab}
+                    onTabChange={setTab}
+                    filesOnly={filesOnly}
+                    files={tree}
+                    tree={
+                      <FileTree
+                        files={tree}
+                        title={detail.title}
+                        selected={selected ? fileKey(selected) : null}
+                        entryPath={detail.skill?.entryPath}
+                        onSelect={selectFile}
+                      />
+                    }
+                    onHistory={openHistory}
+                    onClose={() => {
+                      inspector.handleOpenChange(false);
+                    }}
+                  />
+                </ResponsiveInspector>
+              }
             >
-              <div
+              <ReadingColumn
                 className={cn(
-                  "flex w-full flex-col gap-5",
-                  fileFocused && detail.lifecycle !== "archived" && "contents"
+                  inline && "gap-10",
+                  filesOnly && "mx-auto max-w-[808px] gap-8 px-6 pt-12 lg:px-6"
                 )}
               >
-                <ItemRecordTitle
-                  detail={detail}
-                  origin={origin}
-                  filesOnly={filesOnly}
-                  fileFocused={fileFocused}
-                />
-                <ArchivedItemNotice
-                  detail={detail}
-                  origin={origin}
-                  refreshing={isFetching}
-                />
-              </div>
-              <AssessmentNotices detail={detail} />
-              {detail.templates?.map((target) => {
-                const title = templateTitle(target.blockIndex);
-                return (
-                  <section
-                    key={`${detail.revision}:${target.blockIndex}`}
-                    aria-label={title}
-                    className="w-full max-w-[848px] space-y-3"
-                  >
-                    <h2 className="text-title font-semibold">{title}</h2>
-                    <Card>
-                      <CardContent>
-                        <TemplateFillForm target={target} />
-                      </CardContent>
-                    </Card>
-                  </section>
-                );
-              })}
-              <ItemContent
-                detail={detail}
-                hidden={hidden}
-                filesOnly={filesOnly}
-              />
-              {activeFile ? (
-                <FilePreview
-                  key={fileKey(activeFile)}
-                  file={activeFile}
-                  root={root}
-                  onOpenLink={(href) => openFileLink(activeFile, href)}
-                />
-              ) : (
-                <FileOverview
-                  detail={detail}
-                  files={tree}
-                  previews={storedPreviews}
-                  root={root}
-                  onSelect={selectFile}
-                  onOpenLink={openFileLink}
-                />
-              )}
-              <ItemRelationships detail={detail} refreshing={isFetching} />
-              <div className={cn("w-full", detail.skill && "mt-20")}>
-                <Colophon detail={detail} onHistory={openHistory} />
-              </div>
-              <CollectionNeighbours detail={detail} origin={origin} />
-            </ReadingColumn>
-          </ItemPageLayout>
-        </ImageViewerReturnContext>
-      </ImageViewerContext>
-    </RegionCommentItemContext>
+                <div
+                  className={cn(
+                    "flex w-full flex-col gap-5",
+                    fileFocused && detail.lifecycle !== "archived" && "contents"
+                  )}
+                >
+                  <ItemRecordTitle
+                    detail={detail}
+                    origin={origin}
+                    filesOnly={filesOnly}
+                    fileFocused={fileFocused}
+                  />
+                  {slots?.status}
+                  <ArchivedItemNotice
+                    detail={detail}
+                    origin={origin}
+                    refreshing={isFetching}
+                  />
+                </div>
+                <AssessmentNotices detail={detail} />
+                {!inline &&
+                  detail.templates?.map((target) => {
+                    const title = templateTitle(target.blockIndex);
+                    return (
+                      <section
+                        key={`${detail.revision}:${target.blockIndex}`}
+                        aria-label={title}
+                        className="w-full max-w-[848px] space-y-3"
+                      >
+                        <h2 className="text-title font-semibold">{title}</h2>
+                        <Card>
+                          <CardContent>
+                            <TemplateFillForm target={target} />
+                          </CardContent>
+                        </Card>
+                      </section>
+                    );
+                  })}
+                {slots?.content ?? (
+                  <ItemContent
+                    detail={detail}
+                    hidden={hidden}
+                    filesOnly={filesOnly}
+                  />
+                )}
+                {activeFile ? (
+                  <FilePreview
+                    key={fileKey(activeFile)}
+                    file={activeFile}
+                    root={root}
+                    onOpenLink={(href) => openFileLink(activeFile, href)}
+                  />
+                ) : (
+                  <FileOverview
+                    detail={detail}
+                    files={tree}
+                    previews={storedPreviews}
+                    root={root}
+                    onSelect={selectFile}
+                    onOpenLink={openFileLink}
+                  />
+                )}
+                <ItemRelationships detail={detail} refreshing={isFetching} />
+                <div className={cn("w-full", detail.skill && "mt-20")}>
+                  <Colophon detail={detail} onHistory={openHistory} />
+                </div>
+                <CollectionNeighbours detail={detail} origin={origin} />
+              </ReadingColumn>
+            </ItemPageLayout>
+          </ImageViewerReturnContext>
+        </ImageViewerContext>
+      </RegionCommentItemContext>
+    );
+  };
+  return inline ? (
+    <TemplatePreview
+      key={`${detail.id}:${detail.revision}`}
+      detail={detail}
+      target={template}
+    >
+      {render}
+    </TemplatePreview>
+  ) : (
+    render()
   );
 };
 

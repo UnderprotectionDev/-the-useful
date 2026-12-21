@@ -96,9 +96,13 @@ const InspectorRow = ({
 // "In this Item": the top-level blocks worth jumping to.
 const outlineEntries = (detail: ItemDetail) => {
   const { hidden } = readingFiles(detail);
+  const template = detail.templates?.[0]?.blockIndex === null;
   return (detail.content.doc.content ?? []).flatMap(
     (node: ContentNode, index) => {
       if (node.type === "heading") {
+        if (template && index === 0 && node.attrs.level === 1) {
+          return [];
+        }
         return [{ index, icon: List, label: originalText(node) }];
       }
       if (node.type === "image") {
@@ -145,7 +149,9 @@ const scrollToBlock = (index: number) => {
 
 const Outline = ({ detail }: { detail: ItemDetail }) => {
   const entries = outlineEntries(detail);
-  const [current, setCurrent] = useState(entries[0]?.index);
+  const [current, setCurrent] = useState<number | undefined>(
+    detail.templates?.[0]?.blockIndex === null ? undefined : entries[0]?.index
+  );
   if (entries.length === 0) {
     return null;
   }

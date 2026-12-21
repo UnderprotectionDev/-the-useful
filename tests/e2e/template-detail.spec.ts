@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import { editItem } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 test.beforeEach(async ({ context }) => {
@@ -16,6 +17,17 @@ test.beforeEach(async ({ context }) => {
 
 const readClipboard = async (page: Page) =>
   await page.evaluate(async () => await navigator.clipboard.readText());
+
+const enterAnswer = async (page: Page, name: string, value: string) => {
+  await page
+    .getByRole("button", { name: `Edit answer for ${name}`, exact: true })
+    .first()
+    .click();
+  const answer = page.getByRole("textbox", { name, exact: true });
+  await expect(answer).toBeFocused();
+  await answer.fill(value);
+  await answer.press("Enter");
+};
 
 test("the owner can fill a pasted prompt with code-like words and punctuation", async ({
   page,
@@ -47,12 +59,8 @@ test("the owner can fill a pasted prompt with code-like words and punctuation", 
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${source}` }).click();
 
-  const form = page.getByRole("region", { name: "Fill template", exact: true });
-  await expect(form).toBeVisible();
-  await form
-    .getByRole("textbox", { name: "product", exact: true })
-    .fill("Notes");
-  await form.getByRole("button", { name: "Copy filled text" }).click();
+  await enterAnswer(page, "product", "Notes");
+  await page.getByRole("button", { name: "Copy filled text" }).click();
   await expect
     .poll(async () => await readClipboard(page))
     .toBe("import settings for Notes;");
@@ -83,7 +91,21 @@ test("the owner fills a Reusable Part document and copies it without editing its
               ...paragraphs.map((line) => ({
                 type: "paragraph" as const,
                 ...(line && {
-                  content: [{ type: "text" as const, text: line }],
+                  content:
+                    line === paragraphs[0]
+                      ? [
+                          {
+                            type: "text" as const,
+                            text: "  Product brief: {{pro",
+                          },
+                          {
+                            type: "text" as const,
+                            text: "duct",
+                            marks: [{ type: "bold" as const }],
+                          },
+                          { type: "text" as const, text: "}}  " },
+                        ]
+                      : [{ type: "text" as const, text: line }],
                 }),
               })),
               {
@@ -125,32 +147,50 @@ test("the owner fills a Reusable Part document and copies it without editing its
   await page.goto(`/items/${template.id}`);
   await expect(page.getByText("Reusable Part", { exact: true })).toBeVisible();
   const content = page.getByRole("region", { name: "Content", exact: true });
-  await expect(content.getByText(paragraphs[0], { exact: true })).toBeVisible();
-  const form = page.getByRole("region", { name: "Fill template", exact: true });
-  const product = form.getByRole("textbox", { name: "product", exact: true });
-  const audience = form.getByRole("textbox", { name: "audience", exact: true });
-  const output = form.getByRole("textbox", { name: "Filled output" });
-  const copy = form.getByRole("button", { name: "Copy filled text" });
+  const copy = page.getByRole("button", { name: "Copy filled text" });
   await expect(copy).toBeDisabled();
-  await product.fill("   ");
+  await expect(
+    content.getByRole("button", { name: "Edit answer for product" })
+  ).toHaveCount(2);
+  await enterAnswer(page, "product", "   ");
   await expect(copy).toBeDisabled();
-  await expect(audience).toHaveAttribute("placeholder", "designers");
-  await product.fill("  $& {{audience}}  ");
+  await content
+    .getByRole("button", { name: "Edit answer for audience" })
+    .click();
+  await expect(page.getByRole("textbox", { name: "audience" })).toHaveAttribute(
+    "placeholder",
+    "designers"
+  );
+  await page.keyboard.press("Escape");
+  await expect(
+    content.getByRole("button", { name: "Edit answer for audience" })
+  ).toBeFocused();
+
+  await enterAnswer(page, "product", "  $& {{audience}}  ");
   const expected =
     "  Product brief:   $& {{audience}}    \n\nFor designers; ship   $& {{audience}}  . {{example}}.\nConfirm scope.";
-  await expect(output).toHaveValue(expected);
-  await expect(copy).toBeEnabled();
-  await product.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Change answers" })
+  ).toBeFocused();
+  await expect(content.getByText("Confirm scope.")).toBeVisible();
+  await copy.click();
   await expect.poll(async () => await readClipboard(page)).toBe(expected);
 
-  await audience.fill("researchers");
+  await page.getByRole("button", { name: "Change answers" }).click();
+  await enterAnswer(page, "audience", "researchers");
+  await page.getByRole("button", { name: "Show filled output" }).click();
   await copy.click();
   await expect
     .poll(async () => await readClipboard(page))
     .toBe(expected.replace("For designers", "For researchers"));
 
+  await page.getByRole("button", { name: "Template copy options" }).click();
+  await page.getByRole("menuitem", { name: "Show original template" }).click();
+  await expect(content).toContainText("Product brief: {{product}}");
+  await page.getByRole("button", { name: "Back to preview" }).click();
+  await expect(copy).toBeEnabled();
+
   await page.reload();
-  await expect(product).toHaveValue("");
   await expect(copy).toBeDisabled();
   const after = await owner.items.detail({ id: template.id });
   expect(after.content).toEqual(before.content);
@@ -208,4 +248,71 @@ test("the owner fills mixed Content text blocks independently and can still copy
   ]);
   expect(download.suggestedFilename()).toBe("notes.txt");
   expect(await readFile(await download.path(), "utf-8")).toBe(attachment);
+});
+
+test("the owner turns selected text into a variable through the existing Item editor", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: "Editable template",
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: {
+      kind: "text",
+      text: "For {{audience:designers}}, finish in five minutes",
+    },
+  });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await editor.press("ControlOrMeta+A");
+  await editor.press("ArrowRight");
+  const selectWord =
+    process.platform === "darwin"
+      ? "Alt+Shift+ArrowLeft"
+      : "Control+Shift+ArrowLeft";
+  await editor.press(selectWord);
+  await editor.press(selectWord);
+  const makeVariable = page.getByRole("button", { name: "Make variable" });
+  await makeVariable.click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  await expect(name).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(name).toBeHidden();
+  await expect(editor).toBeFocused();
+
+  await makeVariable.press("Enter");
+  await expect(name).toBeFocused();
+  const defaultValue = page.getByRole("textbox", {
+    name: "Default (optional)",
+  });
+  await expect(defaultValue).toHaveValue("five minutes");
+  await defaultValue.press("Escape");
+  await expect(defaultValue).toBeHidden();
+  await expect(editor).toBeFocused();
+
+  await makeVariable.press("Enter");
+  await expect(name).toBeFocused();
+  await expect(defaultValue).toHaveValue("five minutes");
+  await name.fill("123");
+  await page.getByRole("button", { name: "Insert variable" }).click();
+  await expect(page.getByRole("alert")).toContainText("Use a valid name");
+  await name.fill("setup_target");
+  await page.getByRole("button", { name: "Insert variable" }).click();
+  await expect(editor).toContainText("{{setup_target:five minutes}}");
+  await expect(
+    page.getByRole("button", { name: /setup_target/u })
+  ).toContainText("Default: five minutes");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Copy filled text" })
+  ).toBeEnabled();
+  const detail = await owner.items.detail({ id });
+  expect(detail.templates?.[0]?.variables).toContainEqual({
+    name: "setup_target",
+    defaultValue: "five minutes",
+  });
 });
