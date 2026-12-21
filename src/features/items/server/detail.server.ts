@@ -101,6 +101,13 @@ const readDetail = async (
         ...trashImpact,
         agentObservationOrigin:
           entry.agentObservation === null ? null : entry.origin,
+        agentRevision:
+          entry.agentRevisedAt === null
+            ? null
+            : {
+                at: entry.agentRevisedAt.toISOString(),
+                files: entry.agentRevisionFiles,
+              },
         ...(entry.createdByConnectionId !== null &&
         (entry.agentContentBlocks.length > 0 || entry.agentTags.length > 0)
           ? {
@@ -109,6 +116,14 @@ const readDetail = async (
                 origin: entry.origin,
                 contentBlocks: [...entry.agentContentBlocks],
                 tags: entry.agentTags,
+                // Items saved before these were recorded: unedited means the Agent's.
+                title:
+                  entry.agentTitle === null
+                    ? !entry.agentEditLocked
+                    : entry.agentTitle === entry.title,
+                summary:
+                  entry.agentSummary !== null &&
+                  entry.agentSummary === entry.description,
               },
             }
           : {}),

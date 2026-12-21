@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
 import { formatBytes, HighlightedCode } from "./detail-content";
+import { languageNames } from "./file-language";
 import { useStoredFileText, useOriginalFileText } from "./file-text-query";
 import { StoredFileIcon } from "./file-tree";
 import type { StoredFile } from "./file-tree";
@@ -22,15 +23,6 @@ const FileMarkdown = lazy(async () => {
   const { FileMarkdown: Markdown } = await import("./file-markdown");
   return { default: Markdown };
 });
-
-const languageNames = new Map([
-  ["js", "JavaScript"],
-  ["md", "Markdown"],
-  ["markdown", "Markdown"],
-  ["py", "Python"],
-  ["sh", "Shell"],
-  ["ts", "TypeScript"],
-]);
 
 const previewLimit = 16_384;
 const fileExtension = (filename: string) =>

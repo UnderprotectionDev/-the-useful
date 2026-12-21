@@ -52,8 +52,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the Paper Command Palette split view, scoped filters and previews.
 // Includes the UI SDK selection, keyboard moves and resize handles for Paper 11.
 // Includes Paper 12 file navigation and the lazy TanStack Markdown renderer.
-// Includes Paper 13 inline answers, the filled preview and template editor controls.
-const limit = 1397 * 1024;
+// Includes Paper 13 inline answers, the filled preview and template editor controls,
+// and the Paper 14 connection table, setup dialogs, Agent usage guide page
+// and Agent file previews.
+const limit = 1411 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

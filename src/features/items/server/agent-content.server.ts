@@ -1,9 +1,9 @@
 import { captureTotalFileSizeLimit } from "@/features/assets/schemas";
 import type { UploadedAttachment } from "@/features/assets/schemas";
-import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { StoredContent } from "@/features/items/schemas";
 
 import type { AgentCreateContent } from "./agent-create-input.server";
+import { agentContentDocument } from "./agent-markdown.server";
 
 type StoredAttachment = Extract<StoredContent, { kind: "image" | "file" }>;
 
@@ -61,5 +61,8 @@ export const resolveAgentContent = (
   ) {
     return null;
   }
-  return { document: fromLegacyContent(entries), assetIds: [...referenced] };
+  return {
+    document: agentContentDocument(entries),
+    assetIds: [...referenced],
+  };
 };

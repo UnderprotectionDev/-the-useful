@@ -3,12 +3,44 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
 import { ownerClient } from "./fixtures/owner-client";
 
 // Generated synthetic credentials are deliberately excluded from test artifacts.
 test.use({ trace: "off", screenshot: "off", video: "off" });
+
+// Paper 14.1 lists one connection per column: Read and Create rows, then
+// the connection's actions.
+const connectionColumn = (page: Page, name: string) => {
+  const table = page.getByRole("table", { name: "Agent connections" });
+  const index = async () => {
+    const headers = await table.getByRole("columnheader").allTextContents();
+    const found = headers.findIndex((header) => header.includes(name));
+    expect(found).toBeGreaterThan(0);
+    return found;
+  };
+  const row = (permission: "Read" | "Create") =>
+    table.getByRole("row").filter({
+      has: page.getByRole("rowheader", {
+        name: new RegExp(`^${permission}`, "u"),
+      }),
+    });
+  return {
+    header: table.getByRole("columnheader", { name }),
+    permission: async (permission: "Read" | "Create") =>
+      row(permission)
+        .getByRole("cell")
+        .nth((await index()) - 1),
+    actions: async () =>
+      table
+        .getByRole("row")
+        .last()
+        .getByRole("cell")
+        .nth(await index()),
+  };
+};
 
 test("visitors cannot open Agent connections or make unauthenticated MCP requests", async ({
   page,
@@ -34,41 +66,57 @@ test("owner can read the Agent usage guide during setup and reopen it later", as
   );
   await ownerClient(context, baseURL);
   await page.goto("/agent-access");
-  await page.getByRole("button", { name: "New connection" }).click();
+  await page.getByRole("button", { name: "New connection" }).first().click();
   const form = page.getByRole("dialog", { name: "New connection" });
-  await form
-    .getByLabel("Name", { exact: true })
-    .fill(`Guide ${crypto.randomUUID()}`);
+  const name = `Guide ${crypto.randomUUID()}`;
+  await form.getByLabel("Name", { exact: true }).fill(name);
   await form.getByRole("checkbox", { name: "Read", exact: true }).check();
   await form.getByRole("button", { name: "Create connection" }).click();
 
-  const setup = page.getByRole("dialog", { name: "Setup instructions" });
-  const trigger = setup.getByRole("button", { name: "Agent usage guide" });
+  const setup = page.getByRole("dialog", { name: `Set up ${name}` });
+  await setup.getByRole("tab", { name: "Claude Code", exact: true }).click();
+  const credential = await setup
+    .getByLabel("Connection credential")
+    .inputValue();
+  const trigger = setup.getByRole("link", { name: "Agent usage guide" });
   await trigger.press("Enter");
-  const guide = page.getByRole("dialog", { name: "Agent usage guide" });
+  await expect(page).toHaveURL(/\/agent-access\/guide$/u);
   await expect(
-    guide.getByRole("heading", { name: "Agent usage guide" })
+    page.getByRole("heading", { name: "Agent usage guide", level: 1 })
   ).toBeFocused();
-  await expect(guide.getByText(/open_collection/u)).toBeVisible();
-  await expect(guide.getByText(/verification scope/u)).toBeVisible();
-  await expect(guide.getByText(/STALE_REVISION/u)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(guide).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-  await expect(setup.getByLabel("Connection credential")).toBeVisible();
+  await expect(page.getByText("Check project fit")).toBeVisible();
+  await expect(page.getByText(/conditions checked/u)).toBeVisible();
+  await expect(page.getByText("Failed write", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Connection credential")).toHaveCount(0);
+  await page.getByRole("link", { name: "Agent connections" }).last().click();
+  await expect(page).toHaveURL(/\/agent-access\/?$/u);
+  // Back to setup keeps the client tab and the masked one-time credential.
+  await expect(
+    setup.getByRole("tab", { name: "Claude Code", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(setup.getByLabel("Connection credential")).toHaveAttribute(
+    "type",
+    "password"
+  );
+  expect(
+    (await setup.getByLabel("Connection credential").inputValue()) ===
+      credential
+  ).toBe(true);
   await setup.getByRole("button", { name: "Done" }).click();
   await expect(setup).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 500 });
-  await page.getByRole("button", { name: "Agent usage guide" }).click();
-  const failureHeading = guide.getByRole("heading", {
-    name: "Handle incomplete results and failures",
-    level: 3,
+  await page.getByRole("link", { name: "Agent usage guide" }).click();
+  await expect(page).toHaveURL(/\/agent-access\/guide$/u);
+  const failureHeading = page.getByRole("heading", {
+    name: "When something goes wrong",
+    level: 2,
   });
   await failureHeading.scrollIntoViewIfNeeded();
   await expect(failureHeading).toBeInViewport();
-  await expect(guide.getByRole("button", { name: "Close" })).toBeInViewport();
   await expect(page.getByLabel("Connection credential")).toHaveCount(0);
+  await page.getByRole("link", { name: "Agent connections" }).last().click();
+  await expect(page).toHaveURL(/\/agent-access\/?$/u);
 });
 
 test("owner creates separate connections from navigation and changes live permissions", async ({
@@ -102,9 +150,9 @@ test("owner creates separate connections from navigation and changes live permis
     createAllowed: boolean,
     client: "Codex" | "Claude Code"
   ) => {
-    await page.getByRole("button", { name: "New connection" }).click();
+    await page.getByRole("button", { name: "New connection" }).first().click();
     const dialog = page.getByRole("dialog", {
-      name: /^(?:New connection|Setup instructions)$/u,
+      name: new RegExp(`^(?:New connection|Set up ${name})$`, "u"),
     });
     await dialog.getByLabel("Name", { exact: true }).fill(name);
     const readBox = dialog.getByRole("checkbox", { name: "Read", exact: true });
@@ -131,13 +179,11 @@ test("owner creates separate connections from navigation and changes live permis
       release.resolve(undefined);
     }
     await expect(
-      dialog.getByRole("heading", { name: "Setup instructions" })
+      dialog.getByRole("heading", { name: `Set up ${name}` })
     ).toBeVisible();
     await page.unroute("**/api/rpc/agentAccess/create");
     await expect(
-      dialog.getByText("only when explicitly requested by the user", {
-        exact: false,
-      })
+      dialog.getByText("Your agent uses the Library only when you ask it to.")
     ).toBeVisible();
     const tab = dialog.getByRole("tab", { name: client, exact: true });
     await tab.click();
@@ -189,12 +235,19 @@ test("owner creates separate connections from navigation and changes live permis
   const claudeKey = await create(claude, false, true, "Claude Code");
   expect(codexKey !== claudeKey).toBe(true);
   await page.reload();
-  const row = (name: string) =>
-    page.getByRole("listitem").filter({ hasText: name });
-  await expect(row(codex).getByText("Read allowed")).toBeVisible();
-  await expect(row(codex).getByText("Create disabled")).toBeVisible();
-  await expect(row(claude).getByText("Read disabled")).toBeVisible();
-  await expect(row(claude).getByText("Create allowed")).toBeVisible();
+  const expectPermission = async (
+    name: string,
+    permission: "Read" | "Create",
+    state: "Allowed" | "Disabled"
+  ) => {
+    await expect(
+      await connectionColumn(page, name).permission(permission)
+    ).toHaveText(state);
+  };
+  await expectPermission(codex, "Read", "Allowed");
+  await expectPermission(codex, "Create", "Disabled");
+  await expectPermission(claude, "Read", "Disabled");
+  await expectPermission(claude, "Create", "Allowed");
   const body = (await page.locator("body").textContent()) ?? "";
   expect(body.includes(codexKey)).toBe(false);
   expect(body.includes(claudeKey)).toBe(false);
@@ -210,11 +263,19 @@ test("owner creates separate connections from navigation and changes live permis
     );
     const read = await client.callTool({ name: "test_read", arguments: {} });
     expect(read.structuredContent).toEqual({ allowed: true });
-    await row(codex)
+    const codexActions = await connectionColumn(page, codex).actions();
+    await codexActions
       .getByRole("button", { name: "Manage permissions" })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Manage permissions" });
+    const dialog = page.getByRole("dialog", { name: codex });
+    // Save stays disabled until Read or Create differs from the saved pair.
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await dialog.getByRole("checkbox", { name: "Read", exact: true }).uncheck();
+    await expect(
+      dialog.getByText(`After you save, ${codex} can’t open Collections`, {
+        exact: false,
+      })
+    ).toBeVisible();
     await dialog.getByRole("checkbox", { name: "Create", exact: true }).check();
     const release = Promise.withResolvers<undefined>();
     const started = Promise.withResolvers<undefined>();
@@ -234,8 +295,8 @@ test("owner creates separate connections from navigation and changes live permis
     }
     await expect(dialog).not.toBeVisible();
     await page.unroute("**/api/rpc/agentAccess/update");
-    await expect(row(codex).getByText("Read disabled")).toBeVisible();
-    await expect(row(codex).getByText("Create allowed")).toBeVisible();
+    await expectPermission(codex, "Read", "Disabled");
+    await expectPermission(codex, "Create", "Allowed");
     const denied = await client.callTool({ name: "test_read", arguments: {} });
     const created = await client.callTool({
       name: "test_create",
@@ -244,8 +305,8 @@ test("owner creates separate connections from navigation and changes live permis
     expect(denied.isError).toBe(true);
     expect(created.structuredContent).toEqual({ allowed: true });
     await page.reload();
-    await expect(row(codex).getByText("Read disabled")).toBeVisible();
-    await expect(row(claude).getByText("Create allowed")).toBeVisible();
+    await expectPermission(codex, "Read", "Disabled");
+    await expectPermission(claude, "Create", "Allowed");
   } finally {
     await client.close();
   }
@@ -286,19 +347,17 @@ test("owner confirms revocation of only the selected Agent connection and can re
       })
     );
     await page.goto("/agent-access");
-    const row = page
-      .getByRole("listitem")
-      .filter({ hasText: selected.connection.name });
-    const other = page
-      .getByRole("listitem")
-      .filter({ hasText: remaining.connection.name });
+    const row = connectionColumn(page, selected.connection.name);
+    const other = connectionColumn(page, remaining.connection.name);
 
-    await row.getByRole("button", { name: "Revoke", exact: true }).click();
+    const actions = await row.actions();
+    await actions.getByRole("button", { name: "Revoke", exact: true }).click();
     const confirmation = page.getByRole("alertdialog", {
-      name: "Revoke connection",
+      name: `Revoke ${selected.connection.name}?`,
     });
+    // Names the connection that keeps its access.
     await expect(
-      confirmation.getByText(selected.connection.name, { exact: false })
+      confirmation.getByText(remaining.connection.name, { exact: false })
     ).toBeVisible();
     await expect(
       confirmation.getByRole("button", { name: "Cancel" })
@@ -308,8 +367,8 @@ test("owner confirms revocation of only the selected Agent connection and can re
     const afterCancel = await client.callTool(tool);
     expect(afterCancel.structuredContent).toEqual({ allowed: true });
 
-    await row.getByRole("button", { name: "Manage permissions" }).click();
-    const manage = page.getByRole("dialog", { name: "Manage permissions" });
+    await actions.getByRole("button", { name: "Manage permissions" }).click();
+    const manage = page.getByRole("dialog", { name: selected.connection.name });
     await manage.getByRole("button", { name: "Revoke connection" }).click();
     await expect(confirmation).toBeVisible();
     await context.clearCookies();
@@ -348,15 +407,15 @@ test("owner confirms revocation of only the selected Agent connection and can re
     }
     await expect(confirmation).not.toBeVisible();
     await expect(manage).not.toBeVisible();
-    await expect(row).toHaveCount(0);
-    await expect(other.getByText("Read allowed")).toBeVisible();
-    await expect(other.getByText("Create disabled")).toBeVisible();
+    await expect(row.header).toHaveCount(0);
+    await expect(await other.permission("Read")).toHaveText("Allowed");
+    await expect(await other.permission("Create")).toHaveText("Disabled");
     await expect(client.callTool(tool)).rejects.toMatchObject({
       data: { status: 401 },
     });
     await page.reload();
-    await expect(row).toHaveCount(0);
-    await expect(other).toBeVisible();
+    await expect(row.header).toHaveCount(0);
+    await expect(other.header).toBeVisible();
   } finally {
     await client.close();
   }

@@ -90,6 +90,16 @@ export const item = pgTable(
       .default([]),
     agentAssetIds: uuid("agent_asset_ids").array().notNull().default([]),
     agentTags: text("agent_tags").array().notNull().default([]),
+    // The title and summary as the Agent wrote them; a different current value
+    // means the owner changed it.
+    agentTitle: text("agent_title"),
+    agentSummary: text("agent_summary"),
+    // The latest Agent revision and the files it added, for the Item timeline.
+    agentRevisedAt: timestamp("agent_revised_at", { withTimezone: true }),
+    agentRevisionFiles: text("agent_revision_files")
+      .array()
+      .notNull()
+      .default([]),
     itemType: itemType("item_type"),
     stance: stance().notNull().default("unspecified"),
     tags: text().array().notNull().default([]),

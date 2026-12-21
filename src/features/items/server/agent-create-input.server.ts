@@ -23,6 +23,9 @@ export const agentAnnotation = agentString(
   z.string().trim().min(1).max(10_000)
 );
 
+// One or two sentences shown under the Item title.
+export const agentSummary = agentString(z.string().trim().min(1).max(1000));
+
 export const hasValidAgentText = (sources: object[]) =>
   sources.every((source) => Object.values(source).every(isValidAgentText));
 
@@ -33,9 +36,11 @@ export const agentCreateItemInput = captureInput
     content: z
       .array(
         z.discriminatedUnion("kind", [
-          textContent
-            .strict()
-            .extend({ text: agentString(textContent.shape.text) }),
+          textContent.strict().extend({
+            text: agentString(textContent.shape.text),
+            // Markdown is opt-in; plain text keeps its exact characters.
+            format: z.literal("markdown").optional(),
+          }),
           codeContent.strict().extend({
             text: agentString(codeContent.shape.text),
             language: agentString(
@@ -70,6 +75,7 @@ export const agentCreateItemInput = captureInput
       .max(20)
       .optional(),
     uploadBatchId: z.uuid().optional(),
+    summary: agentSummary.optional(),
     agentDescription: agentAnnotation.optional(),
     agentObservation: agentAnnotation.optional(),
   })

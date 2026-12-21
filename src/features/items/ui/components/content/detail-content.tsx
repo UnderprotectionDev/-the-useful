@@ -18,6 +18,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
+import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import {
   CodeBlock,
@@ -28,6 +29,7 @@ import {
   CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { toast } from "@/components/ui/toast";
+import { isTextMediaType } from "@/features/assets/public";
 import {
   displayTextColor,
   highlightInk,
@@ -48,6 +50,8 @@ import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 import { DownloadContent } from "./detail-actions";
+import { languageNames } from "./file-language";
+import { useOriginalFileText } from "./file-text-query";
 import { StoredImage } from "./stored-image";
 
 export const HighlightedCode = ({
@@ -147,6 +151,41 @@ const CopyCode = ({ value, label }: { value: string; label: string }) => {
   );
 };
 
+// When every block is one Agent's, file headers name it instead of a label
+// above each block (Paper 14.5): keyed by code filename or stored asset ID.
+interface FileOrigins {
+  name: string;
+  // File key (code filename or asset ID) to the day it was added, if known.
+  files: ReadonlyMap<string, string | undefined>;
+  // The first stored text file opens; later ones start folded (Paper 14.5).
+  firstStored?: string;
+}
+// When the Agent saved and last revised the Item, for file header dates.
+export interface AgentFileDates {
+  created: string;
+  revision?: { at: string; files: string[] } | null;
+}
+const FileOriginContext = createContext<FileOrigins | undefined>(undefined);
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const useFileOrigin = (key: string | null | undefined) => {
+  const origins = use(FileOriginContext);
+  if (key === null || key === undefined || origins?.files.has(key) !== true) {
+    return null;
+  }
+  const day = origins.files.get(key);
+  return {
+    label: [
+      origins.name,
+      ...(day === undefined ? [] : [shortDay.format(new Date(day))]),
+    ].join(" · "),
+    first: origins.firstStored === key,
+  };
+};
+
 const CodeContent = ({
   node,
   number,
@@ -162,6 +201,7 @@ const CodeContent = ({
   const foldable = lines > foldedLines + 2;
   const title = filename ?? `Code ${number}`;
   const kind = languageLabel(language, filename);
+  const origin = useFileOrigin(filename);
   const stored =
     filename === undefined || filename === null
       ? undefined
@@ -170,11 +210,11 @@ const CodeContent = ({
     <CodeBlock className="max-w-[760px] border-divider">
       <CodeBlockHeader className="h-11 gap-2.5 border-b border-divider pt-0 pr-2 pl-4">
         <File aria-hidden="true" className="size-3.5 shrink-0" />
-        <CodeBlockTitle className="text-label font-normal">
+        <CodeBlockTitle className="font-mono text-label font-normal">
           {title}
         </CodeBlockTitle>
         <span className="shrink-0 text-caption text-subtle-foreground">
-          {[kind, `${lines} ${lines === 1 ? "line" : "lines"}`]
+          {[kind, `${lines} ${lines === 1 ? "line" : "lines"}`, origin?.label]
             .filter(Boolean)
             .join(" · ")}
         </span>
@@ -254,32 +294,130 @@ export const formatBytes = (size: number) => {
 };
 
 // A stored file inside Content: one row with its name, kind and size.
-const StoredFileRow = ({ node }: { node: { attrs: AssetAttributes } }) => (
-  <div className="flex w-full max-w-[760px] items-center gap-3 rounded-md border border-divider bg-code px-4 py-3">
-    <FileCode
-      aria-hidden="true"
-      className="size-4 shrink-0 text-muted-foreground"
-    />
-    <div className="min-w-0 flex-1">
-      <p className="text-label font-medium wrap-break-word">
-        {node.attrs.filename}
-      </p>
-      <p className="text-caption text-subtle-foreground">
-        {[
-          node.attrs.relativePath,
-          fileKind(node.attrs.filename),
-          formatBytes(node.attrs.size),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
+// An Agent's stored text file reads as code (Paper 14.5). The original
+// bytes load on demand; Copy and the header use the full stored text.
+const StoredCodeFile = ({
+  attrs,
+  origin,
+}: {
+  attrs: AssetAttributes;
+  origin: NonNullable<ReturnType<typeof useFileOrigin>>;
+}) => {
+  const [open, setOpen] = useState(origin.first);
+  const [wrap, setWrap] = useState(false);
+  const text = useOriginalFileText(attrs.assetId, true);
+  const title = attrs.relativePath ?? attrs.filename;
+  const extension = attrs.filename.split(".").at(-1) ?? "";
+  return (
+    <CodeBlock className="max-w-[760px] border-divider">
+      <CodeBlockHeader
+        className={cn(
+          "h-11 gap-2.5 pt-0 pr-2 pl-4",
+          (open || text.isError) && "border-b border-divider"
+        )}
+      >
+        <File aria-hidden="true" className="size-3.5 shrink-0" />
+        <CodeBlockTitle className="text-label font-normal">
+          {title}
+        </CodeBlockTitle>
+        <span className="shrink-0 text-caption text-subtle-foreground">
+          {[
+            languageNames.get(extension) ?? extension.toUpperCase(),
+            origin.label,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        <CodeBlockActions className="m-0 ml-auto gap-1">
+          {open && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={wrap}
+              className="h-7 px-2.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+              onClick={() => {
+                setWrap(!wrap);
+              }}
+            >
+              <WrapText aria-hidden="true" />
+              Wrap
+            </Button>
+          )}
+          <CopyCode value={text.data ?? ""} label={`Copy ${title}`} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      {open && text.data !== undefined && (
+        <HighlightedCode
+          text={text.data.replace(/\n$/u, "")}
+          language={extension}
+          label={title}
+          lineNumbers
+          wrap={wrap}
+          className="px-4 pt-4 pb-4 group-has-data-[slot=code-block-header]/code-block:pt-4"
+        />
+      )}
+      {open && text.isPending && <output className="p-4">Loading file…</output>}
+      {text.isError && (
+        <div className="p-4">
+          <RetryAlert
+            message={`Unable to load ${title}.`}
+            pending={text.isFetching}
+            onRetry={() => {
+              void text.refetch();
+            }}
+          />
+        </div>
+      )}
+      {!origin.first && (
+        <button
+          type="button"
+          aria-expanded={open}
+          className="flex h-10 shrink-0 items-center gap-2 border-t border-divider bg-sidebar pl-4 text-left text-label font-medium text-muted-foreground outline-none first:border-t-0 hover:text-foreground focus-visible:focus-ring"
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <ChevronsUpDown aria-hidden="true" className="size-3.5" />
+          {open ? "Hide file" : "Show file"}
+        </button>
+      )}
+    </CodeBlock>
+  );
+};
+
+const StoredFileRow = ({ node }: { node: { attrs: AssetAttributes } }) => {
+  const origin = useFileOrigin(node.attrs.assetId);
+  if (origin !== null && isTextMediaType(node.attrs.mediaType)) {
+    return <StoredCodeFile attrs={node.attrs} origin={origin} />;
+  }
+  return (
+    <div className="flex w-full max-w-[760px] items-center gap-3 rounded-md border border-divider bg-code px-4 py-3">
+      <FileCode
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-label font-medium wrap-break-word">
+          {node.attrs.filename}
+        </p>
+        <p className="text-caption text-subtle-foreground">
+          {[
+            node.attrs.relativePath,
+            fileKind(node.attrs.filename),
+            formatBytes(node.attrs.size),
+            origin?.label,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </div>
+      <DownloadContent
+        assetId={node.attrs.assetId}
+        filename={node.attrs.filename}
+      />
     </div>
-    <DownloadContent
-      assetId={node.attrs.assetId}
-      filename={node.attrs.filename}
-    />
-  </div>
-);
+  );
+};
 
 const FileContent = ({
   node,
@@ -571,7 +709,12 @@ export const readingFiles = (
   );
   const { files, filesOnly } = presentation;
   const pathed = files.filter(({ attrs }) => Boolean(attrs.relativePath));
-  const several = pathed.length > 1 ? pathed : [];
+  // Loose top-level files read in place (Paper 14.5); folders need the tree.
+  const several =
+    pathed.length > 1 &&
+    pathed.some(({ attrs }) => attrs.relativePath?.includes("/") === true)
+      ? pathed
+      : [];
   const tree = filesOnly ? files : several;
   const hidden = new Set([
     ...[...codeBlockFiles(detail.content).values()].map(
@@ -584,6 +727,76 @@ export const readingFiles = (
         )),
   ]);
   return { ...presentation, tree, hidden };
+};
+
+const allAgentBlocks = (
+  blocks: ContentNode[],
+  contribution: ItemDetail["agentContributions"]
+) =>
+  contribution !== undefined &&
+  blocks.every((_node, index) => contribution.contentBlocks.includes(index));
+
+const fileOrigins = (
+  document: ContentDocument,
+  contribution: ItemDetail["agentContributions"],
+  dates: AgentFileDates | undefined
+): FileOrigins | undefined => {
+  const blocks = document.doc.content ?? [];
+  if (!contribution || !allAgentBlocks(blocks, contribution)) {
+    return undefined;
+  }
+  const added = new Set(dates?.revision?.files);
+  const day = (name: string) =>
+    added.has(name) ? dates?.revision?.at : dates?.created;
+  const files = new Map<string, string | undefined>();
+  let firstStored: string | undefined;
+  for (const node of blocks) {
+    if (node.type === "codeBlock" && typeof node.attrs?.filename === "string") {
+      files.set(node.attrs.filename, day(node.attrs.filename));
+    } else if (node.type === "file" || node.type === "image") {
+      files.set(
+        node.attrs.assetId,
+        day(node.attrs.relativePath ?? node.attrs.filename)
+      );
+      if (
+        firstStored === undefined &&
+        node.type === "file" &&
+        isTextMediaType(node.attrs.mediaType)
+      ) {
+        firstStored = node.attrs.assetId;
+      }
+    }
+  }
+  return {
+    name: contribution.origin.slice(contribution.origin.indexOf(":") + 1),
+    files,
+    firstStored,
+  };
+};
+
+// "TypeScript · Codex · 3 Dec" for an Agent's stored file, as file headers
+// show it; undefined when the Content mixes origins.
+export const agentFileLabel = (
+  detail: Pick<
+    ItemDetail,
+    "content" | "agentContributions" | "createdAt" | "agentRevision"
+  >,
+  attrs: AssetAttributes
+) => {
+  const origins = fileOrigins(detail.content, detail.agentContributions, {
+    created: detail.createdAt,
+    revision: detail.agentRevision,
+  });
+  if (origins?.files.has(attrs.assetId) !== true) {
+    return null;
+  }
+  const extension = attrs.filename.split(".").at(-1) ?? "";
+  const day = origins.files.get(attrs.assetId);
+  return [
+    languageNames.get(extension) ?? extension.toUpperCase(),
+    origins.name,
+    ...(day === undefined ? [] : [shortDay.format(new Date(day))]),
+  ].join(" · ");
 };
 
 const renderContent = ({
@@ -606,7 +819,11 @@ const renderContent = ({
         : []
     )
   );
-  const attributed = new Set(contribution?.contentBlocks);
+  // Per-block labels separate mixed origins; when every block is the
+  // Agent's, the byline and file headers name it (Paper 14.5).
+  const attributed = new Set(
+    allAgentBlocks(blocks, contribution) ? [] : contribution?.contentBlocks
+  );
   const nodeMapping =
     renderText === undefined
       ? contentMapping.nodeMapping
@@ -654,11 +871,16 @@ const renderContent = ({
 export const DetailContent = (props: {
   document: ContentDocument;
   contribution?: ItemDetail["agentContributions"];
+  agentDates?: AgentFileDates;
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }) => {
-  const { document, hiddenFiles } = props;
+  const { document, hiddenFiles, contribution, agentDates } = props;
+  const origins = useMemo(
+    () => fileOrigins(document, contribution, agentDates),
+    [document, contribution, agentDates]
+  );
   const codeFiles = useMemo(
     () =>
       new Map(
@@ -669,6 +891,10 @@ export const DetailContent = (props: {
     [document, hiddenFiles]
   );
   return (
-    <CodeFileContext value={codeFiles}>{renderContent(props)}</CodeFileContext>
+    <FileOriginContext value={origins}>
+      <CodeFileContext value={codeFiles}>
+        {renderContent(props)}
+      </CodeFileContext>
+    </FileOriginContext>
   );
 };

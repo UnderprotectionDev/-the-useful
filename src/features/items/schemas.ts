@@ -356,7 +356,15 @@ export const itemDetail = capturedItem
         origin,
         contentBlocks: z.array(z.int().nonnegative()),
         tags: z.array(z.string()),
+        // Whether the current title and summary are still the Agent's.
+        title: z.boolean().optional(),
+        summary: z.boolean().optional(),
       })
+      .optional(),
+    // The latest Agent revision: when it happened and the files it added.
+    agentRevision: z
+      .object({ at: z.iso.datetime(), files: z.array(z.string()) })
+      .nullable()
       .optional(),
     scope: z.string().nullable(),
     agentDescription: z.string().nullable(),

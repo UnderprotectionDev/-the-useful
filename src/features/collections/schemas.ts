@@ -78,6 +78,8 @@ export const membershipInput = z.object({
 export const membershipReference = z.object({
   collectionId,
   path: z.string(),
+  // The Agent connection that created the Collection, if any.
+  createdByConnectionId: z.string().optional(),
 });
 export type MembershipReference = z.infer<typeof membershipReference>;
 

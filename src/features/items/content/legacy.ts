@@ -3,7 +3,7 @@ import type { StoredContent } from "@/features/items/schemas";
 import type { ContentNode } from "./schema";
 import { contentDocument } from "./validation";
 
-const legacyNode = (entry: StoredContent): ContentNode => {
+export const legacyNode = (entry: StoredContent): ContentNode => {
   switch (entry.kind) {
     case "text": {
       return {

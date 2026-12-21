@@ -125,6 +125,7 @@ export const membershipReferences = async (
       id: collection.id,
       name: collection.name,
       parentId: collection.parentId,
+      createdByConnectionId: collection.createdByConnectionId,
     })
     .from(collection)
     .where(eq(collection.ownerId, ownerId));
@@ -148,7 +149,13 @@ export const membershipReferences = async (
       const previous = paths.get(entry.itemId) ?? [];
       paths.set(entry.itemId, [
         ...previous,
-        { collectionId: entry.collectionId, path },
+        {
+          collectionId: entry.collectionId,
+          path,
+          ...(target.createdByConnectionId !== null && {
+            createdByConnectionId: target.createdByConnectionId,
+          }),
+        },
       ]);
     }
   }

@@ -8401,6 +8401,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           origin: "agent:Recipe Agent" as const,
           contentBlocks: [0, 1, 2, 3],
           tags: ["file-recipe"],
+          title: true,
+          summary: false,
         };
         expect(detail).toMatchObject({
           createdByConnectionId: connection.id,

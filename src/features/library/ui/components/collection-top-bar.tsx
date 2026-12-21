@@ -209,11 +209,14 @@ const ContextTab = ({
   title,
   path,
   count,
+  section,
   closeTo = "/",
 }: {
   title: string;
   path?: string;
   count?: number;
+  // A plain area name for pages outside the Library, such as "Account".
+  section?: string;
   closeTo?: "/" | "/archive";
 }) => {
   const ink: CSSProperties & { "--pin-ink": string } = {
@@ -238,6 +241,11 @@ const ContextTab = ({
         {count !== undefined && (
           <span className="block text-caption text-subtle-foreground">
             {count} {count === 1 ? "Item" : "Items"}
+          </span>
+        )}
+        {section !== undefined && (
+          <span className="block truncate text-caption text-subtle-foreground">
+            {section}
           </span>
         )}
       </div>
@@ -341,6 +349,12 @@ const ContextPage = ({
         closeTo={detail.data?.lifecycle === "archived" ? "/archive" : "/"}
       />
     );
+  }
+  if (pathname === "/agent-access") {
+    return <ContextTab title="Agent connections" section="Account" />;
+  }
+  if (pathname === "/agent-access/guide") {
+    return <ContextTab title="Agent usage guide" section="Account" />;
   }
   return pathname === "/all-items" ? <ContextTab title="All Items" /> : null;
 };

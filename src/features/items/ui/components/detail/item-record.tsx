@@ -66,6 +66,12 @@ export const formatAgo = (value: string, now = Date.now()) => {
   return "just now";
 };
 
+// Tags the owner added to an Agent's Item.
+export const ownerTags = (detail: ItemDetail) =>
+  detail.tags.filter(
+    (tag) => detail.agentContributions?.tags.includes(tag) !== true
+  );
+
 export const originName = (origin: ItemDetail["origin"]) =>
   origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
 
@@ -213,9 +219,12 @@ const ItemValidity = ({
 export const RecordHeader = ({
   detail,
   origin,
+  byline,
 }: {
   detail: ItemDetail;
   origin?: ItemOrigin;
+  // Agent-added Items name their connection under the title (Paper 14.5).
+  byline?: ReactNode;
 }) => {
   const collection = itemCollection(detail, origin);
   const more = detail.memberships.length - 1;
@@ -233,6 +242,7 @@ export const RecordHeader = ({
       >
         {detail.title}
       </h1>
+      {byline}
       {detail.description !== null && detail.description !== "" && (
         <p className="max-w-[720px] text-title/[26px] wrap-break-word whitespace-pre-wrap text-muted-foreground">
           {detail.description}
@@ -269,10 +279,12 @@ export const RecordHeader = ({
         <ItemStance stance={detail.stance} isTemplate={variableCount > 0} />
         {variableCount > 0 && detail.stance === "unspecified" && <MetaDot />}
         <li className="flex shrink-0 items-center gap-2 text-foreground">
-          <StatusIcon>
-            {detail.maturity === "reviewed" ? <ReviewedIcon /> : <RawIcon />}
-            {detail.maturity === "reviewed" ? "Reviewed" : "Raw"}
-          </StatusIcon>
+          {byline === undefined && (
+            <StatusIcon>
+              {detail.maturity === "reviewed" ? <ReviewedIcon /> : <RawIcon />}
+              {detail.maturity === "reviewed" ? "Reviewed" : "Raw"}
+            </StatusIcon>
+          )}
           <ItemValidity
             validity={detail.validity}
             isTemplate={variableCount > 0}
@@ -349,14 +361,23 @@ export const RelatedItems = ({
                   )}
                 </span>
                 {relationship.origin !== "user" && (
-                  <span className="sr-only">
+                  <span className="sr-only md:hidden">
                     Added by {formatOrigin(relationship.origin)}
                   </span>
                 )}
                 <span className="hidden w-[260px] shrink-0 items-center gap-2 text-label md:flex">
-                  {otherItem.location === undefined ? (
-                    <span className="text-subtle-foreground">Inbox</span>
-                  ) : (
+                  {/* An agent's link names its connection (Paper 14.5). */}
+                  {relationship.origin !== "user" && (
+                    <span className="truncate text-muted-foreground">
+                      Added by {originName(relationship.origin)}
+                    </span>
+                  )}
+                  {relationship.origin === "user" &&
+                    otherItem.location === undefined && (
+                      <span className="text-subtle-foreground">Inbox</span>
+                    )}
+                  {relationship.origin !== "user" ||
+                  otherItem.location === undefined ? null : (
                     <>
                       <SpaceSwatch path={otherItem.location} />
                       <span className="truncate text-muted-foreground">
@@ -384,7 +405,7 @@ interface HistoryEvent {
   label: string;
   text: string;
   note?: string;
-  // ISO date or time; undated events (no stored time) lead the list.
+  // ISO date or time, when the event has a stored date.
   when?: string;
 }
 
@@ -396,9 +417,47 @@ const checkedText = (evidence: NonNullable<ItemDetail["verification"]>) =>
 const sentence = (text: string) =>
   text === "" || /[.!?]$/u.test(text) ? text : `${text}.`;
 
-// The stored assessment events, newest first (Paper 07 colophon). Only what
-// the Item records is shown: Stance, Lifecycle and content edits by the
-// owner keep no dated history of their own.
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+// An Agent's latest revision and the owner's change that closed agent edits
+// (Paper 14.5). A review has its own event.
+const agentEvents = (detail: ItemDetail): HistoryEvent[] => {
+  if (detail.origin === "user") {
+    return [];
+  }
+  const agent = originName(detail.origin);
+  const added = ownerTags(detail);
+  const events: HistoryEvent[] = [];
+  if (detail.agentRevision !== null && detail.agentRevision !== undefined) {
+    const { files, at } = detail.agentRevision;
+    events.push({
+      key: "agent-revised",
+      icon: Pencil,
+      label: "Updated",
+      text:
+        files.length === 0
+          ? `${agent} revised this Item`
+          : `${agent} added ${listFormat.format(files)}`,
+      when: at,
+    });
+  }
+  if (detail.agentEditLocked === true && detail.maturity !== "reviewed") {
+    events.push({
+      key: "owner-edited",
+      icon: Pencil,
+      label: "Updated",
+      text:
+        added.length === 0
+          ? "You edited this Item"
+          : `You added ${added.length === 1 ? "Tag" : "Tags"} ${listFormat.format(added)}`,
+      when: detail.updatedAt,
+    });
+  }
+  return events;
+};
+
+// Paper 14 reads Agent contributions in chronological order. The assessment
+// timeline in Paper 07 presents owner Items newest first.
 const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
   const agent = detail.origin === "user" ? null : originName(detail.origin);
   const via = detail.createdByConnectionId === null ? "" : " via MCP";
@@ -450,6 +509,7 @@ const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
           : `${agent} can no longer edit it. Marking it Raw again won't reopen editing.`,
       when: detail.reviewedAt ?? undefined,
     },
+    ...agentEvents(detail),
     {
       key: "created",
       icon: agent === null ? Pencil : Bot,
@@ -458,15 +518,16 @@ const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
       when: detail.createdAt,
     },
   ];
+  const chronological = agent !== null;
   return (
     events
       .filter((event) => event !== false)
       // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-      .sort(
-        (a, b) =>
-          (b.when === undefined ? Infinity : new Date(b.when).getTime()) -
-          (a.when === undefined ? Infinity : new Date(a.when).getTime())
-      )
+      .sort((a, b) => {
+        const first = a.when === undefined ? Infinity : Date.parse(a.when);
+        const second = b.when === undefined ? Infinity : Date.parse(b.when);
+        return chronological ? first - second : second - first;
+      })
   );
 };
 
@@ -577,6 +638,7 @@ export const CollectionNeighbours = ({
     if (target === undefined) {
       return <span className="flex-1" />;
     }
+    const label = direction === "previous" ? "Previous Item" : "Next Item";
     return (
       <Link
         to="/items/$itemId"
@@ -586,7 +648,7 @@ export const CollectionNeighbours = ({
           from: collection.collectionId,
           fromPage: target.page === 0 ? undefined : target.page,
         })}
-        aria-label={`${direction === "previous" ? "Previous" : "Next"} Item: ${target.title}`}
+        aria-label={`${label}: ${target.title}`}
         className={cn(
           buttonVariants({ variant: "ghost" }),
           "min-w-0 flex-1 basis-0 px-1",
@@ -594,7 +656,9 @@ export const CollectionNeighbours = ({
         )}
       >
         {direction === "previous" && <ChevronLeft aria-hidden="true" />}
-        <span className="truncate">{target.title}</span>
+        <span className="truncate">
+          {detail.origin === "user" ? target.title : label}
+        </span>
         {direction === "next" && <ChevronRight aria-hidden="true" />}
       </Link>
     );
