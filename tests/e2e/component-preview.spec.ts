@@ -118,19 +118,17 @@ test("owner can inspect a stored component preview alongside its source and cont
   const unauthorized = await request.get(path);
   expect(unauthorized.status()).toBe(401);
 
-  await expect(
-    page
-      .getByRole("navigation", { name: "Library navigation" })
-      .getByRole("button", { name: "New Item", exact: true })
-  ).toBeEnabled();
-  const tree = page.getByRole("region", { name: "Files" });
-  await tree
-    .getByRole("button", { name: "sidebar", exact: true })
-    .press("Enter");
-  await tree.getByRole("button", { name: "sidebar/sidebar.ts" }).press("Enter");
-  await expect(
-    tree.getByRole("region", { name: "Selected file" })
-  ).toContainText('export const sidebarLabel = "Bookmarks";');
+  const tree = page.getByRole("tree", { name: "Stored files" });
+  await expect(async () => {
+    await tree
+      .getByRole("treeitem", { name: "sidebar/sidebar.ts" })
+      .press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Selected file" })
+    ).toContainText('export const sidebarLabel = "Bookmarks";', {
+      timeout: 1000,
+    });
+  }).toPass();
   const useIt = inspector(page).getByRole("region", { name: "Use it" });
   await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
   await expect(useIt.getByText(compatibility, { exact: true })).toBeVisible();
@@ -144,6 +142,10 @@ test("owner can inspect a stored component preview alongside its source and cont
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
+  await openInspectorTab(page, "Details");
+  await tree
+    .getByRole("treeitem", { name: "Item overview: sidebar", exact: true })
+    .press("Enter");
   const relationships = page.getByRole("region", { name: "Related Items" });
   await relationships
     .getByRole("link", { name: referenceTitle })

@@ -23,6 +23,11 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -41,7 +46,7 @@ import {
   originalText,
 } from "@/features/items/content/serialization";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
-import { formatOrigin } from "@/features/items/schemas";
+import { formatOrigin, validityLabels } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
@@ -62,7 +67,13 @@ import {
 } from "./item-assessment";
 import { InspectorFrame, InspectorSection } from "./item-page-layout";
 import { ItemPath, SpaceSwatch } from "./item-path";
-import { ActiveIcon, formatAgo, formatDay, originName } from "./item-record";
+import {
+  ActiveIcon,
+  formatAgo,
+  formatDay,
+  originName,
+  ValidityIcon,
+} from "./item-record";
 import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
@@ -172,6 +183,8 @@ export const StoredFiles = ({
   onEdit,
   editorFile,
   selectedId,
+  tree,
+  treeAssetIds,
 }: {
   detail: ItemDetail;
   // Edit mode: the file editor's id for a stored file it can open as text
@@ -179,6 +192,8 @@ export const StoredFiles = ({
   editorFile?: (file: AssetAttributes) => string | undefined;
   onEdit?: (editorId: string) => void;
   selectedId?: string;
+  tree?: ReactNode;
+  treeAssetIds?: ReadonlySet<string>;
 }) => {
   // Image dimensions, read from the loaded thumbnails.
   const [sizes, setSizes] = useState<Record<string, string>>({});
@@ -205,82 +220,87 @@ export const StoredFiles = ({
         </span>
       }
     >
-      <ul className="flex flex-col gap-1">
-        {files.map((file) => {
-          const editorId = editorFile?.(file);
-          return (
-            <li
-              key={file.assetId}
-              className={cn(
-                "-mx-2 flex items-center gap-3 rounded-sm px-2 py-1.5",
-                editorId !== undefined && selectedId === editorId && "bg-accent"
-              )}
-            >
-              <span className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xs border border-divider bg-code">
-                {file.mediaType.startsWith("image/") ? (
-                  <img
-                    src={`/api/assets/${file.assetId}?view=inline`}
-                    alt=""
-                    className="size-full object-cover"
-                    ref={(image) => {
-                      if (
-                        image !== null &&
-                        image.complete &&
-                        image.naturalWidth > 0
-                      ) {
-                        record(file.assetId, image);
-                      }
-                    }}
-                    onLoad={(event) => {
-                      record(file.assetId, event.currentTarget);
-                    }}
-                  />
-                ) : (
-                  <File
-                    aria-hidden="true"
-                    className="size-4 text-muted-foreground"
-                  />
+      {tree}
+      <ul className="flex flex-col gap-1 empty:hidden">
+        {files
+          .filter((file) => treeAssetIds?.has(file.assetId) !== true)
+          .map((file) => {
+            const editorId = editorFile?.(file);
+            return (
+              <li
+                key={file.assetId}
+                className={cn(
+                  "-mx-2 flex items-center gap-3 rounded-sm px-2 py-1.5",
+                  editorId !== undefined &&
+                    selectedId === editorId &&
+                    "bg-accent"
                 )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-label font-medium">
-                  {file.relativePath ?? file.filename}
+              >
+                <span className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xs border border-divider bg-code">
+                  {file.mediaType.startsWith("image/") ? (
+                    <img
+                      src={`/api/assets/${file.assetId}?view=inline`}
+                      alt=""
+                      className="size-full object-cover"
+                      ref={(image) => {
+                        if (
+                          image !== null &&
+                          image.complete &&
+                          image.naturalWidth > 0
+                        ) {
+                          record(file.assetId, image);
+                        }
+                      }}
+                      onLoad={(event) => {
+                        record(file.assetId, event.currentTarget);
+                      }}
+                    />
+                  ) : (
+                    <File
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                    />
+                  )}
                 </span>
-                <span className="block text-caption text-subtle-foreground">
-                  {[
-                    sizes[file.assetId],
-                    fileType(file.filename, file.mediaType),
-                    formatBytes(file.size),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label font-medium">
+                    {file.relativePath ?? file.filename}
+                  </span>
+                  <span className="block text-caption text-subtle-foreground">
+                    {[
+                      sizes[file.assetId],
+                      fileType(file.filename, file.mediaType),
+                      formatBytes(file.size),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </span>
-              </span>
-              {onEdit !== undefined && editorId !== undefined && (
-                <Button
-                  type="button"
+                {onEdit !== undefined && editorId !== undefined && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Edit ${file.filename}`}
+                    className="text-muted-foreground"
+                    onClick={() => {
+                      onEdit(editorId);
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                )}
+                <DownloadButton
+                  path={`/api/assets/${file.assetId}`}
+                  filename={file.filename}
+                  label={`Download ${file.filename}`}
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Edit ${file.filename}`}
                   className="text-muted-foreground"
-                  onClick={() => {
-                    onEdit(editorId);
-                  }}
-                >
-                  <Pencil aria-hidden="true" />
-                </Button>
-              )}
-              <DownloadButton
-                path={`/api/assets/${file.assetId}`}
-                filename={file.filename}
-                label={`Download ${file.filename}`}
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
-              />
-            </li>
-          );
-        })}
+                />
+              </li>
+            );
+          })}
       </ul>
     </InspectorSection>
   );
@@ -343,7 +363,13 @@ const SourceLinks = ({ detail }: { detail: ItemDetail }) => {
   );
 };
 
-const UseIt = ({ detail }: { detail: ItemDetail }) => {
+const UseIt = ({
+  detail,
+  onHistory,
+}: {
+  detail: ItemDetail;
+  onHistory?: () => void;
+}) => {
   const usage = detail.usage ?? detail.skill?.usage ?? null;
   const rows = [
     { label: "Usage", value: usage },
@@ -351,7 +377,11 @@ const UseIt = ({ detail }: { detail: ItemDetail }) => {
     { label: "Compatibility", value: detail.compatibility },
     { label: "Version", value: detail.skill?.version ?? null },
   ].filter((row) => row.value !== null && row.value !== "");
-  if (rows.length === 0) {
+  const hasValidity =
+    onHistory !== undefined &&
+    !detail.skill &&
+    detail.validity !== "unspecified";
+  if (rows.length === 0 && !hasValidity) {
     return null;
   }
   return (
@@ -362,6 +392,30 @@ const UseIt = ({ detail }: { detail: ItemDetail }) => {
             {row.value}
           </InspectorRow>
         ))}
+        {hasValidity && (
+          <InspectorRow label="Validity">
+            <span className="flex items-center gap-2 [&_svg]:size-3.5 [&_svg]:shrink-0">
+              <ValidityIcon validity={detail.validity} />
+              {validityLabels[detail.validity]}
+              {(detail.verification?.version ?? "") === ""
+                ? ""
+                : ` against ${detail.verification?.version}`}
+            </span>
+            {detail.verification && (
+              <span className="ml-6 block text-caption text-subtle-foreground">
+                {formatDay(detail.verification.date)}
+              </span>
+            )}
+            <Button
+              variant="link"
+              size="sm"
+              className="mt-1 ml-6 h-auto p-0 text-link"
+              onClick={onHistory}
+            >
+              Verification history
+            </Button>
+          </InspectorRow>
+        )}
       </dl>
     </InspectorSection>
   );
@@ -667,15 +721,23 @@ const DatesFooter = ({
 const DetailsTab = ({
   detail,
   onHistory,
+  fileWorkspace = false,
+  storedFiles,
 }: {
   detail: ItemDetail;
   onHistory: () => void;
+  fileWorkspace?: boolean;
+  storedFiles?: ReactNode;
 }) => (
   <>
-    <Outline detail={detail} />
-    <StoredFiles detail={detail} />
-    <SourceLinks detail={detail} />
-    <UseIt detail={detail} />
+    {!fileWorkspace && (
+      <>
+        <Outline detail={detail} />
+        {storedFiles ?? <StoredFiles detail={detail} />}
+        <SourceLinks detail={detail} />
+        <UseIt detail={detail} />
+      </>
+    )}
     <Memberships detail={detail} />
     {detail.lifecycle === "archived" && (
       <InspectorSection label="Available now" className="text-label">
@@ -716,6 +778,51 @@ const DetailsTab = ({
     )}
     <AgentOrigin detail={detail} />
     <DatesFooter detail={detail} onHistory={onHistory} />
+  </>
+);
+
+export const FileInspectorDetails = ({
+  detail,
+  tree,
+  onHistory,
+}: {
+  detail: ItemDetail;
+  tree: ReactNode;
+  onHistory: () => void;
+}) => (
+  <>
+    <InspectorSection
+      label="Stored files"
+      className="gap-2 px-3 pt-5 pb-3 [&>div:first-child]:px-2"
+    >
+      {tree}
+    </InspectorSection>
+    <SourceLinks detail={detail} />
+    {!detail.skill && <UseIt detail={detail} onHistory={onHistory} />}
+    <Collapsible>
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="h-12 w-full justify-start rounded-none px-5 text-label font-normal"
+          />
+        }
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 [[data-panel-open]>&]:rotate-90"
+        />
+        Item details
+        <span className="ml-auto text-caption text-subtle-foreground">
+          {detail.memberships.length}{" "}
+          {detail.memberships.length === 1 ? "Collection" : "Collections"} ·
+          Origin
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <DetailsTab detail={detail} onHistory={onHistory} fileWorkspace />
+      </CollapsibleContent>
+    </Collapsible>
   </>
 );
 
@@ -955,6 +1062,7 @@ export const ItemInspector = ({
   onClose,
   label = "Inspector",
   details,
+  storedFiles,
 }: {
   detail: ItemDetail;
   refreshing: boolean;
@@ -964,6 +1072,7 @@ export const ItemInspector = ({
   // Edit mode names the panel and swaps in its editable Details tab.
   label?: string;
   details?: ReactNode;
+  storedFiles?: ReactNode;
 }) => (
   <InspectorFrame label={label}>
     <Tabs
@@ -1007,6 +1116,7 @@ export const ItemInspector = ({
           {details ?? (
             <DetailsTab
               detail={detail}
+              storedFiles={storedFiles}
               onHistory={() => {
                 onTabChange("history");
               }}

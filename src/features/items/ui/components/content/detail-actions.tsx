@@ -14,13 +14,18 @@ export const CopyContent = ({
   value,
   label,
   onFailure,
+  text = "Copy",
+  size,
 }: {
   value: string;
   label: string;
   onFailure?: () => void;
+  text?: string;
+  size?: "sm";
 }) => (
   <Button
     variant="outline"
+    size={size}
     aria-label={label}
     onClick={() => {
       copyOriginal(value).catch(() => {
@@ -34,7 +39,7 @@ export const CopyContent = ({
     }}
   >
     <CopyIcon aria-hidden="true" />
-    Copy
+    {text}
   </Button>
 );
 
@@ -104,7 +109,7 @@ export const DownloadContent = ({
   filename: string;
   label?: string;
   text?: string;
-  size?: "default" | "lg";
+  size?: "default" | "sm" | "lg";
 }) => (
   <DownloadButton
     path={`/api/assets/${assetId}`}
@@ -118,14 +123,18 @@ export const DownloadContent = ({
 export const DownloadPackage = ({
   itemId,
   title,
+  primary = false,
 }: {
   itemId: string;
   title: string;
+  primary?: boolean;
 }) => (
   <DownloadButton
     path={`/api/items/${itemId}/package`}
     filename={`${title}.zip`}
     label="Download package"
     text="Download package"
+    variant={primary ? "default" : "outline"}
+    className={primary ? "max-sm:[&>span]:sr-only" : undefined}
   />
 );

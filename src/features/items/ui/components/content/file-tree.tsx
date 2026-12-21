@@ -1,154 +1,166 @@
-import { ChevronRight, FileIcon } from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
-
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+  Tree,
+  TreeItem,
+  TreeItemIndicator,
+  TreeItemLabel,
+  visibleTreeRows,
+} from "@ui-sdk/react/tree";
+import {
+  ChevronRight,
+  FileCode,
+  FileIcon,
+  FileText,
+  FolderOpen,
+  Image,
+} from "lucide-react";
+import { useState } from "react";
+
 import type { ContentNode } from "@/features/items/content/schema";
 import { assetPath } from "@/features/items/content/serialization";
 
-import { FilePreview } from "./file-preview";
+export type StoredFile = Extract<ContentNode, { type: "file" | "image" }>;
 
-type AssetNode = Extract<ContentNode, { type: "file" | "image" }>;
-interface Folder {
-  name: string;
-  path: string;
-  children: Entries;
+export const fileKey = ({ attrs }: StoredFile) =>
+  `file:${attrs.assetId}/${assetPath(attrs)}`;
+
+interface Entry {
+  value: string;
+  label: string;
+  children?: Entry[];
 }
-type Entries = Map<string, Folder | AssetNode>;
 
-const fileKey = ({ attrs: { assetId, relativePath, filename } }: AssetNode) =>
-  `${assetId}/${relativePath ?? filename}`;
-
-const groupFiles = (files: AssetNode[]) => {
-  const root: Entries = new Map();
+const groupFiles = (files: StoredFile[]) => {
+  const entries: Entry[] = [];
+  const folders = new Map<string, Entry[]>();
   for (const file of files) {
-    const segments = file.attrs.relativePath?.split("/").slice(0, -1) ?? [];
-    let entries = root;
-    for (const [index, name] of segments.entries()) {
-      const existing = entries.get(name);
-      if (existing && "children" in existing) {
-        entries = existing.children;
-      } else {
-        const folder: Folder = {
-          name,
-          path: segments.slice(0, index + 1).join("/"),
-          children: new Map(),
-        };
-        entries.set(name, folder);
-        entries = folder.children;
+    const parts = assetPath(file.attrs).split("/").slice(0, -1);
+    let siblings = entries;
+    for (const [index, label] of parts.entries()) {
+      const value = `folder:${parts.slice(0, index + 1).join("/")}`;
+      let children = folders.get(value);
+      if (children === undefined) {
+        children = [];
+        folders.set(value, children);
+        siblings.push({ value, label, children });
       }
+      siblings = children;
     }
-    entries.set(fileKey(file), file);
+    const value = fileKey(file);
+    if (!siblings.some((entry) => entry.value === value)) {
+      siblings.push({ value, label: file.attrs.filename });
+    }
   }
-  return root;
+  return { entries, folders };
 };
 
-const row =
-  "h-auto min-h-7 w-full justify-start text-start wrap-anywhere whitespace-normal";
+export const StoredFileIcon = ({ file }: { file: StoredFile }) => {
+  if (file.type === "image") {
+    return <Image aria-hidden="true" className="size-3.5 shrink-0" />;
+  }
+  if (/\.(?:md|txt)$/iu.test(file.attrs.filename)) {
+    return <FileText aria-hidden="true" className="size-3.5 shrink-0" />;
+  }
+  return file.attrs.filename.includes(".") ? (
+    <FileCode aria-hidden="true" className="size-3.5 shrink-0" />
+  ) : (
+    <FileIcon aria-hidden="true" className="size-3.5 shrink-0" />
+  );
+};
 
-const FileEntries = ({
-  entries,
+const overview = "item-overview";
+
+const FileRow = ({
+  item: { value, label, children },
+  file,
   entryPath,
-  selected,
-  onSelect,
 }: {
-  entries: Entries;
+  item: Entry;
+  file?: StoredFile;
   entryPath?: string;
-  selected: string | null;
-  onSelect: (key: string) => void;
-}) => (
-  <ul className="space-y-1">
-    {[...entries].map(([key, entry]) => (
-      <li key={key}>
-        {"children" in entry ? (
-          <Collapsible defaultOpen={entryPath?.startsWith(`${entry.path}/`)}>
-            <CollapsibleTrigger
-              render={
-                <Button variant="ghost" size="sm" className={`group ${row}`} />
-              }
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className="shrink-0 group-aria-expanded:rotate-90"
-              />
-              {entry.name}
-            </CollapsibleTrigger>
-            <CollapsibleContent className="pl-3">
-              <FileEntries
-                entries={entry.children}
-                entryPath={entryPath}
-                selected={selected}
-                onSelect={onSelect}
-              />
-            </CollapsibleContent>
-          </Collapsible>
-        ) : (
-          <Button
-            variant={selected === key ? "secondary" : "ghost"}
-            size="sm"
-            className={row}
-            aria-label={assetPath(entry.attrs)}
-            aria-current={selected === key || undefined}
-            onClick={() => {
-              onSelect(key);
-            }}
-          >
-            <FileIcon aria-hidden="true" className="shrink-0" />
-            {entry.attrs.filename}
-            {entryPath === assetPath(entry.attrs) && (
-              <span className="ml-auto text-label text-muted-foreground">
-                Entry
-              </span>
-            )}
-          </Button>
+}) => {
+  const path = file && assetPath(file.attrs);
+  const entry = path !== undefined && path === entryPath;
+  return (
+    <TreeItem
+      value={value}
+      branch={children !== undefined}
+      label={label}
+      aria-label={
+        value === overview
+          ? `Item overview: ${label}`
+          : `${path ?? label}${entry ? " · Entry file" : ""}`
+      }
+      className="outline-none"
+    >
+      <TreeItemLabel className="flex min-h-7 cursor-default items-center gap-2 rounded-sm pr-2 pl-[calc(8px+(var(--tree-level)-1)*16px)] text-label wrap-anywhere text-muted-foreground hover:bg-highlight data-selected:bg-selection data-selected:text-foreground [[role=treeitem]:focus-visible>&]:focus-ring">
+        {children && (
+          <>
+            <TreeItemIndicator className="shrink-0 data-expanded:rotate-90">
+              <ChevronRight aria-hidden="true" className="size-3.5" />
+            </TreeItemIndicator>
+            <FolderOpen aria-hidden="true" className="size-3.5 shrink-0" />
+          </>
         )}
-      </li>
-    ))}
-  </ul>
-);
+        {file && (
+          <span className="ml-[22px] flex shrink-0">
+            <StoredFileIcon file={file} />
+          </span>
+        )}
+        {label}
+        {entry && (
+          <span className="text-caption text-subtle-foreground">
+            {" Entry file"}
+          </span>
+        )}
+      </TreeItemLabel>
+    </TreeItem>
+  );
+};
 
 export const FileTree = ({
   files,
+  title,
+  selected,
   entryPath,
-  actions,
+  onSelect,
 }: {
-  files: AssetNode[];
+  files: StoredFile[];
+  title: string;
+  selected: string | null;
   entryPath?: string;
-  actions: ReactNode;
+  onSelect: (key: string | null) => void;
 }) => {
-  const [selected, setSelected] = useState<string | null>(null);
-  const file = files.find((entry) => fileKey(entry) === selected);
+  const byKey = new Map(files.map((file) => [fileKey(file), file]));
+  const { entries, folders } = groupFiles(files);
+  const [first] = entries;
+  const [expanded, setExpanded] = useState(() => [overview, ...folders.keys()]);
+  const root =
+    entries.length === 1 && first?.children
+      ? { ...first, value: overview }
+      : { value: overview, label: title, children: entries };
   return (
-    <section aria-label="Files" className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-title font-semibold">Files</h2>
-        {actions}
-      </div>
-      <Card>
-        <CardContent className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <div className="max-h-80 overflow-auto">
-            <FileEntries
-              entries={groupFiles(files)}
-              entryPath={entryPath}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          </div>
-          {file ? (
-            <FilePreview key={fileKey(file)} file={file} />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Select a file to preview it.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </section>
+    <Tree
+      aria-label="Stored files"
+      items={[root]}
+      value={selected ?? overview}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      onValueChange={(value) => {
+        if (value === overview) {
+          onSelect(null);
+        } else if (value !== null && byKey.has(value)) {
+          onSelect(value);
+        }
+      }}
+    >
+      {visibleTreeRows([root], expanded).map(({ item }) => (
+        <FileRow
+          key={item.value}
+          item={item}
+          file={byKey.get(item.value)}
+          entryPath={entryPath}
+        />
+      ))}
+    </Tree>
   );
 };

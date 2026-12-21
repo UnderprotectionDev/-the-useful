@@ -59,6 +59,7 @@ export const HighlightedCode = ({
   lineNumbers = false,
   wrap = false,
   maxLines,
+  startLine = 1,
 }: {
   text: string;
   language: string;
@@ -70,6 +71,7 @@ export const HighlightedCode = ({
   wrap?: boolean;
   // Highlights the whole text, then shows only the first lines.
   maxLines?: number;
+  startLine?: number;
 }) => {
   const lines = useHighlightedCode(text, language);
   return (
@@ -77,12 +79,18 @@ export const HighlightedCode = ({
       aria-label={label}
       className={className}
       lineNumbers={lineNumbers}
+      startLine={startLine}
       wrap={wrap}
       {...(preview && { tabIndex: -1 })}
     >
-      {lines.slice(0, maxLines).map((line, index) => (
-        <CodeBlockLine key={index}>{line}</CodeBlockLine>
-      ))}
+      {lines
+        .slice(
+          startLine - 1,
+          maxLines === undefined ? undefined : startLine - 1 + maxLines
+        )
+        .map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
     </CodeBlockContent>
   );
 };
@@ -273,7 +281,7 @@ const StoredFileRow = ({ node }: { node: { attrs: AssetAttributes } }) => (
   </div>
 );
 
-export const FileContent = ({
+const FileContent = ({
   node,
 }: {
   node: Extract<ContentNode, { type: "image" | "file" }>;
