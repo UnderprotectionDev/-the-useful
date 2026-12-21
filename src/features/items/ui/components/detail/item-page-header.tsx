@@ -172,10 +172,12 @@ export const ItemHeaderPath = ({
   detail,
   origin,
   stepper = true,
+  title,
 }: {
   detail: Pick<ItemDetail, "id" | "memberships" | "lifecycle">;
   origin?: ItemOrigin;
   stepper?: boolean;
+  title?: string;
 }) => {
   const collection = itemCollection(detail, origin);
   const archived = detail.lifecycle === "archived";
@@ -212,6 +214,11 @@ export const ItemHeaderPath = ({
         aria-label="breadcrumb"
         className="hidden min-w-0 items-center gap-2 md:flex"
       >
+        {title !== undefined && (
+          <span className="max-w-[45%] min-w-0 shrink-0 truncate text-label font-medium">
+            {title}
+          </span>
+        )}
         {collection?.path === undefined ? (
           <span className="font-mono text-label text-subtle-foreground">
             {fallback}

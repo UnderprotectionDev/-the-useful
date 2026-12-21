@@ -29,6 +29,7 @@
         "@orpc/tanstack-query": "2.0.0-beta.53",
         "@shadcn/react": "0.3.1",
         "@t3-oss/env-core": "0.13.11",
+        "@tanstack/markdown": "1.2.1",
         "@tanstack/react-form": "1.33.5",
         "@tanstack/react-hotkeys": "0.27.4",
         "@tanstack/react-pacer": "0.24.1",
@@ -904,6 +905,8 @@
     "@tanstack/hotkeys": ["@tanstack/hotkeys@0.35.0", "", {}, "sha512-yq2xzNTwC+liu4G8wewOO61VrBDeRsJzg8dMO+ql5y4ENFSmekctzsRkWDuUwwBSESUJ1CeWjyWc9+z3wXiyYg=="],
 
     "@tanstack/intent": ["@tanstack/intent@0.5.6", "", { "bin": { "intent": "dist/cli.mjs" } }, "sha512-9Ta/GMGPcqBIqlbrqeYyqBVKEP7XyAXy6nn90bPiE2oHB6KPgjEweUbHNXLQ6Pim01VtMMNf0dmUFMGKKHXmlw=="],
+
+    "@tanstack/markdown": ["@tanstack/markdown@1.2.1", "", { "peerDependencies": { "octane": ">=0.1.12", "react": ">=18" }, "optionalPeers": ["octane", "react"] }, "sha512-D/W8VHZe39mTGh74E5ZdmUPz9f/Gqso7ogKab3TRt3Mcto/IUGP94FTeI53hcNz1djwmo/s4hwU1og0rCPinOQ=="],
 
     "@tanstack/match-sorter-utils": ["@tanstack/match-sorter-utils@9.2.6", "", { "dependencies": { "remove-accents": "0.5.0" } }, "sha512-DIpUSOhPfQ7u/qfUi/Wgm0wBO56MyBYXGvnlI0NcauDRPqdBUlAZZjW2Dxm92m+k1UWVhKw8YJ4f47+75Aujyw=="],
 

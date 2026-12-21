@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ItemDetail } from "@/features/items/schemas";
+import { cn } from "@/lib/utils";
 
 import type { ImageSize } from "./image-inspector";
 import { ImageRegionMarkers } from "./image-regions";
@@ -36,10 +37,18 @@ export const StoredImage = ({
   assetId,
   filename,
   alt,
+  presentation,
+  caption,
+  captionDetails,
+  onSize,
 }: {
   assetId: string;
   filename: string;
   alt?: string | null;
+  presentation?: "cover" | "file";
+  caption?: React.ReactNode;
+  captionDetails?: string;
+  onSize?: (size: ImageSize) => void;
 }) => {
   const item = useContext(RegionCommentItemContext);
   const openViewer = useContext(ImageViewerContext);
@@ -49,11 +58,19 @@ export const StoredImage = ({
   const [size, setSize] = useState<ImageSize | null>(null);
   const [failed, setFailed] = useState(false);
   const [inspecting, setInspecting] = useState(false);
-  const recordImageSize = useCallback((image: HTMLImageElement | null) => {
-    if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
-      setSize({ width: image.naturalWidth, height: image.naturalHeight });
-    }
-  }, []);
+  const recordImageSize = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
+        const dimensions = {
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+        };
+        setSize(dimensions);
+        onSize?.(dimensions);
+      }
+    },
+    [onSize]
+  );
   if (failed) {
     return (
       <p
@@ -65,15 +82,32 @@ export const StoredImage = ({
     );
   }
   return (
-    <figure className="flex w-full flex-col gap-3">
-      <div className="relative w-full overflow-hidden rounded-md border border-divider bg-code">
+    <figure
+      className={cn(
+        "flex w-full flex-col gap-3",
+        presentation === "file" && "min-h-0 flex-1"
+      )}
+    >
+      <div
+        className={cn(
+          "relative w-full overflow-hidden bg-code",
+          presentation === "file"
+            ? "flex min-h-60 flex-1 items-center justify-center"
+            : "rounded-md border border-divider",
+          presentation === "cover" &&
+            "flex h-[248px] items-center justify-center"
+        )}
+      >
         <div className="relative mx-auto w-fit max-w-full">
           <img
             ref={recordImageSize}
             src={`/api/assets/${assetId}?view=inline`}
             alt={alt ?? filename}
             draggable={false}
-            className="block max-h-[75vh] max-w-full object-contain"
+            className={cn(
+              "block max-h-[75vh] max-w-full object-contain",
+              presentation === "cover" && "max-h-[246px]"
+            )}
             onLoad={(event) => {
               recordImageSize(event.currentTarget);
             }}
@@ -106,16 +140,21 @@ export const StoredImage = ({
           Inspect
         </Button>
       </div>
-      <figcaption className="flex items-start justify-between gap-6 px-1">
-        <span className="min-w-0 flex-1 text-label/[19px] text-subtle-foreground">
-          {alt}
-        </span>
-        <span className="max-w-60 shrink truncate text-caption/[19px] text-subtle-foreground">
-          {[filename, size && `${size.width} × ${size.height}`]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-      </figcaption>
+      {presentation !== "file" && (
+        <figcaption className="flex items-start justify-between gap-6 px-1">
+          <span className="min-w-0 flex-1 text-label/[19px] text-subtle-foreground">
+            {caption ?? alt}
+          </span>
+          <span className="max-w-60 shrink truncate text-caption/[19px] text-subtle-foreground">
+            {(captionDetails === undefined
+              ? [filename, size && `${size.width} × ${size.height}`]
+              : [size && `${size.width} × ${size.height}`, captionDetails]
+            )
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </figcaption>
+      )}
       {inspecting && (
         <InspectImage
           assetId={assetId}

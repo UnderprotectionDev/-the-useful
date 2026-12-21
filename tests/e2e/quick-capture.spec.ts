@@ -1320,41 +1320,47 @@ for (const method of ["folder", "ZIP"] as const) {
       .click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(
-      page
-        .getByRole("list", { name: "Item status" })
-        .getByText("Reusable Part", { exact: true })
-    ).toBeVisible();
-    // The Skill's usage and version are listed under "Use it"; the tree
-    // marks its entry file.
-    const useIt = inspector(page).getByRole("region", { name: "Use it" });
-    await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
-    await expect(useIt.getByText("2.04", { exact: true })).toBeVisible();
+      page.getByRole("region", { name: "When to use" })
+    ).toContainText(usage);
+    await expect(page.getByRole("list", { name: "Item status" })).toContainText(
+      "v2.04"
+    );
     await expect(
       inspector(page)
         .getByRole("region", { name: "Source", exact: true })
         .getByText("Research handbook", { exact: true })
     ).toBeVisible();
 
-    const image = page
-      .getByRole("region", { name: "Stored preview" })
-      .getByRole("img", { name: "example.gif" });
-    await expect(image).toHaveJSProperty("naturalWidth", 1);
-
-    const tree = page.getByRole("region", { name: "Files", exact: true });
-    const entryRow = tree.getByRole("button", { name: entry, exact: true });
-    await expect(entryRow).toContainText("Entry");
-    await entryRow.press("Enter");
-    const preview = tree.getByRole("region", { name: "Selected file" });
+    const tree = page.getByRole("tree", { name: "Stored files" });
+    const entryRow = tree.getByRole("treeitem", {
+      name: `${entry} · Entry file`,
+      exact: true,
+    });
+    await expect(entryRow).toContainText("Entry file");
+    const preview = page.getByRole("region", { name: "Selected file" });
+    await expect(
+      preview.getByRole("heading", { name: "Start with the source" })
+    ).toBeVisible();
+    await preview
+      .getByRole("button", { name: "File text", exact: true })
+      .click();
     await expect(preview).toContainText("# Start with the source");
     await tree
-      .getByRole("button", { name: "references", exact: true })
+      .getByRole("treeitem", { name: guide, exact: true })
       .press("Enter");
-    await tree.getByRole("button", { name: guide, exact: true }).press("Enter");
     await expect(preview).toContainText("Record the quotation verbatim.");
-    await expect(useIt.getByText(usage, { exact: true })).toBeVisible();
+    await tree
+      .getByRole("treeitem", {
+        name: "research/assets/example.gif",
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      preview.getByRole("img", { name: "example.gif" })
+    ).toHaveJSProperty("naturalWidth", 1);
 
     const pending = page.waitForEvent("download");
-    await tree.getByRole("button", { name: "Download package" }).press("Enter");
+    await page.getByRole("button", { name: "Download package" }).press("Enter");
     const download = await pending;
     const zip = new ZipReader(
       new Uint8ArrayReader(await readFile(await download.path()))
@@ -1569,36 +1575,38 @@ test("owner uses the file tree to copy selected source and download its original
   });
   await page.goto(`/items/${item.id}`);
 
-  const filesView = page.getByRole("region", { name: "Files", exact: true });
   await expect(
     page
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
-  const project = filesView.getByRole("button", {
-    name: "Project",
+  const filesView = page.getByRole("tree", { name: "Stored files" });
+  const project = filesView.getByRole("treeitem", {
+    name: "Item overview: Project",
     exact: true,
   });
+  await expect(project).toHaveAttribute("aria-expanded", "true");
+  await project.press("ArrowLeft");
   await expect(project).toHaveAttribute("aria-expanded", "false");
-  await project.press("Enter");
-  const src = filesView.getByRole("button", { name: "src", exact: true });
-  await page.keyboard.press("Tab");
+  await project.press("ArrowRight");
+  await project.press("ArrowDown");
+  const src = filesView.getByRole("treeitem", { name: "src", exact: true });
   await expect(src).toBeFocused();
-  await page.keyboard.press("Space");
-  const sourceFile = filesView.getByRole("button", {
+  await src.press("ArrowDown");
+  const sourceFile = filesView.getByRole("treeitem", {
     name: `Project/src/${filename}`,
     exact: true,
   });
-  await page.keyboard.press("Tab");
   await expect(sourceFile).toBeFocused();
-  await page.keyboard.press("Enter");
+  await sourceFile.press("Enter");
 
-  const selected = filesView.getByRole("region", { name: "Selected file" });
-  await expect(selected.getByRole("heading", { name: filename })).toBeVisible();
-  await expect(selected.getByText(`Project/src/${filename}`)).toBeVisible();
-  await expect(selected.getByText("TypeScript", { exact: true })).toBeVisible();
+  const selected = page.getByRole("region", { name: "Selected file" });
+  await expect(
+    selected.getByRole("heading", { name: `src/${filename}` })
+  ).toHaveAttribute("title", `Project/src/${filename}`);
+  await expect(selected.getByText(/TypeScript/u)).toBeVisible();
   await expect(selected.getByText("const label = 'örnek';")).toBeVisible();
-  const copy = selected.getByRole("button", { name: `Copy ${filename}` });
+  const copy = selected.getByRole("button", { name: `Copy file: ${filename}` });
   await copy.press("Enter");
   await expect
     .poll(
@@ -1616,16 +1624,13 @@ test("owner uses the file tree to copy selected source and download its original
   expect(await readFile(await download.path())).toEqual(bytes);
 
   await filesView
-    .getByRole("button", { name: "examples", exact: true })
-    .press("Space");
-  await filesView
-    .getByRole("button", {
+    .getByRole("treeitem", {
       name: `Project/examples/${filename}`,
       exact: true,
     })
     .press("Enter");
   await expect(
-    selected.getByText(`Project/examples/${filename}`)
+    selected.getByRole("heading", { name: `examples/${filename}` })
   ).toBeVisible();
   await expect(
     selected.getByText("Preview shortened. Copy or download the full file.")
@@ -1745,7 +1750,6 @@ test("owner downloads only the selected Item's original files in one ZIP", async
     entry.url().endsWith(endpoint)
   );
   const downloadPending = page.waitForEvent("download");
-  // With several stored files, Download original downloads the package.
   await page
     .getByRole("button", { name: "Download original", exact: true })
     .press("Enter");
@@ -1837,6 +1841,97 @@ test("an Archived Item with one unpathed file offers its original and package do
   }
 });
 
+test("an Archived Item can be unarchived with a stored file open", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Archive source ${crypto.randomUUID()}`;
+  const item = await owner.items.capture({
+    title,
+    collectionIds: [],
+    content: {
+      kind: "file",
+      relativePath: "src/original.txt",
+      file: new File(["archived source"], "original.txt", {
+        type: "text/plain",
+      }),
+    },
+  });
+  await owner.items.archive({ id: item.id });
+  await page.goto(`/items/${item.id}`);
+
+  const notice = page.getByRole("region", {
+    name: "Archived Item",
+    exact: true,
+  });
+  await expect(
+    notice.getByRole("button", { name: "Unarchive", exact: true })
+  ).toBeEnabled();
+  await page
+    .getByRole("treeitem", { name: "src/original.txt", exact: true })
+    .press("Enter");
+  const selected = page.getByRole("region", { name: "Selected file" });
+  await expect(selected).toContainText("archived source");
+  await expect(notice).toBeInViewport();
+  await notice
+    .getByRole("button", { name: "Unarchive", exact: true })
+    .press("Enter");
+  await expect(notice).toHaveCount(0);
+  await expect(selected).toContainText("archived source");
+});
+
+test("mixed Content keeps its Collection navigation when a file is open", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Mixed sources ${crypto.randomUUID()}`;
+  const collection = await owner.collections.create({
+    name: title,
+    parentId: null,
+  });
+  await owner.items.capture({
+    title: "Companion Item",
+    collectionIds: [collection.id],
+    content: { kind: "text", text: "Another Item in the Collection" },
+  });
+  const item = await owner.items.capture({
+    title,
+    collectionIds: [collection.id],
+    content: [
+      { kind: "text", text: "Notes about the sources" },
+      ...["one", "two"].map((name) => ({
+        kind: "file" as const,
+        relativePath: `src/${name}.txt`,
+        file: new File([name], `${name}.txt`, { type: "text/plain" }),
+      })),
+    ],
+  });
+  await page.goto(`/items/${item.id}?from=${collection.id}`);
+  const navigation = page.getByRole("navigation", {
+    name: "Items in this Collection",
+    exact: true,
+  });
+  await expect(
+    navigation.getByRole("link", { name: "Next Item", exact: true })
+  ).toBeVisible();
+  await page
+    .getByRole("treeitem", { name: "src/one.txt", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Selected file" })
+  ).toContainText("one");
+  await expect(
+    page.getByRole("region", { name: "Content", exact: true })
+  ).toContainText("Notes about the sources");
+  await expect(
+    navigation.getByRole("link", { name: "Next Item", exact: true })
+  ).toBeVisible();
+});
+
 test("a storage read failure leaves no package to download and the owner can retry", async ({
   page,
   context,
@@ -1924,8 +2019,6 @@ test("a package preserves legacy files with colliding or invalid names and rejec
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
-  // Unpathed files leave the Item without a file tree; Download original
-  // downloads the package.
   const action = page.getByRole("button", {
     name: "Download original",
     exact: true,
@@ -2024,11 +2117,12 @@ test("owner can download a stored binary file from the tree", async ({
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
-  const tree = page.getByRole("region", { name: "Files", exact: true });
-  await tree.getByRole("button", { name: "media", exact: true }).press("Enter");
-  await tree.getByRole("button", { name: "media/sample.bin" }).press("Enter");
-  const selected = tree.getByRole("region", { name: "Selected file" });
-  await expect(selected.getByText("application/octet-stream")).toBeVisible();
+  const tree = page.getByRole("tree", { name: "Stored files" });
+  await tree.getByRole("treeitem", { name: "media/sample.bin" }).press("Enter");
+  const selected = page.getByRole("region", { name: "Selected file" });
+  await expect(
+    selected.getByText("application/octet-stream", { exact: true })
+  ).toBeVisible();
   await expect(selected.getByRole("button", { name: /Copy/u })).toHaveCount(0);
   const pending = page.waitForEvent("download");
   await selected
@@ -2061,9 +2155,7 @@ test("an external-only Item offers its link without stored file actions", async 
   await expect(
     content.getByText("External link · Not stored in Library")
   ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Files", exact: true })
-  ).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Stored files" })).toHaveCount(0);
   await expect(
     content.getByRole("button", { name: /Copy|Download/u })
   ).toHaveCount(0);
@@ -2811,18 +2903,14 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   // The Inspector lists each stored file by its original relative path.
   const stored = inspector(page).getByRole("region", { name: "Stored files" });
   await expect(
-    stored.getByText("images/pixel.png", { exact: true })
+    stored.getByRole("treeitem", { name: "images/pixel.png", exact: true })
   ).toBeVisible();
   await expect(
-    stored.getByText("src/original.bin", { exact: true })
+    stored.getByRole("treeitem", { name: "src/original.bin", exact: true })
   ).toBeVisible();
   await expect(
     content.getByRole("link", { name: linkSource, exact: true })
   ).toHaveAttribute("href", linkSource);
-  // Pathed files are listed once, under Stored files, with their download.
-  await expect(
-    stored.getByRole("button", { name: "Download original.bin" })
-  ).toBeVisible();
   await content
     .getByRole("button", { name: "Copy code 2", exact: true })
     .press("Enter");
@@ -2834,7 +2922,10 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     .toBe("const x = 1;\n");
   // Text is copied with the rest of the Item through Copy for agent.
   await page
-    .getByRole("button", { name: "Copy for agent", exact: true })
+    .getByRole("button", { name: "More Item actions", exact: true })
+    .press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Copy for agent", exact: true })
     .press("Enter");
   await expect
     .poll(
@@ -2864,9 +2955,22 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   expect(
     await page.evaluate(async () => await navigator.clipboard.readText())
   ).toContain("Original mixed text");
-  const downloadPromise = page.waitForEvent("download");
   await stored
-    .getByRole("button", { name: "Download original.bin" })
+    .getByRole("treeitem", { name: "src/original.bin", exact: true })
+    .press("Enter");
+  await expect(content.locator("strong")).toHaveText(
+    "Formatted mixed paragraph"
+  );
+  await expect(
+    page.getByRole("region", { name: "Related Items", exact: true })
+  ).toBeVisible();
+  await expect(
+    inspector(page).getByRole("region", { name: "In this Item", exact: true })
+  ).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page
+    .getByRole("region", { name: "Selected file" })
+    .getByRole("button", { name: "Download file: original.bin" })
     .press("Enter");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("original.bin");
@@ -2938,8 +3042,9 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     await route.fulfill({ status: 503 });
   });
   await openInspectorTab(page, "Details");
-  await stored
-    .getByRole("button", { name: "Download original.bin" })
+  await page
+    .getByRole("region", { name: "Selected file" })
+    .getByRole("button", { name: "Download file: original.bin" })
     .press("Enter");
   await expect(
     page.getByText("Download failed. Try again.", { exact: true })
@@ -3083,19 +3188,20 @@ test("migrated Item opens at its original URL and retains its stored content", a
     content.getByRole("link", { name: "https://example.test/legacy#original" })
   ).toBeVisible();
   await expect(content.getByRole("img", { name: "legacy.png" })).toBeVisible();
-  await expect(
-    inspector(page)
-      .getByRole("region", { name: "Stored files" })
-      .getByText("files/legacy.bin", { exact: true })
-  ).toBeVisible();
+  const legacyFile = inspector(page).getByRole("treeitem", {
+    name: "files/legacy.bin",
+    exact: true,
+  });
+  await expect(legacyFile).toBeVisible();
   await expect(
     content.getByRole("button", { name: "Copy code 2" })
   ).toBeVisible();
+  await legacyFile.press("Enter");
   const downloadPromise = page.waitForEvent("download");
-  await inspector(page)
-    .getByRole("region", { name: "Stored files" })
-    .getByRole("button", { name: "Download legacy.bin" })
-    .click();
+  await page
+    .getByRole("region", { name: "Selected file" })
+    .getByRole("button", { name: "Download file: legacy.bin" })
+    .press("Enter");
   const download = await downloadPromise;
   const downloadedPath = await download.path();
   expect([...(await readFile(downloadedPath))]).toEqual([0, 255, 65, 13, 10]);
