@@ -474,7 +474,13 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   // Results open in the Item modal; "Open as page" replaces it with the page.
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${archived.id}`);
+  await expect(
+    page.getByRole("heading", { name: archived.title, level: 1, exact: true })
+  ).toBeFocused();
   await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "Search", level: 1, exact: true })
+  ).toBeFocused();
   await openHistory();
   await expect(archivedFilter).toBeChecked();
   await expect(deprecatedFilter).toBeChecked();
@@ -489,6 +495,9 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   );
 
   await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog", { name: "Include in search", includeHidden: true })
+  ).toHaveCount(0);
   const validity = page.getByRole("button", { name: "Validity", exact: true });
   await validity.press("Enter");
   await page

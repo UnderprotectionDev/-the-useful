@@ -993,19 +993,36 @@ test("Palette applies Collection scope, Item type and History to shared search",
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
 
+  const history = page.getByRole("dialog", {
+    name: "Include in search",
+    includeHidden: true,
+  });
   await dialog.getByRole("button", { name: /^History:/u }).click();
-  await page.getByRole("checkbox", { name: "Archived Items" }).click();
+  await history.getByRole("checkbox", { name: "Archived Items" }).click();
   await expect(historyResult).toBeVisible();
   await page.keyboard.press("Escape");
 
   await dialog.getByRole("button", { name: "Filters", exact: true }).click();
-  await page.getByRole("button", { name: "Item type", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Reference", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "Filters", exact: true });
+  await filters.getByRole("button", { name: "Item type", exact: true }).click();
+  const itemType = page.getByRole("dialog", { name: "Item type", exact: true });
+  await expect(history).toHaveCount(0);
+  await itemType
+    .getByRole("checkbox", { name: "Reference", exact: true })
+    .click();
   await expect(inside).toHaveCount(0);
   await expect(historyResult).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(itemType).toBeHidden();
+  await expect(filters).toBeVisible();
+  await expect(
+    filters.getByRole("button", { name: "Item type · 1" })
+  ).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  await expect(filters).toBeHidden();
+  await expect(
+    dialog.getByRole("button", { name: "Filters · 1" })
+  ).toBeFocused();
   await expect(
     dialog.getByRole("button", { name: "Open Item", exact: true })
   ).toBeEnabled();

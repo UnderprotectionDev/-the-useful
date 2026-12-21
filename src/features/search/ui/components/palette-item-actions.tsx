@@ -229,6 +229,7 @@ const ContentPreview = ({
   const texts = steps
     ? []
     : blocks.filter(({ label }) => label.startsWith("text"));
+  const stepOccurrences = new Map<string, number>();
   return (
     <>
       {image && (
@@ -243,9 +244,12 @@ const ContentPreview = ({
         <div className="space-y-0.5">
           <p className="text-subtle-foreground">Steps</p>
           <ol className="list-decimal space-y-0.5 pl-5">
-            {steps.content?.map((step, index) => (
-              <li key={index}>{originalText(step)}</li>
-            ))}
+            {steps.content?.map((step) => {
+              const text = originalText(step);
+              const occurrence = (stepOccurrences.get(text) ?? 0) + 1;
+              stepOccurrences.set(text, occurrence);
+              return <li key={`${occurrence}:${text}`}>{text}</li>;
+            })}
           </ol>
         </div>
       )}

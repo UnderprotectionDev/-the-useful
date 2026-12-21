@@ -1,7 +1,7 @@
 import { ChevronDown, History, Layers, Search, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -84,15 +84,12 @@ const MainTrigger = ({
   children,
   active = false,
   compact = false,
-  ref,
 }: {
   children: ReactNode;
   active?: boolean;
   compact?: boolean;
-  ref?: Ref<HTMLButtonElement>;
 }) => (
   <PopoverTrigger
-    ref={ref}
     render={
       <Button
         variant="outline"
@@ -232,7 +229,6 @@ export const SearchHistory = ({
   input: WebSearchInput;
   update: Update;
 }) => {
-  const trigger = useRef<HTMLButtonElement>(null);
   const history = [
     input.includeArchived && "Archived",
     input.includeDeprecated && "Deprecated",
@@ -241,7 +237,7 @@ export const SearchHistory = ({
     .join(" + ");
   return (
     <Popover>
-      <MainTrigger ref={trigger} active={Boolean(history)} compact={compact}>
+      <MainTrigger active={Boolean(history)} compact={compact}>
         <History
           aria-hidden="true"
           className="size-3.5 text-muted-foreground"
@@ -253,9 +249,6 @@ export const SearchHistory = ({
       <PopoverContent
         align="start"
         sideOffset={6}
-        finalFocus={(interaction) =>
-          interaction === "keyboard" ? trigger.current : false
-        }
         className={cn(searchPopupClass, "w-(--anchor-width) min-w-60")}
       >
         <PopupHeading>Include in search</PopupHeading>
