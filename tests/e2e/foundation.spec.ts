@@ -73,7 +73,7 @@ test("hydration reuses SSR query data, navigation and refresh use typed RPC", as
     });
   }
   const refresh = page.getByRole("button", { name: "Refresh status" });
-  await expect(refresh).toBeEnabled();
+  await refresh.click({ trial: true });
   expect(rpcRequests).toHaveLength(0);
   const devtools = page.getByRole("button", { name: "Open TanStack Devtools" });
   await (process.env.E2E_MODE === "development"

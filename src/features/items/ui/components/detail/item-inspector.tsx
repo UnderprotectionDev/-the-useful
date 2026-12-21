@@ -53,10 +53,10 @@ import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import {
-  agentFileLabel,
+  agentFileLabels,
   formatBytes,
   readingFiles,
-} from "@/features/items/ui/components/content/detail-content";
+} from "@/features/items/ui/components/content/detail-files";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
@@ -70,13 +70,8 @@ import {
 } from "./item-assessment";
 import { InspectorFrame, InspectorSection } from "./item-page-layout";
 import { ItemPath, SpaceSwatch } from "./item-path";
-import {
-  ActiveIcon,
-  formatAgo,
-  formatDay,
-  originName,
-  ValidityIcon,
-} from "./item-record";
+import { ActiveIcon, ValidityIcon } from "./item-record";
+import { formatAgo, formatDay, originName } from "./item-record-fields";
 import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
@@ -99,6 +94,7 @@ const InspectorRow = ({
 // "In this Item": the top-level blocks worth jumping to.
 const outlineEntries = (detail: ItemDetail) => {
   const { hidden } = readingFiles(detail);
+  const fileLabel = agentFileLabels(detail);
   const template = detail.templates?.[0]?.blockIndex === null;
   return (detail.content.doc.content ?? []).flatMap(
     (node: ContentNode, index) => {
@@ -131,7 +127,7 @@ const outlineEntries = (detail: ItemDetail) => {
                 // An Agent's stored text file reads as code (Paper 14.5).
                 icon:
                   isTextMediaType(node.attrs.mediaType) &&
-                  agentFileLabel(detail, node.attrs) !== null
+                  fileLabel(node.attrs) !== null
                     ? Code
                     : File,
                 label: node.attrs.filename,
@@ -231,6 +227,7 @@ export const StoredFiles = ({
   if (files.length === 0) {
     return null;
   }
+  const fileLabel = agentFileLabels(detail);
   return (
     <InspectorSection
       label="Stored files"
@@ -246,9 +243,9 @@ export const StoredFiles = ({
           .filter((file) => treeAssetIds?.has(file.assetId) !== true)
           .map((file) => {
             const editorId = editorFile?.(file);
-            const agentLabel = agentFileLabel(detail, file);
+            const agentLabel = fileLabel(file);
             const FileIcon =
-              agentLabel !== undefined && isTextMediaType(file.mediaType)
+              agentLabel !== null && isTextMediaType(file.mediaType)
                 ? FileCode
                 : File;
             return (
@@ -702,9 +699,52 @@ const ContributionRow = ({
   </div>
 );
 
+const OriginContributions = ({
+  agent,
+  detail,
+}: {
+  agent: string;
+  detail: ItemDetail;
+}) => {
+  const contributions = itemContributions(detail);
+  if (contributions.agent === "" && contributions.owner === "") {
+    return null;
+  }
+  return (
+    <dl className="flex flex-col gap-1.5 pl-[38px]">
+      {contributions.agent !== "" && (
+        <ContributionRow label={agent}>{contributions.agent}</ContributionRow>
+      )}
+      {contributions.owner !== "" && (
+        <ContributionRow label="You">{contributions.owner}</ContributionRow>
+      )}
+    </dl>
+  );
+};
+
+const AgentExplanation = ({ detail }: { detail: ItemDetail }) =>
+  detail.agentDescription === null ? null : (
+    <>
+      <p className="-mb-1.5 pt-1 text-caption tracking-caption text-subtle-foreground">
+        Agent explanation
+        {detail.agentDescriptionOrigin !== null &&
+          ` · ${originName(detail.agentDescriptionOrigin)}`}
+      </p>
+      <div className="rounded-md border border-divider bg-card px-3.5 py-3">
+        <p className="text-body-sm text-muted-foreground">
+          {detail.agentDescription}
+        </p>
+        {detail.agentObservation !== null && (
+          <p className="pt-2 text-body-sm text-muted-foreground">
+            {detail.agentObservation}
+          </p>
+        )}
+      </div>
+    </>
+  );
+
 const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
   const agent = detail.origin === "user" ? null : originName(detail.origin);
-  const contributions = itemContributions(detail);
   // Only agent connections (not AI services) may revise their own Items.
   const revisable =
     agent !== null &&
@@ -738,21 +778,9 @@ const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
             </span>
           </span>
         </div>
-        {agent !== null &&
-          (contributions.agent !== "" || contributions.owner !== "") && (
-            <dl className="flex flex-col gap-1.5 pl-[38px]">
-              {contributions.agent !== "" && (
-                <ContributionRow label={agent}>
-                  {contributions.agent}
-                </ContributionRow>
-              )}
-              {contributions.owner !== "" && (
-                <ContributionRow label="You">
-                  {contributions.owner}
-                </ContributionRow>
-              )}
-            </dl>
-          )}
+        {agent !== null && (
+          <OriginContributions agent={agent} detail={detail} />
+        )}
         {revisable && (
           <p className="pt-1 pl-[38px] text-label">
             With Create, {agent} can fix its own untouched Active, Raw Item at
@@ -778,25 +806,7 @@ const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
           </div>
         )}
       </div>
-      {detail.agentDescription !== null && (
-        <>
-          <p className="-mb-1.5 pt-1 text-caption tracking-caption text-subtle-foreground">
-            Agent explanation
-            {detail.agentDescriptionOrigin !== null &&
-              ` · ${originName(detail.agentDescriptionOrigin)}`}
-          </p>
-          <div className="rounded-md border border-divider bg-card px-3.5 py-3">
-            <p className="text-body-sm text-muted-foreground">
-              {detail.agentDescription}
-            </p>
-            {detail.agentObservation !== null && (
-              <p className="pt-2 text-body-sm text-muted-foreground">
-                {detail.agentObservation}
-              </p>
-            )}
-          </div>
-        </>
-      )}
+      <AgentExplanation detail={detail} />
     </InspectorSection>
   );
 };

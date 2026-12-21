@@ -1,4 +1,3 @@
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
@@ -32,6 +31,8 @@ import { permissionCopy } from "@/features/agent-access/ui/components/permission
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
+
+import type { NewConnectionHandle } from "./new-connection-handle";
 
 const helper = "text-body-sm text-muted-foreground";
 const note = "pt-1 text-body-sm text-subtle-foreground";
@@ -232,13 +233,6 @@ const FormFooter = ({
 };
 
 const noConnections: AgentConnection[] = [];
-
-// The new-connection dialog outlives its triggers: creating the first
-// connection swaps the empty state for the table, and the one-time
-// credential must stay on screen through that swap.
-export const createNewConnectionHandle = () => DialogPrimitive.createHandle();
-
-type NewConnectionHandle = ReturnType<typeof createNewConnectionHandle>;
 
 export const NewConnectionTrigger = ({
   handle,

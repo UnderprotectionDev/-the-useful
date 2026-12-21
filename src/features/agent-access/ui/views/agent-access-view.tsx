@@ -29,9 +29,9 @@ import { permissionCopy } from "@/features/agent-access/ui/components/permission
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import {
   ConnectionDialog,
-  createNewConnectionHandle,
   NewConnectionTrigger,
 } from "@/features/agent-access/ui/forms/connection-dialog";
+import { createNewConnectionHandle } from "@/features/agent-access/ui/forms/new-connection-handle";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 

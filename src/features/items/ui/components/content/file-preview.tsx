@@ -11,7 +11,8 @@ import { assetPath } from "@/features/items/content/serialization";
 import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
-import { formatBytes, HighlightedCode } from "./detail-content";
+import { HighlightedCode } from "./detail-content";
+import { formatBytes } from "./detail-files";
 import { languageNames } from "./file-language";
 import { useStoredFileText, useOriginalFileText } from "./file-text-query";
 import { StoredFileIcon } from "./file-tree";

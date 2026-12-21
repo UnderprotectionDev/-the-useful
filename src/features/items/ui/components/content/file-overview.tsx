@@ -1,7 +1,7 @@
 import { assetPath } from "@/features/items/content/serialization";
 import type { ItemDetail } from "@/features/items/schemas";
 
-import { formatBytes } from "./detail-content";
+import { formatBytes } from "./detail-files";
 import { FilePreview, UsageFile } from "./file-preview";
 import { fileKey } from "./file-tree";
 import type { StoredFile } from "./file-tree";

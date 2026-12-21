@@ -8,7 +8,7 @@ import { AgentMark } from "@/features/agent-access/public";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import type { ItemDetail } from "@/features/items/schemas";
 
-import { formatShortDay, ownerTags, originName } from "./item-record";
+import { formatShortDay, ownerTags, originName } from "./item-record-fields";
 
 const listing = (parts: string[]) =>
   parts.length < 2

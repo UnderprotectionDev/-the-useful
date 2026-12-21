@@ -83,6 +83,9 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
     const content = page.getByRole("region", { name: "Content", exact: true });
     // Every block is the Agent's, so the stored text file previews inline and names its origin.
     await expect(
+      content.getByText("Check the recipe.", { exact: true })
+    ).toBeVisible();
+    await expect(
       content
         .locator("div")
         .filter({

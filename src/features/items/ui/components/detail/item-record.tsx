@@ -29,51 +29,12 @@ import { cn } from "@/lib/utils";
 import { itemCollection } from "./item-page-header";
 import type { ItemOrigin } from "./item-page-header";
 import { ItemPath, SpaceSwatch } from "./item-path";
-
-const dayFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-const shortDayFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-export const formatDay = (value: string) => dayFormat.format(new Date(value));
-export const formatShortDay = (value: string) =>
-  shortDayFormat.format(new Date(value));
-
-// "2 days ago", "3 hours ago", "just now".
-export const formatAgo = (value: string, now = Date.now()) => {
-  const seconds = Math.round((new Date(value).getTime() - now) / 1000);
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31_536_000],
-    ["month", 2_592_000],
-    ["week", 604_800],
-    ["day", 86_400],
-    ["hour", 3600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) {
-      return relative.format(Math.round(seconds / size), unit);
-    }
-  }
-  return "just now";
-};
-
-// Tags the owner added to an Agent's Item.
-export const ownerTags = (detail: ItemDetail) =>
-  detail.tags.filter(
-    (tag) => detail.agentContributions?.tags.includes(tag) !== true
-  );
-
-export const originName = (origin: ItemDetail["origin"]) =>
-  origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
+import {
+  formatDay,
+  formatShortDay,
+  originName,
+  ownerTags,
+} from "./item-record-fields";
 
 const StatusIcon = ({ children }: { children: ReactNode }) => (
   <span className="flex shrink-0 items-center gap-[5px] text-label [&_svg]:size-3.5 [&_svg]:shrink-0">

@@ -57,13 +57,8 @@ import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
 import { InspectorSection } from "./item-page-layout";
-import {
-  formatDay,
-  formatShortDay,
-  originName,
-  StancePill,
-  ValidityIcon,
-} from "./item-record";
+import { StancePill, ValidityIcon } from "./item-record";
+import { formatDay, formatShortDay, originName } from "./item-record-fields";
 
 const stanceHelp = {
   unspecified: "No stance yet",

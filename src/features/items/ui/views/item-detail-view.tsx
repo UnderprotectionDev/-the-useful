@@ -12,11 +12,11 @@ import { assetReferences } from "@/features/items/content/serialization";
 import { templateTitle } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
+import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import {
-  DetailContent,
   formatBytes,
   readingFiles,
-} from "@/features/items/ui/components/content/detail-content";
+} from "@/features/items/ui/components/content/detail-files";
 import {
   commonFileFolder,
   resolveStoredFileLink,
