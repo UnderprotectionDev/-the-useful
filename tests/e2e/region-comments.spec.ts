@@ -73,46 +73,77 @@ test("the owner can add and edit two regions across an original dashboard image"
   const details = page.getByRole("complementary", { name: "Image details" });
   const image = canvas.getByRole("img", { name: filename });
   // Retries the click: the development server may still be hydrating.
-  await expect(async () => {
-    await inspect.click();
-    await expect(image).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const openViewer = async () => {
+    await expect(async () => {
+      await inspect.click();
+      await expect(image).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  };
+  await openViewer();
+  await details.getByRole("tab", { name: /Region comments/u }).click();
+  const save = details.getByRole("button", { name: "Save", exact: true });
   const add = details.getByRole("button", { name: "Add comment", exact: true });
   const comment = details.getByRole("textbox", { name: "Comment" });
 
   await add.click();
   await dragRegion(page, image, [0.125, 0.25, 0.375, 0.5]);
   await comment.fill("Group the totals");
-  await add.click();
+  await save.click();
   const first = details.getByRole("button", { name: /Group the totals/u });
   await expect(first).toBeVisible();
 
   await add.click();
   await dragRegion(page, image, [0.875, 0.875, 0.625, 0.625]);
   await comment.fill("Keep the trend visible");
-  await add.click();
+  await save.click();
   const second = details.getByRole("button", {
     name: /Keep the trend visible/u,
   });
   await expect(second).toBeVisible();
 
-  await first.click();
-  const edit = details.getByRole("button", { name: "Edit comment" });
+  await canvas.getByRole("button", { name: "Select region 1" }).click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  const edit = first
+    .locator("..")
+    .getByRole("button", { name: "Edit comment" });
   await edit.press("Enter");
   await expect(comment).toBeFocused();
   await expect(comment).toBeInViewport();
+  const regionEditor = canvas.getByRole("group", { name: "Adjust region 1" });
+  const selection = regionEditor.locator(
+    '[data-slot="image-cropper-selection"]'
+  );
+  const previousBounds = await selection.boundingBox();
+  expect(previousBounds).not.toBeNull();
+  await selection.press("ArrowRight");
+  await expect
+    .poll(async () => {
+      const bounds = await selection.boundingBox();
+      return bounds?.x ?? 0;
+    })
+    .toBeGreaterThan(previousBounds?.x ?? 0);
+  await selection.press("ArrowLeft");
+  await dragRegion(page, image, [0.375, 0.375, 0.45, 0.375]);
+  await expect
+    .poll(async () => {
+      const bounds = await selection.boundingBox();
+      return bounds?.width ?? 0;
+    })
+    .toBeGreaterThan(previousBounds?.width ?? 0);
   await comment.fill("Group totals at the top");
   await details.getByRole("button", { name: "Region in percent" }).click();
   await details.getByRole("spinbutton", { name: "Width" }).fill("35");
-  await details.getByRole("button", { name: "Save comment" }).click();
+  await save.click();
 
   const edited = details.getByRole("button", {
     name: /Group totals at the top/u,
   });
   await expect(edited).toBeVisible();
-  await expect(edit).toBeFocused();
+  await expect(
+    edited.locator("..").getByRole("button", { name: "Edit comment" })
+  ).toBeFocused();
   await page.reload();
-  await inspect.click();
+  await openViewer();
   await expect(edited).toBeVisible();
   await expect(second).toBeVisible();
   await expect(first).toHaveCount(0);

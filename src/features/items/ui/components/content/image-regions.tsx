@@ -1,6 +1,15 @@
+import {
+  ImageCropper,
+  ImageCropperHandle,
+  ImageCropperImage,
+  ImageCropperSelection,
+  ImageCropperViewport,
+} from "@ui-sdk/react/image-cropper";
+import type { ImageCrop } from "@ui-sdk/react/image-cropper";
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import type { ImageRegion, RegionComment } from "@/features/items/schemas";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +31,7 @@ const RegionBox = ({
   return (
     <div
       className={cn(
-        "absolute top-(--region-y) left-(--region-x) h-(--region-height) w-(--region-width) border shadow-[0_0_0_1px_rgb(0_0_0/0.6)]",
+        "absolute top-(--region-y) left-(--region-x) h-(--region-height) w-(--region-width) rounded-md border",
         className
       )}
       style={style}
@@ -32,31 +41,82 @@ const RegionBox = ({
   );
 };
 
+const markerNumber =
+  "absolute -top-3 -left-3 flex size-6 items-center justify-center rounded-full border text-caption leading-none font-bold tabular-nums";
+
 export const ImageRegionMarkers = ({
   comments,
   selectedId,
+  hoveredId,
+  editingId,
+  drafting = false,
+  onSelect,
 }: {
   comments: RegionComment[];
   selectedId?: string | null;
-}) => (
-  <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-    {comments.map(({ id, region }, index) => (
-      <RegionBox
-        className={
-          id === selectedId
-            ? "z-10 border-dashed border-white bg-white/5"
-            : "border-dashed border-white/85"
+  hoveredId?: string | null;
+  editingId?: string;
+  drafting?: boolean;
+  onSelect?: (id: string) => void;
+}) => {
+  const selected = comments.find(({ id }) => id === selectedId);
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {selected && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden rounded-md"
+        >
+          <RegionBox
+            region={selected.region}
+            className="border-0 shadow-[0_0_0_200vmax_var(--color-scrim)]"
+          />
+        </div>
+      )}
+      {comments.map(({ id, region }, index) => {
+        if (id === editingId) {
+          return null;
         }
-        key={id}
-        region={region}
-      >
-        <span className="absolute -top-2.5 -left-2.5 flex size-[18px] items-center justify-center rounded-full border border-white bg-background text-[10px] leading-none font-semibold text-white">
-          {index + 1}
-        </span>
-      </RegionBox>
-    ))}
-  </div>
-);
+        const active = id === selectedId;
+        const emphasized = active || id === hoveredId;
+        return (
+          <RegionBox
+            className={cn(
+              "shadow-[0_0_0_1px_var(--color-scrim)]",
+              drafting ? "border-foreground/35" : "border-foreground/70",
+              emphasized && "z-10 border-2 border-foreground"
+            )}
+            key={id}
+            region={region}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                markerNumber,
+                "border-border-badge bg-popover text-foreground",
+                emphasized && "border-foreground",
+                active && "bg-foreground text-background"
+              )}
+            >
+              {index + 1}
+            </span>
+            {onSelect && (
+              <Button
+                aria-label={`Select region ${index + 1}`}
+                aria-pressed={active}
+                variant="ghost"
+                className="pointer-events-auto absolute inset-0 size-full min-w-0 rounded-sm p-0 before:absolute before:-top-3 before:-left-3 before:size-6 before:rounded-full hover:bg-transparent"
+                onClick={() => {
+                  onSelect(id);
+                }}
+              />
+            )}
+          </RegionBox>
+        );
+      })}
+    </div>
+  );
+};
 
 const coordinateScale = 10_000;
 const coordinate = (fraction: number) =>
@@ -77,11 +137,9 @@ const rectangle = (start: ImagePoint, end: ImagePoint): ImageRegion => ({
   height: Math.abs(start.y - end.y) / coordinateScale,
 });
 
-export const ImageRegionSelection = ({
-  region,
+const DrawRegion = ({
   onSelect,
 }: {
-  region: ImageRegion | null;
   onSelect: (region: ImageRegion) => void;
 }) => {
   const gesture = useRef<{ origin: ImagePoint; pointerId: number } | null>(
@@ -92,7 +150,6 @@ export const ImageRegionSelection = ({
     gesture.current = null;
     setDrawing(null);
   };
-  const visible = drawing ?? region;
   return (
     <div
       aria-hidden="true"
@@ -126,12 +183,104 @@ export const ImageRegionSelection = ({
         }
       }}
     >
-      {visible && (
+      {drawing && (
         <RegionBox
-          className="pointer-events-none border-dashed border-white/90 bg-white/5"
-          region={visible}
+          className="pointer-events-none border-2 border-dashed border-foreground"
+          region={drawing}
         />
       )}
     </div>
+  );
+};
+
+const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
+
+export const ImageRegionSelection = ({
+  size,
+  region,
+  number,
+  onSelect,
+}: {
+  size: { width: number; height: number };
+  region: ImageRegion | null;
+  number: number;
+  onSelect: (region: ImageRegion) => void;
+}) => {
+  const crop: ImageCrop | undefined = region
+    ? {
+        x: region.x * size.width,
+        y: region.y * size.height,
+        width: region.width * size.width,
+        height: region.height * size.height,
+      }
+    : undefined;
+  // The cropper measures intrinsic dimensions from an image source. Give it
+  // the viewer's dimensions without reloading the private original.
+  const geometrySource = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"/>`
+  )}`;
+  return (
+    <>
+      <DrawRegion onSelect={onSelect} />
+      {crop && (
+        <ImageCropper
+          aria-label={`Adjust region ${number}`}
+          className="pointer-events-none absolute inset-0 z-20"
+          src={geometrySource}
+          crop={crop}
+          onCropChange={(next, details) => {
+            if (details.reason !== "drag" && details.reason !== "step-key") {
+              details.cancel();
+              return;
+            }
+            const adjusted = rectangle(
+              {
+                x: coordinate(next.x / size.width),
+                y: coordinate(next.y / size.height),
+              },
+              {
+                x: coordinate((next.x + next.width) / size.width),
+                y: coordinate((next.y + next.height) / size.height),
+              }
+            );
+            if (adjusted.width > 0 && adjusted.height > 0) {
+              onSelect(adjusted);
+            }
+          }}
+        >
+          <ImageCropperViewport className="relative size-full">
+            <ImageCropperImage alt="" className="opacity-0" />
+            <ImageCropperSelection className="pointer-events-auto cursor-move touch-none border-2 border-dashed border-foreground focus-visible:focus-ring">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  markerNumber,
+                  "pointer-events-none -top-7 -left-7 border-2 border-dashed border-foreground bg-background text-foreground"
+                )}
+              >
+                {number}
+              </span>
+            </ImageCropperSelection>
+            {handles.map((position) => (
+              <ImageCropperHandle
+                key={position}
+                position={position}
+                className={cn(
+                  "pointer-events-auto z-10 size-4 -translate-1/2 touch-none focus-visible:focus-ring",
+                  position.length === 2 &&
+                    "after:absolute after:inset-[5px] after:bg-foreground",
+                  (position === "nw" || position === "se") &&
+                    "cursor-nwse-resize",
+                  (position === "ne" || position === "sw") &&
+                    "cursor-nesw-resize",
+                  (position === "n" || position === "s") && "cursor-ns-resize",
+                  (position === "e" || position === "w") && "cursor-ew-resize"
+                )}
+              />
+            ))}
+          </ImageCropperViewport>
+        </ImageCropper>
+      )}
+    </>
   );
 };

@@ -139,18 +139,21 @@ export const ResponsiveInspector = ({
 
 export const InspectorFrame = ({
   label,
+  className,
   children,
 }: {
   label: string;
+  className?: string;
   children: ReactNode;
 }) => (
   <aside
     aria-label={label}
-    className={
+    className={cn(
       use(InSheet)
         ? "flex min-h-0 flex-1 flex-col"
-        : "hidden w-[388px] shrink-0 border-l border-divider lg:flex lg:flex-col"
-    }
+        : "hidden w-[388px] shrink-0 border-l border-divider lg:flex lg:flex-col",
+      className
+    )}
   >
     {children}
   </aside>

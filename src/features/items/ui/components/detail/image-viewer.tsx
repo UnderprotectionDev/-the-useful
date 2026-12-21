@@ -114,7 +114,7 @@ const ViewerStepper = ({
   return (
     <nav
       aria-label="Items in this Collection"
-      className="hidden h-9 shrink-0 items-center gap-2 rounded-md border border-divider px-1 md:flex"
+      className="hidden h-9 shrink-0 items-center gap-2 rounded-lg border border-divider bg-sidebar px-1 md:flex"
     >
       {step("previous")}
       <span className="px-1 text-label whitespace-nowrap tabular-nums">
@@ -180,6 +180,10 @@ type ImageVersion = "original" | "preview";
 const imageSource = (assetId: string, version: ImageVersion) =>
   `/api/assets/${assetId}?view=${version === "original" ? "inline" : "thumbnail"}`;
 
+const zoomDividerClass = "h-[18px] w-px shrink-0 bg-divider";
+const zoomModeClass =
+  "rounded-md font-normal text-muted-foreground aria-pressed:bg-selection";
+
 const ZoomToolbar = ({
   zoom,
   pan,
@@ -192,27 +196,35 @@ const ZoomToolbar = ({
   <div
     role="toolbar"
     aria-label="Image view"
-    className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-md border border-border bg-popover p-1 shadow-[0_4px_16px_var(--color-scrim)]"
+    className="absolute bottom-6 left-1/2 z-30 flex h-10 -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-popover px-1 shadow-[0_8px_24px_var(--color-scrim)]"
   >
     <SegmentedControl
       aria-label="Image version"
       value={version.value}
       className="border-0 bg-transparent p-0"
+      indicatorClassName="rounded-md border-0"
       onValueChange={(value) => {
         if (value === "original" || value === "preview") {
           version.change(value);
         }
       }}
     >
-      <SegmentedControlItem value="original">Original</SegmentedControlItem>
-      <SegmentedControlItem value="preview">Preview</SegmentedControlItem>
+      <SegmentedControlItem value="original" className="h-8 rounded-md">
+        Original
+      </SegmentedControlItem>
+      <SegmentedControlItem
+        value="preview"
+        className="h-8 rounded-md font-normal"
+      >
+        Preview
+      </SegmentedControlItem>
     </SegmentedControl>
-    <span aria-hidden="true" className="mx-1 h-5 w-px bg-divider" />
+    <span aria-hidden="true" className={cn(zoomDividerClass, "ml-1")} />
     <Button
       variant="ghost"
-      size="sm"
+      size="default"
       aria-pressed={zoom.zoom === "fit"}
-      className="aria-pressed:bg-accent"
+      className={zoomModeClass}
       onClick={() => {
         zoom.setZoom("fit");
       }}
@@ -221,19 +233,19 @@ const ZoomToolbar = ({
     </Button>
     <Button
       variant="ghost"
-      size="sm"
+      size="default"
       aria-pressed={zoom.zoom === 1}
-      className="aria-pressed:bg-accent"
+      className={zoomModeClass}
       onClick={() => {
         zoom.setZoom(1);
       }}
     >
       100%
     </Button>
-    <span aria-hidden="true" className="mx-1 h-5 w-px bg-divider" />
+    <span aria-hidden="true" className={zoomDividerClass} />
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label="Zoom out"
       onClick={() => {
         zoom.step(-1);
@@ -243,13 +255,13 @@ const ZoomToolbar = ({
     </Button>
     <output
       aria-label="Zoom"
-      className="w-12 text-center text-label font-semibold tabular-nums"
+      className="w-14 text-center text-label font-medium tabular-nums"
     >
       {Math.round(zoom.scale * 100)}%
     </output>
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label="Zoom in"
       onClick={() => {
         zoom.step(1);
@@ -257,13 +269,13 @@ const ZoomToolbar = ({
     >
       <Plus aria-hidden="true" />
     </Button>
-    <span aria-hidden="true" className="mx-1 h-5 w-px bg-divider" />
+    <span aria-hidden="true" className={zoomDividerClass} />
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       aria-label="Pan"
       aria-pressed={pan.active}
-      className="aria-pressed:bg-accent"
+      className="aria-pressed:bg-selection"
       onClick={() => {
         pan.toggle();
       }}
@@ -294,10 +306,10 @@ const Filmstrip = ({
   return (
     <nav
       aria-label="Collection filmstrip"
-      className="flex h-20 shrink-0 items-center gap-6 border-t border-divider px-16"
+      className="mx-16 flex h-[87px] shrink-0 items-start gap-4 border-t border-divider pt-4"
     >
-      <div className="shrink-0">
-        <p className="text-label font-semibold">
+      <div className="w-24 shrink-0 pt-1.5">
+        <p className="text-label font-medium">
           {collection.path?.split(" / ").at(-1)}
         </p>
         {sequence.position !== undefined && (
@@ -306,7 +318,7 @@ const Filmstrip = ({
           </p>
         )}
       </div>
-      <ul className="flex min-w-0 gap-2 overflow-x-auto py-1">
+      <ul className="flex min-w-0 gap-2 overflow-x-auto">
         {items.map((item) => (
           <li key={item.id}>
             <Link
@@ -320,7 +332,7 @@ const Filmstrip = ({
               aria-label={item.title}
               aria-current={item.id === detail.id ? "page" : undefined}
               title={item.title}
-              className="flex h-10 w-16 items-center justify-center overflow-hidden rounded-xs border border-divider bg-code px-1 text-caption text-subtle-foreground focus-visible:focus-ring aria-[current]:border-foreground"
+              className="flex h-[46px] w-[72px] items-center justify-center overflow-hidden rounded-md border border-divider bg-card text-caption text-subtle-foreground focus-visible:focus-ring aria-[current]:border-selected-ring aria-[current]:ring-1 aria-[current]:ring-selected-ring aria-[current]:ring-inset"
             >
               {item.previewAssetId === null ? (
                 <span className="line-clamp-2 text-center text-[9px] leading-[11px]">
@@ -481,14 +493,12 @@ const ImageInfo = ({
   image,
   natural,
   zoom,
-  draft,
   version,
 }: {
   detail: ItemDetail;
   image: ViewedImage;
   natural: Size | null;
   zoom: ReturnType<typeof useZoom>;
-  draft: ReturnType<typeof useRegionCommentDraft>;
   version: ImageVersion;
 }) => {
   const attrs = assetReferences(detail.content).find(
@@ -537,9 +547,6 @@ const ImageInfo = ({
         assetId={image.assetId}
         alt={attrs?.alt ?? ""}
       />
-      <InspectorSection label="Region comments">
-        <RegionComments draft={draft} ready={natural !== null} />
-      </InspectorSection>
       {url !== undefined && (
         <InspectorSection
           label="Source"
@@ -563,6 +570,30 @@ const ImageInfo = ({
     </>
   );
 };
+
+const ViewerRegions = ({
+  draft,
+  natural,
+  panning,
+  select,
+}: {
+  draft: ReturnType<typeof useRegionCommentDraft>;
+  natural: Size;
+  panning: boolean;
+  select: (id: string) => void;
+}) => (
+  <>
+    <ImageRegionMarkers
+      comments={draft.comments}
+      selectedId={draft.draft === null ? draft.selected?.id : undefined}
+      hoveredId={draft.draft === null ? draft.hoveredId : undefined}
+      editingId={draft.draft?.comment?.id}
+      drafting={draft.draft !== null}
+      onSelect={!panning && draft.draft === null ? select : undefined}
+    />
+    {!panning && <RegionDraftSelection draft={draft} size={natural} />}
+  </>
+);
 
 const focusOnMount = (button: HTMLButtonElement | null) => {
   button?.focus({ preventScroll: true });
@@ -588,11 +619,19 @@ export const ImageViewer = ({
   const [version, setVersion] = useState<ImageVersion>("original");
   const zoom = useZoom(natural);
   const draft = useRegionCommentDraft(detail, image.assetId);
+  const [tab, setTab] = useState(
+    draft.comments.length > 0 ? "comments" : "info"
+  );
+  const selectRegion = (id: string) => {
+    setTab("comments");
+    inspector.handleOpenChange(true);
+    draft.setSelectedId(draft.selected?.id === id ? null : id);
+  };
   // Escape cancels an open region comment draft, then leaves the viewer.
   const handleEscape = () => {
     if (draft.draft === null) {
       onClose();
-    } else {
+    } else if (!draft.mutation.isPending) {
       draft.close();
     }
   };
@@ -686,7 +725,7 @@ export const ImageViewer = ({
             filename={image.filename}
             label="Download original"
             text="Download original"
-            variant="default"
+            variant={draft.draft === null ? "default" : "outline"}
             className="[&_svg]:size-3.5 max-sm:[&>span]:sr-only"
           />
           <HeaderDivider />
@@ -699,13 +738,13 @@ export const ImageViewer = ({
         </div>
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col bg-code">
           <div className="relative flex min-h-0 flex-1 flex-col">
             <section
               ref={scroller}
               aria-label="Original image"
               className={cn(
-                "min-h-0 flex-1 overflow-auto px-16 pt-8 pb-20",
+                "min-h-0 flex-1 overflow-auto px-16 pt-8 pb-22",
                 panning && "cursor-grab active:cursor-grabbing"
               )}
               onPointerDown={panStart}
@@ -746,13 +785,14 @@ export const ImageViewer = ({
                         setFailed(true);
                       }}
                     />
-                    {natural !== null && (
-                      <ImageRegionMarkers
-                        comments={draft.comments}
-                        selectedId={draft.selected?.id}
+                    {natural && (
+                      <ViewerRegions
+                        draft={draft}
+                        natural={natural}
+                        panning={panning}
+                        select={selectRegion}
                       />
                     )}
-                    {!panning && <RegionDraftSelection draft={draft} />}
                   </div>
                 )}
               </div>
@@ -771,15 +811,32 @@ export const ImageViewer = ({
           <Filmstrip detail={detail} origin={origin} />
         </div>
         <ResponsiveInspector state={inspector} label="Image details">
-          <InspectorFrame label="Image details">
+          <InspectorFrame label="Image details" className="bg-background">
             <h2 className="sr-only">Image details</h2>
-            <Tabs defaultValue="info" className="min-h-0 flex-1 gap-0">
+            <Tabs
+              value={tab}
+              onValueChange={(value) => {
+                if (typeof value === "string") {
+                  setTab(value);
+                }
+              }}
+              className="min-h-0 flex-1 gap-0"
+            >
               <div className="flex h-12 shrink-0 items-end justify-between border-b border-divider px-5">
-                <TabsList variant="line" className="h-12 gap-5 border-0 p-0">
-                  <TabsTrigger value="info" className="h-12 pb-0">
+                <TabsList
+                  variant="line"
+                  className="h-12 gap-5 border-0 group-data-[orientation=horizontal]/tabs:p-0"
+                >
+                  <TabsTrigger
+                    value="info"
+                    className="h-12 group-data-[orientation=horizontal]/tabs:group-data-[variant=line]/tabs-list:h-12 group-data-[orientation=horizontal]/tabs:group-data-[variant=line]/tabs-list:pb-0"
+                  >
                     Info
                   </TabsTrigger>
-                  <TabsTrigger value="comments" className="h-12 gap-2 pb-0">
+                  <TabsTrigger
+                    value="comments"
+                    className="h-12 group-data-[orientation=horizontal]/tabs:group-data-[variant=line]/tabs-list:h-12 group-data-[orientation=horizontal]/tabs:group-data-[variant=line]/tabs-list:pb-0"
+                  >
                     Region comments
                     <span className="text-caption text-subtle-foreground tabular-nums">
                       {draft.comments.length}
@@ -790,7 +847,7 @@ export const ImageViewer = ({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Close Inspector"
-                  className="mb-2.5 self-center text-subtle-foreground"
+                  className="self-center text-subtle-foreground"
                   onClick={() => {
                     inspector.handleOpenChange(false);
                   }}
@@ -804,20 +861,14 @@ export const ImageViewer = ({
                   image={image}
                   natural={natural}
                   zoom={zoom}
-                  draft={draft}
                   version={version}
                 />
               </TabsContent>
-              <TabsContent value="comments" className="min-h-0 overflow-y-auto">
-                <InspectorSection>
-                  {draft.comments.length === 0 && draft.draft === null && (
-                    <p className="text-label text-muted-foreground">
-                      No region comments yet. Add one to point at an area of the
-                      original.
-                    </p>
-                  )}
-                  <RegionComments draft={draft} ready={natural !== null} />
-                </InspectorSection>
+              <TabsContent value="comments" className="flex min-h-0 flex-col">
+                <RegionComments
+                  draft={draft}
+                  ready={natural !== null && !failed}
+                />
               </TabsContent>
             </Tabs>
           </InspectorFrame>
