@@ -208,6 +208,25 @@
   letter-spacing: var(--tracking-title);
 }
 
+[data-template-editor] .content-editor {
+  font-size: var(--text-body);
+  line-height: 26px;
+}
+
+[data-template-editor] .content-editor h1 {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+}
+
+[data-template-editor] .content-editor > :has(+ h2) {
+  margin-block-end: 36px;
+}
+
+[data-template-editor] .content-editor > :is(ul, ol) > li + li {
+  margin-block-start: 6px;
+}
+
 @layer components {
   :where(
     [data-slot="dialog-content"],

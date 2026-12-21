@@ -590,11 +590,13 @@ const renderContent = ({
   document,
   contribution,
   hiddenFiles,
+  renderText,
 }: {
   document: ContentDocument;
   contribution?: ItemDetail["agentContributions"];
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
+  renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }): ReactNode => {
   const blocks = document.doc.content ?? [];
   const hidden = new Set(
@@ -605,12 +607,20 @@ const renderContent = ({
     )
   );
   const attributed = new Set(contribution?.contentBlocks);
+  const nodeMapping =
+    renderText === undefined
+      ? contentMapping.nodeMapping
+      : {
+          ...contentMapping.nodeMapping,
+          text: ({ node }: { node: ContentNode }): ReactNode =>
+            node.type === "text" ? renderText(node) : null,
+        };
   const mapping =
     hidden.size > 0 || (contribution && attributed.size > 0)
       ? {
           ...contentMapping,
           nodeMapping: {
-            ...contentMapping.nodeMapping,
+            ...nodeMapping,
             doc: ({ children }: { children?: ReactNode }) => (
               <div className={documentLayout}>
                 {/* Keep the Static Renderer's keys when wrapping its opaque children. */}
@@ -635,8 +645,10 @@ const renderContent = ({
             ),
           },
         }
-      : contentMapping;
-  return renderJSONContentToReactElement(mapping)({ content: document.doc });
+      : { ...contentMapping, nodeMapping };
+  return renderJSONContentToReactElement<ContentMark, ContentNode>(mapping)({
+    content: document.doc,
+  });
 };
 
 export const DetailContent = (props: {
@@ -644,6 +656,7 @@ export const DetailContent = (props: {
   contribution?: ItemDetail["agentContributions"];
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
+  renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }) => {
   const { document, hiddenFiles } = props;
   const codeFiles = useMemo(

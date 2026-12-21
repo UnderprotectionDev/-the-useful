@@ -260,27 +260,30 @@ export const ModeSwitch = ({
   mode: ItemMode;
   onModeChange: (mode: ItemMode) => void;
   disabled?: boolean;
-}) => (
-  <SegmentedControl
-    aria-label="Item mode"
-    value={mode}
-    disabled={disabled}
-    onValueChange={(value) => {
-      if (value === "preview" || value === "edit") {
-        onModeChange(value);
-      }
-    }}
-  >
-    <SegmentedControlItem value="preview" className="sm:w-28">
-      <Eye aria-hidden="true" />
-      <span className="max-sm:sr-only">Preview</span>
-    </SegmentedControlItem>
-    <SegmentedControlItem value="edit" className="sm:w-28">
-      <Pencil aria-hidden="true" />
-      <span className="max-sm:sr-only">Edit</span>
-    </SegmentedControlItem>
-  </SegmentedControl>
-);
+}) => {
+  const hydrated = useHydrated();
+  return (
+    <SegmentedControl
+      aria-label="Item mode"
+      value={mode}
+      disabled={disabled || !hydrated}
+      onValueChange={(value) => {
+        if (value === "preview" || value === "edit") {
+          onModeChange(value);
+        }
+      }}
+    >
+      <SegmentedControlItem value="preview" className="sm:w-28">
+        <Eye aria-hidden="true" />
+        <span className="max-sm:sr-only">Preview</span>
+      </SegmentedControlItem>
+      <SegmentedControlItem value="edit" className="sm:w-28">
+        <Pencil aria-hidden="true" />
+        <span className="max-sm:sr-only">Edit</span>
+      </SegmentedControlItem>
+    </SegmentedControl>
+  );
+};
 
 const copyText = async (value: string, title: string, description: string) => {
   try {

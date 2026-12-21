@@ -1,5 +1,6 @@
 import { useSelector } from "@tanstack/react-form";
 import { createClientOnlyFn } from "@tanstack/react-start";
+import type { Editor } from "@tiptap/core";
 import {
   AlertTriangle,
   Check,
@@ -65,6 +66,13 @@ const SharedEditor = lazy(
     async () =>
       await import("@/features/items/ui/components/editor/shared-editor.client")
   )
+);
+const TemplateVariableList = lazy(
+  createClientOnlyFn(async () => {
+    const { TemplateVariableList: List } =
+      await import("@/features/items/ui/components/editor/template-editor.client");
+    return { default: List };
+  })
 );
 const SourceFiles = lazy(
   createClientOnlyFn(
@@ -464,6 +472,20 @@ const EditBanners = ({
   </>
 );
 
+const EditTemplateVariables = ({
+  enabled,
+  editor,
+}: {
+  enabled: boolean;
+  editor: Editor | null;
+}) =>
+  enabled &&
+  editor !== null && (
+    <Suspense>
+      <TemplateVariableList editor={editor} />
+    </Suspense>
+  );
+
 // Edit mode of the Item page (Paper 05.3): the same frame as Preview, with
 // the title, description and Content editable in place and the properties
 // in the Inspector. Changes autosave; Done leaves after the last save.
@@ -498,7 +520,12 @@ export const EditItemForm = ({
     fileChanged,
   } = useEditItemForm(detail, onClose);
   const [tab, setTab] = useState<InspectorTab>("details");
-  const [ready, setReady] = useState(false);
+  const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
+  const ready = activeEditor !== null;
+  const template = useSelector(
+    form.store,
+    (state) => state.values.itemType === "Reusable Part"
+  );
   const [editingFile, setEditingFile] = useState<string | null>(null);
   // Keep the file editors mounted once opened so their edits stay on screen.
   const [filesOpened, setFilesOpened] = useState(false);
@@ -631,7 +658,7 @@ export const EditItemForm = ({
               id={`${prefix}-title`}
               rows={1}
               value={field.state.value}
-              className="field-sizing-content min-h-0 resize-none rounded-sm border-0 bg-transparent px-0 py-0 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
+              className="field-sizing-content min-h-0 resize-none overflow-hidden rounded-sm border-0 bg-transparent px-0 py-0 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
               onBlur={field.handleBlur}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -671,6 +698,7 @@ export const EditItemForm = ({
   );
   const details = (
     <>
+      <EditTemplateVariables enabled={template} editor={activeEditor} />
       <StoredFiles
         detail={detail}
         selectedId={editingFile ?? undefined}
@@ -1010,14 +1038,14 @@ export const EditItemForm = ({
               layout={{
                 toolbar: true,
                 toolbarInBody: true,
+                template: { enabled: template },
+                pasteNote: !template,
                 before: recordFields,
                 bodyClassName:
                   "flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-14 pb-28 lg:pr-16 lg:pl-18 *:max-w-[760px]",
                 placeholder: "Type / for a block, or drop files here",
               }}
-              onReady={() => {
-                setReady(true);
-              }}
+              onReady={setActiveEditor}
               onChange={(document) => {
                 if (document) {
                   const refs = new Set(
