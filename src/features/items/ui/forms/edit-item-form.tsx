@@ -58,7 +58,7 @@ import {
   InspectorSection,
   ItemPageLayout,
 } from "@/features/items/ui/components/detail/item-page-layout";
-import { originName } from "@/features/items/ui/components/detail/item-record";
+import { originName } from "@/features/items/ui/components/detail/item-record-fields";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
 
 const SharedEditor = lazy(

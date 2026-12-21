@@ -5,11 +5,11 @@ import {
   Search,
   LayoutGrid,
   Folder,
-  Bot,
   ChevronDown,
   ChevronRight,
   Code,
   File,
+  FileCode,
   Globe,
   Image,
   List,
@@ -36,6 +36,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AgentMark } from "@/features/agent-access/public";
+import { isTextMediaType } from "@/features/assets/public";
 import { MembershipPanel } from "@/features/collections/public";
 import type {
   AssetAttributes,
@@ -51,9 +53,10 @@ import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import {
+  agentFileLabels,
   formatBytes,
   readingFiles,
-} from "@/features/items/ui/components/content/detail-content";
+} from "@/features/items/ui/components/content/detail-files";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
@@ -67,13 +70,8 @@ import {
 } from "./item-assessment";
 import { InspectorFrame, InspectorSection } from "./item-page-layout";
 import { ItemPath, SpaceSwatch } from "./item-path";
-import {
-  ActiveIcon,
-  formatAgo,
-  formatDay,
-  originName,
-  ValidityIcon,
-} from "./item-record";
+import { ActiveIcon, ValidityIcon } from "./item-record";
+import { formatAgo, formatDay, originName } from "./item-record-fields";
 import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
@@ -96,6 +94,7 @@ const InspectorRow = ({
 // "In this Item": the top-level blocks worth jumping to.
 const outlineEntries = (detail: ItemDetail) => {
   const { hidden } = readingFiles(detail);
+  const fileLabel = agentFileLabels(detail);
   const template = detail.templates?.[0]?.blockIndex === null;
   return (detail.content.doc.content ?? []).flatMap(
     (node: ContentNode, index) => {
@@ -122,7 +121,18 @@ const outlineEntries = (detail: ItemDetail) => {
       if (node.type === "file") {
         return hidden.has(node.attrs.assetId)
           ? []
-          : [{ index, icon: File, label: node.attrs.filename }];
+          : [
+              {
+                index,
+                // An Agent's stored text file reads as code (Paper 14.5).
+                icon:
+                  isTextMediaType(node.attrs.mediaType) &&
+                  fileLabel(node.attrs) !== null
+                    ? Code
+                    : File,
+                label: node.attrs.filename,
+              },
+            ];
       }
       if (node.type === "codeBlock") {
         return [
@@ -217,6 +227,7 @@ export const StoredFiles = ({
   if (files.length === 0) {
     return null;
   }
+  const fileLabel = agentFileLabels(detail);
   return (
     <InspectorSection
       label="Stored files"
@@ -232,6 +243,11 @@ export const StoredFiles = ({
           .filter((file) => treeAssetIds?.has(file.assetId) !== true)
           .map((file) => {
             const editorId = editorFile?.(file);
+            const agentLabel = fileLabel(file);
+            const FileIcon =
+              agentLabel !== null && isTextMediaType(file.mediaType)
+                ? FileCode
+                : File;
             return (
               <li
                 key={file.assetId}
@@ -262,7 +278,7 @@ export const StoredFiles = ({
                       }}
                     />
                   ) : (
-                    <File
+                    <FileIcon
                       aria-hidden="true"
                       className="size-4 text-muted-foreground"
                     />
@@ -273,13 +289,14 @@ export const StoredFiles = ({
                     {file.relativePath ?? file.filename}
                   </span>
                   <span className="block text-caption text-subtle-foreground">
-                    {[
-                      sizes[file.assetId],
-                      fileType(file.filename, file.mediaType),
-                      formatBytes(file.size),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {agentLabel ??
+                      [
+                        sizes[file.assetId],
+                        fileType(file.filename, file.mediaType),
+                        formatBytes(file.size),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                   </span>
                 </span>
                 {onEdit !== undefined && editorId !== undefined && (
@@ -439,18 +456,28 @@ const Memberships = ({ detail }: { detail: ItemDetail }) => {
     >
       {count > 0 && (
         <ul className="flex flex-col">
-          {detail.memberships.map(({ collectionId, path }) => (
-            <li key={collectionId}>
-              <Link
-                to="/collections/$collectionId"
-                params={{ collectionId }}
-                className="flex h-8 items-center gap-2.5 rounded-xs text-label hover:underline focus-visible:focus-ring"
-              >
-                <SpaceSwatch path={path} className="size-2" />
-                <ItemPath path={path} spaceOnly className="truncate" />
-              </Link>
-            </li>
-          ))}
+          {detail.memberships.map(
+            ({ collectionId, path, createdByConnectionId }) => (
+              <li key={collectionId} className="flex items-center gap-2.5">
+                <Link
+                  to="/collections/$collectionId"
+                  params={{ collectionId }}
+                  className="flex h-8 min-w-0 items-center gap-2.5 rounded-xs text-label hover:underline focus-visible:focus-ring"
+                >
+                  <SpaceSwatch path={path} className="size-2" />
+                  <ItemPath path={path} spaceOnly className="truncate" />
+                </Link>
+                {/* Only this Item's own connection is named (Paper 14.5). */}
+                {detail.createdByConnectionId !== null &&
+                  createdByConnectionId === detail.createdByConnectionId &&
+                  detail.origin !== "user" && (
+                    <span className="shrink-0 text-caption tracking-caption text-subtle-foreground">
+                      Created by {originName(detail.origin)}
+                    </span>
+                  )}
+              </li>
+            )
+          )}
         </ul>
       )}
     </InspectorSection>
@@ -572,42 +599,86 @@ const listing = (parts: string[]) =>
 const tagPhrase = (tags: string[]) =>
   tags.length === 0
     ? []
-    : [`${tags.length === 1 ? "tag" : "tags"} ${listing(tags)}`];
+    : [`${tags.length === 1 ? "Tag" : "Tags"} ${listing(tags)}`];
+
+const isNamedFile = (node: ContentNode) =>
+  node.type === "file" ||
+  node.type === "image" ||
+  (node.type === "codeBlock" && typeof node.attrs?.filename === "string");
+
+// "Title, summary, body and 2 files": what a set of Content blocks adds up to.
+const blockPhrase = (nodes: ContentNode[]) => {
+  const files = nodes.filter(isNamedFile).length;
+  return [
+    ...(nodes.length > files ? ["body"] : []),
+    ...(files === 0 ? [] : [`${files} ${files === 1 ? "file" : "files"}`]),
+  ];
+};
+
+const sentenceList = (parts: string[]) => {
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 // Who supplied what on an agent-saved Item, from its attribution records.
 // Agents never write the note, Stance, Maturity or Validity (ADR 0003), so
-// those always belong to the owner.
+// those always belong to the owner. The explanation has its own card.
 const itemContributions = (detail: ItemDetail) => {
   const blocks = detail.content.doc.content ?? [];
-  const agentBlocks = detail.agentContributions?.contentBlocks ?? [];
-  const agentTags = detail.agentContributions?.tags ?? [];
+  const contribution = detail.agentContributions;
+  const agentBlocks = new Set(contribution?.contentBlocks);
+  const agentTags = contribution?.tags ?? [];
   const keptAgentTags = detail.tags.filter((tag) => agentTags.includes(tag));
   const ownerTags = detail.tags.filter((tag) => !agentTags.includes(tag));
-  const relationships = (origin: "agent" | "owner") =>
-    detail.relationships.some(
-      (relationship) =>
-        (relationship.origin === "user") === (origin === "owner")
+  const relationships = (origin: "agent" | "owner") => {
+    const titles = detail.relationships
+      .filter(
+        (relationship) =>
+          (relationship.origin === "user") === (origin === "owner")
+      )
+      .map(({ otherItem }) => otherItem.title);
+    return titles.length === 0
+      ? []
+      : [
+          `${titles.length === 1 ? "Relationship" : "Relationships"} to ${listing(titles)}`,
+        ];
+  };
+  // Sub-Collections this connection opened and filed the Item into.
+  const subCollections = detail.memberships
+    .filter(
+      ({ createdByConnectionId }) =>
+        detail.createdByConnectionId !== null &&
+        createdByConnectionId === detail.createdByConnectionId
     )
-      ? ["Related Items"]
-      : [];
+    .map(({ path }) => path.split(" / ").at(-1) ?? path);
+  const agentTitle = contribution?.title === true;
+  const agentSummary = contribution?.summary === true;
   const agent = [
-    ...(agentBlocks.length > 0 ? ["Content"] : []),
-    ...(detail.agentDescription === null ? [] : ["explanation"]),
+    ...(agentTitle ? ["title"] : []),
+    ...(agentSummary ? ["summary"] : []),
+    ...blockPhrase(blocks.filter((_block, index) => agentBlocks.has(index))),
     ...tagPhrase(keptAgentTags),
     ...relationships("agent"),
+    ...(subCollections.length === 0
+      ? []
+      : [
+          `${subCollections.length === 1 ? "sub‑Collection" : "sub‑Collections"} ${listing(subCollections)}`,
+        ]),
   ];
   const owner = [
-    ...(blocks.some((_block, index) => !agentBlocks.includes(index))
-      ? ["Content"]
+    ...(contribution && !agentTitle ? ["title"] : []),
+    ...(contribution && !agentSummary && detail.description !== null
+      ? ["summary"]
       : []),
-    ...(detail.notes === "" ? [] : ["Note"]),
+    ...blockPhrase(blocks.filter((_block, index) => !agentBlocks.has(index))),
+    ...(detail.notes === "" ? [] : ["note"]),
     ...tagPhrase(ownerTags),
     ...relationships("owner"),
     ...(detail.maturity === "reviewed" ? ["review"] : []),
   ];
   return {
-    agent: agent.join(", "),
-    owner: owner.join(", "),
+    agent: sentenceList(agent),
+    owner: sentenceList(owner),
   };
 };
 
@@ -618,85 +689,124 @@ const ContributionRow = ({
   label: string;
   children: ReactNode;
 }) => (
-  <div className="flex items-start gap-3 py-1 text-label">
-    <dt className="w-[52px] shrink-0 text-caption/[19px] text-subtle-foreground">
+  <div className="flex items-baseline gap-2">
+    <dt className="w-14 shrink-0 text-caption tracking-caption wrap-anywhere text-subtle-foreground">
       {label}
     </dt>
-    <dd className="min-w-0 flex-1 wrap-anywhere">{children}</dd>
+    <dd className="min-w-0 flex-1 text-label wrap-anywhere text-muted-foreground">
+      {children}
+    </dd>
   </div>
 );
 
-const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
-  const agent = detail.origin !== "user";
+const OriginContributions = ({
+  agent,
+  detail,
+}: {
+  agent: string;
+  detail: ItemDetail;
+}) => {
   const contributions = itemContributions(detail);
+  if (contributions.agent === "" && contributions.owner === "") {
+    return null;
+  }
+  return (
+    <dl className="flex flex-col gap-1.5 pl-[38px]">
+      {contributions.agent !== "" && (
+        <ContributionRow label={agent}>{contributions.agent}</ContributionRow>
+      )}
+      {contributions.owner !== "" && (
+        <ContributionRow label="You">{contributions.owner}</ContributionRow>
+      )}
+    </dl>
+  );
+};
+
+const AgentExplanation = ({ detail }: { detail: ItemDetail }) =>
+  detail.agentDescription === null ? null : (
+    <>
+      <p className="-mb-1.5 pt-1 text-caption tracking-caption text-subtle-foreground">
+        Agent explanation
+        {detail.agentDescriptionOrigin !== null &&
+          ` · ${originName(detail.agentDescriptionOrigin)}`}
+      </p>
+      <div className="rounded-md border border-divider bg-card px-3.5 py-3">
+        <p className="text-body-sm text-muted-foreground">
+          {detail.agentDescription}
+        </p>
+        {detail.agentObservation !== null && (
+          <p className="pt-2 text-body-sm text-muted-foreground">
+            {detail.agentObservation}
+          </p>
+        )}
+      </div>
+    </>
+  );
+
+const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
+  const agent = detail.origin === "user" ? null : originName(detail.origin);
+  // Only agent connections (not AI services) may revise their own Items.
+  const revisable =
+    agent !== null &&
+    detail.createdByConnectionId !== null &&
+    detail.agentEditLocked !== true &&
+    detail.maturity === "raw" &&
+    detail.lifecycle === "active";
   return (
     <InspectorSection label="Origin">
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-          {agent ? (
-            <Bot aria-hidden="true" className="size-3.5" />
-          ) : (
-            <span className="text-caption font-semibold">You</span>
-          )}
-        </span>
-        <span className="min-w-0">
-          <span className="block text-label font-medium">
-            {agent
-              ? `Saved by ${originName(detail.origin)}${
-                  detail.createdByConnectionId === null ? "" : " via MCP"
-                }`
-              : "Saved by you"}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full">
+            {agent === null ? (
+              <span className="flex size-7 items-center justify-center rounded-full bg-secondary text-caption font-semibold text-muted-foreground">
+                You
+              </span>
+            ) : (
+              <AgentMark name={agent} />
+            )}
           </span>
-          <span className="block text-caption text-subtle-foreground">
-            {formatDay(detail.createdAt)}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-label font-medium">
+              {agent === null
+                ? "Saved by you"
+                : `Saved by ${agent}${
+                    detail.createdByConnectionId === null ? "" : " via MCP"
+                  }`}
+            </span>
+            <span className="text-caption text-subtle-foreground">
+              {formatDay(detail.createdAt)}
+            </span>
           </span>
-        </span>
-      </div>
-      {agent && (
-        <dl className="flex flex-col pl-[38px]">
-          {contributions.agent !== "" && (
-            <ContributionRow label="Agent">
-              {contributions.agent}
-            </ContributionRow>
-          )}
-          {contributions.owner !== "" && (
-            <ContributionRow label="You">{contributions.owner}</ContributionRow>
-          )}
-        </dl>
-      )}
-      {detail.agentEditLocked === true && (
-        <div className="flex gap-2.5 pt-1">
-          <Lock
-            aria-hidden="true"
-            className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-          />
-          <div>
-            <p className="text-label font-medium">Protected from agent edits</p>
-            <p className="text-caption/[15px] text-subtle-foreground">
-              {agent
-                ? `You changed this Item, so ${originName(detail.origin)} can no longer revise it. Agents can still read it.`
-                : "Agents can read this Item but can't change it."}
-            </p>
+        </div>
+        {agent !== null && (
+          <OriginContributions agent={agent} detail={detail} />
+        )}
+        {revisable && (
+          <p className="pt-1 pl-[38px] text-label">
+            With Create, {agent} can fix its own untouched Active, Raw Item at
+            the latest revision.
+          </p>
+        )}
+        {detail.agentEditLocked === true && (
+          <div className="flex items-start gap-2.5 pt-1">
+            <span className="flex h-[18px] w-7 shrink-0 items-center justify-center">
+              <Lock
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+              />
+            </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-label">Protected from agent edits</p>
+              <p className="text-caption/[15px] tracking-normal text-subtle-foreground">
+                {agent === null
+                  ? "Agents can read this Item but can’t change it."
+                  : "Your first change permanently ended agent edits. Returning to Raw or Active, or restoring this Item, won’t reopen editing."}
+              </p>
+            </div>
           </div>
-        </div>
-      )}
-      {detail.agentDescription !== null && (
-        <div className="mt-1 rounded-md border border-divider bg-card px-3.5 py-3">
-          <p className="pb-1 text-caption text-subtle-foreground">
-            Agent explanation
-            {detail.agentDescriptionOrigin !== null &&
-              ` · ${originName(detail.agentDescriptionOrigin)}`}
-          </p>
-          <p className="text-label/[19px] text-muted-foreground">
-            {detail.agentDescription}
-          </p>
-          {detail.agentObservation !== null && (
-            <p className="pt-2 text-label/[19px] text-muted-foreground">
-              {detail.agentObservation}
-            </p>
-          )}
-        </div>
-      )}
+        )}
+      </div>
+      <AgentExplanation detail={detail} />
     </InspectorSection>
   );
 };
@@ -711,7 +821,9 @@ const DatesFooter = ({
   <div className="flex items-center justify-between px-5 py-4 text-caption text-subtle-foreground">
     <span>
       Created {formatDay(detail.createdAt)} · Updated{" "}
-      {formatAgo(detail.updatedAt)}
+      {detail.origin === "user"
+        ? formatAgo(detail.updatedAt)
+        : formatDay(detail.updatedAt)}
     </span>
     <button
       type="button"
@@ -729,11 +841,13 @@ const DetailsTab = ({
   onHistory,
   fileWorkspace = false,
   storedFiles,
+  onAddNote,
 }: {
   detail: ItemDetail;
   onHistory: () => void;
   fileWorkspace?: boolean;
   storedFiles?: ReactNode;
+  onAddNote?: () => void;
 }) => (
   <>
     {!fileWorkspace && (
@@ -775,7 +889,19 @@ const DetailsTab = ({
       </InspectorSection>
     )}
     <Tags detail={detail} editable={false} />
-    {detail.notes !== "" && (
+    {detail.notes === "" ? (
+      onAddNote !== undefined && (
+        <InspectorSection label="Your note">
+          <button
+            type="button"
+            className="self-start rounded-xs text-body text-subtle-foreground hover:text-foreground focus-visible:focus-ring"
+            onClick={onAddNote}
+          >
+            Add a note
+          </button>
+        </InspectorSection>
+      )
+    ) : (
       <InspectorSection label="Your note">
         <p className="text-body wrap-break-word whitespace-pre-wrap">
           {detail.notes}
@@ -1069,8 +1195,11 @@ export const ItemInspector = ({
   label = "Inspector",
   details,
   storedFiles,
+  onAddNote,
 }: {
   detail: ItemDetail;
+  // Opens Edit mode, where the note is written; absent when read-only.
+  onAddNote?: () => void;
   refreshing: boolean;
   tab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
@@ -1123,6 +1252,7 @@ export const ItemInspector = ({
             <DetailsTab
               detail={detail}
               storedFiles={storedFiles}
+              onAddNote={onAddNote}
               onHistory={() => {
                 onTabChange("history");
               }}

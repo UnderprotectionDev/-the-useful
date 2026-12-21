@@ -74,6 +74,16 @@ export const contentFilePresentation = (
 export const assetPath = ({ relativePath, filename }: AssetAttributes) =>
   relativePath ?? filename;
 
+// Every named file in the Content: stored files and code blocks with a filename.
+export const contentFileNames = (document: ContentDocument) => [
+  ...assetNodes(document).map(({ attrs }) => assetPath(attrs)),
+  ...document.doc.content.flatMap((node) =>
+    node.type === "codeBlock" && typeof node.attrs?.filename === "string"
+      ? [node.attrs.filename]
+      : []
+  ),
+];
+
 export const containsNodeType = (
   node: ContentNode,
   ...types: ContentNode["type"][]

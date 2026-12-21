@@ -56,27 +56,50 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
         revision: 0,
         tags: ["recipe-revision"],
         uploadBatchId,
-        content: [instructions, { kind: "attachment", assetId }],
+        summary: "Agent summary of the recipe",
+        content: [
+          instructions,
+          {
+            kind: "text",
+            format: "markdown",
+            text: "## Agent steps\n\n- Check the recipe",
+          },
+          { kind: "attachment", assetId },
+        ],
       },
     });
     expect(updated.structuredContent).toEqual({ id, revision: 1 });
     await page.goto(`/items/${id}`);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText("Agent's test instructions")).toBeVisible();
+    // Agent text is Markdown; the summary reads under the title.
+    await expect(
+      page.getByRole("heading", { name: "Agent steps", level: 2 })
+    ).toBeVisible();
+    await expect(page.getByText("Agent summary of the recipe")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "How this Item got here" })
+    ).toContainText(`Web Revision Agent added ${filename}`);
     const content = page.getByRole("region", { name: "Content", exact: true });
+    // Every block is the Agent's, so the stored text file previews inline and names its origin.
+    await expect(
+      content.getByText("Check the recipe.", { exact: true })
+    ).toBeVisible();
     await expect(
       content
-        .locator('div:has(> p:text-is("Web Revision Agent (Agent)"))')
+        .locator("div")
         .filter({
-          has: page.getByRole("button", { name: `Download ${filename}` }),
+          hasText: filename,
+          has: page.getByRole("button", { name: `Copy ${filename}` }),
         })
-    ).toBeVisible();
+        .last()
+    ).toContainText("Web Revision Agent");
     // Reviewing in the web app protects the Item from further Agent edits.
     const origin = inspector(page).getByRole("region", {
       name: "Origin",
       exact: true,
     });
-    await expect(origin).toContainText(/\btag recipe-revision\b/u);
+    await expect(origin).toContainText("Tag recipe-revision");
     await expect(
       inspector(page)
         .getByRole("region", { name: "Tags", exact: true })

@@ -51,6 +51,7 @@ import {
 } from "./stored-source.server";
 
 interface AgentCaptureAttribution extends AgentAttribution {
+  summary?: string;
   description?: string;
   observation?: string;
   relationships?: Omit<RelationshipInput, "sourceItemId">[];
@@ -120,6 +121,9 @@ const publishCapture = async (
         agent?.description === undefined ? undefined : agent.origin,
       agentObservation: agent?.observation,
       ...(agent && {
+        description: agent.summary,
+        agentTitle: input.title,
+        agentSummary: agent.summary,
         agentTags: input.tags,
         agentAssetIds: assetIds,
         agentContentBlocks: document.doc.content.map((_node, index) => index),

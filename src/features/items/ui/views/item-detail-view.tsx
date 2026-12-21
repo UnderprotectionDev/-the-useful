@@ -12,11 +12,11 @@ import { assetReferences } from "@/features/items/content/serialization";
 import { templateTitle } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { DownloadPackage } from "@/features/items/ui/components/content/detail-actions";
+import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import {
-  DetailContent,
   formatBytes,
   readingFiles,
-} from "@/features/items/ui/components/content/detail-content";
+} from "@/features/items/ui/components/content/detail-files";
 import {
   commonFileFolder,
   resolveStoredFileLink,
@@ -35,6 +35,7 @@ import {
   RegionCommentItemContext,
 } from "@/features/items/ui/components/content/stored-image";
 import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
+import { AgentByline } from "@/features/items/ui/components/detail/agent-byline";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
 import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import {
@@ -149,7 +150,13 @@ const ItemRecordTitle = ({
   return filesOnly ? (
     <FileRecordHeader detail={detail} />
   ) : (
-    <RecordHeader detail={detail} origin={origin} />
+    <RecordHeader
+      detail={detail}
+      origin={origin}
+      byline={
+        detail.origin === "user" ? undefined : <AgentByline detail={detail} />
+      }
+    />
   );
 };
 
@@ -168,6 +175,10 @@ const ItemContent = ({
       <DetailContent
         document={detail.content}
         contribution={detail.agentContributions}
+        agentDates={{
+          created: detail.createdAt,
+          revision: detail.agentRevision,
+        }}
         hiddenFiles={hidden}
       />
     </section>
@@ -235,6 +246,7 @@ const ItemFileInspector = ({
   files,
   tree,
   onHistory,
+  onAddNote,
 }: {
   detail: ItemDetail;
   refreshing: boolean;
@@ -245,9 +257,11 @@ const ItemFileInspector = ({
   files: StoredFile[];
   tree: ReactNode;
   onHistory: () => void;
+  onAddNote?: () => void;
 }) => (
   <ItemInspector
     detail={detail}
+    onAddNote={onAddNote}
     refreshing={refreshing}
     tab={tab}
     onTabChange={onTabChange}
@@ -444,6 +458,9 @@ export const ItemDetailView = ({
                       />
                     }
                     onHistory={openHistory}
+                    onAddNote={() => {
+                      setMode("edit");
+                    }}
                     onClose={() => {
                       inspector.handleOpenChange(false);
                     }}

@@ -28,7 +28,7 @@ import {
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import type { ItemDetail } from "@/features/items/schemas";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
-import { formatBytes } from "@/features/items/ui/components/content/detail-content";
+import { formatBytes } from "@/features/items/ui/components/content/detail-files";
 import { ImageRegionMarkers } from "@/features/items/ui/components/content/image-regions";
 import {
   RegionComments,

@@ -1,31 +1,41 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useHydrated } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
+import { Plus, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useId, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   connectionNameMaxLength,
   createConnectionInput,
 } from "@/features/agent-access/schemas";
-import type { AgentConnection } from "@/features/agent-access/schemas";
+import type {
+  AgentConnection,
+  ConnectionPermissions,
+} from "@/features/agent-access/schemas";
+import { AgentMark } from "@/features/agent-access/ui/components/agent-mark";
 import { ConnectionSetup } from "@/features/agent-access/ui/components/connection-setup";
+import type { SetupClient } from "@/features/agent-access/ui/components/connection-setup";
+import { PermissionBadge } from "@/features/agent-access/ui/components/permission-badge";
+import { permissionCopy } from "@/features/agent-access/ui/components/permission-copy";
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
+
+import type { NewConnectionHandle } from "./new-connection-handle";
+
+const helper = "text-body-sm text-muted-foreground";
+const note = "pt-1 text-body-sm text-subtle-foreground";
 
 const PermissionField = ({
   label,
@@ -33,48 +43,244 @@ const PermissionField = ({
   checked,
   onChange,
   disabled,
+  children,
 }: {
   label: string;
   description: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled: boolean;
+  children?: ReactNode;
 }) => {
   const id = useId();
   return (
-    <div className="flex items-start gap-3 rounded-md border p-3">
-      <Checkbox
-        id={id}
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={disabled}
-        aria-describedby={`${id}-description`}
-      />
-      <div className="space-y-1">
-        <Label htmlFor={id}>{label}</Label>
-        <p id={`${id}-description`} className="text-sm text-muted-foreground">
-          {description}
-        </p>
+    <div className="flex items-start gap-2.5">
+      <span className="flex pt-px">
+        <Checkbox
+          id={id}
+          checked={checked}
+          onCheckedChange={onChange}
+          disabled={disabled}
+          aria-describedby={`${id}-description`}
+        />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <label htmlFor={id} className="w-fit text-label font-semibold">
+          {label}
+        </label>
+        <div id={`${id}-description`} className="flex flex-col gap-1">
+          <p className={helper}>{description}</p>
+          {children}
+        </div>
       </div>
     </div>
   );
 };
 
-export const ConnectionDialog = ({
+// What saving changes for an existing connection (Paper 14.3).
+const lostAccess = (
+  name: string,
+  saved: ConnectionPermissions,
+  next: ConnectionPermissions
+) => ({
+  read:
+    saved.read && !next.read
+      ? `After you save, ${name} can’t open Collections, search the Library or read Items.`
+      : undefined,
+  create:
+    saved.create && !next.create
+      ? `After you save, ${name}${next.read ? " can read but" : ""} can’t add or fix Items or create sub‑Collections.`
+      : undefined,
+});
+
+const DialogHeading = ({
+  children,
+  details,
+}: {
+  children: ReactNode;
+  details?: ReactNode;
+}) => (
+  <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4">
+    <div className="flex min-w-0 flex-col gap-2">
+      <DialogTitle className="flex items-center gap-2 tracking-title">
+        {children}
+      </DialogTitle>
+      {details}
+    </div>
+    <DialogClose
+      render={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-subtle-foreground"
+        />
+      }
+    >
+      <XIcon aria-hidden="true" />
+      <span className="sr-only">Close</span>
+    </DialogClose>
+  </div>
+);
+
+interface CreatedConnection {
+  connection: AgentConnection;
+  credential: string;
+  endpoint: string;
+}
+
+// Paper 14.2 Setup instructions: shown once, right after creation.
+const SetupStep = ({
+  setup,
+  selectedClient,
+  onClientChange,
+}: {
+  setup: CreatedConnection;
+  selectedClient: SetupClient | undefined;
+  onClientChange: (client: SetupClient) => void;
+}) => (
+  <>
+    <DialogHeading
+      details={
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={helper}>Connection created</span>
+          <PermissionBadge label="Read" allowed={setup.connection.read} />
+          <PermissionBadge label="Create" allowed={setup.connection.create} />
+        </div>
+      }
+    >
+      <AgentMark name={setup.connection.name} />
+      <span className="min-w-0 wrap-anywhere">
+        Set up {setup.connection.name}
+      </span>
+    </DialogHeading>
+    <div className="px-5 pb-6">
+      <ConnectionSetup
+        connectionId={setup.connection.id}
+        credential={setup.credential}
+        endpoint={setup.endpoint}
+        name={setup.connection.name}
+        selectedClient={selectedClient}
+        onClientChange={onClientChange}
+      />
+    </div>
+    <div className="flex items-center justify-between gap-2 px-5 pb-5">
+      <Link
+        to="/agent-access/guide"
+        className={buttonVariants({ variant: "ghost" })}
+      >
+        Agent usage guide
+      </Link>
+      <DialogClose render={<Button type="button" size="lg" />}>
+        Done
+      </DialogClose>
+    </div>
+  </>
+);
+
+const FormFooter = ({
   connection,
+  others,
+  isSubmitting,
+  unchanged,
 }: {
   connection?: AgentConnection;
+  others: AgentConnection[];
+  isSubmitting: boolean;
+  unchanged: boolean;
+}) => {
+  const submitLabel = connection ? "Save" : "Create connection";
+  const pendingLabel = connection ? "Saving…" : "Creating…";
+  return (
+    <div className="flex flex-col gap-3 px-5 pb-5">
+      {connection && (
+        <p className={helper}>Saved changes apply on the next request.</p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          {connection && (
+            <RevokeConnectionDialog
+              connection={connection}
+              others={others}
+              disabled={isSubmitting}
+            />
+          )}
+        </div>
+        <div className="flex gap-2">
+          <DialogClose
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={isSubmitting}
+              />
+            }
+          >
+            Cancel
+          </DialogClose>
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isSubmitting || unchanged}
+            focusableWhenDisabled
+          >
+            {isSubmitting ? pendingLabel : submitLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const noConnections: AgentConnection[] = [];
+
+export const NewConnectionTrigger = ({
+  handle,
+  outlineWhenOpen = false,
+}: {
+  handle: NewConnectionHandle;
+  outlineWhenOpen?: boolean;
+}) => {
+  const hydrated = useHydrated();
+  return (
+    <DialogTrigger
+      handle={handle}
+      render={
+        <Button
+          size="lg"
+          className={
+            outlineWhenOpen
+              ? "px-6 aria-expanded:bg-transparent aria-expanded:text-foreground aria-expanded:inset-ring-1 aria-expanded:inset-ring-input"
+              : "px-6"
+          }
+          disabled={!hydrated}
+        />
+      }
+    >
+      <Plus aria-hidden="true" strokeWidth={2} /> New connection
+    </DialogTrigger>
+  );
+};
+
+export const ConnectionDialog = ({
+  connection,
+  others = noConnections,
+  handle,
+  suspended = false,
+}: {
+  connection?: AgentConnection;
+  others?: AgentConnection[];
+  /** Renders no trigger of its own; open it with NewConnectionTrigger. */
+  handle?: NewConnectionHandle;
+  suspended?: boolean;
 }) => {
   const hydrated = useHydrated();
   const client = useQueryClient();
   const nameId = useId();
   const [open, setOpen] = useState(false);
-  // One-time secret lives only in this open dialog, never in Query's cache.
-  const [setup, setSetup] = useState<{
-    connectionId: string;
-    credential: string;
-    endpoint: string;
-  }>();
+  // The route layout keeps one-time setup in memory while the guide is open.
+  const [setup, setSetup] = useState<CreatedConnection>();
+  const [selectedClient, setSelectedClient] = useState<SetupClient>();
   const defaultValues = {
     name: connection?.name ?? "",
     read: connection?.read ?? false,
@@ -89,12 +295,7 @@ export const ConnectionDialog = ({
           create: values.create,
         });
       } else {
-        const created = await rpc.agentAccess.create(values);
-        setSetup({
-          connectionId: created.connection.id,
-          credential: created.credential,
-          endpoint: created.endpoint,
-        });
+        setSetup(await rpc.agentAccess.create(values));
       }
     },
     onSuccess: async () => {
@@ -114,12 +315,19 @@ export const ConnectionDialog = ({
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
-  const name = connection ? "Manage permissions" : "New connection";
-  const submitLabel = connection ? "Save" : "Create connection";
-  const pendingLabel = connection ? "Saving…" : "Creating…";
+  const values = useSelector(form.store, (state) => state.values);
+  // Save stays disabled until Read or Create differs from the saved pair.
+  const unchanged =
+    connection !== undefined &&
+    values.read === connection.read &&
+    values.create === connection.create;
+  const lost = connection
+    ? lostAccess(connection.name, connection, values)
+    : { read: undefined, create: undefined };
   return (
     <Dialog
-      open={open}
+      handle={handle}
+      open={open && !suspended}
       onOpenChange={(next, details) => {
         if (isSubmitting) {
           details.cancel();
@@ -130,146 +338,166 @@ export const ConnectionDialog = ({
           mutation.reset();
         } else {
           setSetup(undefined);
+          setSelectedClient(undefined);
         }
         setOpen(next);
       }}
     >
-      <DialogTrigger
-        render={
-          <Button
-            variant={connection ? "outline" : "default"}
-            disabled={!hydrated}
-          />
-        }
-      >
-        {name}
-      </DialogTrigger>
-      <DialogContent
-        showCloseButton={false}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
-      >
-        {setup ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Setup instructions</DialogTitle>
-              <DialogDescription>
-                Your Agent connection is ready to configure.
-              </DialogDescription>
-            </DialogHeader>
-            <ConnectionSetup {...setup} />
-            <DialogFooter>
-              <DialogClose
-                render={<Button type="button" disabled={isSubmitting} />}
-              >
-                Done
-              </DialogClose>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>{name}</DialogTitle>
-              <DialogDescription>
-                {connection
-                  ? connection.name
-                  : "Create a separate connection for each client, then choose its permissions."}
-              </DialogDescription>
-            </DialogHeader>
-            <form
-              className="space-y-4"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!isSubmitting) {
-                  void form.handleSubmit().catch(() => {
-                    // Mutation failures are shown below without exposing credential data.
-                  });
-                }
-              }}
-            >
-              {!connection && (
-                <form.Field name="name">
-                  {(field) => {
-                    const error = field.state.meta.errors[0]?.message;
-                    return (
-                      <div className="space-y-1">
-                        <Label htmlFor={nameId}>Name</Label>
-                        <Input
-                          id={nameId}
-                          value={field.state.value}
-                          onChange={(event) => {
-                            field.handleChange(event.target.value);
-                          }}
-                          onBlur={field.handleBlur}
-                          placeholder="Codex or Claude Code"
-                          maxLength={connectionNameMaxLength}
-                          required
-                          disabled={isSubmitting}
-                          aria-invalid={error !== undefined}
-                        />
-                        {error !== undefined && (
-                          <p role="alert" className="text-sm">
-                            {error}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  }}
-                </form.Field>
-              )}
-              <form.Field name="read">
-                {(field) => (
-                  <PermissionField
-                    label="Read"
-                    description="Allow discovery and reading when requested."
-                    checked={field.state.value}
-                    onChange={field.handleChange}
-                    disabled={isSubmitting}
-                  />
+      {connection !== undefined && (
+        <DialogTrigger
+          render={<Button variant="outline" size="sm" disabled={!hydrated} />}
+        >
+          Manage permissions
+        </DialogTrigger>
+      )}
+      {!suspended && (
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 shadow-[inset_0_0_0_1px_var(--color-border-raised),0_16px_40px_rgb(0_0_0/0.4)] sm:max-w-[512px]"
+        >
+          {setup ? (
+            <SetupStep
+              setup={setup}
+              selectedClient={selectedClient}
+              onClientChange={setSelectedClient}
+            />
+          ) : (
+            <>
+              <DialogHeading>
+                {connection ? (
+                  <>
+                    <AgentMark name={connection.name} />
+                    <span className="min-w-0 wrap-anywhere">
+                      {connection.name}
+                    </span>
+                  </>
+                ) : (
+                  "New connection"
                 )}
-              </form.Field>
-              <form.Field name="create">
-                {(field) => (
-                  <PermissionField
-                    label="Create"
-                    description="Allow contributions within the agent write boundary when requested."
-                    checked={field.state.value}
-                    onChange={field.handleChange}
-                    disabled={isSubmitting}
-                  />
-                )}
-              </form.Field>
-              {mutation.isError && (
-                <p role="alert" className="text-sm">
-                  Unable to save the connection. Try again.
-                </p>
-              )}
-              <DialogFooter>
-                {connection && (
-                  <RevokeConnectionDialog
-                    connection={connection}
-                    disabled={isSubmitting}
-                  />
-                )}
-                <DialogClose
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isSubmitting}
-                    />
+              </DialogHeading>
+              <form
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!isSubmitting) {
+                    void form.handleSubmit().catch(() => {
+                      // Mutation failures are shown below without exposing credential data.
+                    });
                   }
-                >
-                  Cancel
-                </DialogClose>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? pendingLabel : submitLabel}
-                </Button>
-              </DialogFooter>
-            </form>
-          </>
-        )}
-      </DialogContent>
+                }}
+              >
+                <div className="flex flex-col gap-6 px-5 pb-6">
+                  {!connection && (
+                    <form.Field name="name">
+                      {(field) => {
+                        const error = field.state.meta.errors[0]?.message;
+                        return (
+                          <div className="flex flex-col gap-2">
+                            <label
+                              htmlFor={nameId}
+                              className="w-fit text-label font-semibold"
+                            >
+                              Name
+                            </label>
+                            <Input
+                              id={nameId}
+                              value={field.state.value}
+                              onChange={(event) => {
+                                field.handleChange(event.target.value);
+                              }}
+                              onBlur={field.handleBlur}
+                              placeholder="Codex or Claude Code"
+                              maxLength={connectionNameMaxLength}
+                              required
+                              disabled={isSubmitting}
+                              aria-invalid={error !== undefined}
+                              aria-describedby={`${nameId}-help`}
+                            />
+                            {error === undefined ? (
+                              <p id={`${nameId}-help`} className={helper}>
+                                Create a separate connection for each client.
+                              </p>
+                            ) : (
+                              <p
+                                id={`${nameId}-help`}
+                                role="alert"
+                                className="text-body-sm text-foreground"
+                              >
+                                {error}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      }}
+                    </form.Field>
+                  )}
+                  <fieldset className="flex flex-col gap-3.5">
+                    <legend className="flex flex-col gap-1 pb-3.5">
+                      <span className="text-label font-semibold">
+                        Manage permissions
+                      </span>
+                      <span className={helper}>
+                        Choose either, both or neither.
+                      </span>
+                    </legend>
+                    <form.Field name="read">
+                      {(field) => (
+                        <PermissionField
+                          {...permissionCopy.read}
+                          checked={field.state.value}
+                          onChange={field.handleChange}
+                          disabled={isSubmitting}
+                        >
+                          {lost.read !== undefined && (
+                            <p className={note}>{lost.read}</p>
+                          )}
+                        </PermissionField>
+                      )}
+                    </form.Field>
+                    <form.Field name="create">
+                      {(field) => (
+                        <PermissionField
+                          {...permissionCopy.create}
+                          checked={field.state.value}
+                          onChange={field.handleChange}
+                          disabled={isSubmitting}
+                        >
+                          {field.state.value ? (
+                            <>
+                              <p className={note}>{permissionCopy.approval}</p>
+                              <p className={note}>
+                                {permissionCopy.correction}
+                              </p>
+                            </>
+                          ) : (
+                            lost.create !== undefined && (
+                              <p className={note}>{lost.create}</p>
+                            )
+                          )}
+                        </PermissionField>
+                      )}
+                    </form.Field>
+                  </fieldset>
+                  <p className={`${helper} border-t border-divider pt-4`}>
+                    {permissionCopy.exclusions}
+                  </p>
+                  {mutation.isError && (
+                    <p role="alert" className="text-body-sm">
+                      Unable to save the connection. Try again.
+                    </p>
+                  )}
+                </div>
+                <FormFooter
+                  connection={connection}
+                  others={others}
+                  isSubmitting={isSubmitting}
+                  unchanged={unchanged}
+                />
+              </form>
+            </>
+          )}
+        </DialogContent>
+      )}
     </Dialog>
   );
 };
