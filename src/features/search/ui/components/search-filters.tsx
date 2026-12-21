@@ -83,9 +83,11 @@ const Choice = ({
 const MainTrigger = ({
   children,
   active = false,
+  compact = false,
 }: {
   children: ReactNode;
   active?: boolean;
+  compact?: boolean;
 }) => (
   <PopoverTrigger
     render={
@@ -93,7 +95,7 @@ const MainTrigger = ({
         variant="outline"
         className={cn(
           triggerStyle,
-          "h-10 w-full min-w-0 justify-start",
+          compact ? "h-7 max-w-full" : "h-10 w-full min-w-0 justify-start",
           active && activeStyle
         )}
       />
@@ -112,7 +114,9 @@ export const SearchScope = ({
   update,
   collections,
   path,
+  compact = false,
 }: {
+  compact?: boolean;
   input: WebSearchInput;
   update: Update;
   collections: CollectionSummary[];
@@ -121,7 +125,7 @@ export const SearchScope = ({
   const id = useId();
   return (
     <Popover>
-      <MainTrigger>
+      <MainTrigger compact={compact}>
         <span className="shrink-0 text-subtle-foreground">Search in:</span>
         <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
           {input.collectionId === undefined ? (
@@ -217,9 +221,11 @@ export const SearchScope = ({
 };
 
 export const SearchHistory = ({
+  compact = false,
   input,
   update,
 }: {
+  compact?: boolean;
   input: WebSearchInput;
   update: Update;
 }) => {
@@ -231,7 +237,7 @@ export const SearchHistory = ({
     .join(" + ");
   return (
     <Popover>
-      <MainTrigger active={Boolean(history)}>
+      <MainTrigger active={Boolean(history)} compact={compact}>
         <History
           aria-hidden="true"
           className="size-3.5 text-muted-foreground"
@@ -285,10 +291,12 @@ export const SearchHistory = ({
 const FilterPopup = ({
   label,
   count = 0,
+  compact = false,
   children,
 }: {
   label: string;
   count?: number;
+  compact?: boolean;
   children: ReactNode;
 }) => (
   <Popover>
@@ -297,7 +305,11 @@ const FilterPopup = ({
       render={
         <Button
           variant="outline"
-          className={cn(triggerStyle, count > 0 && activeStyle)}
+          className={cn(
+            triggerStyle,
+            compact && "h-7",
+            count > 0 && activeStyle
+          )}
         />
       }
     >
@@ -409,7 +421,9 @@ export const SearchFilters = ({
   origins,
   path,
   facets,
+  compact = false,
 }: {
+  compact?: boolean;
   input: WebSearchInput;
   update: Update;
   onClear: () => void;
@@ -536,8 +550,13 @@ export const SearchFilters = ({
     }))
   );
 
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-divider pt-3 pb-4">
+  const controls = (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2",
+        compact ? "px-3 pb-3" : "border-b border-divider pt-3 pb-4"
+      )}
+    >
       <div className="flex flex-wrap gap-2">
         {definitions.map(({ label, selected, options, change, footer }) => (
           <FilterPopup key={label} label={label} count={selected.length}>
@@ -615,5 +634,13 @@ export const SearchFilters = ({
         </div>
       )}
     </div>
+  );
+  return compact ? (
+    <FilterPopup compact label="Filters" count={chips.length}>
+      <PopupHeading>Filters</PopupHeading>
+      {controls}
+    </FilterPopup>
+  ) : (
+    controls
   );
 };

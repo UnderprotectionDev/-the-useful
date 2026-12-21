@@ -1,90 +1,293 @@
 import { noop, useQuery } from "@tanstack/react-query";
-import { CopyIcon, MaximizeIcon } from "lucide-react";
+import { ChevronLeft, CopyIcon, MaximizeIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { isTextMediaType } from "@/features/assets/public";
 import {
   assetNodes,
   copyOriginal,
+  DetailContent,
   DownloadContent,
+  originalText,
   quickCopyBlocks,
   TemplateFillForm,
   templateTitle,
+  useOriginalFileText,
 } from "@/features/items/public";
+import type { ItemDetail } from "@/features/items/schemas";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
+
+import {
+  PaletteCodePreview,
+  PaletteHeading,
+  PaletteImagePreview,
+  paletteFooterClass,
+  palettePreviewClass,
+} from "./palette-item-preview";
 
 type TextAction =
-  | { type: "copy"; label?: string; value?: string }
+  | { type: "copy"; label: string; value?: string }
   | { type: "fill"; label: string; blockIndex: number | null };
 
 const TextActionButton = ({
   action,
-  onCopied,
+  primary,
+  onCopy,
   onFillTemplate,
 }: {
   action: TextAction;
-  onCopied: () => void;
+  primary: boolean;
+  onCopy: (label: string, value: string) => void;
   onFillTemplate: (blockIndex: number | null) => void;
+}) => (
+  <Button
+    size="lg"
+    variant={primary ? "default" : "outline"}
+    disabled={action.type === "copy" && action.value === undefined}
+    focusableWhenDisabled
+    onClick={() => {
+      if (action.type === "fill") {
+        onFillTemplate(action.blockIndex);
+      } else if (action.value !== undefined) {
+        onCopy(action.label, action.value);
+      }
+    }}
+  >
+    {action.type === "copy" && <CopyIcon aria-hidden="true" />}
+    {action.label}
+  </Button>
+);
+
+const textActions = (
+  blocks: ReturnType<typeof quickCopyBlocks>,
+  templates: ItemDetail["templates"],
+  loading: boolean,
+  fileText: string | undefined
+) => {
+  const actions: TextAction[] = loading
+    ? [{ type: "copy", label: "Copy" }]
+    : [
+        ...blocks.map(({ label, text }) => ({
+          type: "copy" as const,
+          label: `Copy ${blocks.length > 1 ? label : label.split(" ")[0]}`,
+          value: text,
+        })),
+        ...(templates ?? []).map(({ blockIndex: index }) => ({
+          type: "fill" as const,
+          blockIndex: index,
+          label: templateTitle(index),
+        })),
+      ];
+  if (actions.length === 0 && fileText !== undefined) {
+    actions.push({
+      type: "copy",
+      label: "Copy code",
+      value: fileText,
+    });
+  }
+  return actions;
+};
+
+const CopyFailure = ({ label, value }: { label: string; value: string }) => (
+  <>
+    <p role="alert">
+      Copy failed. Try again or select the original text to copy manually.
+    </p>
+    <Textarea
+      aria-label={
+        label === "Copy text" ? "Original text" : `Original ${label.slice(5)}`
+      }
+      readOnly
+      value={value}
+    />
+  </>
+);
+
+const ItemPreview = ({
+  state,
+  retry,
+  templateOpen,
+  children,
+}: {
+  state: "ready" | "pending" | "error";
+  retry: () => void;
+  templateOpen: boolean;
+  children: ReactNode;
+}): ReactNode => {
+  if (state === "error") {
+    return (
+      <RetryAlert message="Unable to load Content actions." onRetry={retry} />
+    );
+  }
+  if (state === "pending") {
+    return (
+      <>
+        <output className="sr-only">Loading Content actions…</output>
+        <Skeleton className="h-4 w-20" aria-hidden="true" />
+        <Skeleton className="h-6 w-4/5" aria-hidden="true" />
+        <Skeleton className="h-3 w-2/3" aria-hidden="true" />
+      </>
+    );
+  }
+  if (templateOpen) {
+    return <p role="alert">This template is no longer available.</p>;
+  }
+  return children;
+};
+
+type Asset = ReturnType<typeof assetNodes>[number];
+
+const FileContentPreview = ({
+  file,
+  files,
+  originalFile,
+  query,
+}: {
+  file: Asset | undefined;
+  files: Asset[];
+  originalFile: ReturnType<typeof useOriginalFileText>;
+  query: string;
 }) => {
-  const [failed, setFailed] = useState(false);
-  const isCopy = action.type === "copy";
-  const value = isCopy ? action.value : undefined;
-  const label = isCopy ? action.label : undefined;
-  const copyTitle = label === undefined ? "Copy" : `Copy ${label}`;
-  const activate = async () => {
-    if (action.type === "fill") {
-      onFillTemplate(action.blockIndex);
-      return;
+  if (file && isTextMediaType(file.attrs.mediaType)) {
+    if (originalFile.isPending) {
+      return <Skeleton className="h-32 w-full" aria-label="Loading file" />;
     }
-    if (value === undefined) {
-      return;
+    if (originalFile.isError) {
+      return (
+        <RetryAlert
+          message="Unable to load this file as text."
+          onRetry={() => {
+            originalFile.refetch().catch(noop);
+          }}
+        />
+      );
     }
-    try {
-      await copyOriginal(value);
-    } catch {
-      setFailed(true);
-      return;
-    }
-    onCopied();
-  };
+    return (
+      <PaletteCodePreview
+        caption="Original file"
+        filename={file.attrs.relativePath ?? file.attrs.filename}
+        text={originalFile.data}
+        language={file.attrs.filename.split(".").at(-1) ?? ""}
+        query={query}
+      />
+    );
+  }
   return (
-    <div className="space-y-2">
-      <Button
-        variant="outline"
-        className={isCopy ? undefined : "flex"}
-        disabled={isCopy && value === undefined}
-        focusableWhenDisabled
-        onClick={() => {
-          void activate();
-        }}
-      >
-        {isCopy ? <CopyIcon aria-hidden="true" /> : null}
-        {isCopy ? copyTitle : action.label}
-      </Button>
-      {isCopy && !failed && (
-        <p className="line-clamp-3 text-xs wrap-anywhere whitespace-pre-wrap">
-          {value}
-        </p>
+    files.length > 0 && (
+      <div className="space-y-1">
+        <p className="text-subtle-foreground">Files</p>
+        <ul className="space-y-1">
+          {files.map(({ attrs }, index) => (
+            <li
+              key={`${attrs.assetId}:${index}`}
+              className="font-mono wrap-anywhere"
+            >
+              {attrs.relativePath ?? attrs.filename}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  );
+};
+
+const ContentPreview = ({
+  item,
+  blocks,
+  query,
+  file,
+  files,
+  originalFile,
+}: {
+  item: ItemDetail;
+  blocks: ReturnType<typeof quickCopyBlocks>;
+  query: string;
+  file: Asset | undefined;
+  files: Asset[];
+  originalFile: ReturnType<typeof useOriginalFileText>;
+}) => {
+  const image = assetNodes(item.content).find(({ type }) => type === "image");
+  const code = item.content.doc.content.find(
+    (node) => node.type === "codeBlock"
+  );
+  const steps =
+    item.itemType === "Recipe"
+      ? item.content.doc.content.find((node) => node.type === "orderedList")
+      : undefined;
+  const richText =
+    code === undefined &&
+    files.length === 0 &&
+    image === undefined &&
+    item.content.doc.content.some(({ type }) => type !== "paragraph");
+  const texts = steps
+    ? []
+    : blocks.filter(({ label }) => label.startsWith("text"));
+  const stepOccurrences = new Map<string, number>();
+  return (
+    <>
+      {image && (
+        <PaletteImagePreview
+          image={image.attrs}
+          source={
+            item.sources.find(({ url }) => url !== null)?.url ?? undefined
+          }
+        />
       )}
-      {failed && value !== undefined && (
-        <>
-          <p role="alert" className="text-foreground">
-            Copy failed. Try again or select the original text to copy manually.
-          </p>
-          <Textarea
-            aria-label={
-              label === undefined ? "Original text" : `Original ${label}`
-            }
-            readOnly
-            value={value}
-          />
-        </>
+      {steps && (
+        <div className="space-y-0.5">
+          <p className="text-subtle-foreground">Steps</p>
+          <ol className="list-decimal space-y-0.5 pl-5">
+            {steps.content?.map((step) => {
+              const text = originalText(step);
+              const occurrence = (stepOccurrences.get(text) ?? 0) + 1;
+              stepOccurrences.set(text, occurrence);
+              return <li key={`${occurrence}:${text}`}>{text}</li>;
+            })}
+          </ol>
+        </div>
       )}
-    </div>
+      {texts.map(({ index, text }) => (
+        <div key={index} className="space-y-1">
+          <p className="text-subtle-foreground">Text to copy</p>
+          <section
+            aria-label="Text to copy"
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The preview scrolls independently and must be reachable by keyboard.
+            tabIndex={0}
+            className="max-h-46 overflow-y-auto rounded-md border border-border-raised bg-card px-3.5 py-3.5 text-body wrap-anywhere whitespace-pre-wrap focus-visible:focus-ring"
+          >
+            {richText ? (
+              <div className="[&_:is(h1,h2,h3)+*]:mt-0 [&_:is(h1,h2,h3,h4,h5,h6)]:text-title [&_li_p]:mt-0 [&_p]:leading-body [&_ul]:space-y-1 [&_ul]:leading-body [&>div]:gap-3">
+                <DetailContent document={item.content} />
+              </div>
+            ) : (
+              text
+            )}
+          </section>
+        </div>
+      ))}
+      {code && (
+        <PaletteCodePreview
+          caption="Code preview"
+          text={originalText(code)}
+          filename={code.attrs?.filename ?? undefined}
+          language={code.attrs?.language ?? ""}
+          query={query}
+        />
+      )}
+      <FileContentPreview
+        file={file}
+        files={files}
+        originalFile={originalFile}
+        query={query}
+      />
+    </>
   );
 };
 
@@ -93,134 +296,263 @@ export interface ImageTarget {
   filename: string;
 }
 
-export const PaletteItemActions = ({
-  itemId,
-  onCopied,
-  blockIndex,
+const PaletteActionFooter = ({
+  recipe,
+  actions,
+  assets,
+  onCopy,
   onFillTemplate,
   onOpenImage,
+  onOpenItem,
 }: {
-  itemId: string;
-  onCopied: () => void;
-  blockIndex?: number | null;
-  onFillTemplate: (blockIndex: number | null) => void;
-  onOpenImage: (image: ImageTarget) => void;
-}) => {
+  recipe: boolean;
+  actions: TextAction[];
+  assets: Asset[];
+  onCopy: (label: string, value: string) => void;
+  onFillTemplate: (index: number | null) => void;
+  onOpenImage: (target: ImageTarget) => void;
+  onOpenItem: () => void;
+}) => (
+  <div className={paletteFooterClass}>
+    {actions.map((action, position) => (
+      <TextActionButton
+        // Keep the first button focused when its Content loads.
+        key={position}
+        action={action}
+        primary={position === 0 && !recipe}
+        onCopy={onCopy}
+        onFillTemplate={onFillTemplate}
+      />
+    ))}
+    {assets.map(({ type, attrs }, index) => {
+      const { assetId, filename, relativePath } = attrs;
+      const label = relativePath ?? filename;
+      return (
+        <div key={`${assetId}:${index}`} className="flex shrink-0 gap-2">
+          {type === "image" && (
+            <Button
+              variant={
+                actions.length === 0 && index === 0 ? "default" : "outline"
+              }
+              size="lg"
+              aria-label={`Open image: ${label}`}
+              onClick={() => {
+                onOpenImage({ assetId, filename });
+              }}
+            >
+              <MaximizeIcon aria-hidden="true" />
+              Open image
+            </Button>
+          )}
+          <DownloadContent
+            assetId={assetId}
+            filename={filename}
+            label={`${type}: ${label}`}
+            size="lg"
+            text={type === "image" ? "Download image" : "Download file"}
+          />
+        </div>
+      );
+    })}
+    <Button
+      variant={
+        (actions.length > 0 || assets.length > 0) && !recipe
+          ? "outline"
+          : "default"
+      }
+      size="lg"
+      onClick={onOpenItem}
+    >
+      Open Item
+    </Button>
+  </div>
+);
+
+const usePaletteItem = (
+  itemId: string,
+  blockIndex: number | null | undefined
+) => {
   const options = rpcQuery.items.detail.queryOptions({
     input: { id: itemId },
     retry: false,
   });
   const result = useQuery(options);
   const invalidated = useIsInvalidated(options.queryKey);
+  const loading =
+    result.isPending || (invalidated && result.fetchStatus !== "idle");
+  const item = loading || result.isError ? undefined : result.data;
+  const usable = item?.lifecycle === "active" && item.validity !== "deprecated";
+  const assets = usable ? assetNodes(item.content) : [];
+  const files = assets.filter(({ type }) => type === "file");
+  const file = files.length === 1 ? files[0] : undefined;
+  const textFile = file !== undefined && isTextMediaType(file.attrs.mediaType);
+  const originalFile = useOriginalFileText(file?.attrs.assetId ?? "", textFile);
+  const blocks = usable
+    ? quickCopyBlocks(item.content, item.itemType === "Reusable Part")
+    : [];
+  const template = usable
+    ? item.templates?.find((entry) => entry.blockIndex === blockIndex)
+    : undefined;
+  let state: "ready" | "pending" | "error" = "ready";
   if (result.isError) {
+    state = "error";
+  } else if (loading) {
+    state = "pending";
+  }
+  return {
+    result,
+    state,
+    item,
+    contentItem: usable ? item : undefined,
+    assets,
+    files,
+    file,
+    textFile,
+    originalFile,
+    blocks,
+    template,
+  };
+};
+
+export const PaletteItemActions = ({
+  itemId,
+  paths,
+  query,
+  onCopied,
+  blockIndex,
+  onFillTemplate,
+  onBack,
+  onOpenImage,
+  onOpenItem,
+}: {
+  itemId: string;
+  paths: string[];
+  query: string;
+  onCopied: () => void;
+  blockIndex?: number | null;
+  onFillTemplate: (blockIndex: number | null) => void;
+  onBack: () => void;
+  onOpenImage: (image: ImageTarget) => void;
+  onOpenItem: () => void;
+}) => {
+  const [failedCopy, setFailedCopy] = useState<{
+    label: string;
+    value: string;
+  }>();
+  const {
+    result,
+    state,
+    item,
+    contentItem,
+    assets,
+    files,
+    file,
+    textFile,
+    originalFile,
+    blocks,
+    template,
+  } = usePaletteItem(itemId, blockIndex);
+  const templateOpen = blockIndex !== undefined;
+  const heading = item && (
+    <PaletteHeading
+      item={item}
+      paths={paths}
+      query={query}
+      template={templateOpen}
+      fileText={textFile ? originalFile.data : undefined}
+    />
+  );
+  const back = (
+    <Button
+      className="z-1 col-start-2 row-start-4 mr-5 w-20 self-center justify-self-end max-sm:mr-3"
+      variant="outline"
+      size="lg"
+      onClick={onBack}
+    >
+      <ChevronLeft aria-hidden="true" />
+      Back
+    </Button>
+  );
+
+  if (blockIndex !== undefined && template && item) {
     return (
-      <RetryAlert
-        message="Unable to load Content actions."
-        onRetry={() => {
-          result.refetch().catch(noop);
+      <TemplateFillForm
+        key={item.revision}
+        target={template}
+        autoFocus
+        onCopied={onCopied}
+        palette={{
+          header: heading,
+          back,
+          bodyClassName: palettePreviewClass,
+          footerClassName:
+            "col-start-2 row-start-4 flex items-center justify-end pr-[108px] max-sm:pr-[100px]",
         }}
       />
     );
   }
-  const loading =
-    result.isPending || (invalidated && result.fetchStatus !== "idle");
-  if (
-    !loading &&
-    (result.data.lifecycle !== "active" ||
-      result.data.validity === "deprecated")
-  ) {
-    return <p>This Item is no longer available in ordinary search.</p>;
-  }
-  if (blockIndex !== undefined) {
-    if (loading) {
-      return <output>Loading Content actions…</output>;
+
+  const copy = async (label: string, value: string) => {
+    try {
+      await copyOriginal(value);
+    } catch {
+      setFailedCopy({ label, value });
+      return;
     }
-    const target = result.data.templates?.find(
-      (template) => template.blockIndex === blockIndex
-    );
-    return target ? (
-      <TemplateFillForm
-        key={result.data.revision}
-        target={target}
-        autoFocus
-        onCopied={onCopied}
-      />
-    ) : (
-      <p role="alert">This template is no longer available.</p>
-    );
-  }
-  const blocks = loading
-    ? []
-    : quickCopyBlocks(
-        result.data.content,
-        result.data.itemType === "Reusable Part"
-      );
-  const assets = loading ? [] : assetNodes(result.data.content);
-  const templates = loading ? [] : (result.data.templates ?? []);
-  // Keep the loading button in the first action's slot so it retains focus
-  // when the preview arrives, whether that action is Copy or Fill template.
-  const actions: TextAction[] = loading
-    ? [{ type: "copy" }]
-    : [
-        ...blocks.map(({ label, text }) => ({
-          type: "copy" as const,
-          label: blocks.length > 1 ? label : undefined,
-          value: text,
-        })),
-        ...templates.map(({ blockIndex: index }) => ({
-          type: "fill" as const,
-          blockIndex: index,
-          label: templateTitle(index),
-        })),
-      ];
+    onCopied();
+  };
+  const actions = textActions(
+    blocks,
+    contentItem?.templates,
+    state === "pending",
+    textFile ? originalFile.data : undefined
+  );
+
   return (
-    <div className="space-y-2">
-      {actions.length === 0 && <p>No quick copy for this Content</p>}
-      {actions.map((action, position) => (
-        <TextActionButton
-          // eslint-disable-next-line react/no-array-index-key
-          key={position}
-          action={action}
-          onCopied={onCopied}
+    <>
+      {templateOpen ? (
+        back
+      ) : (
+        <PaletteActionFooter
+          recipe={item?.itemType === "Recipe"}
+          actions={actions}
+          assets={assets}
+          onCopy={(label, value) => {
+            void copy(label, value);
+          }}
           onFillTemplate={onFillTemplate}
+          onOpenImage={onOpenImage}
+          onOpenItem={onOpenItem}
         />
-      ))}
-      {loading && (
-        <>
-          <output className="sr-only">Loading Content actions…</output>
-          <Skeleton className="h-3 w-4/5" aria-hidden="true" />
-          <Skeleton className="h-3 w-2/3" aria-hidden="true" />
-        </>
       )}
-      {assets.map(({ type, attrs }, index) => {
-        const { assetId, filename, relativePath } = attrs;
-        const label = relativePath ?? filename;
-        return (
-          <div
-            key={`${assetId}:${index}`}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
-            {type === "image" && (
-              <Button
-                variant="outline"
-                aria-label={`Open image: ${label}`}
-                onClick={() => {
-                  onOpenImage({ assetId, filename });
-                }}
-              >
-                <MaximizeIcon aria-hidden="true" />
-                Open image
-              </Button>
-            )}
-            <DownloadContent
-              assetId={assetId}
-              filename={filename}
-              label={label}
-            />
-          </div>
-        );
-      })}
-    </div>
+      <section
+        aria-label="Content preview"
+        className={cn(palettePreviewClass, "flex flex-col gap-2.5")}
+      >
+        <ItemPreview
+          state={state}
+          retry={() => {
+            result.refetch().catch(noop);
+          }}
+          templateOpen={templateOpen}
+        >
+          {heading}
+          {failedCopy ? (
+            <CopyFailure {...failedCopy} />
+          ) : (
+            contentItem && (
+              <ContentPreview
+                item={contentItem}
+                blocks={blocks}
+                query={query}
+                file={file}
+                files={files}
+                originalFile={originalFile}
+              />
+            )
+          )}
+        </ItemPreview>
+      </section>
+    </>
   );
 };
