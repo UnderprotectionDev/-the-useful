@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, MessageSquarePlus } from "lucide-react";
+import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { z } from "zod";
@@ -21,6 +21,7 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import {
   imageRegion,
@@ -74,12 +75,18 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
   const comments = item.regionComments.filter(
     (comment) => comment.assetId === assetId
   );
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = comments.find(({ id }) => id === selectedId);
   const [draft, setDraft] = useState<{
     revision: number;
     comment?: RegionComment;
   } | null>(null);
+  const editingId = draft?.comment?.id;
+  const draftNumber =
+    editingId === undefined
+      ? comments.length + 1
+      : comments.findIndex(({ id }) => id === editingId) + 1;
   const trigger = useRef<{ edit: boolean; pointer: boolean }>(null);
   // The action that opened the draft takes focus back when it returns.
   const returning = useRef<"add" | "edit" | null>(null);
@@ -145,9 +152,12 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
   };
   return {
     comments,
+    hoveredId,
+    setHoveredId,
     selected,
     setSelectedId,
     draft,
+    draftNumber,
     form,
     mutation,
     trigger,
@@ -162,8 +172,10 @@ export type RegionCommentDraft = ReturnType<typeof useRegionCommentDraft>;
 // Drawn over the image while a draft is open.
 export const RegionDraftSelection = ({
   draft,
+  size,
 }: {
   draft: RegionCommentDraft;
+  size: { width: number; height: number };
 }) =>
   draft.draft !== null && !draft.mutation.isPending ? (
     <draft.form.Subscribe selector={(state) => state.values.region}>
@@ -171,6 +183,8 @@ export const RegionDraftSelection = ({
         const preview = percentRegion.safeParse(value);
         return (
           <ImageRegionSelection
+            size={size}
+            number={draft.draftNumber}
             region={preview.success ? preview.data : null}
             onSelect={(region) => {
               draft.form.setFieldValue("region", formatRegion(region));
@@ -181,60 +195,38 @@ export const RegionDraftSelection = ({
     </draft.form.Subscribe>
   ) : null;
 
-const CommentNumber = ({ value }: { value: number }) => (
+const CommentNumber = ({
+  value,
+  state,
+}: {
+  value: number;
+  state?: "selected" | "draft";
+}) => (
   <span
     aria-hidden="true"
-    className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background tabular-nums"
+    className={cn(
+      "mt-px flex size-5 shrink-0 items-center justify-center rounded-full border border-border-raised bg-popover text-caption font-bold tabular-nums",
+      state === "selected" && "border-foreground bg-foreground text-background",
+      state === "draft" &&
+        "border-2 border-dashed border-foreground bg-background"
+    )}
   >
     {value}
   </span>
 );
 
-// Region comments for one image (Paper 05.4 Inspector): the list, then the
-// composer for a new or edited comment.
 export const RegionComments = ({
   draft,
   ready,
 }: {
   draft: RegionCommentDraft;
-  // The image has loaded, so a region can be drawn on it.
   ready: boolean;
 }) => {
-  const fieldId = useId();
-  const { comments, selected, draft: current, form, mutation } = draft;
-  const focusComment = useCallback(
-    (input: HTMLTextAreaElement | null) => {
-      input?.focus({ preventScroll: draft.trigger.current?.pointer });
-    },
-    [draft.trigger]
-  );
-  const editingIndex =
-    current?.comment === undefined
-      ? comments.length
-      : comments.findIndex(({ id }) => id === current.comment?.id);
+  const { comments, selected, draft: current } = draft;
   return (
-    <div className="flex flex-col gap-3">
-      {comments.length > 0 && (
-        <ol aria-label="Region comments" className="flex flex-col gap-0.5">
-          {comments.map((comment, index) => (
-            <li key={comment.id}>
-              <Button
-                variant="ghost"
-                aria-pressed={comment.id === selected?.id}
-                className="h-auto min-h-8 w-full items-start justify-start gap-2.5 px-2 py-1.5 text-left font-normal wrap-anywhere whitespace-pre-wrap aria-pressed:bg-accent"
-                onClick={() => {
-                  draft.setSelectedId(comment.id);
-                }}
-              >
-                <CommentNumber value={index + 1} />
-                <span className="min-w-0 flex-1">{comment.text}</span>
-              </Button>
-            </li>
-          ))}
-        </ol>
-      )}
-      {current === null ? (
-        <div className="flex flex-wrap gap-2">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-[61px] shrink-0 items-center border-b border-divider px-5 py-4">
+        {current === null ? (
           <Button
             ref={draft.focusOnReturn("add")}
             variant="outline"
@@ -244,180 +236,252 @@ export const RegionComments = ({
               draft.open(event);
             }}
           >
-            <MessageSquarePlus aria-hidden="true" />
+            <Plus aria-hidden="true" />
             Add comment
           </Button>
-          {selected && (
-            <Button
-              ref={draft.focusOnReturn("edit")}
-              variant="ghost"
-              size="sm"
-              onClick={(event) => {
-                draft.open(event, selected);
-              }}
-            >
-              Edit comment
-            </Button>
+        ) : (
+          <draft.form.Subscribe selector={(state) => state.values.region}>
+            {(region) => (
+              <p className="text-label">
+                {percentRegion.safeParse(region).success
+                  ? "Drag to move. Resize from any edge or corner."
+                  : "Drag over the image to select a region."}
+              </p>
+            )}
+          </draft.form.Subscribe>
+        )}
+      </div>
+      <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:px-3 [&>[data-slot=scroll-area-viewport]]:py-3">
+        {comments.length === 0 && current === null && (
+          <p className="px-2 py-3 text-label text-muted-foreground">
+            No region comments yet. Add one to point at an area of the original.
+          </p>
+        )}
+        <ol aria-label="Region comments" className="flex flex-col gap-1">
+          {comments.map((comment, index) => {
+            const active = current === null && comment.id === selected?.id;
+            return (
+              <li key={comment.id}>
+                {current?.comment?.id === comment.id ? (
+                  <CommentComposer draft={draft} />
+                ) : (
+                  <div
+                    className={cn(
+                      "group/comment relative rounded-md focus-within:bg-highlight hover:bg-highlight",
+                      active &&
+                        "bg-selection ring-1 ring-border-raised ring-inset"
+                    )}
+                    onPointerEnter={() => {
+                      draft.setHoveredId(comment.id);
+                    }}
+                    onPointerLeave={() => {
+                      draft.setHoveredId(null);
+                    }}
+                  >
+                    <Button
+                      variant="ghost"
+                      aria-pressed={active}
+                      disabled={current !== null}
+                      className="h-auto w-full items-start justify-start gap-5 px-2 py-3 pr-10 text-left text-body font-normal wrap-anywhere whitespace-pre-wrap hover:bg-transparent disabled:opacity-100!"
+                      onClick={() => {
+                        draft.setSelectedId(active ? null : comment.id);
+                      }}
+                    >
+                      <CommentNumber
+                        value={index + 1}
+                        state={active ? "selected" : undefined}
+                      />
+                      <span className="min-w-0 flex-1">{comment.text}</span>
+                    </Button>
+                    {current === null && (
+                      <Button
+                        ref={active ? draft.focusOnReturn("edit") : undefined}
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Edit comment"
+                        className={cn(
+                          "absolute top-2 right-1 text-muted-foreground group-hover/comment:opacity-100 focus-visible:opacity-100",
+                          !active && "opacity-0"
+                        )}
+                        onClick={(event) => {
+                          draft.setSelectedId(comment.id);
+                          draft.open(event, comment);
+                        }}
+                      >
+                        <Pencil aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+          {current !== null && current.comment === undefined && (
+            <li>
+              <CommentComposer draft={draft} />
+            </li>
           )}
-        </div>
-      ) : (
-        <form
-          className="flex flex-col gap-2.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void form.handleSubmit().catch(() => {
-              // The mutation displays its error and keeps the draft open.
-            });
+        </ol>
+      </ScrollArea>
+      <p className="shrink-0 border-t border-divider px-5 py-4 text-label text-subtle-foreground">
+        Only you can add or edit comments. Agents with read access see each
+        comment and its region.
+      </p>
+    </div>
+  );
+};
+
+const CommentComposer = ({ draft }: { draft: RegionCommentDraft }) => {
+  const fieldId = useId();
+  const { form, mutation, draft: current } = draft;
+  const focusComment = useCallback(
+    (input: HTMLTextAreaElement | null) => {
+      input?.focus({ preventScroll: draft.trigger.current?.pointer });
+    },
+    [draft.trigger]
+  );
+  return (
+    <div className="flex items-start gap-2 px-2 pt-0.5 pr-7 pb-3">
+      <span className="pt-[11px]">
+        <CommentNumber value={draft.draftNumber} state="draft" />
+      </span>
+      <form
+        className="flex min-w-0 flex-1 flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.handleSubmit().catch(() => {
+            // The mutation displays its error and keeps the draft open.
+          });
+        }}
+      >
+        <form.Field name="text" validators={{ onSubmit: regionCommentText }}>
+          {(field) => (
+            <Field data-invalid={!field.state.meta.isValid}>
+              <FieldLabel htmlFor={`${fieldId}-comment`} className="sr-only">
+                Comment
+              </FieldLabel>
+              <Textarea
+                id={`${fieldId}-comment`}
+                ref={focusComment}
+                placeholder="What matters in this area?"
+                disabled={mutation.isPending}
+                aria-invalid={!field.state.meta.isValid}
+                value={field.state.value}
+                maxLength={regionCommentTextLimit}
+                className={cn(
+                  "min-h-[84px] rounded-sm py-2.5 text-body",
+                  current?.comment && "min-h-[108px]"
+                )}
+                onChange={(event) => {
+                  field.handleChange(event.currentTarget.value);
+                }}
+                onBlur={field.handleBlur}
+              />
+              <FieldError errors={field.state.meta.errors} />
+            </Field>
+          )}
+        </form.Field>
+        <form.Field
+          name="region"
+          validators={{
+            onSubmit: ({ value }) =>
+              percentRegion.safeParse(value).success ? undefined : regionError,
           }}
         >
-          <form.Subscribe selector={(state) => state.values.region}>
-            {(region) => {
-              const chosen = percentRegion.safeParse(region).success;
-              return (
-                <p className="flex items-center gap-2 text-label">
-                  <CommentNumber value={editingIndex + 1} />
-                  <span className="font-medium">
-                    {chosen ? "Region selected" : "Drag over the image"}
-                  </span>
-                  <span className="text-subtle-foreground">
-                    · {current.comment ? "Edit the comment" : "Add a comment"}
-                  </span>
-                </p>
-              );
-            }}
-          </form.Subscribe>
-          <form.Field name="text" validators={{ onSubmit: regionCommentText }}>
-            {(field) => (
-              <Field data-invalid={!field.state.meta.isValid}>
-                <FieldLabel htmlFor={`${fieldId}-comment`} className="sr-only">
-                  Comment
-                </FieldLabel>
-                <Textarea
-                  id={`${fieldId}-comment`}
-                  ref={focusComment}
-                  placeholder="What matters in this area?"
-                  disabled={mutation.isPending}
-                  aria-invalid={!field.state.meta.isValid}
-                  value={field.state.value}
-                  maxLength={regionCommentTextLimit}
-                  className="min-h-[72px]"
-                  onChange={(event) => {
-                    field.handleChange(event.currentTarget.value);
-                  }}
-                  onBlur={field.handleBlur}
-                />
-                <FieldError errors={field.state.meta.errors} />
-              </Field>
-            )}
-          </form.Field>
-          <p className="text-caption/[15px] text-subtle-foreground">
-            About this region only. Agents read it together with the same region
-            of the original.
-          </p>
-          <form.Field
-            name="region"
-            validators={{
-              onSubmit: ({ value }) =>
-                percentRegion.safeParse(value).success
-                  ? undefined
-                  : regionError,
-            }}
-          >
-            {(group) => (
-              <Collapsible>
+          {(group) => (
+            <Collapsible>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <CollapsibleTrigger
                   render={
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      className="group/region -ml-2 text-muted-foreground"
+                      size="icon-sm"
+                      className="group/region text-muted-foreground"
                     />
                   }
                 >
-                  Region in percent
+                  <span className="sr-only">Region in percent</span>
                   <ChevronDown
                     aria-hidden="true"
                     className="transition-transform group-aria-expanded/region:rotate-180"
                   />
                 </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <FieldSet className="gap-2 pt-1">
-                    <FieldLegend className="sr-only">
-                      Region (% of image)
-                    </FieldLegend>
-                    <div className="grid grid-cols-4 gap-2">
-                      {regionFields.map(([key, label]) => (
-                        <form.Field key={key} name={`region.${key}`}>
-                          {(field) => (
-                            <Field>
-                              <FieldLabel
-                                htmlFor={`${fieldId}-${key}`}
-                                className="text-caption"
-                              >
-                                {label}
-                              </FieldLabel>
-                              <Input
-                                id={`${fieldId}-${key}`}
-                                type="number"
-                                disabled={mutation.isPending}
-                                min={0}
-                                max={100}
-                                step="any"
-                                value={field.state.value}
-                                onChange={(event) => {
-                                  field.handleChange(event.currentTarget.value);
-                                }}
-                              />
-                            </Field>
-                          )}
-                        </form.Field>
-                      ))}
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                  {(saving) => (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => {
+                          draft.close();
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" size="sm" disabled={saving}>
+                        {saving ? "Saving…" : "Save"}
+                      </Button>
                     </div>
-                  </FieldSet>
-                </CollapsibleContent>
-                <FieldError
-                  errors={group.state.meta.errors.map((message) => ({
-                    message,
-                  }))}
-                />
-              </Collapsible>
-            )}
-          </form.Field>
-          {mutation.isError && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {mutation.error instanceof ORPCError &&
-                mutation.error.code === "CONFLICT"
-                  ? "Item changed. Reopen the Item before saving your comment."
-                  : "Unable to save comment. Try again."}
-              </AlertDescription>
-            </Alert>
-          )}
-          <form.Subscribe selector={(state) => state.isSubmitting}>
-            {(saving) => (
-              <div className={cn("flex justify-end gap-2")}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={saving}
-                  onClick={() => {
-                    draft.close();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={saving}>
-                  {saving && "Saving…"}
-                  {!saving &&
-                    (current.comment ? "Save comment" : "Add comment")}
-                </Button>
+                  )}
+                </form.Subscribe>
               </div>
-            )}
-          </form.Subscribe>
-        </form>
-      )}
+              <CollapsibleContent>
+                <FieldSet className="gap-2 pt-1">
+                  <FieldLegend className="sr-only">
+                    Region (% of image)
+                  </FieldLegend>
+                  <div className="grid grid-cols-4 gap-2">
+                    {regionFields.map(([key, label]) => (
+                      <form.Field key={key} name={`region.${key}`}>
+                        {(field) => (
+                          <Field>
+                            <FieldLabel
+                              htmlFor={`${fieldId}-${key}`}
+                              className="text-caption"
+                            >
+                              {label}
+                            </FieldLabel>
+                            <Input
+                              id={`${fieldId}-${key}`}
+                              type="number"
+                              disabled={mutation.isPending}
+                              min={0}
+                              max={100}
+                              step="any"
+                              value={field.state.value}
+                              onChange={(event) => {
+                                field.handleChange(event.currentTarget.value);
+                              }}
+                            />
+                          </Field>
+                        )}
+                      </form.Field>
+                    ))}
+                  </div>
+                </FieldSet>
+              </CollapsibleContent>
+              <FieldError
+                errors={group.state.meta.errors.map((message) => ({
+                  message,
+                }))}
+              />
+            </Collapsible>
+          )}
+        </form.Field>
+        {mutation.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {mutation.error instanceof ORPCError &&
+              mutation.error.code === "CONFLICT"
+                ? "Item changed. Reopen the Item before saving your comment."
+                : "Unable to save comment. Try again."}
+            </AlertDescription>
+          </Alert>
+        )}
+      </form>
     </div>
   );
 };
