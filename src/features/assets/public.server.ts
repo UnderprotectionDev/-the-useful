@@ -18,4 +18,7 @@ export {
   validatedImageAssetFilter,
 } from "./server/validated-image.server";
 export { handleAgentUpload } from "./server/agent-upload-http.server";
-export { readExportAssets } from "./server/export-records.server";
+export {
+  countExportAssets,
+  readExportAssets,
+} from "./server/export-records.server";

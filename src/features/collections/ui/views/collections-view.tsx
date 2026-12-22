@@ -219,6 +219,17 @@ const CollectionActionSheet = ({
         />
       );
     }
+    case "package": {
+      return (
+        <CollectionPackageDialog
+          collection={target}
+          collections={collections}
+          path={path}
+          onClose={onClose}
+          returnFocus={returnFocus}
+        />
+      );
+    }
     case "delete": {
       return (
         <DeleteCollectionDialog
@@ -330,11 +341,6 @@ const CollectionPage = ({
               <Search aria-hidden="true" className="size-3.5" />
               <span className="truncate">Search in {current.name}</span>
             </Link>
-            <CollectionPackageDialog
-              collection={current}
-              collections={collections}
-              path={collectionPath(collections, current)}
-            />
             <CollectionMenu
               entry={current}
               collections={collections}

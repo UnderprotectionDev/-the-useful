@@ -398,7 +398,7 @@ test("Home and Collection keep the same open pages and rail positions", async ({
   await page.goto("/");
   const home = page.getByRole("link", { name: "Library home", exact: true });
   const spaceCards = page.getByRole("list", { name: "Spaces" });
-  const strip = page.getByRole("navigation", { name: "Open Collection pages" });
+  const strip = page.getByRole("navigation", { name: "Open pages" });
   const tabs = strip.getByRole("link");
   const selectedTabs = strip.locator('[aria-current="page"]');
   const rail = page.getByRole("navigation", { name: "Library navigation" });
@@ -439,12 +439,13 @@ test("Home and Collection keep the same open pages and rail positions", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await home.click();
   await expect(selectedTabs).toHaveCount(0);
-  const openPages = page.getByRole("button", { name: "3 open pages" });
+  const openPages = page.getByRole("button", { name: /open pages?$/u });
+  const pages = page.getByRole("dialog", { name: "Pages", exact: true });
   await openPages.click();
-  await page.getByRole("menuitem", { name: names[0], exact: true }).click();
+  await pages.getByRole("link", { name: names[0] }).click();
   await expect(selectedTabs).toContainText(design.name);
   await openPages.click();
-  await page.getByRole("menuitem", { name: names[2], exact: true }).click();
+  await pages.getByRole("link", { name: names[2] }).click();
   await expect(selectedTabs).toContainText(product.name);
   await expect(tabs).toHaveText(expectedTabs);
   await expect(selectedTabs).toBeInViewport({ ratio: 1 });
@@ -455,6 +456,190 @@ test("Home and Collection keep the same open pages and rail positions", async ({
   await expect(tabs).toHaveText(expectedTabs);
   await expect(selectedTabs).toContainText(product.name);
   await expect(selectedTabs).toBeInViewport({ ratio: 1 });
+});
+
+test("owner finds, opens and closes pages from one list by keyboard", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const space = await client.collections.create({
+    name: `Pages ${suffix}`,
+    parentId: null,
+  });
+  const child = await client.collections.create({
+    name: `Shells ${suffix}`,
+    parentId: space.id,
+  });
+  const note = await client.items.capture({
+    title: `Shell notes ${suffix}`,
+    content: { kind: "text", text: "Pinned page" },
+    collectionIds: [child.id],
+    itemType: "Note",
+  });
+  await client.items.setPinned({ id: note.id, pinned: true });
+  const newItem = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true });
+  // A page joins the open tabs once it has hydrated.
+  const visit = async (path: string) => {
+    await page.goto(path);
+    await expect(newItem).toBeEnabled({ timeout: 15_000 });
+  };
+  await visit(`/collections/${space.id}`);
+  await visit(`/collections/${child.id}`);
+  await visit("/settings");
+
+  // The pin arrow starts on Pinned; Enter opens the first match.
+  const pages = page.getByRole("dialog", { name: "Pages", exact: true });
+  const find = pages.getByRole("textbox", { name: "Find a page" });
+  const pinnedArrow = page.getByRole("button", { name: "Show pinned pages" });
+  await pinnedArrow.press("Enter");
+  await expect(find).toBeFocused();
+  await expect(
+    pages.getByRole("button", { name: /^Pinned \d+$/u })
+  ).toHaveAttribute("aria-pressed", "true");
+  const accessibility = await new AxeBuilder({ page })
+    .include('[data-slot="popover-content"]')
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(pages).toHaveCount(0);
+  await expect(pinnedArrow).toBeFocused();
+
+  // The other button starts on Open, with the current page first.
+  const openPages = page.getByRole("button", { name: /open pages?$/u });
+  await openPages.press("Enter");
+  await expect(
+    pages.getByRole("list", { name: "Last used" }).getByRole("link")
+  ).toContainText("Settings");
+  await expect(
+    pages.getByRole("button", { name: `Close Shell notes ${suffix}` })
+  ).toHaveCount(0);
+  await pages.getByRole("button", { name: `Close ${space.name}` }).click();
+  await expect(find).toBeFocused();
+  await expect(pages.getByRole("link", { name: /^Pages/u })).toHaveCount(0);
+  await pages.getByRole("button", { name: "Close unpinned" }).click();
+  await expect(pages.getByRole("link", { name: child.name })).toHaveCount(1);
+  await expect(
+    page.getByRole("navigation", { name: "Open pages" })
+  ).toHaveCount(0);
+
+  await pages.getByRole("button", { name: "Recently closed" }).click();
+  await find.fill(suffix);
+  await expect(pages.getByRole("link")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await expect(pages.getByRole("link").first()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(find).toBeFocused();
+  await find.fill(`${space.name} / shells`);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/collections/${child.id}`);
+  await expect(pages).toHaveCount(0);
+
+  await pinnedArrow.press("Enter");
+  await find.fill(`shell notes ${suffix}`);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/items/${note.id}`);
+  await client.items.setPinned({ id: note.id, pinned: false });
+});
+
+test("opened Items stay in the top bar as tabs", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const space = await client.collections.create({
+    name: `Tabs ${suffix}`,
+    parentId: null,
+  });
+  const child = await client.collections.create({
+    name: `Mobile ${suffix}`,
+    parentId: space.id,
+  });
+  const capture = async (title: string, collectionIds: string[]) =>
+    await client.items.capture({
+      title: `${title} ${suffix}`,
+      content: { kind: "text", text: "Open page" },
+      collectionIds,
+    });
+  const [filed, unfiled] = await Promise.all([
+    capture("Today view", [child.id]),
+    capture("Loose note", []),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const newItem = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true });
+  const visit = async (path: string) => {
+    await page.goto(path);
+    await expect(newItem).toBeEnabled({ timeout: 15_000 });
+  };
+  await visit(`/collections/${child.id}`);
+  await visit(`/items/${filed.id}`);
+  await visit(`/items/${unfiled.id}`);
+
+  const strip = page.getByRole("navigation", { name: "Open pages" });
+  const tabs = strip.getByRole("link");
+  await expect(tabs).toHaveText([
+    `Mobile ${suffix}Tabs ${suffix}`,
+    `Today view ${suffix}Tabs ${suffix} · Mobile ${suffix}`,
+    `Loose note ${suffix}Inbox`,
+  ]);
+  await expect(strip.locator('[aria-current="page"]')).toContainText(
+    "Loose note"
+  );
+
+  // Library still continues in the last Collection, not in an Item.
+  await page.getByRole("link", { name: "Library home", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await expect(tabs).toHaveCount(3);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: `Mobile ${suffix}` })
+  ).not.toHaveCount(0);
+
+  // Closing the current tab moves to its neighbour.
+  await tabs.filter({ hasText: "Today view" }).click();
+  await expect(page).toHaveURL(`/items/${filed.id}`);
+  await strip
+    .getByRole("button", { name: `Close Today view ${suffix} page` })
+    .click();
+  await expect(page).toHaveURL(`/items/${unfiled.id}`);
+  await expect(tabs).toHaveCount(2);
+  await page.getByRole("button", { name: /open pages?$/u }).click();
+  const pages = page.getByRole("dialog", { name: "Pages", exact: true });
+  await pages.getByRole("button", { name: "Recently closed" }).click();
+  await pages.getByRole("link", { name: `Today view ${suffix}` }).click();
+  await expect(page).toHaveURL(`/items/${filed.id}`);
+  await expect(tabs).toHaveCount(3);
+
+  // A trashed Item leaves the bar.
+  await client.items.trash({ id: unfiled.id });
+  await visit(`/collections/${child.id}`);
+  await expect(tabs).toHaveCount(2);
+
+  // A pinned page keeps its place beside Home instead of a second tab.
+  await client.items.setPinned({ id: filed.id, pinned: true });
+  await visit(`/items/${filed.id}`);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Pinned", exact: true })
+      .getByRole("link", { name: `Open pinned Today view ${suffix}` })
+  ).toHaveAttribute("aria-current", "page");
+  await expect(tabs).toHaveCount(1);
+  await client.items.setPinned({ id: filed.id, pinned: false });
 });
 
 test("owner opens quick capture by keyboard and sees the destination of the current route", async ({

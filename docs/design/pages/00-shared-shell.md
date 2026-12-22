@@ -10,7 +10,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 **Kabuk: Rail + Tabs.** Solda 60px rail durur; üstten alta Search, All Items, Inbox, Review, New Item, altta Trash ve hesap bulunur. Inbox ve Review sayıları yalnız rail rozetlerindedir; Review rozeti yalnız Unreviewed agent items sayısı 0'dan büyükken görünür. New Item tek pembe öğedir; üzerine gelince ya da odaklanınca kaydedeceği yeri gösterir ("Saves to Research / Examples / Mobile apps"). Collection dışında hedef Inbox'tır.
 
-Üst satırda Home düğmesi, pin'ler, açık sayfa sekmeleri ve "N open" menüsü durur. Pin'ler 32px Space renginde harf kareleridir; yalnız seçili pin adıyla genişler. Açık sayfa sekmeleri ad ve yol alt yazısı taşır, × ile kapanır. "N open" Pinned, Not pinned ve Recently closed bölümlerini tam yolla listeler. Home'da seçili sekme yoktur.
+Üst satırda Home düğmesi, pin'ler, açık sayfa sekmeleri ve "N open" menüsü durur. Pin'ler 32px Space renginde harf kareleridir; yalnız seçili pin adıyla genişler. Seçili pin ayrıca sekme açmaz. Açılan Collection ve Item'lar sekme olarak kalır; sekmeler ad ve yol alt yazısı taşır, × ile kapanır. "N open" ve pin simgesinin yanındaki ok aynı sayfa listesini açar: arama kutusu, Open, Pinned ve Recently closed filtreleri, tam yollar. "N open" Open filtresiyle, pin oku Pinned filtresiyle başlar. Sabitlenmiş sayfalar açık sayılır ve listeden kapatılamaz; Close unpinned diğer sekmeleri kapatır. Home'da seçili sekme yoktur.
 
 İçerik başlığındaki breadcrumb gezilebilir. Bir segment o ataya gider, oku o düzeyin kardeş Collection'larını açar. İlk segment Space değiştiricidir; yazmak listeyi bütün Library'deki Collection'lara çevirir ve aynı adlı Collection'ları tam yolla ayırır ("Navigation in Design / Patterns", "Navigation in Engineering / UI"). Home'da breadcrumb yoktur; gezinme Space kartları, pin'ler ve aramayla başlar.
 
@@ -74,7 +74,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırd
 
 ### İçerik ve eylemler
 
-Sign out, Agent connections, Settings, Unreviewed agent items; her giriş ilgili ticket fazında eklenir. Menü rail'in altındaki avatardan açılır; üstte Library özeti durur. Export Settings'in içindedir. Unreviewed agent items sayısı 0 iken "All reviewed" gösterir; rail'deki Review girişi bu durumda gizlidir.
+Sign out, Agent connections, Settings, Unreviewed agent items; her giriş ilgili ticket fazında eklenir. Archive da bu menüdedir; rail'de Archive ve Agent connections yer almaz. Import folder or ZIP düğmesi rail'de New Item'ın altında, üzerine gelince veya odaklanınca görünür. Menü rail'in altındaki avatardan açılır; üstte Library özeti durur. Export Settings'in içindedir. Unreviewed agent items sayısı 0 iken "All reviewed" gösterir; rail'deki Review girişi bu durumda gizlidir.
 
 ### Durumlar
 

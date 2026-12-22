@@ -5,6 +5,7 @@ import {
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { openFromAccountMenu } from "./fixtures/account-menu";
 import { test } from "./fixtures/browser";
 import { ownerClient } from "./fixtures/owner-client";
 
@@ -134,9 +135,10 @@ test("owner creates separate connections from navigation and changes live permis
   await ownerClient(context, baseURL);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await page
-    .getByRole("link", { name: "Agent connections", exact: true })
-    .click();
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await openFromAccountMenu(page, "Agent connections");
   await expect(page).toHaveURL(/\/agent-access$/u);
   await expect(
     page.getByRole("heading", { name: "Agent connections" })

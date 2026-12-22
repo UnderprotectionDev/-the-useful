@@ -57,7 +57,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // and Agent file previews.
 // Includes the Paper 15 review workbench: the Inbox list and preview shared
 // with Unreviewed agent items, whose pane shows the Agent's files.
-const limit = 1422 * 1024;
+// Includes the Paper 16 Library export summary and the Collection package
+// browser: its UI SDK folder tree, file and static markup previews, and covers.
+// Includes the Paper 00.1 page switcher for open, pinned and closed pages.
+const limit = 1440 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

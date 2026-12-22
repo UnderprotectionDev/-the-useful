@@ -1,1 +1,1 @@
-export { openCollectionPageInBackground } from "./ui/components/collection-page-history";
+export { openPageInBackground } from "./ui/components/page-history";

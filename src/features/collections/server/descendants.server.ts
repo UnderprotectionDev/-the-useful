@@ -9,7 +9,7 @@ export const descendants = (ownerId: string, id: string) =>
 
 // Adds `subtree_items(id, lifecycle)`: the distinct Items filed anywhere in the
 // subtree that a Collection package can contain. Trashed Items are never
-// selected. Package counts and package contents both read it.
+// selected. The package and its preview both read it.
 export const subtreeItems = (ownerId: string, id: string) =>
   sql`${descendants(ownerId, id)}, subtree_items(id, lifecycle) AS (
     SELECT DISTINCT i.id, i.lifecycle FROM membership m
