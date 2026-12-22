@@ -1,14 +1,8 @@
 import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
-import {
-  useMutation,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
-import { createClientOnlyFn } from "@tanstack/react-start";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type {
   ClipboardEvent,
   ComponentProps,
@@ -24,7 +18,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { membershipQueryKeys } from "@/features/collections/public";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import type { ContentDocument } from "@/features/items/content/schema";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
@@ -65,6 +58,7 @@ import {
   DuplicateDecision,
 } from "@/features/items/ui/components/duplicate-source-warning";
 import { CaptureImagePreview } from "@/features/items/ui/components/editor/draft-image";
+import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import type {
   CaptureLayout,
   SharedEditorHandle,
@@ -93,19 +87,14 @@ import type {
   FileImportSource,
 } from "@/features/items/ui/forms/file-import";
 import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
-const SharedEditor = lazy(
-  createClientOnlyFn(
-    async () =>
-      await import("@/features/items/ui/components/editor/shared-editor.client")
-  )
-);
 
 const useCaptureForm = (
   defaults: CaptureDraft,
-  capture: (input: CaptureInput) => Promise<SavedItem>,
+  capture: (input: CaptureInput) => Promise<CapturedItem>,
   onSaved: (item: SavedItem) => void,
   snapshot: () => unknown
 ) =>
@@ -129,7 +118,9 @@ const useCaptureForm = (
         allowDuplicate: meta.allowDuplicate,
       });
       const saved = await capture(input);
-      onSaved(saved);
+      if (!saved.replayed) {
+        onSaved(saved);
+      }
     },
   });
 
@@ -378,15 +369,22 @@ const captureState = ({
   // Derived and grown drafts always use the full editor.
   derived: boolean;
   duplicate: boolean;
+  replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
   pending: boolean;
   editorReady: boolean;
-}): CaptureState & { ready: boolean } => {
+}): CaptureState & {
+  ready: boolean;
+  disabled: boolean;
+  submitReady: boolean;
+} => {
   const includedCount = preview?.includedPaths.length ?? 0;
   const summary = summarizeDraft(
     importing ? preview?.content.document.doc : doc
   );
+  const ready = importing ? includedCount > 0 : rest.editorReady;
+  const disabled = rest.isSubmitting || rest.duplicate || rest.replayed;
   return {
     ...rest,
     summary,
@@ -394,7 +392,9 @@ const captureState = ({
     importKind: sourceKind === "zip" ? "ZIP" : "folder",
     quick: !importing && quickKinds.has(summary.kind) && !derived,
     fileCount: importing ? includedCount : summary.files,
-    ready: importing ? includedCount > 0 : rest.editorReady,
+    ready,
+    disabled,
+    submitReady: ready && !disabled,
   };
 };
 
@@ -568,24 +568,37 @@ const pasteFiles = (
 };
 
 const useCaptureMutation = () => {
-  const client = useQueryClient();
+  const invalidate = useInvalidateLibrary();
   return useMutation(
     rpcQuery.items.capture.mutationOptions({
-      onSuccess: async ({ id: itemId }, { derivedFromItemId }) => {
-        const keys: QueryKey[] = membershipQueryKeys(itemId);
-        if (derivedFromItemId !== undefined) {
-          keys.push(
-            rpcQuery.items.detail.key({ input: { id: derivedFromItemId } })
-          );
-        }
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
+      onSuccess: async () => {
+        await invalidate();
       },
     })
   );
+};
+
+const useCaptureSubmission = (derivedFromItemId?: string) => {
+  const mutation = useCaptureMutation();
+  const draftId = useRef<string | null>(null);
+  const replayed = mutation.data?.replayed ? mutation.data : undefined;
+  return {
+    mutation,
+    replayed,
+    submit: async (input: CaptureInput) => {
+      draftId.current ??= crypto.randomUUID();
+      return await mutation.mutateAsync({
+        ...input,
+        id: draftId.current,
+        derivedFromItemId,
+      });
+    },
+    prepareSeparate: () => {
+      if (replayed) {
+        draftId.current = crypto.randomUUID();
+      }
+    },
+  };
 };
 
 // The duplicate decision a CONFLICT carries, if the last save hit one.
@@ -663,17 +676,12 @@ export const QuickCaptureForm = ({
     }
   }, [editorReady, prefilled]);
   const id = useId();
-  const mutation = useCaptureMutation();
+  const { mutation, replayed, submit, prepareSeparate } = useCaptureSubmission(
+    derivedFrom?.id
+  );
   const duplicate = duplicateConflict(mutation.error);
-  const form = useCaptureForm(
-    defaults.metadata,
-    async (input) =>
-      await mutation.mutateAsync({
-        ...input,
-        derivedFromItemId: derivedFrom?.id,
-      }),
-    onSaved,
-    () => (importing ? preview?.content : editorRef.current?.snapshot())
+  const form = useCaptureForm(defaults.metadata, submit, onSaved, () =>
+    importing ? preview?.content : editorRef.current?.snapshot()
   );
   const keepDerivedTitle = (derived: string) => {
     if (form.getFieldMeta("title")?.isDirty !== true) {
@@ -704,13 +712,13 @@ export const QuickCaptureForm = ({
     sourceKind: fileImportState.source?.kind,
     derived: derivedFrom !== undefined || grown,
     duplicate: duplicate !== null,
+    replayed: Boolean(replayed),
     isSubmitting,
     failed: mutation.isError,
     pending,
     editorReady,
   });
-  const { summary, ready } = state;
-  const disabled = isSubmitting || state.duplicate;
+  const { summary, ready, disabled, submitReady } = state;
   const error = footerError(submissionMessages(submissionErrors), state);
   const title = (
     <form.Field name="title">
@@ -819,7 +827,7 @@ export const QuickCaptureForm = ({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (!isSubmitting && ready) {
+            if (submitReady) {
               void form.handleSubmit().catch(() => {
                 /* Query retains the failure. */
               });
@@ -891,6 +899,7 @@ export const QuickCaptureForm = ({
             counts={footerCounts(state)}
             error={error}
             duplicateMatchId={duplicate ? (firstMatch?.id ?? null) : undefined}
+            replayed={replayed}
             isSubmitting={isSubmitting}
             ready={ready}
             submitLabel={mode.submit}
@@ -900,7 +909,8 @@ export const QuickCaptureForm = ({
               mutation.reset();
             }}
             onCreateSeparate={async () => {
-              await form.handleSubmit({ allowDuplicate: true });
+              prepareSeparate();
+              await form.handleSubmit({ allowDuplicate: duplicate !== null });
             }}
           />
         </form>

@@ -14,7 +14,6 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { membershipQueryKeys } from "@/features/collections/membership-queries";
 import type {
   CollectionSummary,
   CollectionDeletionConsequences,
@@ -26,6 +25,10 @@ import {
   collectionSheetClass,
 } from "@/features/collections/ui/components/collection-sheet";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 const DeletionOutcomes = ({
   counts,
@@ -68,6 +71,7 @@ export const DeleteCollectionDialog = ({
   const { id, name, parentId } = current;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const client = useQueryClient();
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   const impact = useQuery(
     rpcQuery.collections.deleteImpact.queryOptions({
@@ -86,13 +90,8 @@ export const DeleteCollectionDialog = ({
         }
       },
       onSuccess: async () => {
-        const keys = [rpcQuery.collections.key(), ...membershipQueryKeys()];
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.cancelQueries({ queryKey });
-            await client.invalidateQueries({ queryKey, refetchType: "none" });
-          })
-        );
+        await client.cancelQueries({ queryKey: rpcQuery.collections.key() });
+        await invalidate(libraryWrites.leaveCollection());
         onClose();
         if (viewingId === id) {
           const options = { replace: true, ignoreBlocker: true };
@@ -106,11 +105,7 @@ export const DeleteCollectionDialog = ({
                 }
           );
         }
-        await Promise.all(
-          keys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
+        await invalidate();
       },
     })
   );

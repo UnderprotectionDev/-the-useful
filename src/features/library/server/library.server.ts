@@ -1,9 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { and, count, eq, not, sql } from "drizzle-orm";
+import { and, count, eq, ne, not, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import { item } from "@/db/schema/items";
+import { membership } from "@/db/schema/memberships";
 import {
   membershipReferences,
   withoutMembership,
@@ -31,6 +32,8 @@ const spaceOverview = z.object({
 });
 
 export const libraryHome = ownerProcedure
+  // The Palette offers recent Items without the Deprecated ones Home labels.
+  .input(z.object({ currentOnly: z.boolean() }).optional())
   .output(
     z.object({
       itemCount: z.int().nonnegative(),
@@ -42,7 +45,7 @@ export const libraryHome = ownerProcedure
       gallery: galleryItemPreview.array(),
     })
   )
-  .handler(async ({ context }) => {
+  .handler(async ({ input, context }) => {
     const db = getDatabase();
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -51,13 +54,18 @@ export const libraryHome = ownerProcedure
     return await db.transaction(
       async (tx) => {
         const unfiled = withoutMembership(tx, item.id);
+        const filed = tx
+          .selectDistinct({ itemId: membership.itemId })
+          .from(membership)
+          .as("filed_items");
         const [counts, spaces, inbox, recent] = await Promise.all([
           tx
             .select({
               itemCount: count(),
-              inboxCount: sql<number>`count(*) FILTER (WHERE ${unfiled})::int`,
+              inboxCount: sql<number>`count(*) FILTER (WHERE ${filed.itemId} IS NULL)::int`,
             })
             .from(item)
+            .leftJoin(filed, eq(filed.itemId, item.id))
             .where(
               and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active"))
             ),
@@ -73,11 +81,20 @@ export const libraryHome = ownerProcedure
           count(DISTINCT i.id)::int AS items
         FROM space_tree t
         LEFT JOIN membership m ON m.collection_id = t.id
-        LEFT JOIN item i ON i.id = m.item_id AND i.owner_id = ${ownerId} AND i.lifecycle = 'active'
+        LEFT JOIN item i ON i.id = m.item_id AND i.owner_id = ${ownerId} AND i.lifecycle <> 'trashed'
         GROUP BY t.root_id
       `),
           browseActiveItemSummaries(tx, ownerId, () => unfiled, 0, 5),
-          browseActiveItemSummaries(tx, ownerId, () => not(unfiled), 0, 5),
+          browseActiveItemSummaries(
+            tx,
+            ownerId,
+            () =>
+              input?.currentOnly === true
+                ? sql`${not(unfiled)} AND ${ne(item.validity, "deprecated")}`
+                : not(unfiled),
+            0,
+            5
+          ),
         ]);
         const recentIds = recent.items.map(({ id }) => id);
         const [gallery, paths] = await Promise.all([

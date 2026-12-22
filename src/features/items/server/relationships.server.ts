@@ -1,18 +1,25 @@
 import { ORPCError } from "@orpc/server";
-import { ne } from "drizzle-orm";
-import { z } from "zod";
+import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
-import { membershipReferences } from "@/features/collections/public.server";
+import { item, itemSearch } from "@/db/schema/items";
+import { containsText, searchText } from "@/db/schema/search-expressions";
+import {
+  itemsFiledUnderPath,
+  membershipReferences,
+} from "@/features/collections/public.server";
 import {
   relationshipInput,
-  relationshipTarget,
+  relationshipTargetPage,
+  relationshipTargetsInput,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import {
-  listActiveItemSummaries,
+  createdOrder,
+  pageItemSummaries,
   readGalleryItemPreviews,
+  summaryScope,
 } from "./item-summary.server";
 import { insertRelationship } from "./relationship-record.server";
 
@@ -28,27 +35,70 @@ export const addRelationship = ownerProcedure
     });
   });
 
+// What Add Relationship searches: Title, Item type and Membership path. The
+// stored search document narrows the Items whose Title is then compared.
+const matchingTargets = (ownerId: string, query: string) => {
+  const title = containsText(searchText(item.title), query);
+  return {
+    title,
+    any: or(
+      and(
+        sql`${item.id} IN (SELECT ${itemSearch.itemId} FROM ${itemSearch} WHERE ${containsText(itemSearch.document, query)})`,
+        title
+      ),
+      sql`${item.itemType} IN (
+        SELECT name FROM unnest(enum_range(NULL::item_type)) AS name
+        WHERE ${containsText(searchText(sql`name::text`), query)}
+      )`,
+      sql`${item.id} IN (${itemsFiledUnderPath(ownerId, query)})`
+    ),
+  };
+};
+
 export const relationshipTargets = ownerProcedure
-  .input(z.object({ sourceItemId: z.uuid() }))
-  .output(z.array(relationshipTarget))
+  .input(relationshipTargetsInput)
+  .output(relationshipTargetPage)
   .handler(async ({ input, context }) => {
     const db = getDatabase();
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
     const ownerId = context.owner.id;
-    return await db.transaction(async (tx) => {
-      const entries = await listActiveItemSummaries(tx, ownerId, (id) =>
-        ne(id, input.sourceItemId)
+    const matches =
+      input.query === "" ? undefined : matchingTargets(ownerId, input.query);
+    const scope = () =>
+      and(
+        ne(item.id, input.sourceItemId),
+        input.itemType === undefined
+          ? undefined
+          : eq(item.itemType, input.itemType),
+        matches?.any
       );
-      const ids = entries.map(({ id }) => id);
-      const references = await membershipReferences(tx, ownerId, ids);
-      const previews = await readGalleryItemPreviews(tx, ownerId, ids);
-      const byId = new Map(previews.map((preview) => [preview.id, preview]));
-      return entries.map((entry) => ({
-        ...entry,
-        memberships: references.get(entry.id) ?? [],
-        preview: byId.get(entry.id) ?? null,
-      }));
-    });
+    return await db.transaction(
+      async (tx) => {
+        const { items, hasNext } = await pageItemSummaries(tx, ownerId, {
+          scope,
+          page: input.page,
+          // Title matches lead; Items found only by type or path follow.
+          order: [
+            ...(matches ? [desc(matches.title)] : []),
+            ...createdOrder.newest,
+          ],
+        });
+        const ids = items.map(({ id }) => id);
+        const references = await membershipReferences(tx, ownerId, ids);
+        const previews = await readGalleryItemPreviews(tx, ownerId, ids);
+        const byId = new Map(previews.map((preview) => [preview.id, preview]));
+        return {
+          items: items.map((entry) => ({
+            ...entry,
+            memberships: references.get(entry.id) ?? [],
+            preview: byId.get(entry.id) ?? null,
+          })),
+          hasNext,
+          total: await tx.$count(item, summaryScope(ownerId, "active", scope)),
+        };
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" }
+    );
   });

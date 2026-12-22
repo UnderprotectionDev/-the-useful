@@ -4,7 +4,7 @@ import type {
   BrowseItemSummary,
   GalleryItemPreview,
 } from "@/features/items/schemas";
-import { HighlightedCode } from "@/features/items/ui/components/content/detail-content";
+import { HighlightedCode } from "@/features/items/ui/components/content/highlighted-code";
 import { cn } from "@/lib/utils";
 
 const CodePreview = ({
@@ -62,7 +62,7 @@ export const GalleryPreview = ({
 }: {
   entry: BrowseItemSummary;
   preview?: GalleryItemPreview;
-  // Large previews load the inline original instead of the bounded thumbnail.
+  // Large previews load the screen copy instead of the smaller thumbnail.
   large?: boolean;
   // A selection checkbox sits in the top-left corner; keep labels clear of it.
   cornerControl?: boolean;
@@ -81,7 +81,7 @@ export const GalleryPreview = ({
           alt={`Preview of ${entry.title}`}
           className={cn("size-full", large ? "object-contain" : "object-cover")}
           loading="lazy"
-          src={`/api/assets/${entry.previewAssetId}?view=${large ? "inline" : "thumbnail"}`}
+          src={`/api/assets/${entry.previewAssetId}?view=${large ? "screen" : "thumbnail"}`}
           onError={() => {
             setFailed(true);
           }}

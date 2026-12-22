@@ -31,7 +31,7 @@ export const InboxHeading = ({ count }: { count?: number }) => {
           variant="outline"
           disabled={newItem === null}
           className="h-8 gap-1.5 border-border-strong px-3 font-sans"
-          onClick={() => newItem?.()}
+          {...newItem}
         >
           <Plus aria-hidden="true" />
           New Item

@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { CalendarIcon, RotateCw, X } from "lucide-react";
@@ -24,7 +23,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { verificationEvidence } from "@/features/items/schemas";
 import type {
   ItemDetail,
@@ -32,6 +30,10 @@ import type {
 } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
@@ -188,20 +190,16 @@ export const VerifyDialog = ({
 }) => {
   const id = useId();
   const versionRef = useRef<HTMLInputElement>(null);
-  const refresh = useInvalidateItemLifecycle(detail.id);
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const action = verificationAction(detail);
   const last = lastVerification(detail);
   const mutation = useMutation(
     rpcQuery.items.setValidity.mutationOptions({
-      onSuccess: refresh,
-      onError: async (error) => {
-        if (
-          error instanceof ORPCError &&
-          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-        ) {
-          await refresh();
-        }
+      onSuccess: async () => {
+        await invalidate();
       },
+      onError: refreshOutdated,
     })
   );
   const blank = () => ({

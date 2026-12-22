@@ -249,17 +249,22 @@ export const cleanUpAssets = async (
   const results = await Promise.all(
     assetIds.map(async (assetId) => {
       try {
-        // DELETE is idempotent. If the process stops after R2 succeeds but
-        // before this row is removed, a later retry safely repeats it.
-        await removeStoredFile(assetId);
-        await db
-          .delete(pendingAssetDeletion)
-          .where(
-            and(
-              eq(pendingAssetDeletion.ownerId, ownerId),
-              eq(pendingAssetDeletion.assetId, assetId)
-            )
+        await db.transaction(async (tx) => {
+          const predicate = and(
+            eq(pendingAssetDeletion.ownerId, ownerId),
+            eq(pendingAssetDeletion.assetId, assetId)
           );
+          const [entry] = await tx
+            .select({ assetId: pendingAssetDeletion.assetId })
+            .from(pendingAssetDeletion)
+            .where(predicate)
+            .for("update");
+          if (entry) {
+            // A retry can safely repeat DELETE if its database commit was interrupted.
+            await removeStoredFile(entry.assetId);
+            await tx.delete(pendingAssetDeletion).where(predicate);
+          }
+        });
         return true;
       } catch {
         logger.error({ assetId }, "Pending permanent asset deletion");

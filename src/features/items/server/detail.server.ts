@@ -3,10 +3,15 @@ import { and, desc, eq, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
+import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemSource, itemVerification } from "@/db/schema/items";
 import { trashedMembershipRemoval } from "@/db/schema/memberships";
-import { readSharedItemFiles } from "@/features/assets/public.server";
+import {
+  readImageSizes,
+  readSharedItemFiles,
+} from "@/features/assets/public.server";
 import { membershipReferences } from "@/features/collections/public.server";
+import { assetNodes } from "@/features/items/content/serialization";
 import { findSkillEntry } from "@/features/items/content/skill-entry";
 import { readTemplateTargets } from "@/features/items/content/templates";
 import { contentDocument } from "@/features/items/content/validation";
@@ -15,6 +20,10 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { visibleIn } from "./item-record.server";
 import type { ItemVisibility } from "./item-record.server";
+import {
+  itemPreviewAssetId,
+  readGalleryItemPreviews,
+} from "./item-summary.server";
 import { readRegionComments } from "./region-comments.server";
 import { relationshipReferences } from "./relationship-record.server";
 import { readSkillMetadata } from "./skill-metadata.server";
@@ -22,6 +31,19 @@ import {
   serializeStoredSource,
   storedSourceFields,
 } from "./stored-source.server";
+
+const readTrashPreview = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  id: string
+) => {
+  const [image] = await tx
+    .select({ previewAssetId: itemPreviewAssetId(tx, ownerId) })
+    .from(item)
+    .where(eq(item.id, id));
+  const [preview] = await readGalleryItemPreviews(tx, ownerId, [id]);
+  return { previewAssetId: image?.previewAssetId ?? null, preview };
+};
 
 const readDetail = async (
   ownerId: string,
@@ -52,22 +74,24 @@ const readDetail = async (
       }
       const { entry, verification } = result;
       const content = contentDocument.parse(entry.content);
-      const regionComments = await readRegionComments(tx, id, content);
-      const history = await tx
-        .select()
-        .from(itemVerification)
-        .where(
-          and(
-            eq(itemVerification.itemId, id),
-            isNotNull(itemVerification.retiredAt)
+      const [regionComments, history, sources, related] = await Promise.all([
+        readRegionComments(tx, id, content),
+        tx
+          .select()
+          .from(itemVerification)
+          .where(
+            and(
+              eq(itemVerification.itemId, id),
+              isNotNull(itemVerification.retiredAt)
+            )
           )
-        )
-        .orderBy(desc(itemVerification.revision));
-      const sources = await tx
-        .select(storedSourceFields)
-        .from(itemSource)
-        .where(eq(itemSource.itemId, id));
-      const related = await relationshipReferences(tx, ownerId, id, visibility);
+          .orderBy(desc(itemVerification.revision)),
+        tx
+          .select(storedSourceFields)
+          .from(itemSource)
+          .where(eq(itemSource.itemId, id)),
+        relationshipReferences(tx, ownerId, id, visibility),
+      ]);
       const references = await membershipReferences(tx, ownerId, [
         id,
         ...related.map(({ otherItem }) => otherItem.id),
@@ -93,6 +117,7 @@ const readDetail = async (
                   trashedMembershipRemoval.path,
                   trashedMembershipRemoval.collectionId
                 ),
+              ...(await readTrashPreview(tx, ownerId, id)),
               keptFiles: await readSharedItemFiles(tx, ownerId, id),
             }
           : {};
@@ -170,15 +195,19 @@ export const detail = ownerProcedure
   .output(itemDetail)
   .handler(async ({ input: { id }, context }) => {
     const entry = await readLibraryItemDetail(context.owner.id, id);
-    if (!entry.skill) {
-      return entry;
-    }
-    const metadata = await readSkillMetadata(
-      context.owner.id,
-      id,
-      entry.skill.entryAssetId
+    const images = assetNodes(entry.content).flatMap(({ type, attrs }) =>
+      type === "image" ? [attrs.assetId] : []
     );
-    return { ...entry, skill: { ...entry.skill, ...metadata } };
+    const [imageSizes, metadata] = await Promise.all([
+      readImageSizes(context.owner.id, images),
+      entry.skill &&
+        readSkillMetadata(context.owner.id, id, entry.skill.entryAssetId),
+    ]);
+    return {
+      ...entry,
+      ...(images.length > 0 && { imageSizes }),
+      ...(entry.skill && { skill: { ...entry.skill, ...metadata } }),
+    };
   });
 
 export const trashedDetail = ownerProcedure

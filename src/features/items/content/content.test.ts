@@ -252,6 +252,30 @@ test("Markdown renderer keeps ordered starts, task checks, literal text and cust
   );
 });
 
+test("Markdown images retain their supplied alt text", () => {
+  const assetId = "7e5c6aa4-922e-44e4-b0fb-ef2f3a34efc0";
+  const document = contentDocument.parse({
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "image",
+          attrs: {
+            assetId,
+            filename: "guide.png",
+            relativePath: "media/guide.png",
+            mediaType: "image/png",
+            size: 42,
+            alt: "Menu [open]",
+          },
+        },
+      ],
+    },
+  });
+  expect(toMarkdown(document)).toBe(`![Menu \\[open\\]](asset:${assetId})`);
+});
+
 test("rich typography values are portable, strict and preserve original text", () => {
   const document = contentDocument.parse({
     version: 1,
@@ -289,7 +313,7 @@ test("rich typography values are portable, strict and preserve original text", (
     },
   });
   expect(originalText(document.doc)).toContain("Styled");
-  expect(toMarkdown(document)).toContain("Styled");
+  expect(toMarkdown(document)).toContain("<mark>Styled</mark>");
   expect(toMarkdown(document)).not.toContain("==");
   expect(toMarkdown(document)).toContain("---");
   expect(

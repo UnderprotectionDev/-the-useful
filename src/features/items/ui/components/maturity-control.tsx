@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -6,9 +5,12 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import type { ItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 import { lifecycleErrorMessage } from "./lifecycle-confirmation";
 
@@ -39,21 +41,15 @@ export const MaturityAction = ({
   onChanged?: () => void;
 }) => {
   const hydrated = useHydrated();
-  const refresh = useInvalidateItemLifecycle(item.id);
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: async () => {
         onChanged?.();
-        await refresh();
+        await invalidate();
       },
-      onError: async (error) => {
-        if (
-          error instanceof ORPCError &&
-          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-        ) {
-          await refresh();
-        }
-      },
+      onError: refreshOutdated,
     })
   );
   const { action, next } = maturityActions[item.maturity];

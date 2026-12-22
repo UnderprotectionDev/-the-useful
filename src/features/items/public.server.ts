@@ -1,7 +1,7 @@
 import { allItems } from "./server/all-items.server";
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
-import { inbox } from "./server/inbox.server";
+import { inbox, inboxEntry, inboxIds } from "./server/inbox.server";
 import { addTags, restoreMany, trashMany } from "./server/item-batch.server";
 import {
   archive,
@@ -33,6 +33,8 @@ export const items = {
   ...captureProcedures,
   detail,
   inbox,
+  inboxEntry,
+  inboxIds,
   allItems,
   review,
   archive,

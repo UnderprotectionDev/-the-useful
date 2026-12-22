@@ -30,15 +30,12 @@ import {
 } from "./content-asset-records.server";
 import { reconcileAgentContent } from "./content-origin.server";
 import { checkRevision } from "./item-record.server";
-import { replaceItemSources } from "./stored-source.server";
-import {
-  retireCurrentVerification,
-  shouldInvalidateVerification,
-} from "./verification.server";
+import { syncItemSources } from "./stored-source.server";
+import { updateVerification } from "./verification.server";
 
 type PreparedAsset = Parameters<
   Parameters<typeof withCaptureAssets>[2]
->[0][number];
+>[1][number];
 
 // Resolve every attachment in the submitted Content to stored metadata, then
 // move removed attachments to the Item's retained files.
@@ -57,7 +54,7 @@ const reconcileContentAssets = async ({
   canonical: typeof item.$inferSelect;
   draft: ContentDocument;
   byDraft: Map<string, PreparedAsset | undefined>;
-  persist: (tx: DatabaseTransaction) => Promise<void>;
+  persist: () => Promise<void>;
 }) => {
   const existingIds = [
     ...new Set(assetReferences(draft).map(({ assetId }) => assetId)),
@@ -124,7 +121,7 @@ const reconcileContentAssets = async ({
       ),
     },
   });
-  await persist(tx);
+  await persist();
   const refs = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
   ];
@@ -145,8 +142,15 @@ export const update = ownerProcedure
   .input(updateItemInput)
   .output(updatedItem)
   .handler(async ({ input, context }) => {
-    const { id, revision, content, sources, preserveVerification, ...fields } =
-      input;
+    const {
+      id,
+      revision,
+      content,
+      sources,
+      preserveVerification,
+      reinstateVerificationRevision,
+      ...fields
+    } = input;
     const db = getDatabase();
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -168,94 +172,95 @@ export const update = ownerProcedure
     return await withCaptureAssets(
       ownerId,
       files.map(({ file }) => file),
-      async (prepared, persist) =>
-        await db.transaction(async (tx) => {
-          if (sources !== undefined) {
-            await lockCollectionHierarchy(tx, ownerId);
-          }
-          const [entry] = await tx
-            .select()
-            .from(item)
-            .where(predicate)
-            .for("update");
-          const canonical = checkRevision(entry, revision);
-          const byDraft = new Map(
-            files.map(({ assetId }, index) => [assetId, prepared[index]])
-          );
-          const document = draft?.success
-            ? await reconcileContentAssets({
-                tx,
-                ownerId,
-                id,
-                canonical,
-                draft: draft.data,
-                byDraft,
-                persist,
-              })
-            : undefined;
-          const sourcesChanged =
-            sources !== undefined &&
-            (await replaceItemSources(tx, id, sources));
-          const invalidated = shouldInvalidateVerification({
-            canonical,
-            fields,
-            document,
-            sourcesChanged,
-            preserveVerification: preserveVerification === true,
-          });
-          if (invalidated) {
-            await retireCurrentVerification(tx, id);
-          }
-          const previousFields: Record<string, unknown> = canonical;
-          const ownerChangedItem =
-            sourcesChanged ||
-            (document !== undefined &&
-              !sameContent(canonical.content, document)) ||
-            Object.entries(fields).some(
-              ([key, value]) =>
-                value !== undefined &&
-                !isDeepStrictEqual(value, previousFields[key])
-            );
-          const [saved] = await tx
-            .update(item)
-            .set({
-              ...fields,
-              ...(invalidated
-                ? { validity: "needs-reverification" as const }
-                : {}),
-              ...(document === undefined ? {} : { content: document }),
-              agentContentBlocks:
-                document === undefined ||
-                (canonical.agentContentBlocks.length === 0 &&
-                  canonical.agentAssetIds.length === 0)
-                  ? undefined
-                  : reconcileAgentContent(canonical, document),
-              agentTags:
-                fields.tags === undefined || canonical.agentTags.length === 0
-                  ? undefined
-                  : canonical.agentTags.filter(
-                      (tag) => fields.tags?.includes(tag) === true
-                    ),
-              agentEditLocked: ownerChangedItem ? true : undefined,
-              ...reviewedAtChange(canonical.maturity, fields.maturity),
-              revision: sql`${item.revision} + 1`,
-              updatedAt: sql`clock_timestamp()`,
+      async (tx, prepared, persist) => {
+        if (sources !== undefined || draft?.success) {
+          await lockCollectionHierarchy(tx, ownerId);
+        }
+        const [entry] = await tx
+          .select()
+          .from(item)
+          .where(predicate)
+          .for("update");
+        const canonical = checkRevision(entry, revision);
+        const byDraft = new Map(
+          files.map(({ assetId }, index) => [assetId, prepared[index]])
+        );
+        const document = draft?.success
+          ? await reconcileContentAssets({
+              tx,
+              ownerId,
+              id,
+              canonical,
+              draft: draft.data,
+              byDraft,
+              persist,
             })
-            .where(predicate)
-            .returning({ revision: item.revision });
-          if (!saved) {
-            throw new ORPCError("INTERNAL_SERVER_ERROR");
-          }
-          return {
-            revision: saved.revision,
-            content: document,
-            replacements: files.flatMap(({ assetId }, index) => {
-              const stored = prepared[index];
-              return stored
-                ? [{ draftId: assetId, assetId: stored.assetId }]
-                : [];
-            }),
-          };
-        })
+          : undefined;
+        const { changed: sourcesChanged, linked } = await syncItemSources(
+          tx,
+          id,
+          sources,
+          canonical.content,
+          document
+        );
+        const validity = await updateVerification(tx, {
+          canonical,
+          fields,
+          document,
+          sourcesChanged,
+          preserveVerification: preserveVerification === true,
+          reinstateVerificationRevision,
+        });
+        const previousFields: Record<string, unknown> = canonical;
+        const ownerChangedItem =
+          sourcesChanged ||
+          (document !== undefined &&
+            !sameContent(canonical.content, document)) ||
+          Object.entries(fields).some(
+            ([key, value]) =>
+              value !== undefined &&
+              !isDeepStrictEqual(value, previousFields[key])
+          );
+        const [saved] = await tx
+          .update(item)
+          .set({
+            ...fields,
+            validity,
+            ...(document === undefined ? {} : { content: document }),
+            agentContentBlocks:
+              document === undefined ||
+              (canonical.agentContentBlocks.length === 0 &&
+                canonical.agentAssetIds.length === 0)
+                ? undefined
+                : reconcileAgentContent(canonical, document),
+            agentTags:
+              fields.tags === undefined || canonical.agentTags.length === 0
+                ? undefined
+                : canonical.agentTags.filter(
+                    (tag) => fields.tags?.includes(tag) === true
+                  ),
+            agentEditLocked: ownerChangedItem ? true : undefined,
+            ...reviewedAtChange(canonical.maturity, fields.maturity),
+            revision: sql`${item.revision} + 1`,
+            updatedAt: sql`clock_timestamp()`,
+          })
+          .where(predicate)
+          .returning({ revision: item.revision });
+        if (!saved) {
+          throw new ORPCError("INTERNAL_SERVER_ERROR");
+        }
+        return {
+          revision: saved.revision,
+          validity,
+          linkedSources: linked,
+          content: document,
+          replacements: files.flatMap(({ assetId }, index) => {
+            const stored = prepared[index];
+            return stored
+              ? [{ draftId: assetId, assetId: stored.assetId }]
+              : [];
+          }),
+        };
+      }
     );
   });

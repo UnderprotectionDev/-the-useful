@@ -1,3 +1,4 @@
+import { useForm } from "@tanstack/react-form";
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -18,7 +19,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AgentMark } from "@/features/agent-access/public";
@@ -48,7 +50,12 @@ import {
   originalText,
 } from "@/features/items/content/serialization";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
-import { formatOrigin, validityLabels } from "@/features/items/schemas";
+import {
+  captureTag,
+  formatOrigin,
+  itemTagLimit,
+  validityLabels,
+} from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
@@ -57,6 +64,7 @@ import {
   formatBytes,
   readingFiles,
 } from "@/features/items/ui/components/content/detail-files";
+import { originalImageSize } from "@/features/items/ui/components/content/image-size";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { DeriveItemDialog } from "@/features/items/ui/forms/derive-item-dialog";
@@ -211,10 +219,15 @@ export const StoredFiles = ({
   tree?: ReactNode;
   treeAssetIds?: ReadonlySet<string>;
 }) => {
-  // Image dimensions, read from the loaded thumbnails.
+  // Image dimensions, oriented by the loaded thumbnails.
   const [sizes, setSizes] = useState<Record<string, string>>({});
   const record = (assetId: string, image: HTMLImageElement) => {
-    const size = `${image.naturalWidth} × ${image.naturalHeight}`;
+    const stored = detail.imageSizes?.[assetId];
+    const original = stored && originalImageSize(image, stored);
+    if (!original) {
+      return;
+    }
+    const size = `${original.width} × ${original.height}`;
     setSizes((previous) =>
       previous[assetId] === size ? previous : { ...previous, [assetId]: size }
     );
@@ -261,7 +274,7 @@ export const StoredFiles = ({
                 <span className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xs border border-divider bg-code">
                   {file.mediaType.startsWith("image/") ? (
                     <img
-                      src={`/api/assets/${file.assetId}?view=inline`}
+                      src={`/api/assets/${file.assetId}?view=thumbnail`}
                       alt=""
                       className="size-full object-cover"
                       ref={(image) => {
@@ -524,7 +537,22 @@ const Tags = ({
 }) => {
   const update = useItemUpdate(detail);
   const [adding, setAdding] = useState(false);
-  const [value, setValue] = useState("");
+  const errorId = useId();
+  const form = useForm({
+    defaultValues: { tag: "" },
+    onSubmit: ({ value, formApi }) => {
+      const tag = value.tag.trim();
+      const close = () => {
+        formApi.reset();
+        setAdding(false);
+      };
+      if (tag === "" || detail.tags.includes(tag)) {
+        close();
+      } else {
+        update.update({ tags: [...detail.tags, tag] }, { onSuccess: close });
+      }
+    },
+  });
   if (!editable && detail.tags.length === 0) {
     return null;
   }
@@ -554,28 +582,47 @@ const Tags = ({
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const tag = value.trim();
-            if (tag !== "" && !detail.tags.includes(tag)) {
-              update.update({ tags: [...detail.tags, tag] });
-            }
-            setValue("");
-            setAdding(false);
+            void form.handleSubmit();
           }}
         >
-          <Input
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- Opened on request to type the Tag.
-            autoFocus
-            aria-label="New Tag"
-            value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
+          <form.Field
+            name="tag"
+            validators={{
+              onSubmit: captureTag.refine(
+                (tag) =>
+                  new Set([...detail.tags, tag]).size <= itemTagLimit ||
+                  tag === "",
+                `An Item can have at most ${itemTagLimit} Tags.`
+              ),
             }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setAdding(false);
-              }
-            }}
-          />
+          >
+            {(field) => (
+              <Field
+                className="min-w-0 flex-1"
+                data-invalid={!field.state.meta.isValid}
+              >
+                <Input
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- Opened on request to type the Tag.
+                  autoFocus
+                  aria-label="New Tag"
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby={
+                    field.state.meta.isValid ? undefined : errorId
+                  }
+                  value={field.state.value}
+                  onChange={(event) => {
+                    field.handleChange(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setAdding(false);
+                    }
+                  }}
+                />
+                <FieldError id={errorId} errors={field.state.meta.errors} />
+              </Field>
+            )}
+          </form.Field>
           <Button type="submit" variant="outline" disabled={update.pending}>
             Add
           </Button>
@@ -1011,14 +1058,15 @@ const LifecycleCard = ({
           <span className="text-caption text-subtle-foreground">
             Shown in normal browsing
           </span>
-          <ArchiveItemDialog
-            id={detail.id}
-            title={detail.title}
-            refreshing={refreshing}
-            control={{ open: archiving, onOpenChange: setArchiving }}
-          />
         </>
       )}
+      {/* Stays through a refresh to Archived, so a conflict remains readable. */}
+      <ArchiveItemDialog
+        id={detail.id}
+        title={detail.title}
+        refreshing={refreshing}
+        control={{ open: archiving, onOpenChange: setArchiving }}
+      />
     </StateCard>
   );
 };

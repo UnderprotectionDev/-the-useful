@@ -8,13 +8,9 @@ import type { RegionComment } from "@/features/items/schemas";
 
 import { DownloadContent } from "./detail-actions";
 import { ImageRegionMarkers } from "./image-regions";
+import type { ImageSize } from "./image-size";
 
 import "yet-another-react-lightbox/styles.css";
-
-export interface ImageSize {
-  width: number;
-  height: number;
-}
 
 const CommentedSlide = ({
   slide,

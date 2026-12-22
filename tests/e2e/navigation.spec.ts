@@ -612,3 +612,40 @@ test("owner moves through the Collection tree from the breadcrumb", async ({
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/collections/${crumbs.id}`);
 });
+
+test("moving between owner screens reuses the access answer and an ended session still returns to sign-in", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  const opens: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/rpc/library/open")) {
+      opens.push(request.url());
+    }
+  });
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", {
+    name: "Library navigation",
+  });
+  await expect(
+    navigation.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole("link", { name: "All Items", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "All Items", exact: true })
+  ).toBeVisible();
+  expect(opens).toEqual([]);
+
+  await context.clearCookies();
+  await page
+    .getByRole("link", { name: /^Inbox/u })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/login/u);
+});

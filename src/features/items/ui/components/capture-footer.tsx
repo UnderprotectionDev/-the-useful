@@ -69,6 +69,7 @@ export const CaptureFooter = ({
   counts,
   error,
   duplicateMatchId,
+  replayed,
   isSubmitting,
   ready,
   submitLabel,
@@ -82,6 +83,7 @@ export const CaptureFooter = ({
   counts: string;
   error?: FooterError;
   duplicateMatchId?: string | null;
+  replayed?: { id: string; title: string };
   isSubmitting: boolean;
   ready: boolean;
   submitLabel: string;
@@ -92,32 +94,39 @@ export const CaptureFooter = ({
 }) => {
   const primary = collections.find(({ id }) => id === collectionIds[0]);
   const duplicate = duplicateMatchId !== undefined;
+  const existingItemId = replayed?.id ?? duplicateMatchId ?? undefined;
   return (
     <footer className="flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-t border-divider py-3 pr-5 pl-7">
-      <FooterStatus error={error}>
-        <span
-          aria-hidden="true"
-          className="size-2.5 shrink-0 rounded-[2px]"
-          style={{
-            backgroundColor: primary
-              ? collectionColor(collections, primary)
-              : "var(--subtle-foreground)",
-          }}
-        />
-        <span className="min-w-0 truncate">
-          {duplicate ? "Separate Item would go to " : "Saves to "}
-          <Destination collections={collections} entry={primary} />
-          {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
-          {!duplicate && counts}
-        </span>
-      </FooterStatus>
-      {duplicate ? (
+      {replayed ? (
+        <output className="min-w-0 flex-1 text-sm text-muted-foreground">
+          “{replayed.title}” was already saved. This draft is still here.
+        </output>
+      ) : (
+        <FooterStatus error={error}>
+          <span
+            aria-hidden="true"
+            className="size-2.5 shrink-0 rounded-[2px]"
+            style={{
+              backgroundColor: primary
+                ? collectionColor(collections, primary)
+                : "var(--subtle-foreground)",
+            }}
+          />
+          <span className="min-w-0 truncate">
+            {duplicate ? "Separate Item would go to " : "Saves to "}
+            <Destination collections={collections} entry={primary} />
+            {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
+            {!duplicate && counts}
+          </span>
+        </FooterStatus>
+      )}
+      {duplicate || replayed ? (
         <>
           <Button
             type="button"
             variant="outline"
             size="lg"
-            onClick={onKeepDraft}
+            onClick={replayed ? onClose : onKeepDraft}
           >
             Cancel
           </Button>
@@ -132,14 +141,14 @@ export const CaptureFooter = ({
           >
             Create separate Item
           </Button>
-          {duplicateMatchId !== null && (
+          {existingItemId !== undefined && (
             <Link
               to="/items/$itemId"
-              params={{ itemId: duplicateMatchId }}
+              params={{ itemId: existingItemId }}
               className={cn(buttonVariants({ size: "lg" }))}
               onClick={onClose}
             >
-              Open existing
+              {replayed ? "Open saved Item" : "Open existing"}
             </Link>
           )}
         </>

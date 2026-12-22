@@ -1,26 +1,16 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import {
-  asset,
-  assetSearchDocument,
-  textualAssetFilter,
-} from "@/db/schema/assets";
-import { collection, collectionSearchDocument } from "@/db/schema/collections";
-import {
-  item,
-  itemAsset,
-  itemSearchDocument,
-  itemSource,
-  sourceSearchDocument,
-} from "@/db/schema/items";
+import { asset, textualAssetFilter } from "@/db/schema/assets";
+import { collection } from "@/db/schema/collections";
+import { item, itemAsset, itemSearch, itemSource } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import {
-  searchVector,
+  containsText,
   storedContentText,
 } from "@/db/schema/search-expressions";
 import {
@@ -33,22 +23,16 @@ import {
   itemPreviewAssetId,
   readGalleryItemPreviews,
 } from "@/features/items/public.server";
-import { hasItemValueFilters } from "@/features/search/schemas";
+import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 
 const pageSize = 24;
 
-const matches = (document: SQLWrapper, query: string) => {
-  const escaped = query
-    .replaceAll("\\", "\\\\")
-    .replaceAll("%", "\\%")
-    .replaceAll("_", "\\_");
-  const pattern = `%${escaped}%`;
-  return or(
-    sql`${searchVector(document)} @@ plainto_tsquery('simple', library_search_text(${query}))`,
-    sql`${document} LIKE library_search_text(${pattern})`
+const matches = (document: SQLWrapper, vector: SQLWrapper, query: string) =>
+  or(
+    sql`${vector} @@ plainto_tsquery('simple', library_search_text(${query}))`,
+    containsText(document, query)
   );
-};
 
 const scopeIds = (ownerId: string, input: WebSearchInput): SQL | undefined => {
   if (input.collectionId !== undefined && input.directOnly) {
@@ -75,16 +59,14 @@ const matchingItems = (
   // Each indexed document contributes candidates independently. UNION deduplicates
   // Item identity before the state/scope filters and pagination.
   const ids = tx
-    .select({ id: item.id })
-    .from(item)
-    .where(
-      and(eq(item.ownerId, ownerId), matches(itemSearchDocument(item), query))
-    )
+    .select({ id: itemSearch.itemId })
+    .from(itemSearch)
+    .where(matches(itemSearch.document, itemSearch.vector, query))
     .union(
       tx
         .select({ id: itemSource.itemId })
         .from(itemSource)
-        .where(matches(sourceSearchDocument(itemSource), query))
+        .where(matches(itemSource.searchText, itemSource.searchVector, query))
     )
     .union(
       tx
@@ -94,7 +76,7 @@ const matchingItems = (
         .where(
           and(
             eq(collection.ownerId, ownerId),
-            matches(collectionSearchDocument(collection), query)
+            matches(collection.searchText, collection.searchVector, query)
           )
         )
     )
@@ -107,7 +89,7 @@ const matchingItems = (
           and(
             eq(asset.ownerId, ownerId),
             textualAssetFilter(asset),
-            matches(assetSearchDocument(asset), query)
+            matches(asset.searchText, asset.searchVector, query)
           )
         )
     );
@@ -168,20 +150,11 @@ const itemConditions = (
   );
 };
 
-const itemFacets = async (
-  tx: DatabaseTransaction,
-  conditions: SQL | undefined
-) => {
-  const rows = await tx
-    .select({
-      type: item.itemType,
-      validity: item.validity,
-      lifecycle: item.lifecycle,
-      total: count(),
-    })
-    .from(item)
-    .where(conditions)
-    .groupBy(item.itemType, item.validity, item.lifecycle);
+const facetRow = searchResult.shape.items.element
+  .pick({ itemType: true, validity: true, lifecycle: true })
+  .extend({ total: z.int() });
+
+const itemFacets = (rows: z.infer<typeof facetRow>[]) => {
   const facets: NonNullable<SearchResult["facets"]> = {
     items: 0,
     collections: 0,
@@ -189,11 +162,11 @@ const itemFacets = async (
     types: {},
     validity: {},
   };
-  for (const { type, validity, lifecycle, total } of rows) {
+  for (const { itemType, validity, lifecycle, total } of rows) {
     facets.items += total;
     facets.validity[validity] = (facets.validity[validity] ?? 0) + total;
-    if (type !== null) {
-      facets.types[type] = (facets.types[type] ?? 0) + total;
+    if (itemType !== null) {
+      facets.types[itemType] = (facets.types[itemType] ?? 0) + total;
     }
     if (lifecycle === "archived" || validity === "deprecated") {
       facets.history += total;
@@ -202,79 +175,9 @@ const itemFacets = async (
   return facets;
 };
 
-const itemResults = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  input: WebSearchInput
-) => {
-  const conditions = itemConditions(tx, ownerId, input);
-  const facets =
-    input.presentation === true ? await itemFacets(tx, conditions) : undefined;
-  if (input.resultType === "collections") {
-    return { items: [], hasNext: false, facets };
-  }
-  const entries = await tx
-    .select({
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: sql<string | null>`left(${item.description}, 500)`,
-      createdAt: item.createdAt,
-      lifecycle: sql<
-        SearchResult["items"][number]["lifecycle"]
-      >`${item.lifecycle}`,
-      maturity: item.maturity,
-      previewText:
-        input.presentation === true
-          ? sql<
-              string | null
-            >`left(jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "paragraph")') #>> '{content,0,text}', 360)`
-          : sql<string | null>`NULL`,
-      tags:
-        input.presentation === true
-          ? item.tags
-          : sql<string[]>`ARRAY[]::text[]`,
-      validity: item.validity,
-      stance: item.stance,
-      origin: item.origin,
-      summary: sql<string>`left(${storedContentText(item.content)}, 300)`,
-      previewAssetId: itemPreviewAssetId(tx, ownerId),
-    })
-    .from(item)
-    .where(
-      and(
-        conditions,
-        input.resultType === undefined
-          ? undefined
-          : eq(item.itemType, input.resultType)
-      )
-    )
-    .orderBy(
-      desc(
-        sql`library_search_text(${item.title}) = library_search_text(${input.query})`
-      ),
-      desc(item.createdAt),
-      desc(item.id)
-    )
-    .limit(pageSize + 1)
-    .offset(input.page * pageSize);
-  const page = entries.slice(0, pageSize);
-  const references = await membershipReferences(
-    tx,
-    ownerId,
-    page.map(({ id }) => id)
-  );
-  return {
-    items: page.map(({ createdAt, ...entry }) => ({
-      ...entry,
-      createdAt: createdAt.toISOString(),
-      summary: entry.summary.trim(),
-      memberships: references.get(entry.id) ?? [],
-    })),
-    hasNext: entries.length > pageSize,
-    facets,
-  };
-};
+const itemResultRow = searchResult.shape.items.element
+  .omit({ memberships: true })
+  .extend({ createdAt: z.coerce.date() });
 
 const collectionStatsRow = z.object({
   id: z.uuid(),
@@ -282,41 +185,126 @@ const collectionStatsRow = z.object({
   matchingItems: z.int(),
   previewAssetIds: z.uuid().array(),
 });
-type CollectionStats = Omit<z.infer<typeof collectionStatsRow>, "id">;
 
-const collectionStats = async (
+const collectionStats = (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: WebSearchInput,
   collectionIds: string[]
-): Promise<Map<string, CollectionStats>> => {
-  if (input.presentation !== true || collectionIds.length === 0) {
-    return new Map();
-  }
-  const matchConditions = itemConditions(tx, ownerId, input);
-  const rows = await tx.execute(sql`
+) => sql`
     WITH RECURSIVE branch(id, root_id) AS (
       SELECT id, id FROM collection WHERE owner_id = ${ownerId} AND id IN ${collectionIds}
       UNION SELECT c.id, b.root_id FROM collection c JOIN branch b ON c.parent_id = b.id
       WHERE c.owner_id = ${ownerId}
-    ), candidates AS (
-      SELECT DISTINCT b.root_id, item.id, item.created_at, (${matchConditions}) AS matched,
-        ${itemPreviewAssetId(tx, ownerId)} AS preview
+    ), members AS (
+      SELECT DISTINCT b.root_id, m.item_id
       FROM branch b JOIN membership m ON m.collection_id = b.id
+    ), candidates AS MATERIALIZED (
+      SELECT m.root_id, item.created_at, matched.id IS NOT NULL AS matched,
+        ${itemPreviewAssetId(tx, ownerId)} AS preview
+      FROM members m
       JOIN item ON item.id = m.item_id AND item.owner_id = ${ownerId} AND item.lifecycle <> 'trashed'
+      LEFT JOIN matched_items matched ON matched.id = m.item_id
     )
     SELECT c.root_id AS id, count(*)::int AS "itemCount",
       count(*) FILTER (WHERE c.matched)::int AS "matchingItems",
       ARRAY(SELECT p.preview FROM candidates p WHERE p.root_id = c.root_id AND p.preview IS NOT NULL
         GROUP BY p.preview ORDER BY max(p.created_at) DESC, p.preview LIMIT 3) AS "previewAssetIds"
     FROM candidates c GROUP BY c.root_id
+  `;
+
+const itemPage = (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: WebSearchInput
+) => sql`
+    WITH page AS MATERIALIZED (
+      SELECT id, exact_title, created_at
+      FROM matched_items
+      ${input.resultType === undefined ? sql.empty() : sql`WHERE item_type = ${input.resultType}`}
+      ORDER BY exact_title DESC, created_at DESC, id DESC
+      LIMIT ${pageSize + 1} OFFSET ${input.page * pageSize}
+    )
+    SELECT item.id, item.title, item.item_type AS "itemType",
+      left(item.description, 500) AS description, item.created_at AS "createdAt",
+      item.lifecycle, item.maturity, item.validity, item.stance, item.origin,
+      ${
+        input.presentation === true
+          ? sql`left(jsonb_path_query_first(item.content, '$.doc.content[*] ? (@.type == "paragraph")') #>> '{content,0,text}', 360)`
+          : sql`NULL`
+      } AS "previewText",
+      ${input.presentation === true ? item.tags : sql`ARRAY[]::text[]`} AS tags,
+      left(${storedContentText(item.content)}, 300) AS summary,
+      ${itemPreviewAssetId(tx, ownerId)} AS "previewAssetId"
+    FROM page JOIN item ON item.id = page.id
+    ORDER BY page.exact_title DESC, page.created_at DESC, page.id DESC
+  `;
+
+const jsonRows = (query: SQL) =>
+  sql`(SELECT coalesce(jsonb_agg(rows), '[]'::jsonb) FROM (${query}) rows)`;
+
+const itemResults = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: WebSearchInput,
+  collectionIds: string[]
+) => {
+  const conditions = itemConditions(tx, ownerId, input);
+  const presentation = input.presentation === true;
+  // This statement shares the filtered Item identities across page, facets and
+  // Collection counts without sending the full match set through the driver.
+  const [result] = await tx.execute(sql`
+    WITH matched_items AS MATERIALIZED (
+      SELECT id, item_type, validity, lifecycle
+        ${
+          input.resultType === "collections"
+            ? sql.empty()
+            : sql`, created_at,
+          library_search_text(title) = library_search_text(${input.query}) AS exact_title`
+        }
+      FROM item WHERE ${conditions}
+    )
+    SELECT
+      ${input.resultType === "collections" ? sql`'[]'::jsonb` : jsonRows(itemPage(tx, ownerId, input))} AS entries,
+      ${
+        presentation
+          ? jsonRows(sql`SELECT item_type AS "itemType", validity, lifecycle, count(*)::int AS total
+            FROM matched_items GROUP BY item_type, validity, lifecycle`)
+          : sql`'[]'::jsonb`
+      } AS facets,
+      ${
+        presentation && collectionIds.length > 0
+          ? jsonRows(collectionStats(tx, ownerId, collectionIds))
+          : sql`'[]'::jsonb`
+      } AS stats
   `);
-  return new Map(
-    collectionStatsRow
-      .array()
-      .parse(rows)
-      .map(({ id, ...row }) => [id, row])
-  );
+  const entries = itemResultRow.array().parse(result?.entries);
+  const page = entries.slice(0, pageSize);
+  const references =
+    page.length === 0
+      ? undefined
+      : await membershipReferences(
+          tx,
+          ownerId,
+          page.map(({ id }) => id)
+        );
+  return {
+    items: page.map(({ createdAt, ...entry }) => ({
+      ...entry,
+      createdAt: createdAt.toISOString(),
+      summary: entry.summary.trim(),
+      memberships: references?.get(entry.id) ?? [],
+    })),
+    hasNext: entries.length > pageSize,
+    facets: presentation
+      ? itemFacets(facetRow.array().parse(result?.facets))
+      : undefined,
+    stats: new Map(
+      collectionStatsRow
+        .array()
+        .parse(result?.stats)
+        .map(({ id, ...row }) => [id, row])
+    ),
+  };
 };
 
 const collectionResults = async (
@@ -341,7 +329,7 @@ const collectionResults = async (
   const conditions = and(
     eq(collection.ownerId, ownerId),
     collectionScope,
-    matches(collectionSearchDocument(collection), input.query)
+    matches(collection.searchText, collection.searchVector, input.query)
   );
   const [{ total } = { total: 0 }] =
     input.presentation === true
@@ -362,6 +350,9 @@ const collectionResults = async (
     .orderBy(asc(collection.name), asc(collection.id))
     .limit(pageSize + 1)
     .offset(input.page * pageSize);
+  if (entries.length === 0) {
+    return { collections: [], hasNext: false, total };
+  }
   const tree = await tx
     .select({
       id: collection.id,
@@ -371,24 +362,12 @@ const collectionResults = async (
     .from(collection)
     .where(eq(collection.ownerId, ownerId));
   const page = entries.slice(0, pageSize);
-  const stats = await collectionStats(
-    tx,
-    ownerId,
-    input,
-    page.map(({ id }) => id)
-  );
   return {
     collections: page.map((entry) => ({
       collectionId: entry.id,
       name: entry.name,
       description: entry.description,
       path: collectionPath(tree, entry),
-      ...(input.presentation === true &&
-        (stats.get(entry.id) ?? {
-          itemCount: 0,
-          matchingItems: 0,
-          previewAssetIds: [],
-        })),
     })),
     hasNext: entries.length > pageSize,
     total,
@@ -424,11 +403,24 @@ export const searchLibrary = async (
       if (input.collectionId !== undefined) {
         await requireCollection({ tx, ownerId }, input.collectionId);
       }
-      const items = await itemResults(tx, ownerId, input);
       const collections = await collectionResults(tx, ownerId, input);
+      const items = await itemResults(
+        tx,
+        ownerId,
+        input,
+        collections.collections.map(({ collectionId }) => collectionId)
+      );
       return {
         items: items.items,
-        collections: collections.collections,
+        collections: collections.collections.map((entry) => ({
+          ...entry,
+          ...(input.presentation === true &&
+            (items.stats.get(entry.collectionId) ?? {
+              itemCount: 0,
+              matchingItems: 0,
+              previewAssetIds: [],
+            })),
+        })),
         hasNext: items.hasNext || collections.hasNext,
         ...(items.facets && {
           facets: { ...items.facets, collections: collections.total },

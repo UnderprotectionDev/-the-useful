@@ -275,24 +275,24 @@ export const collections = {
       const ownerId = context.owner.id;
       return await database().transaction(
         async (tx) => {
-          const [current] = await tx
-            .select({ defaultView: collection.defaultView })
-            .from(collection)
-            .where(
-              and(eq(collection.ownerId, ownerId), eq(collection.id, input.id))
-            );
+          const [[current], result, overview] = await Promise.all([
+            tx
+              .select({ defaultView: collection.defaultView })
+              .from(collection)
+              .where(
+                and(
+                  eq(collection.ownerId, ownerId),
+                  eq(collection.id, input.id)
+                )
+              ),
+            browseCollectionItems(tx, ownerId, input.id, input.page),
+            readCollectionOverview(tx, ownerId, input.id),
+          ]);
           if (!current) {
             throw new ORPCError("NOT_FOUND", {
               message: "Collection not found.",
             });
           }
-          const result = await browseCollectionItems(
-            tx,
-            ownerId,
-            input.id,
-            input.page
-          );
-          const overview = await readCollectionOverview(tx, ownerId, input.id);
           return { ...result, ...current, overview };
         },
         { isolationLevel: "repeatable read" }

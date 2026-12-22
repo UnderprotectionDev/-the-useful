@@ -1,29 +1,18 @@
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import { Inbox, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { toast } from "@/components/ui/toast";
-import { membershipQueryKeys } from "@/features/collections/membership-queries";
 import type { MembershipReference } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
 import { CreateCollectionForm } from "@/features/collections/ui/forms/collection-form";
 import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
 import { MembershipPicker } from "./membership-picker";
-
-const useInvalidateMembership = (itemId: string) => {
-  const client = useQueryClient();
-  return async () => {
-    await Promise.all(
-      membershipQueryKeys(itemId).map(async (queryKey) => {
-        await client.invalidateQueries({ queryKey });
-      })
-    );
-  };
-};
 
 // Missing Item or Collection errors carry a user-facing message.
 const membershipError = (error: unknown, fallback: string) =>
@@ -57,15 +46,12 @@ const MembershipPath = ({ path }: { path: string }) => {
 };
 
 // Used by the Membership panel and Item action menu.
-export const useRemoveMembership = (
-  itemId: string,
-  memberships: MembershipReference[]
-) => {
-  const invalidateMembership = useInvalidateMembership(itemId);
+export const useRemoveMembership = (memberships: MembershipReference[]) => {
+  const invalidate = useInvalidateLibrary();
   return useMutation(
     rpcQuery.collections.removeMembership.mutationOptions({
       onSuccess: async (_, { collectionId }) => {
-        await invalidateMembership();
+        await invalidate();
         const removed = memberships.find(
           (entry) => entry.collectionId === collectionId
         );
@@ -95,11 +81,13 @@ export const MembershipPanel = ({
   refreshing: boolean;
 }) => {
   const hydrated = useHydrated();
-  const invalidateMembership = useInvalidateMembership(itemId);
+  const invalidate = useInvalidateLibrary();
   const collections = useQuery(rpcQuery.collections.list.queryOptions());
   const add = useMutation(
     rpcQuery.collections.addMembership.mutationOptions({
-      onSuccess: invalidateMembership,
+      onSuccess: async () => {
+        await invalidate();
+      },
       onError: (error) => {
         toast.add({
           title: membershipError(error, "Unable to add Membership. Try again."),
@@ -108,7 +96,7 @@ export const MembershipPanel = ({
       },
     })
   );
-  const remove = useRemoveMembership(itemId, memberships);
+  const remove = useRemoveMembership(memberships);
   const count = memberships.length;
   // Listed by path, so each Space's Collections sit together.
   // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.

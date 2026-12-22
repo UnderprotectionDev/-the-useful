@@ -10,6 +10,10 @@ import type { EditableCollectionGuidance } from "@/features/collections/guidance
 import { guidanceFields } from "@/features/collections/schemas";
 import { contentDocumentShape } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 const serializeGuidance = (data: EditableCollectionGuidance) => ({
   purpose: data.purpose,
@@ -42,6 +46,7 @@ export const useCollectionGuidanceForm = ({
   // Keep the edit session's own acknowledged revision, not a background refetch's.
   const acknowledged = useRef(guidance);
   const client = useQueryClient();
+  const invalidate = useInvalidateLibrary();
   const { queryKey } = rpcQuery.collections.getGuidance.queryOptions({
     input: { id },
   });
@@ -58,8 +63,7 @@ export const useCollectionGuidanceForm = ({
             noteItemIds: saved.noteItemIds,
           }
       );
-      await client.invalidateQueries({ queryKey: rpcQuery.search.key() });
-      await client.invalidateQueries({ queryKey });
+      await invalidate(libraryWrites.guidanceAutosave());
     },
   });
   // The form is created after these hooks, so each queued item carries its own submit call.

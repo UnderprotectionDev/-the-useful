@@ -50,4 +50,4 @@ Kullanıcı koleksiyonun amacını, açıklamasını ve notunu kaydedip koleksiy
 - Kaynak faz: [03-collection-guidance](../../workflow/03-collection-guidance/phase-context.md).
 - PRD izlenebilirliği: FR-04 · V-02. [PRD](../../PRD.md) · [GLOSSARY](../../../GLOSSARY.md) · [TECH-STACK](../../TECH-STACK.md).
 - Ticket'lar: [07 — Collection amacı, açıklaması ve notu](tickets/07-collection-guidance.md).
-- Implementasyon ve mevcut web/RPC kapsamındaki doğrulama tamamlandı. Item notu ve Stance henüz uygulanmadığından izolasyon kabul kontrolü açık; ilgili fazlarda gerçek veriyle doğrulanacak. MCP ve varsayılan görünümle tam V-02 kontrolü kendi fazlarının kapsamındadır.
+- Implementasyon ve mevcut web/RPC kapsamındaki doğrulama tamamlandı. Item notu ve Stance izolasyonu gerçek Item ile entegrasyon testinde doğrulanır. MCP ve varsayılan görünümle tam V-02 kontrolü kendi fazlarının kapsamındadır.

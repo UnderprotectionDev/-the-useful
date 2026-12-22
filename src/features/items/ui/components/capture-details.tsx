@@ -9,7 +9,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { itemTypes, stanceLabels, stances } from "@/features/items/schemas";
+import {
+  itemTypes,
+  splitTags,
+  stanceLabels,
+  stances,
+} from "@/features/items/schemas";
 import type { CaptureDraft } from "@/features/items/ui/forms/capture-draft";
 
 const labelClass = "w-21 shrink-0 text-sm text-muted-foreground";
@@ -103,10 +108,7 @@ const TagField = ({
   const id = useId();
   const [draft, setDraft] = useState("");
   const commit = () => {
-    const added = draft
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter((tag) => tag !== "" && !tags.includes(tag));
+    const added = splitTags(draft).filter((tag) => !tags.includes(tag));
     if (added.length > 0) {
       onChange([...tags, ...new Set(added)]);
     }

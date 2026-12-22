@@ -1,13 +1,16 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { useLifecycleUndo } from "@/features/items/hooks/use-lifecycle-undo";
 import type {
   MovedItemNotice,
   PreviousLifecycle,
 } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 import type { LifecycleDialogControl } from "./lifecycle-confirmation";
 import { LifecycleConfirmation } from "./lifecycle-confirmation";
@@ -24,7 +27,7 @@ export const TrashItemDialog = ({
   control?: LifecycleDialogControl;
 }) => {
   const { id, title, createdAt, itemType, validity } = detail;
-  const invalidate = useInvalidateItemLifecycle(id, "trash");
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   const notify = useLifecycleUndo(
     id,
@@ -48,7 +51,9 @@ export const TrashItemDialog = ({
       control={control}
       options={rpcQuery.items.trash.mutationOptions()}
       input={{ id }}
-      invalidate={invalidate}
+      invalidate={async () => {
+        await invalidate(libraryWrites.trash([id]));
+      }}
       afterClose={async () => {
         await navigate({
           to: lifecycle === "active" ? "/all-items" : "/trash",

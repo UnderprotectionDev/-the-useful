@@ -190,6 +190,13 @@
       "when": 1797858673561,
       "tag": "0026_item-agent-revision",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797926700021,
+      "tag": "0027_stored_search_and_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

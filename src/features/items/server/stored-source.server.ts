@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { itemSource } from "@/db/schema/items";
+import type { ContentDocument } from "@/features/items/content/schema";
+import { explicitLinks } from "@/features/items/content/serialization";
 import type { CaptureInput } from "@/features/items/schemas";
 
 import { normalizeSourceUrl } from "./duplicate-source.server";
@@ -28,16 +30,74 @@ export const serializeStoredSource = ({
   ...(document === null ? {} : { document }),
 });
 
-export const replaceItemSources = async (
+type Sources = NonNullable<CaptureInput["sources"]>;
+
+export const appendLinkSources = (
+  sources: Sources,
+  links: string[]
+): Sources => {
+  const urls = new Set(
+    sources.flatMap(({ url }) =>
+      url === undefined ? [] : [normalizeSourceUrl(url)]
+    )
+  );
+  const result = [...sources];
+  for (const url of links) {
+    const normalized = normalizeSourceUrl(url);
+    if (!urls.has(normalized)) {
+      result.push({ url });
+      urls.add(normalized);
+    }
+  }
+  return result;
+};
+
+export const syncItemSources = async (
   tx: DatabaseTransaction,
   id: string,
-  sources: NonNullable<CaptureInput["sources"]>
+  sources: Sources | undefined,
+  before: ContentDocument,
+  after?: ContentDocument
 ) => {
+  const previousLinks = new Set(
+    before.doc.content.flatMap(explicitLinks).map(normalizeSourceUrl)
+  );
+  const addedLinks =
+    after?.doc.content
+      .flatMap(explicitLinks)
+      .filter((url) => !previousLinks.has(normalizeSourceUrl(url))) ?? [];
+  if (sources === undefined && addedLinks.length === 0) {
+    return { changed: false, linked: [] };
+  }
+
   const previous = await tx
     .select(storedSourceFields)
     .from(itemSource)
     .where(eq(itemSource.itemId, id));
-  const next = sources.map(({ url, project, commit, document }) => ({
+  if (sources === undefined) {
+    const existing = previous.flatMap(({ url }) =>
+      url === null ? [] : [{ url }]
+    );
+    const additions = appendLinkSources(existing, addedLinks).slice(
+      existing.length
+    );
+    if (additions.length > 0) {
+      await tx.insert(itemSource).values(
+        additions.map(({ url }) => ({
+          id: crypto.randomUUID(),
+          itemId: id,
+          url,
+          normalizedUrl: url === undefined ? null : normalizeSourceUrl(url),
+        }))
+      );
+    }
+    return {
+      changed: additions.length > 0,
+      linked: additions.flatMap(({ url }) => url ?? []),
+    };
+  }
+  const combined = appendLinkSources(sources, addedLinks);
+  const next = combined.map(({ url, project, commit, document }) => ({
     url: url ?? null,
     project: project ?? null,
     commit: commit ?? null,
@@ -67,5 +127,8 @@ export const replaceItemSources = async (
       }))
     );
   }
-  return changed;
+  return {
+    changed,
+    linked: combined.slice(sources.length).flatMap(({ url }) => url ?? []),
+  };
 };

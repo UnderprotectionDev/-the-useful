@@ -1,10 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import {
-  noop,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { noop, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Ellipsis,
@@ -28,11 +23,11 @@ import {
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { useItemActions } from "@/features/collections/hooks/use-item-actions";
-import { membershipQueryKeys } from "@/features/collections/membership-queries";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { CollectionPicker } from "@/features/collections/ui/components/collection-picker";
 import { ItemMoveIcon } from "@/features/collections/ui/components/item-selection-bar";
 import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
 const itemClass = "h-[34px] min-h-0 gap-2.5 rounded-md px-2.5";
 
@@ -63,31 +58,33 @@ const MembershipPicker = ({
   itemId,
   collections,
   currentId,
+  onLeave,
 }: {
   itemId: string;
   collections: CollectionSummary[];
   currentId: string;
+  onLeave: () => void;
 }) => {
-  const client = useQueryClient();
+  const invalidate = useInvalidateLibrary();
   const detail = useQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
-  const refresh = async () => {
-    await Promise.all(
-      membershipQueryKeys(itemId).map(async (queryKey) => {
-        await client.invalidateQueries({ queryKey });
-      })
-    );
-  };
   const add = useMutation(
     rpcQuery.collections.addMembership.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async () => {
+        await invalidate();
+      },
       onError: membershipError,
     })
   );
   const remove = useMutation(
     rpcQuery.collections.removeMembership.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async (_, { collectionId }) => {
+        if (collectionId === currentId) {
+          onLeave();
+        }
+        await invalidate();
+      },
       onError: membershipError,
     })
   );
@@ -138,6 +135,7 @@ export const ItemMenu = ({
   anchor,
   open,
   onOpenChange,
+  onLeave,
 }: {
   item: { id: string; title: string };
   current: CollectionSummary;
@@ -146,6 +144,8 @@ export const ItemMenu = ({
   anchor: RefObject<HTMLElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Runs once the Item is no longer in the current Collection.
+  onLeave: () => void;
 }) => {
   const navigate = useNavigate();
   const actions = useItemActions();
@@ -224,7 +224,12 @@ export const ItemMenu = ({
             variant="destructive"
             className={itemClass}
             onClick={() => {
-              void actions.trash([item.id]);
+              void actions.trash([item.id]).then((ok) => {
+                if (ok) {
+                  onLeave();
+                }
+                return ok;
+              });
             }}
           >
             <Trash2 aria-hidden="true" />
@@ -266,6 +271,7 @@ export const ItemMenu = ({
                   .then((ok) => {
                     if (ok) {
                       setPicker(null);
+                      onLeave();
                     }
                     return ok;
                   });
@@ -277,6 +283,7 @@ export const ItemMenu = ({
               itemId={item.id}
               collections={collections}
               currentId={current.id}
+              onLeave={onLeave}
             />
           )}
         </PopoverContent>

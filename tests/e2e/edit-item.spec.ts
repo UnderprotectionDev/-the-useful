@@ -7,12 +7,15 @@ import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import { settleEditorFocus } from "./fixtures/editor-focus";
 import {
   archiveItem,
   editItem,
   inspector,
   openInspectorTab,
 } from "./fixtures/item-page";
+import { ownerClient } from "./fixtures/owner-client";
+import { revealRow } from "./fixtures/workbench-list";
 
 const ordinal = (n: number) => {
   if (n % 100 >= 11 && n % 100 <= 13) {
@@ -102,7 +105,10 @@ test("owner edits an existing Item with keyboard and sees autosaved metadata and
   await capture.getByLabel("Title", { exact: true }).fill(original);
   await capture.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: `Open Item: ${original}` }).click();
-  await page.getByRole("button", { name: "Close toast" }).click();
+  const closeToast = page.getByLabel("Close toast");
+  await closeToast.click();
+  // The accessibility scan below must not catch the toast while it closes.
+  await expect(closeToast).toHaveCount(0);
   // History shows the Item's Revision; each autosave publishes a new one.
   await openInspectorTab(page, "History");
   const revision = inspector(page)
@@ -450,7 +456,7 @@ test("owner records and reviews technical Validity evidence", async ({
   ).toContainText("Kept as history. You deprecated this Item.");
 });
 
-test("owner reverifies technical edits and retains current and previous evidence through Archive", async ({
+test("a writing correction can keep the verification and a technical edit retires it", async ({
   page,
 }) => {
   const title = `Verified edits ${crypto.randomUUID()}`;
@@ -478,10 +484,6 @@ test("owner reverifies technical edits and retains current and previous evidence
     name: "Verified against",
     exact: true,
   });
-  const current = page.getByRole("region", {
-    name: "Current verification",
-    exact: true,
-  });
   const history = page.getByRole("region", {
     name: "Verification history",
     exact: true,
@@ -496,7 +498,7 @@ test("owner reverifies technical edits and retains current and previous evidence
   await dialog
     .getByLabel("Where did you check it?", { exact: true })
     .fill("Number return");
-  const firstChecked = await chooseDateChecked(page, dialog, 1);
+  await chooseDateChecked(page, dialog, 1);
   await dialog
     .getByLabel("What did you observe?", { exact: true })
     .fill("Checked integer.");
@@ -548,6 +550,62 @@ test("owner reverifies technical edits and retains current and previous evidence
   await expect(
     history.getByText("Checked integer.", { exact: true })
   ).toBeVisible();
+});
+
+test("a reverified Item keeps its current and previous evidence through Archive", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Reverified ${crypto.randomUUID()}`;
+  const { id } = await owner.items.capture({
+    title,
+    content: { kind: "text", text: "Return an integer." },
+    collectionIds: [],
+  });
+  const read = await owner.items.update({
+    id,
+    revision: 0,
+    maturity: "reviewed",
+  });
+  const { day, printed: firstChecked } = pastDay(1);
+  const verified = await owner.items.setValidity({
+    id,
+    revision: read.revision,
+    validity: "verified",
+    evidence: {
+      scope: "Number return",
+      date: day.toLocaleDateString("sv-SE"),
+      version: "",
+      conditions: "",
+      notes: "Checked integer.",
+    },
+  });
+  await owner.items.update({
+    id,
+    revision: verified.revision,
+    compatibility: "Python",
+  });
+  await page.goto(`/items/${id}`);
+  const validity = page
+    .getByRole("region", { name: "Validity", exact: true })
+    .getByRole("button", { name: /^Validity: /u });
+  const reviewed = page
+    .getByRole("region", { name: "Maturity", exact: true })
+    .getByRole("radio", { name: "Reviewed", exact: true });
+  const current = page.getByRole("region", {
+    name: "Current verification",
+    exact: true,
+  });
+  const history = page.getByRole("region", {
+    name: "Verification history",
+    exact: true,
+  });
+  const lastEvidence = page.getByRole("region", {
+    name: "Last verified against",
+    exact: true,
+  });
   await openInspectorTab(page, "Organize");
   const reverify = lastEvidence.getByRole("button", {
     name: "Reverify",
@@ -618,13 +676,14 @@ test("owner reverifies technical edits and retains current and previous evidence
     .getByRole("link", { name: "Inbox", exact: true })
     .click();
   // Inbox rows select the Item; its pane links to the Item page.
-  await page
+  const inboxRow = page
     .getByRole("listbox", { name: "Inbox Items" })
     .getByRole("option")
-    .filter({ hasText: `${title} corrected` })
-    .click();
+    .filter({ hasText: title });
+  await revealRow(inboxRow);
+  await inboxRow.click();
   await page
-    .getByRole("article", { name: `${title} corrected` })
+    .getByRole("article", { name: title })
     .getByRole("link", { name: "Open", exact: true })
     .click();
   await page.reload();
@@ -895,4 +954,186 @@ test("stale autosave shows a conflict and keeps the unpublished local draft", as
     `${title} published`
   );
   await second.close();
+});
+
+test("a writing correction marked after autosave brings its verification back", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Late correction ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Return a integar." },
+    collectionIds: [],
+  });
+  const { revision } = await owner.items.detail({ id });
+  await owner.items.setValidity({
+    id,
+    revision,
+    validity: "verified",
+    evidence: {
+      scope: "Number return",
+      version: "",
+      conditions: "",
+      date: "2026-12-09",
+      notes: "",
+    },
+  });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const content = page.getByRole("textbox", { name: "Content", exact: true });
+  const preserve = page.getByRole("checkbox", {
+    name: "Preserve verification for writing corrections only",
+  });
+  const validity = async () => {
+    const detail = await owner.items.detail({ id });
+    return detail.validity;
+  };
+  await content.fill("Return an integer.");
+  await expect.poll(validity).toBe("needs-reverification");
+  await expect(preserve).toBeVisible();
+
+  await preserve.click();
+  await expect.poll(validity).toBe("verified");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await content.fill("Return an integer value.");
+  await expect
+    .poll(async () => {
+      const detail = await owner.items.detail({ id });
+      return JSON.stringify(detail.content);
+    })
+    .toContain("integer value");
+  expect(await owner.items.detail({ id })).toMatchObject({
+    validity: "verified",
+    verification: { scope: "Number return" },
+    verificationHistory: [],
+  });
+
+  // A technical change ends it; the exception is no longer offered.
+  await page.getByLabel("Compatibility", { exact: true }).fill("Python");
+  await expect.poll(validity).toBe("needs-reverification");
+  await expect(preserve).toHaveCount(0);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await openInspectorTab(page, "Organize");
+  await expect(
+    page.getByRole("button", { name: "Validity: Needs reverification" })
+  ).toBeVisible();
+});
+
+test("a Source edit keeps the Source that an autosaved link just created", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Linked Source ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Body" },
+    collectionIds: [],
+  });
+  const url = `http://127.0.0.1:1/${id}`;
+  const sources = async () => {
+    const detail = await owner.items.detail({ id });
+    return detail.sources.map((source) => source.url ?? source.project);
+  };
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await editor.press("ControlOrMeta+End");
+  await editor.press("Enter");
+  await page.keyboard.type("/link");
+  await page.getByRole("menuitem", { name: "Link block", exact: true }).click();
+  await settleEditorFocus(page);
+  await page.getByLabel("Link URL", { exact: true }).fill(url);
+  await expect.poll(sources).toEqual([url]);
+
+  await page.getByRole("button", { name: "Add Source", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Project, commit and document" })
+    .last()
+    .click();
+  await page.getByLabel("Project 2").fill("Handbook");
+  await expect
+    .poll(async () => new Set(await sources()))
+    .toEqual(new Set([url, "Handbook"]));
+});
+
+test("autosave refreshes the edited Item and its pin without reading lists again", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Autosaved ${crypto.randomUUID()}`;
+  const { id } = await owner.items.capture({
+    title,
+    content: { kind: "text", text: "Body" },
+    collectionIds: [],
+  });
+  await owner.items.setPinned({ id, pinned: true });
+  await page.goto(`/items/${id}`);
+  const pin = page
+    .getByRole("navigation", { name: "Pinned" })
+    .locator(`a[href="/items/${id}"]`);
+  await expect(pin).toHaveAttribute("title", new RegExp(title, "u"));
+  await editItem(page);
+  await expect(
+    page.getByRole("textbox", { name: "Content", exact: true })
+  ).toBeVisible();
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const [, procedure] = request.url().split("/api/rpc/");
+    if (procedure !== undefined) {
+      calls.push(procedure);
+    }
+  });
+  await page.getByLabel("Title", { exact: true }).fill(`${title} renamed`);
+  await expect(pin).toHaveAttribute(
+    "title",
+    new RegExp(`${title} renamed`, "u")
+  );
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(new Set(calls)).toEqual(
+    new Set(["items/update", "items/detail", "items/listPinned"])
+  );
+});
+
+test("a Tag that could not be saved stays in the Inspector form", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Tagged ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Body" },
+    collectionIds: [],
+  });
+  await page.goto(`/items/${id}`);
+  await openInspectorTab(page, "Organize");
+  await page.getByRole("button", { name: "Add tag" }).click();
+  const tag = page.getByLabel("New Tag");
+  await page.route(
+    "**/api/rpc/items/update",
+    async (route) => {
+      await route.abort("failed");
+    },
+    { times: 1 }
+  );
+  await tag.fill("x".repeat(101));
+  await tag.press("Enter");
+  await expect(
+    page.getByText("Each Tag must be at most 100 characters.")
+  ).toBeVisible();
+  await expect(tag).toHaveAttribute("aria-invalid", "true");
+  await tag.fill("kept-tag");
+  await tag.press("Enter");
+  await expect(page.getByText("Unable to save. Try again.")).toBeVisible();
+  await expect(tag).toHaveValue("kept-tag");
+  await tag.press("Enter");
+  await expect(tag).toHaveCount(0);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "kept-tag" })
+  ).toBeVisible();
 });

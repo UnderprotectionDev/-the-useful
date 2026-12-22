@@ -12,7 +12,7 @@ import { TextWriter, Uint8ArrayReader, ZipReader } from "@zip.js/zip.js";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import { S3Client } from "bun";
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { z } from "zod";
 
@@ -33,6 +33,7 @@ import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
   BrowseItemSummary,
   ContentDocument,
+  WorkbenchPosition,
 } from "@/features/items/schemas";
 import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
 import { handleMcpRequest } from "@/server/mcp/handler.server";
@@ -50,6 +51,15 @@ import {
   seedLegacyContent,
 } from "./fixtures/legacy-content";
 import { seedRichContent } from "./fixtures/rich-content";
+
+const encodeJwtPart = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+
+const cookieHeader = (headers: Headers) =>
+  headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";", 1)[0])
+    .join("; ");
 
 // Requires a freshly created, isolated database and an empty storage bucket.
 const setupFixture = async () => {
@@ -125,10 +135,11 @@ const setupFixture = async () => {
     authTest.createUser({ email: "other@example.test" })
   );
   const otherSession = await authTest.login({ userId: other.id });
-  const libraryClient = (headers: Headers) =>
+  // RPC calls are POST; Start loaders call the router with the page's GET.
+  const libraryClient = (headers: Headers, method = "POST") =>
     createRouterClient(rpcRouter, {
       context: createRpcContext(
-        new Request(new URL("/api/rpc", baseURL), { headers })
+        new Request(new URL("/api/rpc", baseURL), { headers, method })
       ),
     });
   const fileRequest = (headers: Headers) =>
@@ -319,6 +330,30 @@ const readPackageManifest = async (response: Response) => {
   } finally {
     await zip.close();
   }
+};
+
+// Lists page by number or continue from the place a page names.
+const everyPage = async <T extends { id: string }>(
+  read: (input: {
+    page: number;
+    after?: WorkbenchPosition;
+  }) => Promise<
+    { items: T[] } & (
+      | { hasNext: boolean; next?: undefined }
+      | { next: WorkbenchPosition | null }
+    )
+  >,
+  page = 0,
+  after?: WorkbenchPosition
+): Promise<T[]> => {
+  const result = await read({ page, after });
+  const more = "hasNext" in result ? result.hasNext : result.next !== null;
+  return more
+    ? [
+        ...result.items,
+        ...(await everyPage(read, page + 1, result.next ?? undefined)),
+      ]
+    : result.items;
 };
 
 const listCollectionItems = async (
@@ -592,9 +627,13 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
         const legacy = await reader.callTool(readItem);
-        expect(legacy.structuredContent).toMatchObject(
-          await owner.items.detail({ id: legacyItemId })
-        );
+        // Agents read file metadata from assets; imageSizes serves web views.
+        const { imageSizes, ...shared } = await owner.items.detail({
+          id: legacyItemId,
+        });
+        expect(imageSizes).toBeDefined();
+        expect(legacy.structuredContent).toMatchObject(shared);
+        expect(legacy.structuredContent).not.toHaveProperty("imageSizes");
         expect(await creator.callTool(readItem)).toMatchObject(readForbidden);
         // The older key provisioner did not check the initialization marker.
         await fixture.db
@@ -2191,6 +2230,31 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         new Set([shared.id, direct.id])
       );
       expect(byDefault.manifest.items).toHaveLength(summary.activeItemCount);
+      const collectionFields = Object.keys(
+        byDefault.manifest.collections.find(({ id }) => id === navigation.id) ??
+          {}
+      );
+      const itemFields = Object.keys(
+        byDefault.manifest.items.find(({ id }) => id === shared.id) ?? {}
+      );
+      expect(
+        Object.keys(getTableColumns(collection)).filter(
+          (key) => !collectionFields.includes(key)
+        )
+      ).toEqual([
+        "ownerId",
+        "createdByConnectionId",
+        "guidanceRevision",
+        // Derived from the exported name and description.
+        "searchText",
+        "searchVector",
+      ]);
+      expect(
+        Object.keys(getTableColumns(item)).filter(
+          (key) => !itemFields.includes(key)
+        )
+      ).toEqual(["ownerId"]);
+
       expect(
         byDefault.manifest.items.find(({ id }) => id === shared.id)
       ).toMatchObject({
@@ -2316,7 +2380,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: unfiled.content,
       });
       const reader = libraryClient(second.headers);
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       const detail = await reader.items.detail({ id: unfiled.id });
       expect(inbox.map(({ id }) => id)).not.toContain(foreignId);
       expect(inbox.find(({ id }) => id === unfiled.id)).toMatchObject({
@@ -2335,11 +2399,224 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         memberships: [],
       });
       expect(
-        libraryClient(otherSession.headers).items.inbox()
+        libraryClient(otherSession.headers).items.inbox({})
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
-      expect(libraryClient(new Headers()).items.inbox()).rejects.toMatchObject({
+      expect(
+        libraryClient(new Headers()).items.inbox({})
+      ).rejects.toMatchObject({
         code: "UNAUTHORIZED",
       });
+    });
+
+    test("Item lists page through every Item once with counts, filters and order of the whole list", async () => {
+      const { db, ownerId } = fixture;
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const agentName = `Pager ${suffix}`;
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        `Paged path ${suffix}`
+      );
+      const { content } = await client.items.capture({
+        title: `Paged source ${suffix}`,
+        content: { kind: "text", text: "Paged" },
+        collectionIds: [child.id],
+      });
+      // Equal timestamps leave only the id to keep pages apart.
+      const seed = async (
+        name: string,
+        values: Partial<typeof item.$inferInsert>
+      ) => {
+        const at = new Date();
+        const rows = Array.from({ length: 30 }, (_, index) => ({
+          id: crypto.randomUUID(),
+          ownerId,
+          title: `${name} ${index} ${suffix}`,
+          content,
+          createdAt: at,
+          updatedAt: at,
+          ...values,
+        }));
+        await db.insert(item).values(rows);
+        return new Set(rows.map(({ id }) => id));
+      };
+      const seeded = {
+        inbox: await seed("Agent", { origin: `agent:${agentName}` }),
+        archived: await seed("Archived", { lifecycle: "archived" }),
+        trashed: await seed("Trashed", {
+          lifecycle: "trashed",
+          previousLifecycle: "archived",
+        }),
+      };
+      // Every seeded Item appears once, and no page exceeds the page size.
+      const walk = async <T extends { id: string }>(
+        expected: Set<string>,
+        read: Parameters<typeof everyPage<T>>[0]
+      ) => {
+        const { items } = await read({ page: 0 });
+        expect(items).toHaveLength(24);
+        const all = await everyPage(read);
+        const ids = all.map(({ id }) => id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(ids.filter((id) => expected.has(id))).toHaveLength(30);
+        return all;
+      };
+
+      const everything = await walk(seeded.inbox, client.items.inbox);
+      const inbox = await client.items.inbox({});
+      expect(inbox.counts.total).toBe(everything.length);
+      expect(inbox.counts.origins).toContainEqual({
+        name: agentName,
+        count: 30,
+      });
+      const byAgent = { origin: agentName };
+      const oldest = await walk(
+        seeded.inbox,
+        async (input) => await client.items.inbox({ ...input, ...byAgent })
+      );
+      expect(oldest).toHaveLength(30);
+      const newest = await everyPage(
+        async (input) =>
+          await client.items.inbox({ ...input, ...byAgent, order: "newest" })
+      );
+      expect(newest.map(({ id }) => id)).toEqual(
+        // oxlint-disable-next-line unicorn/no-array-reverse -- A fresh copy; toReversed needs ES2023 lib.
+        oldest.map(({ id }) => id).reverse()
+      );
+      expect(await client.items.inboxIds(byAgent)).toEqual(
+        oldest.map(({ id }) => id)
+      );
+      expect(
+        await client.items.inboxIds({ ...byAgent, order: "newest" })
+      ).toEqual(newest.map(({ id }) => id));
+      const last = oldest.at(-1);
+      const beforeLast = oldest.at(-2);
+      if (!last || !beforeLast) {
+        throw new Error("Expected paged Items");
+      }
+      expect(await client.items.inboxEntry({ id: last.id })).toEqual(last);
+      expect(
+        await client.items.inboxEntry({ id: last.id, origin: "You" })
+      ).toBeNull();
+
+      await walk(seeded.inbox, client.items.review.list);
+      const review = async (id: string) =>
+        await client.items.review.entry({ id, ...byAgent });
+      expect(await review(beforeLast.id)).toMatchObject({
+        item: { id: beforeLast.id },
+        next: { id: last.id, title: last.title },
+      });
+      // Nothing follows the last Item, so the one before it opens.
+      expect(await review(last.id)).toMatchObject({
+        next: { id: beforeLast.id },
+      });
+      // An Item reviewed elsewhere leaves the list between two pages.
+      const page = await client.items.review.list(byAgent);
+      const [reviewed] = page.items;
+      if (!reviewed) {
+        throw new Error("Expected a first page");
+      }
+      await client.items.update({
+        id: reviewed.id,
+        revision: reviewed.revision,
+        maturity: "reviewed",
+      });
+      const rest = await client.items.review.list({
+        ...byAgent,
+        after: page.next ?? undefined,
+      });
+      const afterFirstPage = oldest.slice(24).map(({ id }) => id);
+      expect(rest.items.map(({ id }) => id)).toEqual(afterFirstPage);
+      // The list goes on even when the Item its last page ended with is gone.
+      await db.delete(item).where(eq(item.id, page.next?.id ?? ""));
+      const resumed = await client.items.inbox({
+        ...byAgent,
+        after: page.next ?? undefined,
+      });
+      expect(resumed.items.map(({ id }) => id)).toEqual(afterFirstPage);
+
+      const archived = await walk(seeded.archived, client.items.archived);
+      const archive = await client.items.archived({});
+      expect(archive.total).toBe(archived.length);
+
+      const trashed = await walk(seeded.trashed, client.items.trashed);
+      await walk(
+        seeded.trashed,
+        async (input) =>
+          await client.items.trashed({ ...input, was: "archived" })
+      );
+      const { counts } = await client.items.trashed({});
+      const sum = (groups: typeof counts.active) =>
+        groups.today + groups.week + groups.earlier;
+      expect(sum(counts.active) + sum(counts.archived)).toBe(trashed.length);
+      expect(counts.archived.today).toBeGreaterThanOrEqual(30);
+    });
+
+    test("Relationship targets match Title, type and path of every Item on the server", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        `Hedef ${suffix}`
+      );
+      const nested = await client.collections.create({
+        name: "Nested",
+        parentId: child.id,
+      });
+      const capture = async (
+        title: string,
+        text = title,
+        collectionIds: string[] = []
+      ) =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text },
+          collectionIds,
+          itemType: "Principle",
+        });
+      const byTitle = await capture(`HEDEF ${suffix} 100%_İlk`);
+      const byPath = await capture("Filed target", "Filed", [nested.id]);
+      const byContent = await capture("Content only", `hedef ${suffix}`);
+      for (let index = 0; index < 26; index += 1) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keeps creation order.
+        await capture(`Newer ${index} ${suffix}`);
+      }
+      const search = async (
+        query: string,
+        input: { itemType?: "Principle" | "Note"; page?: number } = {}
+      ) => {
+        const result = await client.items.relationshipTargets({
+          sourceItemId: byContent.id,
+          query,
+          ...input,
+        });
+        return { ...result, ids: result.items.map(({ id }) => id) };
+      };
+      const unfiltered = await search("");
+      expect(unfiltered.ids).toHaveLength(24);
+      expect(unfiltered.hasNext).toBe(true);
+      expect(unfiltered.ids).not.toContain(byTitle.id);
+      // Title first; the later Item is found only by its Collection path.
+      const both = await search(`  hedef ${suffix} `);
+      expect(both.ids).toEqual([byTitle.id, byPath.id]);
+      expect(both.total).toBe(2);
+      const acrossPath = await search(`${suffix} / nest`);
+      expect(acrossPath.ids).toEqual([byPath.id]);
+      const literal = await search(`${suffix} 100%_ilk`);
+      expect(literal.ids).toEqual([byTitle.id]);
+      const wildcard = await search(`${suffix} 1%k`);
+      expect(wildcard.total).toBe(0);
+      const typed = await search(suffix, { itemType: "Note" });
+      expect(typed.total).toBe(0);
+      const byType = await search("princip");
+      expect(byType.total).toBeGreaterThanOrEqual(28);
+      expect(byType.hasNext).toBe(true);
+      const newer = await search(`newer`);
+      const rest = await search(`newer`, { page: 1 });
+      expect(newer.total).toBeGreaterThanOrEqual(26);
+      expect(newer.ids.filter((id) => rest.ids.includes(id))).toEqual([]);
     });
 
     test("owner pins and unpins Items as top-bar destinations without changing them", async () => {
@@ -2454,14 +2731,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: { kind: "text", text: "Original Content" },
         collectionIds: [],
       });
-      const before = await reader.items.inbox();
+      const before = await everyPage(reader.items.inbox);
       expect(before.map(({ id }) => id)).toContain(original.id);
 
       await writer.collections.addMembership({
         itemId: original.id,
         collectionId: a.id,
       });
-      const after = await reader.items.inbox();
+      const after = await everyPage(reader.items.inbox);
       expect(after.map(({ id }) => id)).not.toContain(original.id);
       await writer.collections.addMembership({
         itemId: original.id,
@@ -2701,7 +2978,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         { error: { code: "FORBIDDEN" } },
       ]);
       expect(await listCollectionItems(reader, child.id)).toEqual([]);
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.some(({ title }) => title === input.title)).toBe(false);
       expect(await reader.items.trashedDetail({ id: reference.id })).toEqual(
         before
@@ -2748,9 +3025,13 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       };
       const unauthorized = fixture.libraryClient(new Headers());
       const forbidden = fixture.libraryClient(fixture.otherSession.headers);
-      const targets = await reader.items.relationshipTargets({
-        sourceItemId: source.id,
-      });
+      const targets = await everyPage(
+        async (pageInput) =>
+          await reader.items.relationshipTargets({
+            ...pageInput,
+            sourceItemId: source.id,
+          })
+      );
       const targetIds = targets.map(({ id }) => id);
       expect(targetIds).toContain(target.id);
       expect(targets.find(({ id }) => id === target.id)).toMatchObject({
@@ -2863,7 +3144,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const designItems = await listCollectionItems(reader, design.id);
       const childItems = await listCollectionItems(reader, child.id);
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(designItems.map(({ id }) => id)).toContain(original.id);
       expect(childItems.map(({ id }) => id)).toEqual([neighbor.id]);
       expect(inbox.map(({ id }) => id)).not.toContain(original.id);
@@ -2939,7 +3220,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
             })
           )
         ).toMatchObject({ error: { code: "CONFLICT" } });
-        expect(await safe(anonymous.items.trashed())).toMatchObject({
+        expect(await safe(anonymous.items.trashed({}))).toMatchObject({
           error: { code: "UNAUTHORIZED" },
         });
         expect(await safe(other.items.trashedDetail(input))).toMatchObject({
@@ -2959,7 +3240,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           maturity: before.maturity,
           validity: before.validity,
         });
-        const trashEntries = await reader.items.trashed();
+        const trashEntries = await everyPage(reader.items.trashed);
         expect(trashEntries.find(({ id }) => id === captured.id)).toMatchObject(
           {
             id: captured.id,
@@ -2989,8 +3270,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           )
         ).toMatchObject({ error: { code: "NOT_FOUND" } });
         const lists = await Promise.all([
-          reader.items.inbox(),
-          reader.items.archived(),
+          everyPage(reader.items.inbox),
+          everyPage(reader.items.archived),
           listCollectionItems(reader, design.id),
           listCollectionItems(reader, child.id),
         ]);
@@ -3089,7 +3370,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ).toMatchObject({
         error: { code: "NOT_FOUND" },
       });
-      const remainingTrash = await reader.items.trashed();
+      const remainingTrash = await everyPage(reader.items.trashed);
       expect(remainingTrash.map(({ id }) => id)).not.toContain(captured.id);
       const relatedDetail = await reader.items.trashedDetail({
         id: related.id,
@@ -3305,6 +3586,46 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ).toHaveProperty("status", 404);
     });
 
+    test("a save starts over when cleanup removes its file record before the upload", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      // Drops the record of the first attempt, as "Retry file cleanup" does
+      // between its insertion and the upload.
+      await fixture.db.execute(sql`CREATE SEQUENCE test_reservations`);
+      await fixture.db.execute(sql`
+        CREATE FUNCTION test_drop_reservation() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF nextval('test_reservations') = 1 THEN RETURN NULL; END IF;
+          RETURN NEW;
+        END $$`);
+      await fixture.db.execute(sql`
+        CREATE TRIGGER test_drop_reservation BEFORE INSERT ON pending_asset_deletion
+        FOR EACH ROW EXECUTE FUNCTION test_drop_reservation()`);
+      try {
+        const captured = await owner.items.capture({
+          title: "Saved during file cleanup",
+          content: {
+            kind: "file",
+            file: new File([fixture.original], "cleanup.bin"),
+          },
+          collectionIds: [],
+        });
+        const [attachment] = assetReferences(captured.content);
+        expect(await fixture.storedKeys()).toContain(
+          attachment?.assetId ?? "missing"
+        );
+      } finally {
+        await fixture.db.execute(
+          sql`DROP TRIGGER test_drop_reservation ON pending_asset_deletion`
+        );
+        await fixture.db.execute(sql`DROP FUNCTION test_drop_reservation()`);
+        await fixture.db.execute(sql`DROP SEQUENCE test_reservations`);
+      }
+      expect(await owner.items.pendingDeletionCleanup()).toEqual({
+        pending: 0,
+      });
+    });
+
     test("failed storage cleanup remains pending and is retryable after the Item is gone", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
@@ -3477,10 +3798,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         const [inbox, archiveEntries, collectionItems, trashEntries] =
           await Promise.all([
-            reader.items.inbox(),
-            reader.items.archived(),
+            everyPage(reader.items.inbox),
+            everyPage(reader.items.archived),
             listCollectionItems(reader, design.id),
-            reader.items.trashed(),
+            everyPage(reader.items.trashed),
           ]);
         expect(inbox.some(({ id }) => id === unfiled.id)).toBe(
           previousLifecycle === "active"
@@ -3565,7 +3886,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(before.memberships).toHaveLength(2);
       expect(before.relationships).toHaveLength(1);
       expect(before.lifecycle).toBe("active");
-      const initialArchive = await reader.items.archived();
+      const initialArchive = await everyPage(reader.items.archived);
       expect(initialArchive.map(({ id }) => id)).not.toContain(captured.id);
       const input = { id: captured.id };
       expect(
@@ -3592,7 +3913,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         memberships: before.memberships,
         relationships: before.relationships,
       });
-      const history = await reader.items.archived();
+      const history = await everyPage(reader.items.archived);
       expect(history.find(({ id }) => id === captured.id)?.title).toBe(
         captured.title
       );
@@ -3616,11 +3937,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         itemId: captured.id,
         collectionId: child.id,
       });
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).not.toContain(captured.id);
-      const targets = await reader.items.relationshipTargets({
-        sourceItemId: related.id,
-      });
+      const targets = await everyPage(
+        async (pageInput) =>
+          await reader.items.relationshipTargets({
+            ...pageInput,
+            sourceItemId: related.id,
+          })
+      );
       expect(targets.map(({ id }) => id)).not.toContain(captured.id);
       expect(await reader.items.detail(input)).toMatchObject({
         lifecycle: "archived",
@@ -3628,7 +3953,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         content: before.content,
         relationships: before.relationships,
       });
-      const unfiledHistory = await reader.items.archived();
+      const unfiledHistory = await everyPage(reader.items.archived);
       expect(unfiledHistory.map(({ id }) => id)).toContain(captured.id);
       const [attachment] = assetReferences(captured.content);
       if (!attachment) {
@@ -3699,13 +4024,17 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       for (const entries of lists) {
         expect(entries.map((entry) => entry.id)).toContain(captured.id);
       }
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).not.toContain(captured.id);
-      const history = await reader.items.archived();
+      const history = await everyPage(reader.items.archived);
       expect(history.map(({ id }) => id)).not.toContain(captured.id);
-      const targets = await reader.items.relationshipTargets({
-        sourceItemId: related.id,
-      });
+      const targets = await everyPage(
+        async (pageInput) =>
+          await reader.items.relationshipTargets({
+            ...pageInput,
+            sourceItemId: related.id,
+          })
+      );
       expect(targets.map(({ id }) => id)).toContain(captured.id);
       const [attachment] = assetReferences(captured.content);
       if (!attachment) {
@@ -3745,7 +4074,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const archived = await reader.items.detail(input);
       expect(archived.memberships).toEqual([]);
-      const beforeInbox = await reader.items.inbox();
+      const beforeInbox = await everyPage(reader.items.inbox);
       expect(beforeInbox.map(({ id }) => id)).not.toContain(captured.id);
       expect(
         await safe(fixture.libraryClient(new Headers()).items.unarchive(input))
@@ -3768,7 +4097,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         memberships: [],
         content: archived.content,
       });
-      const afterInbox = await reader.items.inbox();
+      const afterInbox = await everyPage(reader.items.inbox);
       expect(afterInbox.map(({ id }) => id)).toContain(captured.id);
       expect(await safe(writer.items.unarchive(input))).toMatchObject({
         error: { code: "CONFLICT" },
@@ -3807,7 +4136,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         itemId: archived.id,
       });
       expect(await listCollectionItems(reader, child.id)).toEqual([]);
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).toContain(active.id);
       expect(inbox.map(({ id }) => id)).not.toContain(archived.id);
       expect(detail.memberships).toEqual([]);
@@ -3950,7 +4279,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(
         fixture.original
       );
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       const inboxIds = inbox.map(({ id }) => id);
       expect(inboxIds).toContain(active.id);
       expect(inboxIds).not.toContain(shared.id);
@@ -4038,7 +4367,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         trashed: 0,
       });
       await writer.collections.delete({ ...input, ...latest });
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).toContain(captured.id);
       expect(await safe(reader.collections.deleteImpact(input))).toMatchObject({
         error: { code: "NOT_FOUND" },
@@ -4310,7 +4639,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       expect(await listCollectionItems(reader, child.id)).toEqual([]);
       expect(await listCollectionItems(reader, otherTarget.id)).toEqual([]);
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).not.toContain(original.id);
       const archived = await reader.items.detail({ id: original.id });
       expect(archived.memberships).toHaveLength(2);
@@ -4416,7 +4745,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
 
       // Moving the last Membership out of an Active Item never sends it to
       // Inbox: the target Membership replaces it.
-      const inbox = await reader.items.inbox();
+      const inbox = await everyPage(reader.items.inbox);
       expect(inbox.map(({ id }) => id)).not.toContain(moved.id);
 
       expect(
@@ -4498,7 +4827,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
 
       await writer.items.trashMany({ ids: [active.id, archived.id] });
       expect(await listCollectionItems(reader, child.id)).toEqual([]);
-      const trashed = await reader.items.trashed();
+      const trashed = await everyPage(reader.items.trashed);
       const previous = new Map(
         trashed.map(({ id, previousLifecycle }) => [id, previousLifecycle])
       );
@@ -5210,6 +5539,174 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(forbidden.status).toBe(401);
     });
 
+    test("owner writes require the application's own Origin", async () => {
+      const { first } = await fixture.sessions();
+      const withHeaders = (entries: Record<string, string>) => {
+        const headers = new Headers(first.headers);
+        for (const [name, value] of Object.entries(entries)) {
+          headers.set(name, value);
+        }
+        return headers;
+      };
+      const foreign = withHeaders({
+        Origin: "https://untrusted.example.test",
+        "Sec-Fetch-Site": "cross-site",
+      });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(foreign)
+            .collections.create({ name: "Foreign Origin", parentId: null })
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      const owner = fixture.libraryClient(
+        withHeaders({
+          Origin: new URL(serverEnv.BETTER_AUTH_URL ?? "").origin,
+          "Sec-Fetch-Site": "same-origin",
+        })
+      );
+      const created = await owner.collections.create({
+        name: "Own Origin",
+        parentId: null,
+      });
+      // A link on another site opens a page whose loaders read on the server.
+      const linked = fixture.libraryClient(
+        withHeaders({ "Sec-Fetch-Site": "cross-site" }),
+        "GET"
+      );
+      const listed = await linked.collections.list();
+      const names = listed.map(({ name }) => name);
+      expect(names).toContain("Own Origin");
+      expect(names).not.toContain("Foreign Origin");
+      await owner.collections.delete({
+        id: created.id,
+        descendantCount: 0,
+        itemCount: 0,
+      });
+    });
+
+    test("screen images are bounded, oriented and cached while originals stay exact", async () => {
+      const { libraryClient, fileRequest } = fixture;
+      const { first } = await fixture.sessions();
+      const client = libraryClient(first.headers);
+      const translucent = { r: 255, g: 51, b: 119, alpha: 0.5 };
+      const solid = (width: number, height: number) =>
+        sharp({
+          create: { width, height, channels: 4, background: translucent },
+        });
+      const small = await solid(640, 480).png().toBuffer();
+      const large = await solid(3000, 1500).png().toBuffer();
+      const rotated = await solid(3000, 1500)
+        .flatten()
+        .withMetadata({ orientation: 6 })
+        .jpeg()
+        .toBuffer();
+      const animated = await sharp(
+        await Promise.all(
+          ["#ff3377", "#33ff77"].map(
+            async (background) =>
+              await sharp({
+                create: { width: 1700, height: 20, channels: 3, background },
+              })
+                .png()
+                .toBuffer()
+          )
+        ),
+        { join: { animated: true } }
+      )
+        .gif()
+        .toBuffer();
+      const heavy = await sharp({
+        create: {
+          width: 800,
+          height: 600,
+          channels: 3,
+          background: "#808080",
+          noise: { type: "gaussian", mean: 128, sigma: 60 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const captured = await client.items.capture({
+        title: "Screen images",
+        content: [
+          { kind: "image", file: new File([small], "small.png") },
+          { kind: "image", file: new File([large], "large.png") },
+          { kind: "image", file: new File([rotated], "rotated.jpg") },
+          { kind: "image", file: new File([animated], "animated.gif") },
+          { kind: "image", file: new File([heavy], "heavy.png") },
+        ],
+        collectionIds: [],
+      });
+      const ids = assetReferences(captured.content).map(
+        ({ assetId }) => assetId
+      );
+      const view = async (id: string, query: string) =>
+        await downloadAsset(
+          new Request(
+            new URL(
+              `/api/assets/${id}${query}`,
+              fileRequest(first.headers).url
+            ),
+            { headers: first.headers }
+          ),
+          id
+        );
+      const screens = await Promise.all(
+        ids.map(async (id) => await view(id, "?view=screen"))
+      );
+      expect(
+        screens.map(({ status, headers }) => [
+          status,
+          headers.get("Content-Type"),
+          headers.get("Cache-Control"),
+        ])
+      ).toEqual(
+        [
+          "image/png",
+          "image/webp",
+          "image/webp",
+          "image/gif",
+          "image/webp",
+        ].map((type) => [200, type, "private, no-cache"])
+      );
+      const [
+        smallScreen,
+        largeScreen,
+        rotatedScreen,
+        animatedScreen,
+        heavyScreen,
+      ] = await Promise.all(
+        screens.map(async (response) =>
+          Buffer.from(await response.arrayBuffer())
+        )
+      );
+      expect(smallScreen).toEqual(small);
+      expect(animatedScreen).toEqual(animated);
+      expect(await sharp(largeScreen).metadata()).toMatchObject({
+        width: 1600,
+        height: 800,
+        hasAlpha: true,
+      });
+      expect(await sharp(rotatedScreen).metadata()).toMatchObject({
+        width: 800,
+        height: 1600,
+      });
+      expect(await sharp(heavyScreen).metadata()).toMatchObject({
+        width: 800,
+        height: 600,
+      });
+      expect(heavyScreen?.byteLength).toBeLessThan(heavy.byteLength);
+      const original = await view(ids[1] ?? "", "?view=inline");
+      expect(original.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(Buffer.from(await original.arrayBuffer())).toEqual(large);
+      const detail = await client.items.detail({ id: captured.id });
+      expect(detail.imageSizes?.[ids[1] ?? ""]).toEqual({
+        width: 3000,
+        height: 1500,
+      });
+    });
+
     test("private thumbnails derive bounded WebP bytes without changing originals", async () => {
       const { db, otherId, otherSession, libraryClient, fileRequest } = fixture;
       const { first } = await fixture.sessions();
@@ -5248,7 +5745,24 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const thumbnail = await thumbnailRequest(first.headers, image.assetId);
       expect(thumbnail.status).toBe(200);
       expect(thumbnail.headers.get("Content-Type")).toBe("image/webp");
-      expect(thumbnail.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(thumbnail.headers.get("Cache-Control")).toBe("private, no-cache");
+      // A kept copy is used only after the server has checked the owner again.
+      const keptCopy = (headers: Headers) => {
+        const conditional = new Headers(headers);
+        conditional.set("If-None-Match", thumbnail.headers.get("ETag") ?? "");
+        return conditional;
+      };
+      const unchanged = await thumbnailRequest(
+        keptCopy(first.headers),
+        image.assetId
+      );
+      expect(unchanged.status).toBe(304);
+      expect(await unchanged.text()).toBe("");
+      const revoked = await thumbnailRequest(
+        keptCopy(new Headers()),
+        image.assetId
+      );
+      expect(revoked.status).toBe(401);
       const bytes = new Uint8Array(await thumbnail.arrayBuffer());
       expect(await sharp(bytes).metadata()).toMatchObject({
         format: "webp",
@@ -5288,7 +5802,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         .set({ ownerId: otherId })
         .where(eq(asset.id, image.assetId));
       try {
-        const foreign = await thumbnailRequest(first.headers, image.assetId);
+        const foreign = await thumbnailRequest(
+          keptCopy(first.headers),
+          image.assetId
+        );
         expect(foreign.status).toBe(404);
       } finally {
         await db
@@ -5349,6 +5866,135 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         id: ownerId,
       });
     });
+    test("renaming, moving and guiding a Collection leaves its Items and Memberships unchanged", async () => {
+      const { first, second } = await fixture.sessions();
+      const { collections, items } = fixture.libraryClient(first.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Collection upkeep"
+      );
+      const { id } = await items.capture({
+        title: "Kept Item",
+        content: { kind: "text", text: "Kept content" },
+        collectionIds: [design.id, child.id],
+        notes: "Kept note",
+        stance: "preference",
+      });
+      const before = await items.detail({ id });
+      expect(before).toMatchObject({
+        notes: "Kept note",
+        stance: "preference",
+      });
+
+      await collections.rename({ id: child.id, name: "Upkeep renamed" });
+      await collections.move({ id: child.id, parentId: null });
+      const { revision } = await collections.getGuidance({ id: child.id });
+      await collections.updateGuidance({
+        id: child.id,
+        purpose: "New purpose",
+        description: "New description",
+        notes: "New Collection note",
+        revision,
+      });
+
+      const reader = fixture.libraryClient(second.headers);
+      const { memberships, ...after } = await reader.items.detail({ id });
+      const { memberships: original, ...unchanged } = before;
+      expect(after).toEqual(unchanged);
+      expect(original).toHaveLength(2);
+      expect(
+        new Set(memberships.map(({ collectionId }) => collectionId))
+      ).toEqual(new Set(original.map(({ collectionId }) => collectionId)));
+    });
+
+    test("the Google callback signs in the bound owner and refuses another Google account", async () => {
+      const { configured, ownerId, libraryClient } = fixture;
+      const { origin } = new URL(serverEnv.BETTER_AUTH_URL ?? "");
+      const signIn = async (subject: string) => {
+        const started = await configured.auth.api.signInSocial({
+          body: { provider: "google", callbackURL: "/" },
+          returnHeaders: true,
+        });
+        const state = new URL(started.response.url ?? "").searchParams.get(
+          "state"
+        );
+        const claims = {
+          iss: "https://accounts.google.com",
+          aud: serverEnv.GOOGLE_CLIENT_ID,
+          sub: subject,
+          email: "owner@example.test",
+          email_verified: true,
+          name: "Owner",
+          exp: Math.floor(Date.now() / 1000) + 600,
+        };
+        const google = spyOn(globalThis, "fetch").mockImplementation(
+          Object.assign(
+            async () =>
+              await Promise.resolve(
+                Response.json({
+                  access_token: "test-access-token",
+                  token_type: "Bearer",
+                  expires_in: 600,
+                  id_token: `${encodeJwtPart({ alg: "none" })}.${encodeJwtPart(claims)}.test`,
+                })
+              ),
+            { preconnect: fetch.preconnect }
+          )
+        );
+        try {
+          const response = await configured.auth.handler(
+            new Request(
+              `${origin}/api/auth/callback/google?code=test&state=${state}`,
+              { headers: { cookie: cookieHeader(started.headers) } }
+            )
+          );
+          return {
+            location: response.headers.get("location"),
+            headers: new Headers({ cookie: cookieHeader(response.headers) }),
+          };
+        } finally {
+          google.mockRestore();
+        }
+      };
+
+      const owner = await signIn("test-owner-subject");
+      expect(owner.location).toBe("/");
+      expect(await libraryClient(owner.headers).library.open()).toEqual({
+        id: ownerId,
+      });
+
+      const stranger = await signIn("another-google-subject");
+      expect(stranger.location).toContain("reason=denied");
+      expect(
+        libraryClient(stranger.headers).library.open()
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    });
+
+    test("another account and a signed-out session cannot read or search Items", async () => {
+      const { configured, libraryClient, otherSession } = fixture;
+      const { first, second } = await fixture.sessions();
+      const { id } = await libraryClient(first.headers).items.capture({
+        title: "Sessionguardtoken",
+        content: { kind: "text", text: "Private content" },
+        collectionIds: [],
+      });
+      const query = { query: "sessionguardtoken" };
+      const reader = libraryClient(second.headers);
+      expect(await reader.items.detail({ id })).toMatchObject({ id });
+      const found = await reader.search.query(query);
+      expect(found.items).toMatchObject([{ id }]);
+
+      await configured.auth.api.signOut({ headers: first.headers });
+      for (const [headers, code] of [
+        [otherSession.headers, "FORBIDDEN"],
+        [first.headers, "UNAUTHORIZED"],
+      ] as const) {
+        const denied = libraryClient(headers);
+        expect(denied.items.detail({ id })).rejects.toMatchObject({ code });
+        expect(denied.search.query(query)).rejects.toMatchObject({ code });
+      }
+    });
+
     test("Item edits advance Revision, preserve Memberships and reject stale owner writes", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
@@ -6035,6 +6681,174 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
     });
 
+    test("the owner reinstates the latest evidence that a writing correction retired", async () => {
+      const { first } = await fixture.sessions();
+      const { items } = fixture.libraryClient(first.headers);
+      const { id } = await items.capture({
+        title: "Late correction",
+        content: { kind: "text", text: "Return a integar." },
+        collectionIds: [],
+      });
+      const verify = async (scope: string) => {
+        const { revision } = await items.detail({ id });
+        await items.setValidity({
+          id,
+          revision,
+          validity: "verified",
+          evidence: {
+            scope,
+            version: "",
+            conditions: "",
+            date: "2026-12-09",
+            notes: "",
+          },
+        });
+        return await items.detail({ id });
+      };
+      const edit = async (
+        input: Omit<Parameters<typeof items.update>[0], "id" | "revision">
+      ) => {
+        const { revision } = await items.detail({ id });
+        return await items.update({ id, revision, ...input });
+      };
+      const older = await verify("First check");
+      const latest = await verify("Second check");
+      const reinstate = (from: typeof latest) => ({
+        preserveVerification: true,
+        reinstateVerificationRevision: from.verification?.revision,
+      });
+
+      expect(await edit({ description: "Returns an integer." })).toMatchObject({
+        validity: "needs-reverification",
+      });
+      const retired = await items.detail({ id });
+      expect(retired.verification).toBeNull();
+      expect(retired.verificationHistory).toHaveLength(2);
+
+      // Superseded evidence stays in history.
+      expect(await edit(reinstate(older))).toMatchObject({
+        validity: "needs-reverification",
+      });
+      expect(await edit(reinstate(latest))).toMatchObject({
+        validity: "verified",
+      });
+      expect(await items.detail({ id })).toMatchObject({
+        validity: "verified",
+        verification: latest.verification,
+        verificationHistory: [older.verification],
+      });
+
+      // A technical change rules the evidence out, also once it is undone.
+      await edit({ description: "Returns a whole number." });
+      await edit({ ...reinstate(latest), compatibility: "Python" });
+      expect(await edit(reinstate(latest))).toMatchObject({
+        validity: "needs-reverification",
+      });
+      await edit({ compatibility: null });
+      expect(await edit(reinstate(latest))).toMatchObject({
+        validity: "needs-reverification",
+      });
+    });
+
+    test("an Item keeps its Sources editable after links take it past the capture limit", async () => {
+      const { first } = await fixture.sessions();
+      const { items } = fixture.libraryClient(first.headers);
+      const { id } = await items.capture({
+        title: "Many Sources",
+        content: { kind: "text", text: "Links" },
+        collectionIds: [],
+        sources: Array.from({ length: 21 }, (_, index) => index)
+          .slice(1)
+          .map((index) => ({ project: `Project ${index}` })),
+      });
+      const captured = await items.detail({ id });
+      await items.update({
+        id,
+        revision: captured.revision,
+        content: {
+          document: {
+            ...captured.content,
+            doc: {
+              ...captured.content.doc,
+              content: [
+                ...captured.content.doc.content,
+                {
+                  type: "linkBlock",
+                  attrs: { url: "https://example.com/one-more" },
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      const linked = await items.detail({ id });
+      expect(linked.sources).toHaveLength(21);
+      await items.update({
+        id,
+        revision: linked.revision,
+        sources: Array.from({ length: 21 }, (_, index) => ({
+          project: `Renamed ${index}`,
+        })),
+      });
+      const saved = await items.detail({ id });
+      expect(saved.sources).toHaveLength(21);
+      expect(
+        saved.sources.every(
+          ({ project }) => project?.startsWith("Renamed") === true
+        )
+      ).toBe(true);
+    });
+
+    test("Library home counts Archived Items in a Space and fills Palette Items past Deprecated ones", async () => {
+      const { first } = await fixture.sessions();
+      const { collections, items, library } = fixture.libraryClient(
+        first.headers
+      );
+      const space = await collections.create({
+        name: `Counted ${crypto.randomUUID()}`,
+        parentId: null,
+      });
+      const capture = async (title: string) =>
+        await items.capture({
+          title,
+          content: { kind: "text", text: title },
+          collectionIds: [space.id],
+        });
+      const kept = await capture("Current recent Item");
+      const archived = await capture("Archived counted Item");
+      await items.archive({ id: archived.id });
+      const trashed = await capture("Trashed uncounted Item");
+      await items.trash({ id: trashed.id });
+      const spaceItems = async () => {
+        const { spaces } = await library.home();
+        return spaces.find(({ id }) => id === space.id)?.items;
+      };
+      const { overview } = await collections.listItems({
+        id: space.id,
+        page: 0,
+      });
+      expect(await spaceItems()).toBe(2);
+      expect(overview.totalItems).toBe(2);
+
+      for (const index of [1, 2, 3, 4, 5]) {
+        // Recent Items are ordered by creation time.
+        // oxlint-disable-next-line no-await-in-loop
+        const { id } = await capture(`Deprecated recent ${index}`);
+        // oxlint-disable-next-line no-await-in-loop
+        const { revision } = await items.detail({ id });
+        // oxlint-disable-next-line no-await-in-loop
+        await items.setValidity({ id, revision, validity: "deprecated" });
+      }
+      const { recent: labelled } = await library.home();
+      expect(labelled[0]?.validity).toBe("deprecated");
+      const { recent } = await library.home({ currentOnly: true });
+      expect(recent[0]?.id).toBe(kept.id);
+      expect(recent.every(({ validity }) => validity !== "deprecated")).toBe(
+        true
+      );
+    });
+
     test("changed approach text requires reverification without an explicit writing correction", async () => {
       const { first } = await fixture.sessions();
       const { items } = fixture.libraryClient(first.headers);
@@ -6514,6 +7328,36 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await ids("indexable")).toEqual([english.id]);
       expect(await ids("ıstanbul")).toEqual([dotless.id]);
     });
+    test("search preserves literal wildcard matches at the normalized document limit", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const title = "Document limit";
+      const id = crypto.randomUUID();
+      const text = `Pre%_limite\u0301 ${"x ".repeat(50_000)} pastdocumentlimit`;
+      await fixture.db.insert(item).values({
+        id,
+        ownerId: fixture.ownerId,
+        title,
+        content: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+          },
+        },
+      });
+
+      const literal = await client.search.query({
+        query: "%_limité",
+        presentation: true,
+      });
+      expect(literal.items.map((entry) => entry.id)).toEqual([id]);
+      expect(literal.facets?.items).toBe(1);
+      const beyondLimit = await client.search.query({
+        query: "pastdocumentlimit",
+      });
+      expect(beyondLimit.items).toEqual([]);
+    });
     test("search returns validated image previews and excludes stored file bodies and unsaved page text", async () => {
       const { first } = await fixture.sessions();
       const client = fixture.libraryClient(first.headers);
@@ -6820,12 +7664,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(new Set(deprecatedOnly.items.map(({ id }) => id))).toEqual(
         new Set([deprecated.id, both.id])
       );
-      const closedHistory = await client.search.query({
+      const implicitDeprecatedHistory = await client.search.query({
         ...query,
         validity: "deprecated",
         includeArchived: true,
       });
-      expect(closedHistory.items).toEqual([]);
+      expect(implicitDeprecatedHistory.items).toEqual(deprecatedOnly.items);
       expect(history.items.find(({ id }) => id === archived.id)).toMatchObject({
         lifecycle: "archived",
         validity: "unspecified",
@@ -7008,7 +7852,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         expectMcpToolError(await revise(revisedByOwner, 2), "ITEM_LOCKED");
         expectMcpToolError(await revise(nonDefaultState, 0), "ITEM_LOCKED");
-        expectMcpToolError(await revise(absentConnection, 0), "FORBIDDEN");
+        expectMcpToolError(await revise(absentConnection, 0), "NOT_FOUND");
       });
     });
     test("an Agent revises its own Item once for each Revision", async () => {
@@ -7351,7 +8195,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         const unfiled = await revise({ collectionIds: [] });
         expect(unfiled.structuredContent).toEqual({ id, revision: 1 });
-        const inbox = await owner.items.inbox();
+        const inbox = await everyPage(owner.items.inbox);
         expect(inbox.map((entry) => entry.id)).toContain(id);
         await owner.agentAccess.update({
           id: creator.connection.id,
@@ -7377,6 +8221,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
     test("Agent reads image-bound Region Comments, cannot write them, and loses revision access after owner intervention", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);
+      const destination = await owner.collections.create({
+        name: "Agent preview package",
+        parentId: null,
+      });
       const { credential } = await owner.agentAccess.create({
         name: "Region Comment Agent",
         read: true,
@@ -7418,6 +8266,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           .parse(attachments);
         const createArgs = {
           title: "New Agent dashboard",
+          itemType: "Reusable Part",
+          collectionId: destination.id,
           uploadBatchId,
           content: [
             { kind: "attachment", assetId },
@@ -7457,7 +8307,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           await revise(0, { regionComments: [agentComment] }),
           "BAD_REQUEST"
         );
-        const revised = await revise(0);
+        const revised = await revise(0, { summary: "Agent preview summary" });
         expect(revised.structuredContent).toEqual({
           id,
           revision: 1,
@@ -7565,6 +8415,51 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         );
         expect(response.status).toBe(200);
         expect(Buffer.from(await response.arrayBuffer())).toEqual(png);
+
+        // A removed Agent asset remains attributed even when no Region Comment references it.
+        const [currentImage] = detail.content.doc.content;
+        if (currentImage?.type !== "image") {
+          throw new Error("Missing Agent preview");
+        }
+        await owner.items.update({
+          id,
+          revision: detail.revision,
+          title: "Owner dashboard",
+          content: {
+            document: {
+              version: 1,
+              doc: { type: "doc", content: [currentImage] },
+            },
+            files: [],
+          },
+        });
+        const { manifest, entryNames } = await readPackageManifest(
+          await requestPackage(first.headers, destination.id)
+        );
+        const exported = manifest.items.find((entry) => entry.id === id);
+        const { agentAssetIds, staticPreviewAssetIds } = z
+          .object({
+            agentAssetIds: z.tuple([z.uuid(), z.uuid()]),
+            staticPreviewAssetIds: z.tuple([z.uuid()]),
+            agentRevisedAt: z.iso.datetime(),
+          })
+          .parse(exported);
+        expect(exported).toMatchObject({
+          title: "Owner dashboard",
+          agentTitle: "Agent dashboard",
+          agentSummary: "Agent preview summary",
+          agentRevisionFiles: [],
+          agentEditLocked: true,
+          content: {
+            doc: { content: [{ attrs: { assetId: agentAssetIds[0] } }] },
+          },
+        });
+        expect(staticPreviewAssetIds).toEqual([agentAssetIds[0]]);
+        expect(agentAssetIds).not.toContain(assetId);
+        expect(agentAssetIds).not.toContain(otherAssetId);
+        expect(
+          entryNames.filter((name) => name.endsWith("/original.png"))
+        ).toHaveLength(2);
       });
     });
     test("authorized MCP reads the original Reusable Part template and its variable definitions", async () => {
@@ -8948,7 +9843,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const { id } = z
           .object({ created: z.literal(true), id: z.uuid() })
           .parse(created.structuredContent);
-        const inbox = await owner.items.inbox();
+        const inbox = await everyPage(owner.items.inbox);
         expect(inbox.map((entry) => entry.id)).toContain(id);
         expect(await owner.items.detail({ id })).toMatchObject({
           memberships: [],
@@ -9219,6 +10114,319 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         await agent.close();
         await server.stop(true);
       }
+    });
+    test("a file capture retried concurrently with the same draft ID publishes once", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const id = crypto.randomUUID();
+      const before = await fixture.storedKeys();
+      const input = {
+        id,
+        title: "Retried file capture",
+        content: { kind: "file", file: new File(["repeatable"], "draft.txt") },
+        collectionIds: [],
+      } as const;
+      const results = await Promise.all([
+        owner.items.capture({ ...input, collectionIds: [] }),
+        owner.items.capture({ ...input, collectionIds: [] }),
+      ]);
+      expect(results.map((result) => result.id)).toEqual([id, id]);
+      expect(results[0]?.content).toEqual(results[1]?.content);
+      expect(
+        [...(await fixture.storedKeys())].filter((key) => !before.has(key))
+      ).toHaveLength(1);
+    });
+
+    test("the owner can edit long Agent Content and publish normalized Sources", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const id = crypto.randomUUID();
+      const content: ContentDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: Array.from({ length: 21 }, (_, index) => ({
+            type: "paragraph",
+            content: [{ type: "text", text: `Paragraph ${index}` }],
+          })),
+        },
+      };
+      await fixture.db.insert(item).values({
+        id,
+        ownerId: fixture.ownerId,
+        title: "Long Agent document",
+        content,
+        origin: "agent:Audit",
+      });
+      const url = "http://127.0.0.1:1/edited-source";
+      const { revision } = await owner.items.update({
+        id,
+        revision: 0,
+        content: {
+          document: {
+            ...content,
+            doc: {
+              ...content.doc,
+              content: [
+                ...content.doc.content,
+                { type: "linkBlock", attrs: { url } },
+                { type: "linkBlock", attrs: { url: `${url}#fragment` } },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      const saved = await owner.items.detail({ id });
+      expect(saved.sources).toEqual([{ url, metadata: {} }]);
+      expect(
+        await safe(
+          owner.items.capture({
+            title: "Duplicate edited link",
+            content: { kind: "text", text: "Duplicate" },
+            sources: [{ url: `${url}#other` }],
+            collectionIds: [],
+          })
+        )
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      await owner.items.update({
+        id,
+        revision,
+        content: { document: content, files: [] },
+      });
+      const withoutLinks = await owner.items.detail({ id });
+      expect(withoutLinks.sources).toEqual(saved.sources);
+    });
+
+    test("owner mutation boundaries reject malformed Unicode and future verification dates", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const section = await owner.collections.create({
+        name: "Unicode validation",
+        parentId: null,
+      });
+      const captured = await owner.items.capture({
+        title: "Verification date validation",
+        content: { kind: "text", text: "Original" },
+        collectionIds: [],
+      });
+      const badRequest = { error: { code: "BAD_REQUEST" } };
+      for (const invalid of ["bad\0text", "bad\uD800text"]) {
+        expect(
+          // oxlint-disable-next-line no-await-in-loop
+          await Promise.all([
+            safe(owner.collections.create({ name: invalid, parentId: null })),
+            safe(
+              owner.collections.updateGuidance({
+                id: section.id,
+                revision: 0,
+                purpose: "",
+                description: invalid,
+                notes: invalid,
+              })
+            ),
+            safe(owner.search.query({ query: invalid })),
+            safe(
+              owner.items.relationshipTargets({
+                sourceItemId: captured.id,
+                query: invalid,
+              })
+            ),
+            safe(owner.items.inbox({ origin: invalid })),
+            safe(
+              owner.items.capture({
+                title: "Invalid Content",
+                content: { kind: "text", text: invalid },
+                collectionIds: [],
+              })
+            ),
+            safe(
+              owner.items.update({
+                id: captured.id,
+                revision: 0,
+                description: invalid,
+              })
+            ),
+          ])
+        ).toMatchObject([
+          badRequest,
+          badRequest,
+          badRequest,
+          badRequest,
+          badRequest,
+          badRequest,
+          badRequest,
+        ]);
+      }
+      expect(
+        await safe(
+          owner.collections.create({ name: "x".repeat(301), parentId: null })
+        )
+      ).toMatchObject(badRequest);
+      await fixture.db
+        .update(collection)
+        .set({ name: "x".repeat(301) })
+        .where(eq(collection.id, section.id));
+      const collections = await owner.collections.list();
+      expect(
+        collections.find(({ id }) => id === section.id)?.name
+      ).toHaveLength(301);
+      expect(
+        await safe(
+          owner.items.setValidity({
+            id: captured.id,
+            revision: 0,
+            validity: "verified",
+            evidence: {
+              date: "9999-12-31",
+              scope: "Scope",
+              version: "",
+              conditions: "",
+              notes: "",
+            },
+          })
+        )
+      ).toMatchObject(badRequest);
+    });
+
+    test("MCP discovery validates history filters and revision errors respect Read permission", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const captured = await owner.items.capture({
+        title: "History filter contract",
+        content: { kind: "text", text: "Original" },
+        collectionIds: [],
+      });
+      await owner.items.archive({ id: captured.id });
+      const active = await owner.items.capture({
+        title: "Deprecated filter contract",
+        content: { kind: "text", text: "Original" },
+        collectionIds: [],
+      });
+      await owner.items.setValidity({
+        id: active.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      const creator = await owner.agentAccess.create({
+        name: "Create only audit",
+        create: true,
+        read: false,
+      });
+      const reader = await owner.agentAccess.create({
+        name: "Read and create audit",
+        create: true,
+        read: true,
+      });
+      const revise = {
+        name: "revise_item",
+        arguments: { id: captured.id, revision: 0, title: "No access" },
+      };
+      await withAgentClient(creator.credential, async (agent) => {
+        expectMcpToolError(await agent.callTool(revise), "NOT_FOUND");
+        for (const invalid of ["bad\0text", "bad\uD800text"]) {
+          expectMcpToolError(
+            // oxlint-disable-next-line no-await-in-loop
+            await agent.callTool({
+              name: "create_collection",
+              arguments: { parentId: crypto.randomUUID(), name: invalid },
+            }),
+            "BAD_REQUEST"
+          );
+          expectMcpToolError(
+            // oxlint-disable-next-line no-await-in-loop
+            await agent.callTool({
+              name: "create_collection",
+              arguments: {
+                parentId: crypto.randomUUID(),
+                name: "Valid name",
+                description: invalid,
+              },
+            }),
+            "BAD_REQUEST"
+          );
+        }
+      });
+      await withAgentClient(reader.credential, async (agent) => {
+        expectMcpToolError(await agent.callTool(revise), "FORBIDDEN");
+        expectMcpToolError(
+          await agent.callTool({
+            name: "list_collections",
+            arguments: { unknown: true },
+          }),
+          "BAD_REQUEST"
+        );
+        expectMcpToolError(
+          await agent.callTool({
+            name: "search_library",
+            arguments: { query: "contract", unknown: true },
+          }),
+          "BAD_REQUEST"
+        );
+        expect(
+          await agent.callTool({
+            name: "search_library",
+            arguments: {
+              lifecycle: "archived",
+              query: "History filter contract",
+            },
+          })
+        ).toMatchObject({
+          structuredContent: {
+            items: [expect.objectContaining({ id: captured.id })],
+          },
+        });
+        expect(
+          await agent.callTool({
+            name: "search_library",
+            arguments: {
+              validity: "deprecated",
+              query: "Deprecated filter contract",
+            },
+          })
+        ).toMatchObject({
+          structuredContent: {
+            items: [expect.objectContaining({ id: active.id })],
+          },
+        });
+      });
+    });
+
+    test("MCP Content revisions append only new link Sources without external metadata", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { credential } = await owner.agentAccess.create({
+        name: "Revision Sources",
+        create: true,
+        read: false,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const created = await agent.callTool({
+          name: "create_item",
+          arguments: {
+            title: "Revision Sources",
+            content: [{ kind: "text", text: "Original" }],
+          },
+        });
+        const { id } = z
+          .object({ id: z.uuid() })
+          .parse(created.structuredContent);
+        const url = "http://127.0.0.1:1/revision-source";
+        const revised = await agent.callTool({
+          name: "revise_item",
+          arguments: {
+            id,
+            revision: 0,
+            content: [
+              { kind: "link", url },
+              { kind: "link", url: `${url}#again` },
+            ],
+          },
+        });
+        expect(revised.structuredContent).toEqual({ id, revision: 1 });
+        const detail = await owner.items.detail({ id });
+        expect(detail.sources).toEqual([{ url, metadata: {} }]);
+      });
     });
   }
 );

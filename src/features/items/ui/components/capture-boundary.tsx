@@ -29,12 +29,18 @@ import {
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
 import { droppedFileImport } from "@/features/items/ui/forms/file-import";
 import type { FileImportSource } from "@/features/items/ui/forms/file-import";
-import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
+import {
+  captureIntent,
+  QuickCaptureForm,
+} from "@/features/items/ui/forms/lazy-quick-capture-form";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
-// Pages open New Item for the current destination through the boundary.
-const NewItemContext = createContext<(() => void) | null>(null);
+type NewItemProps = typeof captureIntent & { onClick: () => void };
+
+// Pages open New Item for the current destination through the boundary by
+// spreading these props on their own button.
+const NewItemContext = createContext<NewItemProps | null>(null);
 
 export const useNewItem = () => use(NewItemContext);
 
@@ -71,7 +77,8 @@ export const CaptureBoundary = ({
     (CaptureDefaults & { fileImport?: { source?: FileImportSource } }) | null
   >(null);
   const openNewItem = useCallback(() => {
-    setDraft(captureDefaults("", collectionId));
+    // A pasted draft can still be waiting for the form to load.
+    setDraft((current) => current ?? captureDefaults("", collectionId));
   }, [collectionId]);
   const openFileImport = (source?: FileImportSource) => {
     const next = {
@@ -152,6 +159,7 @@ export const CaptureBoundary = ({
               data-new-item=""
               aria-description={`Saves to ${destination}`}
               disabled={!hydrated}
+              {...captureIntent}
               onClick={openNewItem}
             />
           }
@@ -177,6 +185,7 @@ export const CaptureBoundary = ({
           size={compact ? "icon-lg" : "default"}
           title={compact ? "Import folder or ZIP" : undefined}
           disabled={!hydrated}
+          {...captureIntent}
           onClick={() => {
             openFileImport();
           }}
@@ -190,7 +199,7 @@ export const CaptureBoundary = ({
     </>
   );
   const newItem = useMemo(
-    () => (hydrated ? openNewItem : null),
+    () => (hydrated ? { ...captureIntent, onClick: openNewItem } : null),
     [hydrated, openNewItem]
   );
   return (

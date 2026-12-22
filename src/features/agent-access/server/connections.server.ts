@@ -14,7 +14,6 @@ import {
 } from "@/features/agent-access/schemas";
 import { ensureInitialSpaces } from "@/features/collections/public.server";
 import { agentKeyConfigId, getAuth } from "@/lib/auth/auth.server";
-import { hasTrustedOrigin } from "@/server/access/origin.server";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { fromKeyPermissions, toKeyPermissions } from "./permissions.server";
@@ -55,23 +54,8 @@ const connectionError = (error: unknown) => {
   return new ORPCError("INTERNAL_SERVER_ERROR");
 };
 
-// Browser mutation requests must originate from the application's own origin.
-const connectionProcedure = ownerProcedure.use(async ({ context, next }) => {
-  if (!hasTrustedOrigin(context.request)) {
-    throw new ORPCError("FORBIDDEN");
-  }
-  return await next();
-});
-
 export const agentAccess = {
   list: ownerProcedure.handler(async ({ context }) => {
-    // Top-level GET navigation may be cross-site, but a cross-origin fetch may not.
-    if (
-      context.request.headers.has("origin") &&
-      !hasTrustedOrigin(context.request)
-    ) {
-      throw new ORPCError("FORBIDDEN");
-    }
     const db = getDatabase();
     if (!db) {
       throw new ORPCError("INTERNAL_SERVER_ERROR");
@@ -97,7 +81,7 @@ export const agentAccess = {
       summary({ ...key, permissions: readStoredPermissions(key.permissions) })
     );
   }),
-  create: connectionProcedure
+  create: ownerProcedure
     .input(createConnectionInput)
     .handler(async ({ input, context }) => {
       const configuration = getAuthConfig();
@@ -119,7 +103,7 @@ export const agentAccess = {
         endpoint: new URL("/api/mcp", configuration.BETTER_AUTH_URL).href,
       };
     }),
-  update: connectionProcedure
+  update: ownerProcedure
     .input(updateConnectionInput)
     .handler(async ({ input, context }) => {
       try {
@@ -136,7 +120,7 @@ export const agentAccess = {
         throw connectionError(error);
       }
     }),
-  revoke: connectionProcedure
+  revoke: ownerProcedure
     .input(revokeConnectionInput)
     .handler(async ({ input, context }) => {
       try {

@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Archive } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -77,14 +77,18 @@ import {
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
 import { TemplatePreview } from "@/features/items/ui/components/detail/template-preview";
+import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
+import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 
-const EditItemForm = lazy(async () => {
-  const { EditItemForm: Form } =
-    await import("@/features/items/ui/forms/edit-item-form");
+const [EditItemForm, preloadEditItem] = preloadable(async () => {
+  const [{ EditItemForm: Form }] = await Promise.all([
+    import("@/features/items/ui/forms/edit-item-form"),
+    preloadSharedEditor(),
+  ]);
   return { default: Form };
 });
 
@@ -315,16 +319,18 @@ export const ItemDetailView = ({
   if (mode === "edit") {
     return (
       <Suspense fallback={<p className="p-6">Loading Item editor…</p>}>
-        <EditItemForm
-          key={itemId}
-          detail={detail}
-          origin={origin}
-          inspectorOpen={inspector.dockedOpen}
-          onInspectorChange={inspector.handleDockedOpenChange}
-          onClose={() => {
-            setMode("preview");
-          }}
-        />
+        <RegionCommentItemContext value={detail}>
+          <EditItemForm
+            key={itemId}
+            detail={detail}
+            origin={origin}
+            inspectorOpen={inspector.dockedOpen}
+            onInspectorChange={inspector.handleDockedOpenChange}
+            onClose={() => {
+              setMode("preview");
+            }}
+          />
+        </RegionCommentItemContext>
       </Suspense>
     );
   }
@@ -407,6 +413,9 @@ export const ItemDetailView = ({
             mode="preview"
             disabled={isFetching}
             onModeChange={setMode}
+            onIntent={() => {
+              void preloadEditItem();
+            }}
           />
         )}
         <div className="flex flex-1 basis-0 items-center justify-end gap-2">

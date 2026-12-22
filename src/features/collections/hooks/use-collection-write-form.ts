@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/client";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import type { StandardSchemaV1 } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { CollectionSummary } from "@/features/collections/schemas";
-import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
 const formError = (error: unknown) => {
   if (
@@ -30,25 +30,11 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
   mutationOptions: UseMutationOptions<CollectionSummary, TError, TInput>;
   onSaved: (saved: CollectionSummary) => void | Promise<void>;
 }) => {
-  const client = useQueryClient();
+  const invalidate = useInvalidateLibrary();
   const mutation = useMutation({
     ...mutationOptions,
     onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: rpcQuery.collections.key() }),
-        client.invalidateQueries({ queryKey: rpcQuery.library.home.key() }),
-        client.invalidateQueries({ queryKey: rpcQuery.search.key() }),
-        client.invalidateQueries({ queryKey: rpcQuery.items.allItems.key() }),
-        client.invalidateQueries({
-          queryKey: rpcQuery.items.review.list.key(),
-        }),
-        client.invalidateQueries({
-          queryKey: rpcQuery.items.relationshipTargets.key(),
-        }),
-        client.invalidateQueries({
-          queryKey: rpcQuery.items.trashedDetail.key(),
-        }),
-      ]);
+      await invalidate();
     },
   });
   const form = useForm({

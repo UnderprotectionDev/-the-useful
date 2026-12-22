@@ -4,16 +4,13 @@ export { ItemDialog } from "./ui/components/item-dialog";
 export { GalleryPreview } from "./ui/components/gallery-preview";
 export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 
-export {
-  DetailContent,
-  HighlightedCode,
-} from "./ui/components/content/detail-content";
+export { DetailContent } from "./ui/components/content/detail-content";
+export { HighlightedCode } from "./ui/components/content/highlighted-code";
 export { DetailProperties } from "./ui/components/detail-properties";
 export { HistoryTab } from "./ui/components/detail/item-inspector";
 export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
 export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 
-export { useInvalidateItemLifecycle } from "./hooks/use-invalidate-item-lifecycle";
 export type { LifecycleDialogControl } from "./ui/components/lifecycle-confirmation";
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
@@ -36,11 +33,14 @@ export {
   itemSourceLabel,
 } from "./ui/components/item-thumbnail";
 export {
+  LinkedItemError,
   OrderMenu,
   OriginFilter,
   PropertyRow,
   WorkbenchRow,
-  originName,
   savedBy,
+  useListEnd,
   useWorkbenchRows,
+  useWorkbenchView,
 } from "./ui/components/item-workbench";
+export type { WorkbenchRows } from "./ui/components/item-workbench";

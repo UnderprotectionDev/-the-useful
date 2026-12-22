@@ -1,5 +1,15 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useMatch, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import {
+  Link,
+  useMatch,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { ChevronDown, House, Layers, Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { CSSProperties, RefObject } from "react";
@@ -22,6 +32,7 @@ import {
 } from "@/features/collections/public";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import type { PinnedItem } from "@/features/items/schemas";
+import { trashTotal, trashedOptions } from "@/features/trash/public";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -328,9 +339,11 @@ const ContextPage = ({
 }) => {
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && itemId !== undefined;
-  const listing = useQuery(
-    rpcQuery.items.trashed.queryOptions({ enabled: trash })
-  );
+  const { was } = useSearch({ strict: false });
+  const listing = useInfiniteQuery({
+    ...trashedOptions({ was }),
+    enabled: trash,
+  });
   const detail = useQuery(
     rpcQuery.items.detail.queryOptions({
       input: { id: itemId ?? "" },
@@ -338,7 +351,8 @@ const ContextPage = ({
     })
   );
   if (trash) {
-    return <ContextTab title="Trash" count={listing.data?.length} />;
+    const counts = listing.data?.pages[0]?.counts;
+    return <ContextTab title="Trash" count={counts && trashTotal(counts)} />;
   }
   if (item) {
     const [membership] = detail.data?.memberships ?? [];

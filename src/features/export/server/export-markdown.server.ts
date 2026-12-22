@@ -38,11 +38,14 @@ export const collectionGuidanceMarkdown = ({
   purpose,
   description,
   notes,
+  notesDocument,
 }: ExportCollection) =>
   [
     textSection("Purpose", purpose),
     textSection("Description", description),
-    textSection("Notes", notes),
+    notesDocument === null
+      ? textSection("Notes", notes)
+      : section("Notes", toMarkdown(notesDocument)),
   ].join("");
 
 // `assetPrefix` leads from the Markdown file to the archive root. Collection
@@ -75,15 +78,31 @@ export const itemMarkdown = (
 export const assetPaths = (records: ExportRecords) =>
   new Map(records.assets.map(({ id, path }) => [id, path]));
 
+export const missingAssetsMarkdown = (
+  assets: Pick<ExportRecords["assets"][number], "filename" | "path">[]
+) =>
+  assets.length > 0
+    ? section(
+        "Missing files",
+        `These original files were unavailable when this archive was created. Their metadata is in [manifest.json](manifest.json).\n\n${assets
+          .map(
+            ({ filename, path }) => `- ${singleLine(filename)} · \`${path}\``
+          )
+          .join("\n")}`
+      )
+    : "";
+
 export const libraryMarkdown = function* libraryMarkdown(
   manifest: Omit<ExportRecords, "collections" | "items"> & {
     collections: (ExportCollection & { markdownPath: string })[];
     items: (ExportItem & { markdownPath: string })[];
-  }
+  },
+  missingAssets: Parameters<typeof missingAssetsMarkdown>[0]
 ) {
   const libraryIndex = [
     "# Library export",
     "Open [manifest.json](manifest.json) for the Collection tree, Memberships, Relationships, and full metadata. Original files are under `assets/`.",
+    missingAssetsMarkdown(missingAssets).trim(),
     "## Collections",
     ...manifest.collections.map(
       ({ name, markdownPath }) => `- ${link(name, markdownPath)}`
@@ -94,7 +113,10 @@ export const libraryMarkdown = function* libraryMarkdown(
         `- ${link(title, markdownPath)} (${lifecycle})`
     ),
   ];
-  yield { path: "README.md", text: `${libraryIndex.join("\n\n")}\n` };
+  yield {
+    path: "README.md",
+    text: `${libraryIndex.filter(Boolean).join("\n\n")}\n`,
+  };
 
   const collections = new Map(
     manifest.collections.map((entry) => [entry.id, entry])

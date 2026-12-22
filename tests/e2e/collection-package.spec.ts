@@ -30,6 +30,9 @@ const manifestShape = z.looseObject({
       packagePaths: z.array(z.string()),
     })
   ),
+  missingAssets: z
+    .array(z.object({ id: z.uuid(), path: z.string(), filename: z.string() }))
+    .optional(),
   assets: z.array(z.looseObject({ id: z.uuid(), path: z.string() })),
 });
 
@@ -318,6 +321,33 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   expect(text(withArchive, `${root}/Tabs/Archived tab ${prefix}.md`)).toContain(
     "Lifecycle: archived"
   );
+
+  const storageObject = new URL(
+    `/${process.env.S3_BUCKET}/${storedImage.attrs.assetId}`,
+    process.env.S3_ENDPOINT
+  );
+  const deletedObject = await fetch(storageObject, { method: "DELETE" });
+  expect(deletedObject.ok).toBe(true);
+  try {
+    const partial = await readPackage(await downloadPackage(page, dialog));
+    const partialManifest = manifestShape.parse(
+      JSON.parse(text(partial, `${root}/manifest.json`))
+    );
+    const [missing] = partialManifest.assets;
+    expect(partialManifest.missingAssets).toEqual([
+      { id: missing?.id, path: missing?.path, filename: "preview.gif" },
+    ]);
+    expect(partial.has(`${root}/${missing?.path}`)).toBe(false);
+    expect(text(partial, `${root}/README.md`)).toContain("## Missing files");
+    expect(text(partial, `${root}/README.md`)).toContain("preview.gif");
+    expect(text(partial, `${root}/Same title.md`)).toContain("First copy");
+  } finally {
+    const restored = await fetch(storageObject, {
+      method: "PUT",
+      body: imageBytes,
+    });
+    expect(restored.ok).toBe(true);
+  }
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

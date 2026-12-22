@@ -4,7 +4,7 @@ import {
   originalText,
 } from "@/features/items/content/serialization";
 import type { ItemDetail } from "@/features/items/schemas";
-import { HighlightedCode } from "@/features/items/ui/components/content/detail-content";
+import { HighlightedCode } from "@/features/items/ui/components/content/highlighted-code";
 
 // What an Item card shows of its Content: its first image, its first code
 // block, or its opening text (Add Relationship and Derive Item cards).

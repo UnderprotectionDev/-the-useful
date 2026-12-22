@@ -7,7 +7,6 @@ import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 
-import { membershipQueryKeys } from "@/features/collections/public";
 import type {
   AssetAttributes,
   ContentDocument,
@@ -16,7 +15,10 @@ import {
   assetReferences,
   mapContentAssets,
 } from "@/features/items/content/serialization";
-import { sameContent } from "@/features/items/content/validation";
+import {
+  sameContent,
+  sameTechnicalContent,
+} from "@/features/items/content/validation";
 import {
   editDocument,
   sourceInput,
@@ -26,6 +28,10 @@ import {
 import type { ItemDetail } from "@/features/items/schemas";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 const defaults = (detail: ItemDetail) => ({
   preserveVerification: false,
@@ -123,6 +129,21 @@ const metadataChanged = (
 ) =>
   Object.values(patch(value, old, held)).some((field) => field !== undefined);
 
+// Code, files, link targets, Sources and Compatibility are what an Item was
+// verified against; the same values mean only its writing differs.
+const sameVerifiedBasis = (
+  verified: ItemDetail,
+  draft: Draft,
+  content: ContentDocument
+) => {
+  const basis = defaults(verified);
+  return (
+    sameField(basis, draft, "sources") &&
+    sameField(basis, draft, "compatibility") &&
+    sameTechnicalContent(verified.content, content)
+  );
+};
+
 const isConflict = (error: unknown) =>
   error instanceof ORPCError && error.code === "CONFLICT";
 
@@ -141,9 +162,16 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     editorKey: 0,
   }));
   const { initial, initialContent, editorKey } = session;
+  // The Item as last seen Verified. Autosave can retire its evidence before the
+  // owner says that an edit only corrected the writing.
+  const [verified, setVerified] = useState<ItemDetail | null>(null);
+  if (detail.validity === "verified" && detail !== verified) {
+    setVerified(detail);
+  }
   const acknowledged = useRef({
     metadata: initial,
     revision: detail.revision,
+    validity: detail.validity,
     generation: 0,
     content: detail.content,
   });
@@ -159,15 +187,11 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   const [conflict, setConflict] = useState<RevisionConflict | null>(null);
   const held = useRef<ReadonlySet<ConflictField>>(new Set());
   const client = useQueryClient();
-  const queryKeys = [...membershipQueryKeys(), rpcQuery.items.archived.key()];
+  const invalidate = useInvalidateLibrary();
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: async () => {
-        await Promise.all(
-          queryKeys.map(async (queryKey) => {
-            await client.invalidateQueries({ queryKey });
-          })
-        );
+        await invalidate(libraryWrites.itemAutosave());
       },
     })
   );
@@ -255,12 +279,30 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     sourcesValid(value.sources)
       ? held.current
       : new Set<ConflictField>([...held.current, "sources"]);
+  const stopPreserving = () => {
+    form.setFieldValue("preserveVerification", false, {
+      dontRunListeners: true,
+    });
+  };
+  // The retired evidence that "Preserve verification" brings back, if any.
+  const evidenceToReinstate = (value: Draft) =>
+    value.preserveVerification &&
+    acknowledged.current.validity === "needs-reverification" &&
+    verified !== null &&
+    sameVerifiedBasis(
+      verified,
+      acknowledged.current.metadata,
+      acknowledged.current.content
+    )
+      ? verified.verification?.revision
+      : undefined;
   const inputFor = (value: Draft) =>
     updateItemInput.parse({
       id: detail.id,
       revision: acknowledged.current.revision,
       ...patch(value, acknowledged.current.metadata, heldFor(value)),
       preserveVerification: value.preserveVerification,
+      reinstateVerificationRevision: evidenceToReinstate(value),
       content: snapshot() ?? undefined,
     });
   const replaceContent = (document: ContentDocument) => {
@@ -307,9 +349,17 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         fields.add("content");
       }
     }
+    if (
+      latest.validity !== "verified" &&
+      acknowledged.current.validity === "verified"
+    ) {
+      // Validity was changed outside this form; that decision stands.
+      stopPreserving();
+    }
     acknowledged.current = {
       metadata: nextBase,
       revision: latest.revision,
+      validity: latest.validity,
       generation: savedGeneration,
       content: latest.content,
     };
@@ -326,7 +376,8 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     const input = inputFor(value);
     if (
       !metadataChanged(value, acknowledged.current.metadata, holding) &&
-      input.content === undefined
+      input.content === undefined &&
+      input.reinstateVerificationRevision === undefined
     ) {
       return;
     }
@@ -354,6 +405,13 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         uploaded.current.set(draftId, { file, attrs });
       }
     }
+    if (
+      input.reinstateVerificationRevision !== undefined &&
+      saved.validity !== "verified"
+    ) {
+      // Newer evidence replaced it elsewhere, so there is nothing to preserve.
+      stopPreserving();
+    }
     // Held fields keep their acknowledged value: they were not sent.
     const metadata = { ...value };
     for (const field of holding) {
@@ -363,9 +421,31 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         });
       }
     }
+    if (saved.linkedSources.length > 0) {
+      // Without them, the next Source edit would replace the list and drop them.
+      const linked = saved.linkedSources.map((url) => ({
+        draftId: crypto.randomUUID(),
+        url,
+        project: undefined,
+        commit: undefined,
+        document: undefined,
+      }));
+      metadata.sources = [...metadata.sources, ...linked];
+      form.setFieldValue(
+        "sources",
+        (current) => [
+          ...current,
+          ...linked.filter(({ url }) =>
+            current.every((source) => source.url !== url)
+          ),
+        ],
+        { dontRunListeners: true }
+      );
+    }
     acknowledged.current = {
       metadata,
       revision: saved.revision,
+      validity: saved.validity,
       generation:
         input.content === undefined
           ? acknowledged.current.generation
@@ -388,22 +468,15 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     },
     onSubmitMeta: { close: false },
     listeners: {
-      onChange: ({ formApi, fieldApi }) => {
-        if (fieldApi.name === "preserveVerification") {
-          return;
-        }
+      onChange: ({ formApi }) => {
         autosave(async () => {
           await formApi.handleSubmit({ close: false });
         });
       },
     },
-    onSubmit: async ({ formApi, meta }) => {
+    onSubmit: async ({ meta }) => {
       await submit(true);
-      if (
-        meta.close &&
-        !metadataChanged(formApi.state.values, acknowledged.current.metadata) &&
-        generation.current === acknowledged.current.generation
-      ) {
+      if (meta.close && !unsaved()) {
         onClose();
       }
     },
@@ -426,7 +499,8 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   const busy = debounce.state.isPending || queue.state.hasWork;
   const unsaved = () =>
     metadataChanged(form.state.values, acknowledged.current.metadata) ||
-    generation.current !== acknowledged.current.generation;
+    generation.current !== acknowledged.current.generation ||
+    evidenceToReinstate(form.state.values) !== undefined;
   const blocker = useBlocker({
     withResolver: true,
     shouldBlockFn: () => unsaved() || queue.state.hasWork,
@@ -476,6 +550,13 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     conflict,
     staleConflict: conflict === null && isConflict(mutation.error),
     failed: mutation.isError,
+    preservableVerification:
+      verified !== null &&
+      (detail.validity === "verified" ||
+        (detail.validity === "needs-reverification" &&
+          sameVerifiedBasis(verified, defaults(detail), detail.content)))
+        ? verified.verification
+        : null,
     save,
     keepMine: () => {
       resolve("mine");

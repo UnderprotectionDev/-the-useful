@@ -808,6 +808,42 @@ test("Palette reaches later same-named Collection matches and restores focus whe
   await expect(trigger).toBeFocused();
 });
 
+test("Palette keeps early text and offers Retry when it fails to load", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  const code = /\/palette-search(?!-controls)[^/]*\.(?:js|tsx)/u;
+  const held = Promise.withResolvers<null>();
+  await page.route(code, async (route) => {
+    await held.promise;
+    await route.abort("failed");
+  });
+  await page.goto("/");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  await palette.getByLabel("Search Items and Collections").fill("early text");
+  held.resolve(null);
+  await expect(palette.getByRole("alert")).toHaveText(
+    "Unable to load this view. Try again."
+  );
+  await page.unroute(code);
+  await palette.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    palette.getByRole("combobox", { name: "Search Items and Collections" })
+  ).toHaveValue("early text");
+});
+
 test("Palette keeps normalized overlength query validation recoverable", async ({
   page,
   context,
@@ -1027,4 +1063,50 @@ test("Palette applies Collection scope, Item type and History to shared search",
     dialog.getByRole("button", { name: "Open Item", exact: true })
   ).toBeEnabled();
   await expect(dialog.getByRole("button", { name: /^Copy/u })).toHaveCount(0);
+});
+
+test("text typed while the Palette is still loading is kept", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  await client.items.capture({
+    title: `Early typing ${suffix}`,
+    content: { kind: "text", text: "Typed early" },
+    collectionIds: [],
+  });
+  const loaded = Promise.withResolvers<undefined>();
+  await page.route(/\/palette-search[^/]*\.js$/u, async (route) => {
+    await loaded.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  await expect(
+    dialog.getByRole("textbox", { name: "Search Items and Collections" })
+  ).toBeFocused();
+  await page.keyboard.type(`Early typing ${suffix}`);
+  loaded.resolve(undefined);
+  await expect(
+    dialog.getByRole("option", {
+      name: new RegExp(`Early typing ${suffix}`, "u"),
+    })
+  ).toBeVisible();
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await expect(input).toHaveValue(`Early typing ${suffix}`);
+  await expect(input).toBeFocused();
 });

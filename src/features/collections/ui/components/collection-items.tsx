@@ -79,6 +79,7 @@ interface ItemSelection {
   collections: CollectionSummary[];
   selected: Set<string>;
   toggle: (id: string) => void;
+  deselect: (ids: string[]) => void;
 }
 
 const SelectionContext = createContext<ItemSelection | null>(null);
@@ -174,7 +175,7 @@ const SelectableItem = ({
 }) => {
   const { page } = collectionRoute.useSearch();
   const hydrated = useHydrated();
-  const { current, collections, selected, toggle } = useSelection();
+  const { current, collections, selected, toggle, deselect } = useSelection();
   const { source } = useDragOperation();
   const drag = readItemDrag(source?.data);
   const anchor = useRef<HTMLLIElement>(null);
@@ -213,6 +214,9 @@ const SelectableItem = ({
           anchor={anchor}
           open={menuOpen}
           onOpenChange={setMenuOpen}
+          onLeave={() => {
+            deselect([entry.id]);
+          }}
         />
       </div>
     </li>
@@ -511,7 +515,7 @@ const BrowseResults = ({
         <Button
           disabled={newItem === null}
           className="h-8 gap-1.5 px-3 font-semibold"
-          onClick={() => newItem?.()}
+          {...newItem}
         >
           <Plus aria-hidden="true" />
           New Item
@@ -761,6 +765,11 @@ const useItemSelection = (current: CollectionSummary) => {
       return next;
     });
   }, []);
+  const deselect = useCallback((ids: string[]) => {
+    setSelected(
+      (previous) => new Set([...previous].filter((id) => !ids.includes(id)))
+    );
+  }, []);
   useDragDropMonitor({
     onDragEnd: ({ canceled, operation }) => {
       const dragged = readItemDrag(operation.source?.data);
@@ -785,10 +794,7 @@ const useItemSelection = (current: CollectionSummary) => {
           target.data.name
         );
         if (moved) {
-          setSelected(
-            (previous) =>
-              new Set([...previous].filter((id) => !itemIds.includes(id)))
-          );
+          deselect(itemIds);
         }
       };
       void moveDropped();
@@ -798,6 +804,7 @@ const useItemSelection = (current: CollectionSummary) => {
     selected,
     dragging: readItemDrag(source?.data).success,
     toggle,
+    deselect,
     handleSelectAll: (ids: string[]) => {
       setSelected(new Set(ids));
     },
@@ -870,10 +877,10 @@ const CollectionItemsSection = ({
       },
     })
   );
-  const { selected, toggle } = selection;
+  const { selected, toggle, deselect } = selection;
   const context = useMemo(
-    () => ({ current, collections, selected, toggle }),
-    [current, collections, selected, toggle]
+    () => ({ current, collections, selected, toggle, deselect }),
+    [current, collections, selected, toggle, deselect]
   );
   return (
     <SelectionContext value={context}>

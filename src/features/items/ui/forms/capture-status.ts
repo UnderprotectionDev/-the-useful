@@ -8,6 +8,7 @@ export interface CaptureState {
   importKind: "ZIP" | "folder";
   quick: boolean;
   duplicate: boolean;
+  replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
   pending: boolean;
@@ -65,6 +66,9 @@ export const draftStatus = (state: CaptureState, error: boolean) => {
     return state.fileCount > 0
       ? `uploading ${plural(state.fileCount, "file")}`
       : "saving";
+  }
+  if (state.replayed) {
+    return "previous save found";
   }
   if (error) {
     return "not saved";

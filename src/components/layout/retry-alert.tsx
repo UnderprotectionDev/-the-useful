@@ -17,7 +17,14 @@ export const RetryAlert = ({
   <div className="space-y-2">
     <p role="alert">{message}</p>
     <div className="flex flex-wrap items-center gap-3">
-      <Button variant="outline" disabled={pending} onClick={onRetry}>
+      <Button
+        variant="outline"
+        disabled={pending}
+        // A second failure leaves the keyboard on Retry.
+        focusableWhenDisabled
+        className="data-disabled:pointer-events-none data-disabled:opacity-disabled"
+        onClick={onRetry}
+      >
         Retry
       </Button>
       {children}

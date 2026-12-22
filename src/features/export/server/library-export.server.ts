@@ -44,7 +44,7 @@ export const downloadLibraryExport = async (request: Request) => {
         failure: unavailableMessage,
         format: "the-useful-parts-library",
         manifest,
-        markdown: libraryMarkdown(manifest),
+        markdown: (missing) => libraryMarkdown(manifest, missing),
         assets,
       },
       "library-export.zip",

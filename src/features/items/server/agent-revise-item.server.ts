@@ -21,21 +21,22 @@ import {
   contentFileNames,
 } from "@/features/items/content/serialization";
 import { sourceInput, updateItemInput } from "@/features/items/schemas";
-import { agentCreateProcedure } from "@/server/access/agent-procedure.server";
+import {
+  agentCreateProcedure,
+  hasReadScope,
+} from "@/server/access/agent-procedure.server";
 
 import { resolveAgentContent } from "./agent-content.server";
 import {
   agentAnnotation,
   agentCreateItemInput,
   agentSummary,
-  hasValidAgentText,
-  invalidAgentText,
 } from "./agent-create-input.server";
 import {
   currentItemAssets,
   replaceItemAssets,
 } from "./content-asset-records.server";
-import { replaceItemSources } from "./stored-source.server";
+import { syncItemSources } from "./stored-source.server";
 
 const reviseItemInput = z.strictObject({
   id: z.uuid(),
@@ -45,11 +46,7 @@ const reviseItemInput = z.strictObject({
   agentDescription: agentAnnotation.nullable().optional(),
   content: agentCreateItemInput.shape.content.optional(),
   tags: agentCreateItemInput.shape.tags,
-  sources: z
-    .array(sourceInput.strict())
-    .max(20)
-    .refine(hasValidAgentText, invalidAgentText)
-    .optional(),
+  sources: z.array(sourceInput.strict()).max(20).optional(),
   collectionIds: agentCreateItemInput.shape.collectionIds,
   uploadBatchId: agentCreateItemInput.shape.uploadBatchId,
 });
@@ -106,7 +103,12 @@ export const reviseItemTool = agentCreateProcedure
       summary,
       ...fields
     } = input;
-    const predicate = and(eq(item.id, id), eq(item.ownerId, ownerId));
+    const canRead = hasReadScope(context.scopes);
+    const predicate = and(
+      eq(item.id, id),
+      eq(item.ownerId, ownerId),
+      canRead ? undefined : eq(item.createdByConnectionId, connectionId)
+    );
     const requireEditable = async (tx: DatabaseTransaction) => {
       const [entry] = await tx
         .select()
@@ -120,6 +122,9 @@ export const reviseItemTool = agentCreateProcedure
         entry.createdByConnectionId !== connectionId ||
         !entry.origin.startsWith("agent:")
       ) {
+        if (!canRead) {
+          throw new ORPCError("NOT_FOUND", { message: "Item not found." });
+        }
         throw errors.FORBIDDEN({
           message:
             "Only the Agent connection that created this Item can revise it.",
@@ -147,7 +152,11 @@ export const reviseItemTool = agentCreateProcedure
       tx: DatabaseTransaction,
       attachments: UploadedAttachment[]
     ) => {
-      if (collectionIds !== undefined || sources !== undefined) {
+      if (
+        collectionIds !== undefined ||
+        sources !== undefined ||
+        content !== undefined
+      ) {
         await lockCollectionHierarchy(tx, ownerId);
       }
       const entry = await requireEditable(tx);
@@ -184,9 +193,7 @@ export const reviseItemTool = agentCreateProcedure
             "Include Content referencing each uploaded file exactly once.",
         });
       }
-      if (sources !== undefined) {
-        await replaceItemSources(tx, id, sources);
-      }
+      await syncItemSources(tx, id, sources, entry.content, document);
       if (collectionIds !== undefined) {
         await replaceMemberships(tx, ownerId, id, collectionIds);
       }

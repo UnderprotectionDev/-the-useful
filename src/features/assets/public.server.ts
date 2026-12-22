@@ -15,6 +15,7 @@ export {
 export { retainedAssetMetadata } from "./server/retained-asset.server";
 export {
   hasValidatedImageMetadata,
+  readImageSizes,
   validatedImageAssetFilter,
 } from "./server/validated-image.server";
 export { handleAgentUpload } from "./server/agent-upload-http.server";

@@ -1,16 +1,17 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
 import { trashSearch } from "@/features/trash/params";
+import { trashedOptions } from "@/features/trash/queries";
 import { TrashError, TrashView } from "@/features/trash/ui/views/trash-view";
-import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/trash");
 const TrashPage = () => <TrashView was={route.useSearch().was} />;
 
 export const Route = createFileRoute("/_owner/trash")({
   validateSearch: trashSearch,
-  loader: async ({ context }) => {
-    await context.queryClient.query(rpcQuery.items.trashed.queryOptions());
+  loaderDeps: ({ search: { was } }) => ({ was }),
+  loader: async ({ context, deps }) => {
+    await context.queryClient.infiniteQuery(trashedOptions(deps));
   },
   pendingComponent: () => <output>Loading Trash…</output>,
   errorComponent: TrashError,

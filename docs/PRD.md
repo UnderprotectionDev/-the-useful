@@ -214,6 +214,8 @@ Koleksiyon rehberliği, yalnızca ilgili örnekleri görmekten daha fazla bağla
 
 Bir ilişki, hedef kaydı otomatik olarak açmak veya uygulamak anlamına gelmez. Kullanıcı ve ajan, gerektiğinde ilgili kayda geçebilir. İlişkinin kökeni korunur; ajanın yeni kayıtla birlikte kurduğu ilişki ajan kökeniyle görünür ve hedef kaydı değiştirmez.
 
+Her ilişki tek yönlü ve bağımsızdır. Aynı ilişkinin ters yönde de kurulmasına, iki kaydın birbirini karşılıklı olarak göstermesine izin verilir. Ürün bunu çelişki saymaz ve engellemez.
+
 ```mermaid
 graph TD
     A[Çalışan sidebar parçası] -->|Türetildiği referans| B[Linear tasarım örneği]
@@ -240,7 +242,7 @@ Bir tasarım referansı kullanıcının beğendiği bir örneği, incelemek iste
 | Belirtilmemiş | Kayıt değerlendirilmek için saklanmıştır; onay veya tercih çıkarımı yapılamaz. |
 | İlham / referans | Fikir ve örnek sağlar; doğrudan kopyalanması veya uygulanması gerekmez. |
 | Tercih | Uygun bağlamlarda kullanıcı tarafından tercih edilen yaklaşımı ifade eder. |
-| Kural | Kullanıcı tarafından açıkça tanımlanan ve belirtilen kapsamda uygulanması beklenen rehberliktir. |
+| Kural | Kullanıcı tarafından açıkça tanımlanan ve belirtilen kapsamda uygulanması beklenen rehberliktir. Kapsam isteğe bağlıdır; boş kapsam, sınırın belirtilmediği anlamına gelir. |
 | Alternatif | Kullanılabilecek bir yaklaşımı gösterir; otomatik olarak birinci tercih değildir. |
 | Kaçınılacak örnek | Geçmişte işe yaramayan veya istenmeyen davranışı gösterir. Olumlu örnek gibi sunulmaz. |
 
@@ -365,6 +367,7 @@ Kullanıcı dashboard referansının filtre bölgesini işaretleyip neden faydal
 | Collection | Alt koleksiyonları, açıklamayı, notları ve kayıtları görüntülemek; arama, filtreleme, düzenleme, taşıma, silme ve koleksiyon paketini indirme | MVP |
 | Inbox | Organize edilmemiş kayıtları görmek, düzenlemek ve koleksiyonlara eklemek | MVP |
 | İncelenmemiş ajan kayıtları | Ajan kökenli, Aktif ve Ham kayıtları görmek, incelemek ve İncelenmiş işaretlemek | MVP |
+| Archive | Arşivlenmiş kayıtları görmek, açmak ve arşivden çıkarmak | MVP |
 | Trash | Silinen kayıtları görmek, geri yüklemek ve ayrıca onay vererek kalıcı silmek | MVP |
 | Hızlı ekleme | Bağlantı, metin, kod, görsel, dosya, klasör veya ZIP kaydetmek; kütüphane ekranlarında hızlı yapıştırma ve sürükle-bırak (§9.3) | MVP |
 | Item detay ve düzenleme | Tam içerik, kaynak, notlar, koleksiyonlar, etiketler, ilişkiler, durum ve kullanım bilgileri | MVP |
@@ -717,7 +720,7 @@ Sürüm 1, §13'teki gereksinimler ve §15.2'deki kabul senaryoları doğrulanı
 | Projeye özel mühendislik rehberi | Onaylı karar ve standart seçkisinden kullanıcı isteğiyle AGENTS.md vb. çıktı; otomatik denetim/uygulama yok. |
 | Kaynak içi kanıt ve kanıt ilişkileri | Her alanda alıntı, doküman bölümü veya zaman aralığı gibi kaynak içi kanıtların kaydedilmesi ve bir bulguya ya da karara destekleyen veya karşıt kanıt olarak bağlanması. |
 | Knowledge Packs ve proje başlangıç rehberleri | Kullanıcı kontrollü, koleksiyonlar arası seçkiyi MCP ile keşfetmek ve dosyalarıyla taşımak; ayrı Projects modülü şart değil. Mevcut bir Space veya koleksiyon ağacını indirmek MVP'dedir (§12.2). Örneğin kullanıcı bir SaaS Starter paketi için Authentication, Sidebar ve Testing koleksiyonlarından kayıt seçebilir. Ajan paketi keşfedip ihtiyaç duyduğu kayıtları açabilir. Çekirdek sonrasında yüksek öncelikli aday. |
-| Toplu yönetim ve akıllı görünümler | Toplu etiket/üyelik/arşiv ve kullanıcının kaydettiği filtreler (ör. Needs Verification, Untagged, Skills). Bu görünümler manuel koleksiyon üyeliğini değiştirmez. MVP’deki İncelenmemiş ajan kayıtları sabit bir filtredir (§9.5). |
+| Toplu arşiv ve akıllı görünümler | Bir Collection içinde seçilen kayıtlar için toplu etiket, üyelik ve Trash MVP'dedir. Sonraki adım toplu arşiv ve kullanıcının kaydettiği filtreler (ör. Needs Verification, Untagged, Skills). Bu görünümler manuel koleksiyon üyeliğini değiştirmez. MVP’deki İncelenmemiş ajan kayıtları sabit bir filtredir (§9.5). |
 | Ajan öğrenme önerileri | İsteğe bağlı kendiliğinden yeni kayıt önerileri ve kullanıcının düzenlediği/incelediği kayıtlar için bağlam, açıklama, etiket veya içerik güncellemesi önerileri; kullanıcı onayıyla uygulanır, otomatik kayıt/kural değişikliği yok. Ajanın kendi el değmemiş Ham kaydını düzeltmesi MVP'dedir (§10.6). |
 | Skill import ve dönüşüm | GitHub'dan skill importu; kullanıcı isteğiyle prompt'tan düzenlenebilir skill taslağı; otomatik çalıştırma/kurulum yok. Klasör/ZIP yükleme MVP'dedir. |
 | Sürüm geçmişi | Önceki içerik sürümlerini inceleme, karşılaştırma ve geri yükleme; kapsamlı Git benzeri sistem gerekmez. |
@@ -838,13 +841,7 @@ Product ve AI & Workflows için bir doküman şablonu ve bir prompt veya skill i
 
 ## 17. Teknik tasarım için açık bırakılan kararlar
 
-Mevcut teknoloji seçimleri ve PRD gereksinimleriyle eşleştirmeleri [TECH-STACK.md](TECH-STACK.md#prd-gereksinimlerinin-teknik-karşılığı) dosyasındadır. Uygulama öncesi açık kalan kararlar:
+Mevcut teknoloji seçimleri, PRD gereksinimleriyle eşleştirmeleri ve kapanan kararlar [TECH-STACK.md](TECH-STACK.md#prd-gereksinimlerinin-teknik-karşılığı) dosyasındadır. Açık kalan kararlar:
 
-- Kayıt biçimi, revizyon denetimi, dosya ilişkilendirme ve geçmiş doğrulama bilgisinin nasıl saklanacağı.
-- Bölge koordinatları, şablon ayrıştırma ve dosya ağacı etkileşimi.
-- Dosya yükleme ve arşiv sınırları, izinli dosya yolu ve atlanacak dosya kalıpları.
-- URL normalizasyonu ve birden fazla eşleşmenin sunumu.
-- MCP araç sözleşmesi, iki hedef istemcide gerçek medya ve dosya aktarımı (§14.0).
-- Arama indeksinin kapsadığı metinler, sayfalama ve ölçüme dayalı performans hedefleri.
-- Arşiv manifesti, ad çakışmaları ve dışa aktarım sırasında tutarlılık.
-- Görsel tasarım, ayrıntılı etkileşimler ve üretim ortamına özgü dağıtım kararları.
+- Hedef kütüphane boyutu ve ölçüme dayalı performans hedefleri.
+- Üretim ortamına özgü dağıtım, yedekleme ve geri yükleme kararları.

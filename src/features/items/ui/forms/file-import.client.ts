@@ -123,22 +123,30 @@ const prepareEntries = async (
 ): Promise<FileImportPreview> => {
   const included = new Map<string, File>();
   const skipped = new Set<string>();
+  // A picked folder lists every file but no directories; a dropped folder
+  // lists directories but does not enter skipped ones. Counting distinct
+  // paths, with a skipped tree as one, gives both the same total.
+  const examined = new Set<string>();
   let totalSize = 0;
-  let count = 0;
   for await (const entry of entries) {
     signal.throwIfAborted();
-    count += 1;
-    if (count > entryLimit) {
+    const { path } = entry;
+    const excluded = skippedPath(entry);
+    const segments = (excluded ?? path).replace(/\/$/u, "").split("/");
+    for (const depth of segments.keys()) {
+      examined.add(segments.slice(0, depth + 1).join("/"));
+    }
+    if (examined.size > entryLimit) {
       throw new FileImportError(
         "Choose a folder or ZIP with at most 10,000 entries."
       );
     }
-    const { path } = entry;
-    checkPath(path);
-    const excluded = skippedPath(entry);
     if (excluded !== undefined) {
       skipped.add(excluded);
-    } else if (!entry.directory) {
+      continue;
+    }
+    checkPath(path);
+    if (!entry.directory) {
       if (included.size === captureFileCountLimit) {
         throw new FileImportError(
           `Include at most ${captureFileCountLimit} files.`

@@ -3,6 +3,7 @@ import { createFileRoute, getRouteApi, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { trashSearch } from "@/features/trash/params";
+import { trashedOptions } from "@/features/trash/queries";
 import { TrashError, TrashView } from "@/features/trash/ui/views/trash-view";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -14,13 +15,14 @@ const ItemPage = () => {
 
 export const Route = createFileRoute("/_owner/trash_/$itemId")({
   validateSearch: trashSearch,
-  loader: async ({ params, context }) => {
+  loaderDeps: ({ search: { was } }) => ({ was }),
+  loader: async ({ params, context, deps }) => {
     if (!z.uuid().safeParse(params.itemId).success) {
       notFound({ throw: true });
     }
     try {
       await Promise.all([
-        context.queryClient.query(rpcQuery.items.trashed.queryOptions()),
+        context.queryClient.infiniteQuery(trashedOptions(deps)),
         context.queryClient.query(
           rpcQuery.items.trashedDetail.queryOptions({
             input: { id: params.itemId },

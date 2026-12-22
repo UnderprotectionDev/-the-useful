@@ -1,4 +1,12 @@
-import { noop, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  noop,
+  useQuery,
+  useSuspenseInfiniteQuery,
+} from "@tanstack/react-query";
+import type {
+  InfiniteData,
+  UseSuspenseInfiniteQueryResult,
+} from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Listbox } from "@ui-sdk/react/listbox";
 import {
@@ -9,23 +17,33 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { LoadMore } from "@/components/layout/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentMark } from "@/features/agent-access/public";
-import { stanceLabels } from "@/features/items/schemas";
-import type { ItemDetail, UnreviewedItem } from "@/features/items/schemas";
+import { unreviewedOptions } from "@/features/items/queries";
+import { originName, stanceLabels } from "@/features/items/schemas";
+import type {
+  ItemDetail,
+  UnreviewedItem,
+  UnreviewedPage,
+  WorkbenchFilter,
+} from "@/features/items/schemas";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { ItemPath } from "@/features/items/ui/components/detail/item-path";
 import { GalleryPreview } from "@/features/items/ui/components/gallery-preview";
 import { itemAge } from "@/features/items/ui/components/item-thumbnail";
 import {
+  LinkedItemError,
   OrderMenu,
   OriginFilter,
   PropertyRow,
   WorkbenchRow,
-  originName,
   savedBy,
+  useListEnd,
   useWorkbenchRows,
+  useWorkbenchView,
 } from "@/features/items/ui/components/item-workbench";
+import type { WorkbenchRows } from "@/features/items/ui/components/item-workbench";
 import { MaturityAction } from "@/features/items/ui/components/maturity-control";
 import {
   UnreviewedHeading,
@@ -236,7 +254,7 @@ const ReviewPane = ({
   onReviewed,
 }: {
   entry: UnreviewedItem;
-  next: UnreviewedItem | null;
+  next: Pick<UnreviewedItem, "id" | "title"> | null;
   refreshing: boolean;
   now: number;
   onReviewed: () => void;
@@ -370,28 +388,91 @@ const ReviewPane = ({
   );
 };
 
+// Marking waits for the current rows, and for the Item to open next when no
+// loaded page holds it.
+const isListRefreshing = (
+  {
+    isFetching,
+    isFetchingNextPage,
+  }: Pick<UseSuspenseInfiniteQueryResult, "isFetching" | "isFetchingNextPage">,
+  nextPending: boolean
+) => nextPending || (isFetching && !isFetchingNextPage);
+
+const loadedNeighbour = (
+  items: UnreviewedItem[],
+  selected: UnreviewedItem | null
+) => {
+  const position = selected ? items.indexOf(selected) : -1;
+  return items[position + 1] ?? items[position - 1] ?? null;
+};
+
+// The Item in the preview and the one that opens once it is reviewed.
+const useReviewSelection = (
+  items: UnreviewedItem[],
+  selectedId: string | undefined,
+  { origin, order }: WorkbenchFilter,
+  hasNextPage: boolean
+) => {
+  const index = items.findIndex((entry) => entry.id === selectedId);
+  // The loaded pages miss the linked Item, or the one that follows it.
+  const beyondPages =
+    selectedId !== undefined &&
+    hasNextPage &&
+    (index === -1 || index === items.length - 1);
+  const linked = useQuery({
+    ...rpcQuery.items.review.entry.queryOptions({
+      input: {
+        id: selectedId ?? "",
+        origin,
+        order,
+      },
+    }),
+    enabled: beyondPages,
+  });
+  const outside = beyondPages ? linked.data : undefined;
+  // Null data means the Item left the list; without data it is not known yet.
+  const waiting = beyondPages && linked.data === undefined;
+  const selected =
+    items[index] ?? outside?.item ?? (waiting ? null : (items.at(0) ?? null));
+  // The Item that opens once this one leaves the list.
+  const next =
+    outside?.item.id === selected?.id
+      ? (outside?.next ?? null)
+      : loadedNeighbour(items, selected);
+  return {
+    selected,
+    next,
+    // A guess at the next Item could lead back up the list.
+    nextPending: waiting,
+    failed: waiting && linked.isError ? linked : null,
+  };
+};
+
 const ReviewWorkbench = ({
-  items,
-  now,
-  refreshing,
+  rows: { counts, total, outdated, items, hasNextPage },
+  query,
+  view,
+  setView,
+  listed,
   receipt,
   onReviewed,
-}: {
-  items: UnreviewedItem[];
-  now: number;
-  refreshing: boolean;
+}: ReturnType<typeof useWorkbenchView> & {
+  rows: WorkbenchRows<UnreviewedItem>;
+  query: UseSuspenseInfiniteQueryResult<InfiniteData<UnreviewedPage>>;
   receipt: Receipt | null;
   onReviewed: (receipt: Receipt) => void;
 }) => {
   const navigate = useNavigate();
   const { item: selectedId } = reviewRoute.useSearch();
-  const rows = useWorkbenchRows(items);
-  const { shown } = rows;
-  const selected =
-    shown.find((entry) => entry.id === selectedId) ?? shown.at(0) ?? null;
-  const position = selected ? shown.indexOf(selected) : -1;
-  // The Item that opens once this one leaves the list.
-  const next = shown[position + 1] ?? shown[position - 1] ?? null;
+  const { dataUpdatedAt: now } = query;
+  const end = useListEnd(items);
+  const { selected, next, nextPending, failed } = useReviewSelection(
+    items,
+    selectedId,
+    listed,
+    hasNextPage
+  );
+  const refreshing = isListRefreshing(query, nextPending);
   const select = (id: string | undefined) => {
     navigate({
       to: "/unreviewed-agent-items",
@@ -405,24 +486,34 @@ const ReviewWorkbench = ({
       <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
         <div className="flex flex-col gap-2">
           <OriginFilter
-            total={items.length}
-            origins={rows.origins}
-            counts={rows.counts}
-            value={rows.origin}
-            onValueChange={rows.handleOriginChange}
+            counts={counts}
+            value={view.origin}
+            onValueChange={(origin) => {
+              setView({ ...view, origin, since: now });
+            }}
           />
           <div className="flex items-center pl-2.5">
             <OrderMenu
-              value={rows.order}
-              onValueChange={rows.handleOrderChange}
+              value={view.order}
+              onValueChange={(order) => {
+                setView({ ...view, order, since: now });
+              }}
             />
           </div>
         </div>
         <div className="flex flex-col gap-0.5">
           {receipt && <ReceiptRow receipt={receipt} />}
+          {outdated && (
+            <output className="py-6 text-body-sm text-muted-foreground">
+              Loading Items…
+            </output>
+          )}
           <Listbox
             aria-label={unreviewedTitle}
             value={selected?.id ?? null}
+            // The last loaded row is not the end of the list.
+            loop={!hasNextPage}
+            onHighlight={end.handleHighlight}
             onValueChange={(value: string | null) => {
               if (value !== null) {
                 select(value);
@@ -430,7 +521,7 @@ const ReviewWorkbench = ({
             }}
             className="flex flex-col gap-0.5 outline-none"
           >
-            {shown.map((entry) => (
+            {items.map((entry) => (
               <WorkbenchRow
                 key={entry.id}
                 entry={entry}
@@ -453,6 +544,15 @@ const ReviewWorkbench = ({
               />
             ))}
           </Listbox>
+          {failed && <LinkedItemError query={failed} />}
+          {!outdated && (
+            <LoadMore
+              shown={items.length}
+              total={total}
+              reached={end.reached}
+              query={query}
+            />
+          )}
         </div>
       </div>
       {selected && (
@@ -494,33 +594,34 @@ const UnreviewedEmpty = () => (
 );
 
 export const UnreviewedItemsView = () => {
-  const {
-    data: items,
-    dataUpdatedAt,
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(
-    rpcQuery.items.review.list.queryOptions({ refetchOnWindowFocus: "always" })
-  );
+  const workbench = useWorkbenchView();
+  const options = unreviewedOptions(workbench.listed);
+  const query = useSuspenseInfiniteQuery({
+    ...options,
+    refetchOnWindowFocus: "always",
+  });
+  const rows = useWorkbenchRows(workbench, options.queryKey, query);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  if (isRefetchError) {
+  const reviewed = useQuery({
+    ...rpcQuery.items.detail.queryOptions({ input: { id: receipt?.id ?? "" } }),
+    enabled: receipt !== null,
+  });
+  if (query.isRefetchError) {
     return (
       <UnreviewedLoadError
-        retrying={isFetching}
+        retrying={query.isFetching}
         onRetry={() => {
-          void refetch();
+          void query.refetch();
         }}
       />
     );
   }
   // A receipt whose Item is back in the list (returned to Raw) is stale.
-  const shownReceipt =
-    receipt && !items.some((entry) => entry.id === receipt.id) ? receipt : null;
+  const shownReceipt = reviewed.data?.maturity === "raw" ? null : receipt;
   return (
     <section aria-label={unreviewedTitle} className="flex flex-col">
-      <UnreviewedHeading count={items.length} />
-      {items.length === 0 ? (
+      <UnreviewedHeading count={rows.counts.total} />
+      {rows.counts.total === 0 ? (
         <>
           {shownReceipt && (
             <div className="w-full pb-3 lg:w-104">
@@ -531,9 +632,9 @@ export const UnreviewedItemsView = () => {
         </>
       ) : (
         <ReviewWorkbench
-          items={items}
-          now={dataUpdatedAt}
-          refreshing={isFetching}
+          {...workbench}
+          rows={rows}
+          query={query}
           receipt={shownReceipt}
           onReviewed={setReceipt}
         />

@@ -23,6 +23,8 @@ bunx --no-install playwright install --only-shell chromium
 bun run verify
 ```
 
+Without further setup, `verify` skips every test that needs a database, so a passing run says nothing about Library, file or Agent behavior. To cover them, prepare a disposable PostgreSQL database and the in-memory S3-compatible endpoint, set test-only environment values, and add `PRIVATE_ACCESS_TEST_DATABASE=1`. [Private sign-in](#private-sign-in) describes that environment. Bun loads `.env` automatically, so override every database and `S3_*` variable to keep test data away from the real services.
+
 `verify` runs type-aware lint, formatting checks, strict TypeScript, Knip, Bun unit/integration tests, Nitro production build and Playwright against both production and development servers, then builds Storybook and runs its Vitest browser interaction/accessibility and static Playwright regression suites. Use `bun run fix` for lint/format fixes or `bun run format` for formatting alone. The pre-commit hook runs check and typecheck without changing or staging files.
 
 ### Design system workshop
@@ -49,7 +51,7 @@ Nitro emits a standalone Bun server under `.output/`. Set `HOST` and `PORT` as n
 
 ## Integration notes
 
-- All versioned stack packages needed for this foundation use their documented versions. Unspecified versions are pinned in `package.json` and all resolutions are locked in `bun.lock`. Feature-specific editor libraries remain deferred; authentication and database dependencies are installed for private access.
+- All versioned stack packages needed for this foundation use their documented versions. Unspecified versions are pinned in `package.json` and all resolutions are locked in `bun.lock`. Tiptap and CodeMirror are installed and load when an editor opens or when pointer or keyboard focus reaches a button that opens one.
 - The shadcn Base UI button is registry-generated with the project's shared `cn` helper. Use the installed shadcn CLI and `components.json` when adding more components.
 - TanStack Start creates the router and QueryClient per request; SSR calls oRPC directly with the active request context. Browser calls use the same typed router through Fetch.
 - The status page and RPC procedure are intentionally unauthenticated and contain no user data. The private-access ticket governs the access boundary for product functionality.
@@ -65,6 +67,8 @@ bun run db:migrate
 ```
 
 Use this entry point for the shared Content migration (0007), rather than executing its SQL directly: it validates legacy URLs with the canonical application schema on the migration connection before the SQL cutover. Stop the previous application writer during the migration.
+
+Stop the application before migration 0027 as well. It builds the stored search documents and their indexes, and blocks writes while it runs. A disposable local copy with 25,000 Items took 43 seconds; a remote database can take longer.
 
 Without configuration the application does not grant Library access. Health and the temporary foundation status endpoint remain public and contain no Library data.
 
@@ -88,14 +92,14 @@ Pull requests and pushes to `main` run these workflows. `bun run verify` remains
 
 | Workflow | Checks |
 | --- | --- |
-| CI | One job runs Oxlint, formatting, TypeScript and Knip. A second builds the application once, checks the generated route tree and gzip JS/CSS budget, runs production and development Playwright tests (including the sign-in ARIA snapshot), and checks the working tree. |
+| CI | One job runs Oxlint, formatting, TypeScript and Knip. A second builds the application once, checks the generated route tree and gzip JS/CSS budget, runs production and development Playwright tests (including the sign-in ARIA snapshot), runs the Storybook browser suites, and checks the working tree. Separate jobs run unit tests in random order and check local documentation links. The first job also checks the lockfile for duplicates. |
 | React Doctor | Reports new findings on pull requests and scans the full project on pushes. Locally, Oxlint supplies React Doctor warnings. CI also runs the shadcn, Landmines and project-specific rules in the main lint job. |
 | Bun Coverage | Runs the Bun suite including fast-check properties, writes text and LCOV coverage, and publishes the LCOV artifact. |
 | Bun Audit | Checks production dependencies for high and critical advisories. |
 | Fallow | Reports duplicate source blocks in the job summary. |
 | Migrations | Checks Drizzle history, regenerates migrations to detect schema drift, and runs Squawk on SQL migrations changed by the pull request. |
-| PostgreSQL Integration | Tests private sessions and file access against a disposable PostgreSQL 18.7 service. |
-| Workflow Lint | Runs actionlint and offline zizmor when a PR changes workflows, local actions or their lint configuration. Every push to main runs both checks. |
+| PostgreSQL Integration | Runs the integration suite and, in a second job, the complete Playwright suite against a disposable PostgreSQL 18.7 service and the in-memory S3-compatible endpoint. The second job fails if any test is skipped. |
+| Workflow Lint | Runs actionlint and zizmor with its online checks when a PR changes workflows, local actions or their lint configuration. Every push to main runs both checks. |
 
 CodeQL runs weekly and on manual dispatch. Each PR workflow has its own concurrency group. Jobs that install project dependencies share a setup action that pins Node and Bun and caches downloaded packages by lockfile and runner platform. Its checkout-relative reference is intentional for compatibility with actionlint 1.7.12. The zizmor exception covers only that reference style.
 
@@ -142,3 +146,5 @@ Ticket 55 adds the Collection package dialog with its Include archived Switch. F
 The Paper 08 Archive and Trash screens, including deletion impact, Item submenus, and the temporary All Items row, measured 1,353,948 gzip bytes of JS and CSS. The total budget is 1,323 KiB (1,354,752 bytes).
 
 Paper 09 Search adds the full-page Search workspace with a Base UI query suggestion popup, UI SDK Collection trees, and Item and Collection result previews. The client build measured 1,382,867 gzip bytes of JS and CSS. The total budget is 1,352 KiB (1,384,448 bytes).
+
+Capture, the edit form, Command Palette search and pending states now load on demand, so the first visit is budgeted on its own. The client build measured 1,497,853 gzip bytes of JS and CSS in total (budget 1,464 KiB, 1,499,136 bytes), 252,677 for `/login` (budget 256 KiB) and 475,143 for `/` (budget 476 KiB).

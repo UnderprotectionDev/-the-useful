@@ -18,6 +18,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { useRefreshOutdated } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 // Conflict and missing-Item messages explain why the action no longer applies.
@@ -43,7 +44,10 @@ interface ConfirmationProps<TData, TError, TInput> {
   refreshing: boolean;
   destructive?: boolean;
   children?: ReactNode;
-  options: Omit<UseMutationOptions<TData, TError, TInput>, "onSuccess">;
+  options: Omit<
+    UseMutationOptions<TData, TError, TInput>,
+    "onSuccess" | "onError"
+  >;
   input: NoInfer<TInput>;
   invalidate: () => Promise<void>;
   afterClose?: () => Promise<void>;
@@ -126,8 +130,13 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   const open = control?.open ?? ownOpen;
   const setOpen = control?.onOpenChange ?? setOwnOpen;
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation({
     ...options,
+    // Not awaited: the dialog explains the failure while the page catches up.
+    onError: (error) => {
+      void refreshOutdated(error);
+    },
     onSuccess: async (data) => {
       await invalidate();
       setOpen(false);

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { inputText, nameLengthLimit } from "@/lib/input-text";
+
 export const collectionId = z.uuid();
 export const collectionViews = ["list", "gallery"] as const;
 export const collectionView = z.enum(collectionViews);
@@ -8,11 +10,11 @@ export const setDefaultViewInput = z.object({
   id: collectionId,
   defaultView: collectionView,
 });
-export const collectionName = z
-  .string()
+export const collectionLookupName = inputText
   .trim()
   .normalize()
   .min(1, "Enter a name.");
+export const collectionName = collectionLookupName.max(nameLengthLimit);
 export const createCollectionInput = z.object({
   name: collectionName,
   parentId: collectionId.nullable(),
@@ -52,15 +54,15 @@ export const packageSummary = z.object({
 
 export const collectionSummary = z.object({
   id: collectionId,
-  name: collectionName,
+  name: collectionLookupName,
   parentId: collectionId.nullable(),
 });
 export type CollectionSummary = z.infer<typeof collectionSummary>;
 
 export const collectionGuidance = z.object({
-  purpose: z.string(),
-  description: z.string(),
-  notes: z.string(),
+  purpose: inputText,
+  description: inputText,
+  notes: inputText,
   revision: z.int().nonnegative(),
 });
 export const getGuidanceInput = z.object({ id: collectionId });

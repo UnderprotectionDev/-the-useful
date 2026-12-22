@@ -32,7 +32,14 @@ export const editItem = async (page: Page) => {
 };
 
 const openItemMenu = async (page: Page) => {
-  await page.getByRole("button", { name: "More Item actions" }).click();
+  // Retries the click for the same reason; an open menu is left alone.
+  const menu = page.getByRole("menu");
+  await expect(async () => {
+    if (!(await menu.isVisible())) {
+      await page.getByRole("button", { name: "More Item actions" }).click();
+    }
+    await expect(menu).toBeVisible({ timeout: 1000 });
+  }).toPass();
 };
 
 // Opens the Archive confirmation from the More menu.

@@ -76,19 +76,22 @@ export const allItems = ownerProcedure
     const ownerId = context.owner.id;
     return await db.transaction(
       async (tx) => {
-        const result = await browseActiveItemSummaries(
-          tx,
-          ownerId,
-          filterScope(input.type),
-          input.page,
-          itemPageSize,
-          input.order
-        );
+        const [result, counts] = await Promise.all([
+          browseActiveItemSummaries(
+            tx,
+            ownerId,
+            filterScope(input.type),
+            input.page,
+            itemPageSize,
+            input.order
+          ),
+          readCounts(tx, ownerId),
+        ]);
         const ids = result.items.map(({ id }) => id);
-        // One transaction connection: read sequentially.
-        const references = await membershipReferences(tx, ownerId, ids);
-        const gallery = await readGalleryItemPreviews(tx, ownerId, ids, true);
-        const counts = await readCounts(tx, ownerId);
+        const [references, gallery] = await Promise.all([
+          membershipReferences(tx, ownerId, ids),
+          readGalleryItemPreviews(tx, ownerId, ids, true),
+        ]);
         return {
           ...result,
           gallery,
