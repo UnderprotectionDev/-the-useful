@@ -11,7 +11,7 @@ import type { ItemOrder } from "@/features/items/schemas";
 const discoveryScope = (
   ownerId: string,
   lifecycle: typeof item.$inferSelect.lifecycle,
-  scope?: (itemId: SQLWrapper) => SQL
+  scope?: (itemId: SQLWrapper) => SQL | undefined
 ) =>
   and(
     eq(item.ownerId, ownerId),
@@ -192,10 +192,12 @@ export const readGalleryItemPreviews = async (
 };
 
 // Every unfiled Active Item, newest first, with its Origin and card preview.
+// Active Items in `scope` with their card preview, for the list-and-preview
+// workbench (Inbox and Unreviewed agent items).
 export const listInboxItems = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL
+  scope: (itemId: SQLWrapper) => SQL | undefined
 ) => {
   const entries = await db
     .select({
@@ -206,6 +208,7 @@ export const listInboxItems = async (
       createdAt: item.createdAt,
       validity: item.validity,
       origin: item.origin,
+      revision: item.revision,
       previewAssetId: itemPreviewAssetId(db, ownerId),
     })
     .from(item)

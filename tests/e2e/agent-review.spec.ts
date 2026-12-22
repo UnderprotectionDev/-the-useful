@@ -70,34 +70,50 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await expect(
     page.getByRole("heading", { name: "Unreviewed agent items" })
   ).toBeVisible();
-  const list = page.getByRole("list", { name: "Unreviewed agent items" });
+  const list = page.getByRole("listbox", { name: "Unreviewed agent items" });
   const row = (name: string) =>
-    list.getByRole("listitem").filter({
-      has: page.getByRole("link", { name: title(name), exact: true }),
+    list.getByRole("option").filter({
+      has: page.getByText(title(name), { exact: true }),
     });
+  const pane = (name: string) =>
+    page.getByRole("article", { name: title(name), exact: true });
   await expect(
     row("Unfiled").getByText("Inbox", { exact: true })
   ).toBeVisible();
   await expect(row("Filed")).toHaveCount(1);
+  await expect(row("Filed")).toContainText("Review Agent");
+  // Rows select once the page is interactive.
   await expect(
-    row("Filed").getByText(`${space.name} / ${collection.name}`, {
+    page.getByRole("button", { name: "Mark as reviewed" })
+  ).toBeEnabled();
+  // One row per Item; the preview lists every Collection it belongs to.
+  await row("Filed").click();
+  await expect(
+    pane("Filed").getByRole("link", {
+      name: `${space.name} / ${collection.name}`,
       exact: true,
     })
   ).toBeVisible();
   await expect(
-    row("Filed").getByText(space.name, { exact: true })
+    pane("Filed").getByRole("link", { name: space.name, exact: true })
   ).toBeVisible();
-  await expect(row("Filed").getByText("Review Agent (Agent)")).toBeVisible();
+  await expect(pane("Filed").getByText("Saved by Review Agent")).toBeVisible();
   await Promise.all(
     ["Archived", "Trashed", "Reviewed", "Owner"].map(async (name) => {
       await expect(row(name)).toHaveCount(0);
     })
   );
 
-  const markReviewed = (name: string) =>
-    row(name).getByRole("button", { name: "Mark as reviewed" });
-  await markReviewed("Filed").click();
+  const markReviewed = async (name: string) => {
+    await row(name).click();
+    await pane(name).getByRole("button", { name: "Mark as reviewed" }).click();
+  };
+  await markReviewed("Filed");
   await expect(row("Filed")).toHaveCount(0);
+  // The reviewed Item stays as a confirmation that still opens it.
+  await expect(
+    page.getByRole("status").filter({ hasText: title("Filed") })
+  ).toContainText("Reviewed");
   const library = page.getByRole("link", { name: "Library", exact: true });
   await library.click();
   await page.getByRole("link", { name: space.name, exact: true }).click();
@@ -128,21 +144,23 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await expect(row("Filed")).toHaveCount(1);
   await page.reload();
   await expect(row("Filed")).toHaveCount(1);
-  await row("Filed")
-    .getByRole("link", { name: title("Filed") })
-    .click();
+  await expect(
+    page.getByRole("button", { name: "Mark as reviewed" })
+  ).toBeEnabled();
+  await row("Filed").click();
+  await pane("Filed").getByRole("link", { name: "Open", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: title("Filed") })
   ).toBeVisible();
   await review.click();
 
-  await markReviewed("Filed").click();
+  await markReviewed("Filed");
   // Row actions are disabled while the list refreshes.
   await expect(row("Filed")).toHaveCount(0);
-  await markReviewed("Unfiled").click();
+  await markReviewed("Unfiled");
   await expect(row("Unfiled")).toHaveCount(0);
   // The shared owner fixture can contain Agent Items from other scenarios.
-  if ((await list.getByRole("listitem").count()) === 0) {
+  if ((await page.getByRole("option").count()) === 0) {
     await expect(review).toHaveCount(0);
     await library.click();
     await account.click();
@@ -176,7 +194,9 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
   ).toBeEnabled({ timeout: 25_000 });
   const account = page.getByRole("button", { name: "Account", exact: true });
   const review = page.getByRole("menuitem", { name: "Unreviewed agent items" });
-  const item = page.getByRole("link", { name: title, exact: true });
+  const item = page
+    .getByRole("option")
+    .filter({ has: page.getByText(title, { exact: true }) });
   await account.click();
   await review.click();
   await expect(

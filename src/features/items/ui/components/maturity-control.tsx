@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,16 +26,26 @@ export const MaturityAction = ({
   item,
   refreshing = false,
   variant = "outline",
+  icon,
+  className,
+  onChanged,
 }: {
   item: Pick<ItemDetail, "id" | "revision" | "maturity">;
   refreshing?: boolean;
   variant?: "default" | "outline";
+  icon?: ReactNode;
+  className?: string;
+  // Runs before the lists refresh, e.g. to move on to the next Item.
+  onChanged?: () => void;
 }) => {
   const hydrated = useHydrated();
   const refresh = useInvalidateItemLifecycle(item.id);
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async () => {
+        onChanged?.();
+        await refresh();
+      },
       onError: async (error) => {
         if (
           error instanceof ORPCError &&
@@ -50,6 +61,7 @@ export const MaturityAction = ({
     <>
       <Button
         variant={variant}
+        className={className}
         disabled={!hydrated || refreshing || mutation.isPending}
         focusableWhenDisabled
         aria-busy={mutation.isPending}
@@ -61,6 +73,7 @@ export const MaturityAction = ({
           });
         }}
       >
+        {!mutation.isPending && icon}
         {mutation.isPending ? "Saving…" : action}
       </Button>
       {mutation.isError && (

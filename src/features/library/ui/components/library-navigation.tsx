@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   Layers,
   List,
-  ListChecks,
   LogOut,
   Plug,
   Search,
@@ -58,7 +57,7 @@ const ReviewLink = ({ count }: { count: number }) => (
     aria-description="Unreviewed agent items"
     className={tabClass}
   >
-    <ListChecks aria-hidden="true" className="size-4" />
+    <Sparkle aria-hidden="true" className="size-4" />
     Review
     <Badge className="bg-warning text-warning-foreground">{count}</Badge>
   </Link>
@@ -256,6 +255,7 @@ export const LibraryTabs = ({
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && pathname !== "/items/new";
   const lifecycleSurface = trash || item || pathname === "/all-items";
+  const reviewPage = pathname === "/unreviewed-agent-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
     rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
@@ -310,13 +310,16 @@ export const LibraryTabs = ({
           <SidebarInboxLink className={linkClass} count={home?.inboxCount} />
           {showReview && (
             <Link
-              className={linkClass}
+              className={cn(
+                linkClass,
+                "data-[status=active]:bg-selection data-[status=active]:text-foreground"
+              )}
               to="/unreviewed-agent-items"
               aria-label={`Review ${count}`}
               aria-description="Unreviewed agent items"
               title="Unreviewed agent Items"
             >
-              <ListChecks aria-hidden="true" className="size-4" />
+              <Sparkle aria-hidden="true" className="size-4" />
               <Badge className="absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-warning px-1 text-[9px] leading-3 text-warning-foreground">
                 {count}
               </Badge>
@@ -326,7 +329,8 @@ export const LibraryTabs = ({
           <div
             className={cn(
               "flex flex-col items-center gap-2",
-              lifecycleSurface &&
+              // Paper 15.1: Mark as reviewed is the page's one pink action.
+              (lifecycleSurface || (reviewPage && showReview)) &&
                 "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border"
             )}
           >
