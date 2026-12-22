@@ -537,7 +537,7 @@ export const CollectionBreadcrumb = ({
           >
             <span
               aria-hidden="true"
-              className="inline-block size-2 rounded-xs bg-current"
+              className="inline-block size-2 rounded-[2px] bg-current"
             />
             {space.name}
           </BreadcrumbLink>

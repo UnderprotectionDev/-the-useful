@@ -21,7 +21,13 @@ export default defineConfig({
         server: { files: ["**/*.client.*"] },
       },
     }),
-    nitro({ preset: "bun" }),
+    nitro({
+      preset: "bun",
+      // Sandboxed previews have an opaque origin and still use the app font.
+      routeRules: {
+        "/fonts/**": { headers: { "Access-Control-Allow-Origin": "*" } },
+      },
+    }),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
   ],

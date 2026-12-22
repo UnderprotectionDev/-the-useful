@@ -216,10 +216,19 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     .getByRole("button", { name: "Account", exact: true })
     .press("Enter");
   await page.getByRole("menuitem", { name: "Settings" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(
     page.getByRole("heading", { name: "Export Library" })
+  ).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Close Settings page" })
   ).toBeVisible();
+  const contents = page.getByRole("region", { name: "In the ZIP" });
+  await expect(
+    contents.getByRole("list", { name: "Spaces and files" })
+  ).toContainText(space.name);
+  await expect(
+    contents.getByRole("list", { name: "Item states" })
+  ).toContainText("Archived");
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
 
@@ -232,7 +241,7 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   const toggle = await fetch(storageFailure, { method: "PUT" });
   expect(toggle.ok).toBe(true);
   try {
-    await page.getByRole("button", { name: "Download export" }).press("Enter");
+    await page.getByRole("button", { name: "Export Library" }).press("Enter");
     await expect(page.getByRole("alert")).toContainText(
       "Unable to download the Library export."
     );

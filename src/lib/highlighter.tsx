@@ -32,17 +32,37 @@ const aliases: Record<string, keyof typeof languages> = {
   zsh: "bash",
 };
 
+// Tags read as keywords and an attribute's "=" as plain code, as in Paper.
+const usefulPartsTheme = () => {
+  const theme = createCssVariablesTheme({
+    name: "useful-parts",
+    variablePrefix: "--syntax-theme-",
+    fontStyle: false,
+  });
+  return {
+    ...theme,
+    tokenColors: [
+      ...(theme.tokenColors ?? []),
+      {
+        scope: "entity.name.tag",
+        settings: { foreground: "var(--syntax-theme-token-keyword)" },
+      },
+      {
+        scope: [
+          "meta.tag keyword.operator.assignment",
+          "meta.tag punctuation.separator.key-value",
+        ],
+        settings: { foreground: "var(--syntax-theme-foreground)" },
+      },
+    ],
+  };
+};
+
 let highlighter: Promise<HighlighterCore> | undefined;
 
 const getHighlighter = async () => {
   highlighter ??= createHighlighterCore({
-    themes: [
-      createCssVariablesTheme({
-        name: "useful-parts",
-        variablePrefix: "--syntax-theme-",
-        fontStyle: false,
-      }),
-    ],
+    themes: [usefulPartsTheme()],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   });

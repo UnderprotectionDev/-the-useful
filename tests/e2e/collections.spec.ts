@@ -138,7 +138,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
   ).toBeVisible();
   const childURL = page.url();
   const openPages = page.getByRole("navigation", {
-    name: "Open Collection pages",
+    name: "Open pages",
   });
   await expect(
     openPages.getByRole("button", { name: "Close Navigation page" })
@@ -147,10 +147,10 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByRole("button", { name: "Close Navigation page" })
     .click();
   await expect(page).toHaveURL(spaceURL);
-  await page.getByRole("button", { name: /open pages/u }).click();
-  await page
-    .getByRole("menuitem", { name: `${space} / Navigation`, exact: true })
-    .click();
+  await page.getByRole("button", { name: /open pages?$/u }).click();
+  const pages = page.getByRole("dialog", { name: "Pages", exact: true });
+  await pages.getByRole("button", { name: "Recently closed" }).click();
+  await pages.getByRole("link", { name: /^Navigation/u }).click();
   await expect(page).toHaveURL(childURL);
 
   await openAction(page, "Move to");

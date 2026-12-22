@@ -291,7 +291,7 @@ const CardPreview = ({
         aria-hidden="true"
         className={cn(frame, "flex flex-col gap-2 bg-code p-3.5")}
       >
-        <span className="truncate text-body-sm text-muted-foreground">
+        <span className="shrink-0 truncate text-body-sm text-muted-foreground">
           {preview.filename ?? "Code"}
         </span>
         <HighlightedCode

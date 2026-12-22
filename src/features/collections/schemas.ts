@@ -45,11 +45,6 @@ export const deleteCollectionInput = deleteCollectionImpact.extend({
   id: collectionId,
 });
 
-export const packageSummary = z.object({
-  activeItemCount: z.int().nonnegative(),
-  archivedItemCount: z.int().nonnegative(),
-});
-
 export const collectionSummary = z.object({
   id: collectionId,
   name: collectionName,

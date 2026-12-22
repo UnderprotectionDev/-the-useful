@@ -14,6 +14,7 @@ import {
 } from "@zip.js/zip.js";
 import { z } from "zod";
 
+import { openFromAccountMenu } from "./fixtures/account-menu";
 import { test } from "./fixtures/browser";
 import {
   archiveItem,
@@ -3676,9 +3677,6 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   const inbox = page
     .getByRole("navigation", { name: "Library navigation" })
     .getByRole("link", { name: "Inbox", exact: true });
-  const history = page
-    .getByRole("navigation", { name: "Library navigation" })
-    .getByRole("link", { name: "Archive", exact: true });
   await inbox.click();
   await openFromInbox(page, title);
   const status = page.getByRole("list", { name: "Item status" });
@@ -3688,7 +3686,7 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);
-  await history.click();
+  await openFromAccountMenu(page, "Archive");
   await page.getByRole("link", { name: title, exact: true }).click();
 
   const unarchive = page.getByRole("button", {
@@ -3712,7 +3710,7 @@ test("owner unarchives an Item from Archive and finds it in Inbox again", async 
   await unarchive.click();
   await expect(status.getByText("Active", { exact: true })).toBeVisible();
   await expect(status.getByText("Archived", { exact: true })).toHaveCount(0);
-  await history.click();
+  await openFromAccountMenu(page, "Archive");
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);
@@ -3778,10 +3776,7 @@ test("owner archives an Inbox Item and reopens it from Archive", async ({
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);
-  await page
-    .getByRole("navigation", { name: "Library navigation" })
-    .getByRole("link", { name: "Archive", exact: true })
-    .click();
+  await openFromAccountMenu(page, "Archive");
   await page.getByRole("link", { name: title, exact: true }).click();
   await page.reload();
   await expect(page.getByText("Archived", { exact: true })).toBeVisible();
@@ -3798,7 +3793,6 @@ for (const previous of ["Active", "Archived"] as const) {
   }) => {
     const title = `Restore ${previous} ${crypto.randomUUID()}`;
     const inbox = page.getByRole("link", { name: "Inbox", exact: true });
-    const archive = page.getByRole("link", { name: "Archive", exact: true });
     const trash = page.getByRole("link", { name: "Trash", exact: true });
     const keepMembership = previous === "Archived";
     const design = page.getByRole("link", { name: "Design", exact: true });
@@ -3934,7 +3928,9 @@ for (const previous of ["Active", "Archived"] as const) {
       page.getByRole("heading", { name: "Trash", exact: true })
     ).toBeFocused();
     await expect(link).toHaveCount(0);
-    await (previous === "Archived" ? archive : inbox).click();
+    await (previous === "Archived"
+      ? openFromAccountMenu(page, "Archive")
+      : inbox.click());
     await expect(
       page.getByRole("heading", {
         name: previous === "Archived" ? "Archive" : "Inbox",
@@ -4037,7 +4033,7 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
       .getByRole("complementary", { name: "Trashed Item details" })
       .getByText("Archived", { exact: true })
   ).toBeVisible();
-  await page.getByRole("link", { name: "Archive", exact: true }).click();
+  await openFromAccountMenu(page, "Archive");
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);

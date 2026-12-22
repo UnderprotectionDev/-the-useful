@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   Copy,
+  Download,
   Ellipsis,
   ExternalLink,
   FolderPlus,
@@ -27,7 +28,7 @@ import { collectionLineage } from "@/features/collections/hierarchy";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
 import { useCollectionPin } from "@/features/collections/ui/components/collection-pin";
-import { openCollectionPageInBackground } from "@/features/library/public";
+import { openPageInBackground } from "@/features/library/public";
 
 export type CollectionAction =
   | "space"
@@ -35,6 +36,7 @@ export type CollectionAction =
   | "rename"
   | "move"
   | "guidance"
+  | "package"
   | "delete";
 
 const itemClass = "h-[34px] min-h-0 gap-2.5 rounded-md px-2.5";
@@ -155,7 +157,7 @@ export const CollectionMenu = ({
             <DropdownMenuItem
               className={itemClass}
               onClick={() => {
-                openCollectionPageInBackground(entry.id);
+                openPageInBackground(entry.id);
                 toast.add({ title: `Opened ${entry.name} in a new tab` });
               }}
             >
@@ -199,6 +201,10 @@ export const CollectionMenu = ({
         <DropdownMenuItem className={itemClass} onClick={action("guidance")}>
           <NotebookPen aria-hidden="true" />
           Collection guidance
+        </DropdownMenuItem>
+        <DropdownMenuItem className={itemClass} onClick={action("package")}>
+          <Download aria-hidden="true" />
+          Download package
         </DropdownMenuItem>
         {!isChild && (
           <DropdownMenuItem className={itemClass} onClick={action("space")}>

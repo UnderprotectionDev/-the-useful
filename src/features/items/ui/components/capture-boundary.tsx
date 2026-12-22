@@ -146,7 +146,7 @@ export const CaptureBoundary = ({
             <Button
               className={cn(
                 "transition-colors",
-                compact ? "rounded-xl" : "col-start-2 row-start-1 sm:order-last"
+                compact ? "rounded-lg" : "col-start-2 row-start-1 sm:order-last"
               )}
               size={compact ? "icon-lg" : "lg"}
               data-new-item=""
@@ -156,15 +156,19 @@ export const CaptureBoundary = ({
             />
           }
         >
-          <Plus aria-hidden="true" />
+          <Plus
+            aria-hidden="true"
+            className={compact ? "size-3.5 stroke-[2.4]" : undefined}
+          />
           <span className={compact ? "sr-only" : undefined}>New Item</span>
         </TooltipTrigger>
         <TooltipContent role="tooltip">Saves to {destination}</TooltipContent>
       </Tooltip>
+      {/* The rail shows New Item alone until it is hovered or focused. */}
       <div
         className={
           compact
-            ? undefined
+            ? "opacity-0 transition-opacity group-focus-within/capture:opacity-100 group-hover/capture:opacity-100 pointer-coarse:opacity-100"
             : "col-span-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:ml-auto"
         }
       >
