@@ -1,5 +1,4 @@
 import { sql } from "drizzle-orm";
-import type { SQLWrapper } from "drizzle-orm";
 import {
   check,
   date,
@@ -33,12 +32,7 @@ import type {
 import { asset } from "./assets";
 import { apikey, user } from "./auth";
 import { objectJson } from "./object-json";
-import {
-  searchText,
-  searchVector,
-  storedContentText,
-  searchTags,
-} from "./search-expressions";
+import { searchText, searchVector, tsvector } from "./search-expressions";
 
 export const lifecycle = pgEnum("item_lifecycle", [
   "active",
@@ -49,19 +43,6 @@ export const maturity = pgEnum("item_maturity", ["raw", "reviewed"]);
 export const validity = pgEnum("item_validity", validities);
 export const stance = pgEnum("item_stance", stances);
 export const itemType = pgEnum("item_type", itemTypes);
-export const itemSearchDocument = (table: {
-  title: SQLWrapper;
-  description: SQLWrapper;
-  tags: SQLWrapper;
-  content: SQLWrapper;
-}) =>
-  searchText(
-    table.title,
-    searchTags(table.tags),
-    sql`left(${table.description}, 20000)`,
-    storedContentText(table.content)
-  );
-
 export const item = pgTable(
   "item",
   {
@@ -119,19 +100,40 @@ export const item = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
   (table) => [
-    index("item_search_fts_idx").using(
-      "gin",
-      searchVector(itemSearchDocument(table))
-    ),
-    index("item_search_trgm_idx").using(
-      "gin",
-      sql`${itemSearchDocument(table)} gin_trgm_ops`
+    index("item_owner_lifecycle_created_id_idx").on(
+      table.ownerId,
+      table.lifecycle,
+      table.createdAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+      table.itemType,
+      table.validity
     ),
     check(
       "item_previous_lifecycle",
       sql`CASE WHEN ${table.lifecycle} = 'trashed'
     THEN ${table.previousLifecycle} IS NOT NULL AND ${table.previousLifecycle} IN ('active', 'archived')
     ELSE ${table.previousLifecycle} IS NULL END`
+    ),
+  ]
+);
+
+// Kept off Item so ordinary reads and RETURNING do not carry the document.
+export const itemSearch = pgTable(
+  "item_search",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => item.id, { onDelete: "cascade" }),
+    document: text().notNull(),
+    vector: tsvector().generatedAlwaysAs(
+      searchVector(sql.identifier("document"))
+    ),
+  },
+  (table) => [
+    index("item_search_document_fts_idx").using("gin", table.vector),
+    index("item_search_document_trgm_idx").using(
+      "gin",
+      table.document.op("gin_trgm_ops")
     ),
   ]
 );
@@ -150,6 +152,9 @@ export const itemVerification = pgTable(
     notes: text().notNull(),
     origin: text().$type<Origin>().notNull(),
     retiredAt: timestamp("retired_at", { withTimezone: true }),
+    // Retired by edits that so far could only be writing corrections, so the
+    // owner can still confirm them as such.
+    reinstatable: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.itemId, table.revision] }),
@@ -169,7 +174,10 @@ export const itemAsset = pgTable(
       .notNull()
       .references(() => asset.id),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.assetId] }),
+    index("item_asset_asset_idx").on(table.assetId),
+  ]
 );
 // Retain previous attachments for undo/re-add without exposing them in Content.
 // Permanent Item deletion considers both current and retained references.
@@ -183,7 +191,10 @@ export const itemRetainedAsset = pgTable(
       .notNull()
       .references(() => asset.id),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.assetId] })]
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.assetId] }),
+    index("item_retained_asset_asset_idx").on(table.assetId),
+  ]
 );
 
 export const itemRegionComment = pgTable(
@@ -204,6 +215,7 @@ export const itemRegionComment = pgTable(
     createdRevision: bigint("created_revision", { mode: "number" }).notNull(),
   },
   (table) => [
+    index("item_region_comment_asset_idx").on(table.assetId),
     index("item_region_comment_item_idx").on(
       table.itemId,
       table.createdRevision
@@ -215,22 +227,15 @@ export const itemRegionComment = pgTable(
     ),
   ]
 );
-export const sourceSearchDocument = (table: {
-  url: SQLWrapper;
-  project: SQLWrapper;
-  commit: SQLWrapper;
-  document: SQLWrapper;
-  metadata: SQLWrapper;
-}) =>
-  searchText(
-    table.url,
-    table.project,
-    table.commit,
-    table.document,
-    sql`${table.metadata}->>'title'`,
-    sql`${table.metadata}->>'description'`,
-    sql`${table.metadata}->>'site'`
-  );
+const sourceSearchDocument = searchText(
+  sql.identifier("url"),
+  sql.identifier("project"),
+  sql.identifier("commit"),
+  sql.identifier("document"),
+  sql`"metadata"->>'title'`,
+  sql`"metadata"->>'description'`,
+  sql`"metadata"->>'site'`
+);
 
 export const itemSource = pgTable(
   "item_source",
@@ -247,16 +252,18 @@ export const itemSource = pgTable(
     metadata: objectJson<LinkMetadata>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    searchText: text("search_text").generatedAlwaysAs(sourceSearchDocument),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      searchVector(sourceSearchDocument)
+    ),
   },
   (table) => [
-    index("source_search_fts_idx").using(
-      "gin",
-      searchVector(sourceSearchDocument(table))
-    ),
+    index("source_search_fts_idx").using("gin", table.searchVector),
     index("source_search_trgm_idx").using(
       "gin",
-      sql`${sourceSearchDocument(table)} gin_trgm_ops`
+      table.searchText.op("gin_trgm_ops")
     ),
+    index("item_source_item_id_idx").on(table.itemId, table.id),
     index("item_source_normalized_url_idx").using("hash", table.normalizedUrl),
   ]
 );

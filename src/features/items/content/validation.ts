@@ -6,10 +6,10 @@ import { contentDocumentShape } from "./schema";
 import type { ContentDocument, ContentNode } from "./schema";
 import { assetReferences } from "./serialization";
 
-const schema = getSchema(contentExtensions);
+export const contentSchema = getSchema(contentExtensions);
 export const contentDocument = contentDocumentShape.refine(({ doc }) => {
   try {
-    schema.nodeFromJSON(doc).check();
+    contentSchema.nodeFromJSON(doc).check();
     return true;
   } catch {
     return false;
@@ -28,16 +28,18 @@ export const assertAllowedAssetReferences = (
 };
 
 export const sameContent = (before: ContentDocument, after: ContentDocument) =>
-  schema.nodeFromJSON(before.doc).eq(schema.nodeFromJSON(after.doc));
+  contentSchema
+    .nodeFromJSON(before.doc)
+    .eq(contentSchema.nodeFromJSON(after.doc));
 
 export const sameContentBlock = (before: ContentNode, after: ContentNode) =>
-  schema.nodeFromJSON(before).eq(schema.nodeFromJSON(after));
+  contentSchema.nodeFromJSON(before).eq(contentSchema.nodeFromJSON(after));
 
 // The owner can attest to prose corrections, including link text, not changed
 // code, files or link targets.
 const technicalNodes = (document: ContentDocument) => {
   const nodes: Node[] = [];
-  schema.nodeFromJSON(document.doc).descendants((node) => {
+  contentSchema.nodeFromJSON(document.doc).descendants((node) => {
     if (
       ["codeBlock", "image", "file", "linkBlock"].includes(node.type.name) ||
       node.marks.some(({ type }) => type.name === "code")
@@ -47,7 +49,7 @@ const technicalNodes = (document: ContentDocument) => {
     }
     if (node.marks.some(({ type }) => type.name === "link")) {
       // A placeholder keeps the marks, so only the link text is ignored.
-      nodes.push(schema.text("link", node.marks));
+      nodes.push(contentSchema.text("link", node.marks));
     }
     return true;
   });

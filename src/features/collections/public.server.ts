@@ -7,6 +7,7 @@ export {
 } from "./server/memberships.server";
 
 export { descendants } from "./server/descendants.server";
+export { itemsFiledUnderPath } from "./server/membership-search.server";
 export { lockCollectionHierarchy } from "./server/collection-hierarchy.server";
 export { ensureInitialSpaces } from "./server/collection-initialization.server";
 export { collectionPath } from "./hierarchy";

@@ -8,7 +8,7 @@ import { createContext, use } from "react";
 
 import { CodeBlock } from "@/components/ui/code-block";
 
-import { HighlightedCode } from "./detail-content";
+import { HighlightedCode } from "./highlighted-code";
 
 type OpenLink = (href: string) => (() => void) | undefined;
 

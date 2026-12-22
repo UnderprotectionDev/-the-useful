@@ -7,6 +7,8 @@ let failPut = false;
 let successfulPutsBeforeFailure: number | undefined;
 const failedDeletes = new Set<string>();
 const failedReads = new Set<string>();
+const failedHeads = new Set<string>();
+const interruptedReads = new Set<string>();
 const objects = new Map<string, ArrayBuffer>();
 
 const putObject = async (request: Request, id: string) => {
@@ -57,6 +59,29 @@ const toggleObjectFailure = (
   return new Response(null, { status: 204 });
 };
 
+const s3Error = (status: number, code: string) =>
+  new Response(`<Error><Code>${code}</Code></Error>`, {
+    status,
+    headers: { "Content-Type": "application/xml" },
+  });
+
+const interruptedResponse = (bytes: ArrayBuffer) =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new Uint8Array(bytes.slice(0, bytes.byteLength / 2))
+        );
+      },
+      async pull(controller) {
+        // Let the first chunk reach the client before breaking the connection.
+        await Bun.sleep(25);
+        controller.error(new Error("Simulated S3 connection loss"));
+      },
+    }),
+    { headers: { "Content-Length": String(bytes.byteLength) } }
+  );
+
 const prefixRange = /^bytes=0-(?<end>\d+)$/u;
 
 const serveObject = (request: Request, bytes: ArrayBuffer) => {
@@ -83,6 +108,25 @@ const serveObject = (request: Request, bytes: ArrayBuffer) => {
   return new Response(bytes.slice(0, length), { status: 206, headers });
 };
 
+const readObject = (request: Request, id: string, key: string) => {
+  if (request.method === "HEAD" && failedHeads.has(key)) {
+    return new Response(null, { status: 503 });
+  }
+  if (request.method === "GET" && failedReads.has(key)) {
+    return s3Error(503, "ServiceUnavailable");
+  }
+  const bytes = objects.get(id);
+  if (!bytes) {
+    return request.method === "HEAD"
+      ? new Response(null, { status: 404 })
+      : s3Error(404, "NoSuchKey");
+  }
+  if (request.method === "GET" && interruptedReads.has(key)) {
+    return interruptedResponse(bytes);
+  }
+  return serveObject(request, bytes);
+};
+
 Bun.serve({
   hostname: endpoint.hostname,
   port: Number(endpoint.port),
@@ -97,6 +141,12 @@ Bun.serve({
     }
     if (url.pathname === "/__test_fail_get") {
       return toggleObjectFailure(request, url, failedReads);
+    }
+    if (url.pathname === "/__test_fail_head") {
+      return toggleObjectFailure(request, url, failedHeads);
+    }
+    if (url.pathname === "/__test_interrupt_get") {
+      return toggleObjectFailure(request, url, interruptedReads);
     }
     if (url.pathname === "/__test_fail_delete") {
       return toggleObjectFailure(request, url, failedDeletes);
@@ -118,17 +168,7 @@ Bun.serve({
       }
       case "GET":
       case "HEAD": {
-        if (request.method === "GET" && failedReads.has(key)) {
-          return new Response(
-            "<Error><Code>ServiceUnavailable</Code><Message>Try again</Message></Error>",
-            { status: 503, headers: { "Content-Type": "application/xml" } }
-          );
-        }
-        const bytes = objects.get(id);
-        if (!bytes) {
-          return new Response(null, { status: 404 });
-        }
-        return serveObject(request, bytes);
+        return readObject(request, id, key);
       }
       case "DELETE": {
         if (failedDeletes.has(key)) {

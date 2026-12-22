@@ -340,7 +340,7 @@ const Filmstrip = ({
                 </span>
               ) : (
                 <img
-                  src={`/api/assets/${item.previewAssetId}?view=inline`}
+                  src={`/api/assets/${item.previewAssetId}?view=thumbnail`}
                   alt=""
                   className="size-full object-cover"
                 />

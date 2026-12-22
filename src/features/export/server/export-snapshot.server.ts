@@ -53,8 +53,9 @@ export const readExportSnapshot = async (
   };
 
   const items = snapshot.items.map(
-    ({ content, skill, staticPreviewAssetIds, ...entry }) => ({
+    ({ content, skill, agentAssetIds, staticPreviewAssetIds, ...entry }) => ({
       ...entry,
+      agentAssetIds: agentAssetIds.map(archiveId),
       staticPreviewAssetIds: staticPreviewAssetIds.map(archiveId),
       skill: skill && { ...skill, entryAssetId: archiveId(skill.entryAssetId) },
       content: {

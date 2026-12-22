@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { unreviewedSearch } from "@/features/items/params";
+import { unreviewedOptions } from "@/features/items/queries";
 import {
   UnreviewedItemsError,
   UnreviewedLoading,
@@ -16,9 +17,10 @@ export const Route = createFileRoute("/_owner/unreviewed-agent-items")({
     staleReloadMode: "blocking",
     handler: async ({ context }) => {
       await Promise.all([
-        context.queryClient.query(
-          rpcQuery.items.review.list.queryOptions({ staleTime: 0 })
-        ),
+        context.queryClient.infiniteQuery({
+          ...unreviewedOptions(),
+          staleTime: 0,
+        }),
         context.queryClient
           .query(rpcQuery.items.review.count.queryOptions({ staleTime: 0 }))
           .catch(() => null),

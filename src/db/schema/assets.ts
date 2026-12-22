@@ -13,10 +13,9 @@ import type { UploadedAttachment } from "@/features/assets/schemas";
 
 import { user } from "./auth";
 import { objectJson } from "./object-json";
-import { searchText, searchVector } from "./search-expressions";
+import { searchText, searchVector, tsvector } from "./search-expressions";
 
-export const assetSearchDocument = (table: { filename: SQLWrapper }) =>
-  searchText(table.filename);
+const assetSearchDocument = sql`CASE WHEN "encoding" IS NOT NULL THEN ${searchText(sql.identifier("filename"))} END`;
 
 export const textualAssetFilter = (table: { encoding: SQLWrapper }) =>
   sql`${table.encoding} IS NOT NULL`;
@@ -34,13 +33,17 @@ export const asset = pgTable(
     encoding: text(),
     width: bigint({ mode: "number" }),
     height: bigint({ mode: "number" }),
+    searchText: text("search_text").generatedAlwaysAs(assetSearchDocument),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      searchVector(assetSearchDocument)
+    ),
   },
   (table) => [
     index("asset_search_fts_idx")
-      .using("gin", searchVector(assetSearchDocument(table)))
+      .using("gin", table.searchVector)
       .where(textualAssetFilter(table)),
     index("asset_search_trgm_idx")
-      .using("gin", sql`${assetSearchDocument(table)} gin_trgm_ops`)
+      .using("gin", table.searchText.op("gin_trgm_ops"))
       .where(textualAssetFilter(table)),
   ]
 );

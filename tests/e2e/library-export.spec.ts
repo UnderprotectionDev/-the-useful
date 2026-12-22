@@ -32,6 +32,9 @@ const manifestShape = z.looseObject({
     })
   ),
   assets: z.array(z.looseObject({ id: z.uuid(), path: z.string() })),
+  missingAssets: z.array(
+    z.object({ id: z.uuid(), path: z.string(), filename: z.string() })
+  ),
   regionComments: z.array(z.looseObject({ id: z.uuid(), assetId: z.uuid() })),
 });
 const requireFile = (entries: Entry[], path: string) => {
@@ -119,6 +122,41 @@ test("owner downloads a portable Library from Settings and can retry an interrup
       files: uploads,
     },
   });
+  const notesDocument = {
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Read", marks: [{ type: "bold" }] },
+            { type: "text", text: " " },
+            {
+              type: "text",
+              text: "the guide",
+              marks: [
+                { type: "link", attrs: { href: "https://example.test/guide" } },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  } satisfies NonNullable<
+    Parameters<typeof owner.collections.updateGuidance>[0]["notesDocument"]
+  >;
+  await owner.collections.updateGuidance({
+    id: collection.id,
+    revision: 1,
+    purpose: "",
+    description: "Portable Collection description.",
+    notes: "",
+    notesDocument,
+    noteItemIds: [component.id],
+  });
+  await owner.collections.setPinned({ id: collection.id, pinned: true });
+  await owner.items.setPinned({ id: component.id, pinned: true });
   const captured = await owner.items.detail({ id: component.id });
   const [imageNode, , previousImageNode] = captured.content.doc.content;
   if (imageNode?.type !== "image" || previousImageNode?.type !== "image") {
@@ -249,9 +287,33 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   } finally {
     await fetch(storageFailure, { method: "DELETE" });
   }
-  const pending = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Retry" }).press("Enter");
-  const download = await pending;
+  const interrupted = new URL("/__test_interrupt_get", storageFailure);
+  interrupted.search = storageFailure.search;
+  const interrupt = await fetch(interrupted, { method: "PUT" });
+  expect(interrupt.ok).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Retry" }).press("Enter");
+    await expect(page.getByRole("alert")).toContainText(
+      "Unable to download the Library export."
+    );
+    expect(downloads).toEqual([]);
+  } finally {
+    await fetch(interrupted, { method: "DELETE" });
+  }
+
+  const failedHead = new URL("/__test_fail_head", storageFailure);
+  failedHead.search = storageFailure.search;
+  const rejectHead = await fetch(failedHead, { method: "PUT" });
+  expect(rejectHead.ok).toBe(true);
+  const download = await (async () => {
+    try {
+      const pending = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Retry" }).press("Enter");
+      return await pending;
+    } finally {
+      await fetch(failedHead, { method: "DELETE" });
+    }
+  })();
   expect(download.suggestedFilename()).toBe("library-export.zip");
   expect(await download.failure()).toBeNull();
   const bytes = await readFile(await download.path());
@@ -269,6 +331,10 @@ test("owner downloads a portable Library from Settings and can retry an interrup
           id: collection.id,
           parentId: space.id,
           description: "Portable Collection description.",
+          notesDocument,
+          noteItemIds: [component.id],
+          createdAt: expect.any(String),
+          pinned: true,
         }),
       ]),
       memberships: expect.arrayContaining([
@@ -305,6 +371,9 @@ test("owner downloads a portable Library from Settings and can retry an interrup
           stance: "preference",
           maturity: "reviewed",
           validity: "verified",
+          pinned: true,
+          reviewedAt: expect.any(String),
+          agentEditLocked: true,
           usage: "Use the sample in the Library layout.",
           compatibility: "React 19",
           createdAt: captured.createdAt,
@@ -427,7 +496,97 @@ test("owner downloads a portable Library from Settings and can retry an interrup
       `collections/${collection.id}.md`
     ).getData(new TextWriter());
     expect(collectionMarkdown).toContain("Portable Collection description.");
+    expect(collectionMarkdown).toContain("**Read**");
+    expect(collectionMarkdown).toContain(
+      "[the guide](https://example.test/guide)"
+    );
+    expect(manifest.missingAssets).toEqual([]);
   } finally {
     await zip.close();
+  }
+});
+
+test("Library export lists a missing original and aborts on a checksum mismatch", async ({
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const original = "Bytes for the missing original.";
+  const captured = await owner.items.capture({
+    title: "Library missing file fixture",
+    content: { kind: "file", file: new File([original], "missing.txt") },
+    collectionIds: [],
+  });
+  const detail = await owner.items.detail({ id: captured.id });
+  const [reference] = detail.content.doc.content;
+  if (reference?.type !== "file") {
+    throw new Error("Missing fixture file");
+  }
+  const storageObject = new URL(
+    `/${process.env.S3_BUCKET}/${reference.attrs.assetId}`,
+    process.env.S3_ENDPOINT
+  );
+  try {
+    const corrupted = await fetch(storageObject, {
+      method: "PUT",
+      body: original.replace("Bytes", "Wrong"),
+    });
+    expect(corrupted.ok).toBe(true);
+    // The download breaks off; the development server can answer 500 instead.
+    const downloaded = async () => {
+      try {
+        const response = await context.request.get("/api/export");
+        return response.ok();
+      } catch {
+        return false;
+      }
+    };
+    expect(await downloaded()).toBe(false);
+
+    const deletedObject = await fetch(storageObject, { method: "DELETE" });
+    expect(deletedObject.ok).toBe(true);
+    const response = await context.request.get("/api/export");
+    expect(response.status()).toBe(200);
+    const zip = new ZipReader(new Uint8ArrayReader(await response.body()));
+    try {
+      const entries = await zip.getEntries();
+      const manifest = manifestShape.parse(
+        JSON.parse(
+          await requireFile(entries, "manifest.json").getData(new TextWriter())
+        )
+      );
+      const exported = manifest.items.find(({ id }) => id === captured.id);
+      const assetId = exported?.content.doc.content[0]?.attrs?.assetId;
+      const asset = manifest.assets.find(({ id }) => id === assetId);
+      if (!(exported && asset)) {
+        throw new Error("Missing archived file reference");
+      }
+      expect(manifest.missingAssets).toContainEqual({
+        id: asset.id,
+        path: asset.path,
+        filename: "missing.txt",
+      });
+      expect(
+        entries.find(({ filename }) => filename === asset.path)
+      ).toBeUndefined();
+      const readme = await requireFile(entries, "README.md").getData(
+        new TextWriter()
+      );
+      expect(readme).toContain("## Missing files");
+      expect(readme).toContain("missing.txt");
+      expect(requireFile(entries, exported.markdownPath)).toBeDefined();
+    } finally {
+      await zip.close();
+    }
+  } finally {
+    const restored = await fetch(storageObject, {
+      method: "PUT",
+      body: original,
+    });
+    expect(restored.ok).toBe(true);
   }
 });

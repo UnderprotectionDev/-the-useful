@@ -6,6 +6,7 @@ import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
 import { openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
+import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
 
 const createdItem = z.object({ id: z.uuid(), revision: z.int() });
 
@@ -77,6 +78,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     });
   const pane = (name: string) =>
     page.getByRole("article", { name: title(name), exact: true });
+  await loadEveryRow(page);
   await expect(
     row("Unfiled").getByText("Inbox", { exact: true })
   ).toBeVisible();
@@ -143,6 +145,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await reviewMenuItem.click();
   await expect(row("Filed")).toHaveCount(1);
   await page.reload();
+  await revealRow(row("Filed"));
   await expect(row("Filed")).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "Mark as reviewed" })
@@ -166,7 +169,10 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     await account.click();
     await expect(reviewMenuItem).toContainText("All reviewed");
     await reviewMenuItem.click();
-    await expect(page.getByText("All reviewed", { exact: true })).toBeVisible();
+    // The closing menu still shows the same words.
+    await expect(
+      page.getByRole("heading", { name: "All reviewed", exact: true })
+    ).toBeVisible();
   }
 });
 
@@ -222,7 +228,7 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
 
   await account.click();
   await review.click();
-  await expect(item).toBeVisible();
+  await revealRow(item);
   await expect(
     page.getByRole("link", { name: /^Review [1-9]\d*$/u })
   ).toBeVisible();

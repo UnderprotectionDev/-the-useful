@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
+
+import { ownerClient } from "./fixtures/owner-client";
 
 test("visitors are directed to the private Library sign-in screen", async ({
   page,
@@ -118,4 +121,133 @@ test("private files require an owner session", async ({ request }) => {
   );
   expect(response.status()).toBe(401);
   expect(response.headers()["cache-control"]).toContain("no-store");
+});
+
+test("first-visit text responses are compressed", async ({ page }) => {
+  test.skip(
+    process.env.E2E_MODE === "development",
+    "Only the production build ships compressed files"
+  );
+  const [response, script] = await Promise.all([
+    page.goto("/login"),
+    // Files under 1 KiB are served as they are.
+    page.waitForResponse(async (candidate) => {
+      if (!/\/assets\/.+\.js$/u.test(candidate.url())) {
+        return false;
+      }
+      const body = await candidate.body();
+      return body.byteLength > 1024;
+    }),
+  ]);
+  if (response === null) {
+    throw new Error("Missing document response");
+  }
+  const [documentHeaders, scriptHeaders] = await Promise.all([
+    response.allHeaders(),
+    script.allHeaders(),
+  ]);
+  for (const headers of [documentHeaders, scriptHeaders]) {
+    expect(headers["content-encoding"]).toMatch(/^(?:gzip|br)$/u);
+    expect(headers.vary?.toLowerCase()).toContain("accept-encoding");
+  }
+  expect(scriptHeaders["cache-control"]).toContain("immutable");
+});
+
+test("owner writes from another Origin are refused over HTTP while the Library renders", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  const name = `Origin ${crypto.randomUUID()}`;
+  const create = async (origin: string) =>
+    await context.request.post("/api/rpc/collections/create", {
+      headers: { origin },
+      data: { json: { name, parentId: null } },
+    });
+  const refused = await create("https://attacker.example");
+  expect(refused.status()).toBe(403);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true })
+  ).toBeVisible();
+  await expect(page.getByText(name)).toHaveCount(0);
+  const accepted = await create(new URL(page.url()).origin);
+  expect(accepted.status()).toBe(200);
+  await page.reload();
+  await expect(page.getByText(name).first()).toBeVisible();
+});
+
+test("a viewed private image needs a current session, and signing out returns to sign-in", async ({
+  page,
+  context,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const image = await sharp({
+    create: { width: 2400, height: 1200, channels: 3, background: "#336699" },
+  })
+    .png()
+    .toBuffer();
+  const { id } = await owner.items.capture({
+    title: "Cached image",
+    collectionIds: [],
+    content: {
+      kind: "image",
+      file: new File([new Uint8Array(image)], "cached.png", {
+        type: "image/png",
+      }),
+    },
+  });
+  await page.goto(`/items/${id}`);
+  const picture = page
+    .getByRole("region", { name: "Content", exact: true })
+    .getByRole("img", { name: "cached.png" });
+  await expect(picture).toHaveJSProperty("naturalWidth", 1600);
+  const source = await picture.getAttribute("src");
+  if (source === null) {
+    throw new Error("Missing image source");
+  }
+  const load = async () =>
+    await page.evaluate(async (url) => {
+      const response = await fetch(url);
+      await response.arrayBuffer();
+      return response.status;
+    }, source);
+  expect(await load()).toBe(200);
+
+  // The session ends elsewhere while this browser keeps its cookie and copies.
+  const elsewhere = await playwright.request.newContext({
+    baseURL,
+    storageState: await context.storageState(),
+    extraHTTPHeaders: { origin: new URL(page.url()).origin },
+  });
+  const ended = await elsewhere.post("/api/auth/sign-out", { data: {} });
+  expect(ended.ok()).toBe(true);
+  await elsewhere.dispose();
+  expect(await load()).toBe(401);
+
+  await ownerClient(context, baseURL);
+  await page.reload();
+  await expect(picture).toHaveJSProperty("naturalWidth", 1600);
+  const signOut = page.getByRole("menuitem", { name: "Sign out" });
+  // Retries the click: the development server may still be hydrating.
+  await expect(async () => {
+    if (!(await signOut.isVisible())) {
+      await page.getByRole("button", { name: "Account", exact: true }).click();
+    }
+    await expect(signOut).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await signOut.click();
+  await expect(page).toHaveURL(/\/login/u);
+  expect(await load()).toBe(401);
 });

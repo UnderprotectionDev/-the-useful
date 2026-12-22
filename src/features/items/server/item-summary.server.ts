@@ -8,7 +8,7 @@ import { validatedImageAssetFilter } from "@/features/assets/public.server";
 import { itemPageSize } from "@/features/items/schemas";
 import type { ItemOrder } from "@/features/items/schemas";
 
-const discoveryScope = (
+export const summaryScope = (
   ownerId: string,
   lifecycle: typeof item.$inferSelect.lifecycle,
   scope?: (itemId: SQLWrapper) => SQL | undefined
@@ -19,42 +19,15 @@ const discoveryScope = (
     scope?.(item.id)
   );
 
-const discoveryOrder = [desc(item.createdAt), desc(item.id)];
-const oldestOrder = [asc(item.createdAt), asc(item.id)];
-const serializeSummary = <T extends { createdAt: Date }>({
-  createdAt,
-  ...entry
-}: T) => ({ ...entry, createdAt: createdAt.toISOString() });
-
-export const listItemSummaries = async (
-  db: Pick<DatabaseTransaction, "select">,
-  ownerId: string,
-  lifecycle: typeof item.$inferSelect.lifecycle,
-  scope?: (itemId: SQLWrapper) => SQL
-) => {
-  const entries = await db
-    .select({
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: item.description,
-      createdAt: item.createdAt,
-      previousLifecycle: item.previousLifecycle,
-      updatedAt: item.updatedAt,
-      previewAssetId:
-        lifecycle === "trashed"
-          ? itemPreviewAssetId(db, ownerId)
-          : sql<null>`null`,
-    })
-    .from(item)
-    .where(discoveryScope(ownerId, lifecycle, scope))
-    .orderBy(
-      ...(lifecycle === "trashed"
-        ? [sql`${item.updatedAt} DESC NULLS LAST`, desc(item.id)]
-        : discoveryOrder)
-    );
-  return entries.map(serializeSummary);
-};
+// Every order ends with the Item id so pages neither repeat nor skip an Item.
+export const createdOrder = {
+  newest: [desc(item.createdAt), desc(item.id)],
+  oldest: [asc(item.createdAt), asc(item.id)],
+} satisfies Record<ItemOrder, SQL[]>;
+export const movedOrder = [
+  sql`${item.updatedAt} DESC NULLS LAST`,
+  desc(item.id),
+];
 
 // Only the selected page's lightweight fields and one private image reference
 // are returned. The Item owner retains responsibility for Active discovery.
@@ -78,25 +51,75 @@ export const itemPreviewAssetId = (
     .orderBy(asset.id)
     .limit(1)})`;
 
-// Active Items with their first image, for pickers that show a thumbnail.
-export const listActiveItemSummaries = async (
+export const pageItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL
+  {
+    lifecycle = "active",
+    scope,
+    page,
+    pageSize = itemPageSize,
+    order,
+  }: {
+    lifecycle?: typeof item.$inferSelect.lifecycle;
+    scope?: (itemId: SQLWrapper) => SQL | undefined;
+    page: number;
+    pageSize?: number;
+    order: SQL[];
+  }
 ) => {
-  const entries = await db
+  // Previews are looked up after the offset, for the returned rows only.
+  const pageRows = db
     .select({
       id: item.id,
       title: item.title,
       itemType: item.itemType,
-      description: item.description,
+      description: sql<string | null>`left(${item.description}, 500)`.as(
+        "summary_description"
+      ),
       createdAt: item.createdAt,
-      previewAssetId: itemPreviewAssetId(db, ownerId),
+      updatedAt: item.updatedAt,
+      validity: item.validity,
+      origin: item.origin,
+      revision: item.revision,
+      previousLifecycle: item.previousLifecycle,
+      position:
+        sql<number>`row_number() OVER (ORDER BY ${sql.join(order, sql`, `)})`.as(
+          "position"
+        ),
     })
     .from(item)
-    .where(discoveryScope(ownerId, "active", scope))
-    .orderBy(...discoveryOrder);
-  return entries.map(serializeSummary);
+    .where(summaryScope(ownerId, lifecycle, scope))
+    .orderBy(...order)
+    .limit(pageSize + 1)
+    .offset(page * pageSize)
+    .as("item_page");
+  const entries = await db
+    .select({
+      id: pageRows.id,
+      title: pageRows.title,
+      itemType: pageRows.itemType,
+      description: pageRows.description,
+      createdAt: pageRows.createdAt,
+      updatedAt: pageRows.updatedAt,
+      validity: pageRows.validity,
+      origin: pageRows.origin,
+      revision: pageRows.revision,
+      previousLifecycle: pageRows.previousLifecycle,
+      previewAssetId: itemPreviewAssetId(db, ownerId, pageRows.id),
+    })
+    .from(pageRows)
+    .orderBy(asc(pageRows.position));
+  return {
+    items: entries
+      .slice(0, pageSize)
+      .map(({ createdAt, updatedAt, ...entry }) => ({
+        ...entry,
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt?.toISOString() ?? null,
+      })),
+    hasNext: entries.length > pageSize,
+  };
 };
 
 // The Items an export scope selects, in the order of a Collection page, with
@@ -117,7 +140,7 @@ export const listExportItemSummaries = async (
     })
     .from(item)
     .where(and(eq(item.ownerId, ownerId), inArray(item.id, scope)))
-    .orderBy(...discoveryOrder);
+    .orderBy(...createdOrder.newest);
   const gallery = await readGalleryItemPreviews(
     db,
     ownerId,
@@ -137,27 +160,13 @@ export const browseActiveItemSummaries = async (
   page: number,
   pageSize = itemPageSize,
   order: ItemOrder = "newest"
-) => {
-  const entries = await db
-    .select({
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: sql<string | null>`left(${item.description}, 500)`,
-      createdAt: item.createdAt,
-      validity: item.validity,
-      previewAssetId: itemPreviewAssetId(db, ownerId),
-    })
-    .from(item)
-    .where(discoveryScope(ownerId, "active", scope))
-    .orderBy(...(order === "oldest" ? oldestOrder : discoveryOrder))
-    .limit(pageSize + 1)
-    .offset(page * pageSize);
-  return {
-    items: entries.slice(0, pageSize).map(serializeSummary),
-    hasNext: entries.length > pageSize,
-  };
-};
+) =>
+  await pageItemSummaries(db, ownerId, {
+    scope,
+    page,
+    pageSize,
+    order: createdOrder[order],
+  });
 
 export const readGalleryItemPreviews = async (
   db: Pick<DatabaseTransaction, "select">,
@@ -220,40 +229,4 @@ export const readGalleryItemPreviews = async (
     })
     .from(item)
     .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
-};
-
-// Every unfiled Active Item, newest first, with its Origin and card preview.
-// Active Items in `scope` with their card preview, for the list-and-preview
-// workbench (Inbox and Unreviewed agent items).
-export const listInboxItems = async (
-  db: Pick<DatabaseTransaction, "select">,
-  ownerId: string,
-  scope: (itemId: SQLWrapper) => SQL | undefined
-) => {
-  const entries = await db
-    .select({
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: sql<string | null>`left(${item.description}, 500)`,
-      createdAt: item.createdAt,
-      validity: item.validity,
-      origin: item.origin,
-      revision: item.revision,
-      previewAssetId: itemPreviewAssetId(db, ownerId),
-    })
-    .from(item)
-    .where(discoveryScope(ownerId, "active", scope))
-    .orderBy(...discoveryOrder);
-  const gallery = await readGalleryItemPreviews(
-    db,
-    ownerId,
-    entries.map(({ id }) => id),
-    true
-  );
-  const previews = new Map(gallery.map((preview) => [preview.id, preview]));
-  return entries.flatMap((entry) => {
-    const preview = previews.get(entry.id);
-    return preview ? [{ ...serializeSummary(entry), preview }] : [];
-  });
 };

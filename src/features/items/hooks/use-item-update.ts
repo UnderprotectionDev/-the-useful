@@ -1,25 +1,23 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import type { ItemDetail, UpdateItemInput } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 // Small owner updates from the Inspectors (Stance, Maturity, Tags, alt text).
 export const useItemUpdate = (detail: Pick<ItemDetail, "id" | "revision">) => {
-  const refresh = useInvalidateItemLifecycle(detail.id);
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
-      onSuccess: refresh,
-      onError: async (error) => {
-        if (
-          error instanceof ORPCError &&
-          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-        ) {
-          await refresh();
-        }
+      onSuccess: async () => {
+        await invalidate();
       },
+      onError: refreshOutdated,
     })
   );
   return {

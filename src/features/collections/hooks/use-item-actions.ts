@@ -1,10 +1,14 @@
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import { toast } from "@/components/ui/toast";
-import { membershipQueryKeys } from "@/features/collections/membership-queries";
 import type { ItemMoveResult } from "@/features/collections/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 const items = (count: number) => `${count} ${count === 1 ? "Item" : "Items"}`;
 
@@ -15,10 +19,6 @@ const failure = (error: unknown, fallback: string) =>
   error instanceof ORPCError && reportedCodes.has(String(error.code))
     ? error.message
     : fallback;
-
-const onError = (fallback: string) => (error: unknown) => {
-  toast.add({ title: failure(error, fallback), type: "error" });
-};
 
 // Errors are reported by each mutation's toast; callers learn whether the
 // write happened so they keep or clear the selection.
@@ -35,24 +35,17 @@ const attempt = async (write: () => Promise<void>) => {
 // Each write is one atomic server call; the toasts say what changed and offer
 // Undo where it can restore the exact previous state.
 export const useItemActions = () => {
-  const client = useQueryClient();
-  const refresh = async () => {
-    await Promise.all(
-      [
-        ...membershipQueryKeys(),
-        rpcQuery.items.trashed.key(),
-        rpcQuery.items.archived.key(),
-        rpcQuery.items.review.key(),
-      ].map(async (queryKey) => {
-        await client.invalidateQueries({ queryKey });
-      })
-    );
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
+  const onError = (fallback: string) => (error: unknown) => {
+    toast.add({ title: failure(error, fallback), type: "error" });
+    void refreshOutdated(error);
   };
 
   const undoMove = useMutation(
     rpcQuery.collections.undoMoveItems.mutationOptions({
       onSuccess: async () => {
-        await refresh();
+        await invalidate();
         toast.add({ title: "Move undone", type: "success" });
       },
       onError: onError("Unable to undo the move. Try again."),
@@ -65,20 +58,24 @@ export const useItemActions = () => {
   );
   const add = useMutation(
     rpcQuery.collections.addItems.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async () => {
+        await invalidate();
+      },
       onError: onError("Unable to add Items to the Collection. Try again."),
     })
   );
   const tag = useMutation(
     rpcQuery.items.addTags.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async () => {
+        await invalidate();
+      },
       onError: onError("Unable to add Tags. Try again."),
     })
   );
   const restore = useMutation(
     rpcQuery.items.restoreMany.mutationOptions({
       onSuccess: async ({ ids }) => {
-        await refresh();
+        await invalidate(libraryWrites.leaveTrash(ids));
         toast.add({ title: `Restored ${items(ids.length)}`, type: "success" });
       },
       onError: onError("Unable to restore Items. Try again."),
@@ -86,7 +83,9 @@ export const useItemActions = () => {
   );
   const trash = useMutation(
     rpcQuery.items.trashMany.mutationOptions({
-      onSuccess: refresh,
+      onSuccess: async ({ ids }) => {
+        await invalidate(libraryWrites.trash(ids));
+      },
       onError: onError("Unable to move Items to Trash. Try again."),
     })
   );
@@ -109,7 +108,7 @@ export const useItemActions = () => {
     ) =>
       await attempt(async () => {
         const result: ItemMoveResult = await move.mutateAsync(input);
-        await refresh();
+        await invalidate();
         toast.add({
           title: `Moved ${items(input.itemIds.length)} to ${targetName}`,
           type: "success",

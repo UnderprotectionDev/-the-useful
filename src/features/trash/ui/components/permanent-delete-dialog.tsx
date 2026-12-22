@@ -2,17 +2,17 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileIcon, ImageIcon, Trash2 } from "lucide-react";
 
 import { toast } from "@/components/ui/toast";
-import {
-  LifecycleConfirmation,
-  useInvalidateItemLifecycle,
-} from "@/features/items/public";
+import { LifecycleConfirmation } from "@/features/items/public";
 import type { LifecycleDialogControl } from "@/features/items/public";
 import type {
   PreviousLifecycle,
   TrashedItemDetail,
-  TrashedItemSummary,
 } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 import { TrashDialogItem } from "./trash-dialog-item";
 import { TrashThumbnail } from "./trash-item-summary";
@@ -22,15 +22,13 @@ export const PermanentDeleteDialog = ({
   refreshing,
   control,
   was,
-  summary,
 }: {
   detail: TrashedItemDetail;
   refreshing: boolean;
   control: LifecycleDialogControl;
   was?: PreviousLifecycle;
-  summary?: TrashedItemSummary;
 }) => {
-  const invalidate = useInvalidateItemLifecycle(detail.id, "deleted");
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   return (
     <LifecycleConfirmation
@@ -45,7 +43,9 @@ export const PermanentDeleteDialog = ({
       control={control}
       options={rpcQuery.items.deletePermanently.mutationOptions()}
       input={{ id: detail.id, confirmed: true }}
-      invalidate={invalidate}
+      invalidate={async () => {
+        await invalidate(libraryWrites.leaveTrash([detail.id]));
+      }}
       afterClose={async () => {
         await navigate({ to: "/trash", search: { was }, replace: true });
         toast.add({
@@ -55,7 +55,7 @@ export const PermanentDeleteDialog = ({
       }}
       description={`Permanently delete ${detail.title}? This cannot be undone.`}
     >
-      <TrashDialogItem detail={detail} summary={summary} />
+      <TrashDialogItem detail={detail} />
       <section className="space-y-1 text-body">
         <h3 className="text-label text-subtle-foreground">Removed</h3>
         <p>This Item</p>

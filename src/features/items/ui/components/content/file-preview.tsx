@@ -11,13 +11,13 @@ import { assetPath } from "@/features/items/content/serialization";
 import { cn } from "@/lib/utils";
 
 import { CopyContent, DownloadContent } from "./detail-actions";
-import { HighlightedCode } from "./detail-content";
 import { formatBytes } from "./detail-files";
 import { languageNames } from "./file-language";
 import { useStoredFileText, useOriginalFileText } from "./file-text-query";
 import { StoredFileIcon } from "./file-tree";
 import type { StoredFile } from "./file-tree";
-import type { ImageSize } from "./image-inspector";
+import { HighlightedCode } from "./highlighted-code";
+import type { ImageSize } from "./image-size";
 import { StoredImage } from "./stored-image";
 
 const FileMarkdown = lazy(async () => {

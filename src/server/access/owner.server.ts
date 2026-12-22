@@ -13,13 +13,18 @@ export const getOwnerAccess = async (
   if (!configured) {
     return { status: "anonymous" };
   }
-  const session = await configured.auth.api.getSession({ headers });
-  if (!session) {
-    return {
-      status: getSessionCookie(headers) === null ? "anonymous" : "expired",
-    };
+  if (getSessionCookie(headers) === null) {
+    return { status: "anonymous" };
   }
-  if (!(await configured.isOwner(session.user.id))) {
+  // Read together so a request waits for the database once.
+  const [session, ownerBound] = await Promise.all([
+    configured.auth.api.getSession({ headers }),
+    configured.isOwner(configured.ownerId),
+  ]);
+  if (!session) {
+    return { status: "expired" };
+  }
+  if (session.user.id !== configured.ownerId || !ownerBound) {
     return { status: "denied" };
   }
   return { status: "owner", owner: { id: session.user.id } };

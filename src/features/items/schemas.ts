@@ -2,11 +2,12 @@ import { z } from "zod";
 
 import {
   captureFileCountLimit,
-  captureFileSizeLimit,
+  captureFile,
   captureTotalFileSizeLimit,
   relativePath,
 } from "@/features/assets/schemas";
 import { membershipReference } from "@/features/collections/schemas";
+import { inputText, nameLengthLimit } from "@/lib/input-text";
 
 import { contentDocumentShape, webUrl } from "./content/schema";
 import { assetReferences, originalText } from "./content/serialization";
@@ -53,11 +54,11 @@ export const validityLabels = {
 } as const satisfies Record<(typeof validities)[number], string>;
 
 export const verificationEvidence = z.strictObject({
-  scope: z.string().trim().min(1, "Enter the verification scope.").max(10_000),
-  version: z.string().trim().max(10_000),
-  conditions: z.string().trim().max(10_000),
+  scope: inputText.trim().min(1, "Enter the verification scope.").max(10_000),
+  version: inputText.trim().max(10_000),
+  conditions: inputText.trim().max(10_000),
   date: z.iso.date(),
-  notes: z.string().trim().max(1_000_000),
+  notes: inputText.trim().max(1_000_000),
 });
 export type VerificationEvidence = z.infer<typeof verificationEvidence>;
 
@@ -69,15 +70,21 @@ export const setValidityInput = z.union([
   z.strictObject({
     ...validityTarget,
     validity: z.literal("verified"),
-    evidence: verificationEvidence,
+    evidence: verificationEvidence.extend({
+      date: verificationEvidence.shape.date.refine(
+        (date) =>
+          date <=
+          new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        "Enter a verification date that is today or earlier."
+      ),
+    }),
   }),
   z.strictObject({
     ...validityTarget,
     validity: z.enum(["unspecified", "needs-reverification", "deprecated"]),
   }),
 ]);
-const copiedText = z
-  .string()
+const copiedText = inputText
   .max(1_000_000)
   .refine((value) => value.trim().length > 0, "Enter content.");
 export const textContent = z.object({
@@ -86,15 +93,15 @@ export const textContent = z.object({
 });
 export const codeContent = textContent.extend({
   kind: z.literal("code"),
-  language: z.string().max(100).optional(),
-  filename: z.string().max(1024).optional(),
-  usage: z.string().max(10_000).optional(),
+  language: inputText.max(100).optional(),
+  filename: inputText.max(1024).optional(),
+  usage: inputText.max(10_000).optional(),
 });
 export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureContentLimit = 20;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
-  file: z.file().max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
+  file: captureFile,
   relativePath: relativePath.optional(),
 });
 
@@ -107,9 +114,9 @@ const captureContent = z.discriminatedUnion("kind", [
 
 const sourceFields = z.object({
   url: webUrl.optional(),
-  project: z.string().trim().min(1).max(2000).optional(),
-  commit: z.string().trim().min(1).max(2000).optional(),
-  document: z.string().trim().min(1).max(2000).optional(),
+  project: inputText.trim().min(1).max(2000).optional(),
+  commit: inputText.trim().min(1).max(2000).optional(),
+  document: inputText.trim().min(1).max(2000).optional(),
 });
 export const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
@@ -134,9 +141,7 @@ export const documentCapture = z
       .array(
         z.strictObject({
           assetId: z.uuid(),
-          file: z
-            .file()
-            .max(captureFileSizeLimit, "Each file must be at most 25 MiB."),
+          file: captureFile,
         })
       )
       .max(captureFileCountLimit),
@@ -172,19 +177,34 @@ export const documentCapture = z
     "Enter content."
   );
 export type DocumentCapture = z.infer<typeof documentCapture>;
+// Tags typed into one comma-separated field.
+export const splitTags = (value: string) =>
+  value
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+
 export const tagList = (tag: z.ZodType<string, string>) =>
   z
     .array(tag)
-    .max(50)
+    .max(50, "Add at most 50 Tags.")
     .transform((tags) => [...new Set(tags.filter((value) => value !== ""))]);
-export const captureTag = z.string().trim().max(100);
+export const captureTag = inputText
+  .trim()
+  .max(100, "Each Tag must be at most 100 characters.");
+// What a comma-separated Tags field accepts.
+export const typedTags = z
+  .string()
+  .transform(splitTags)
+  .pipe(tagList(captureTag));
 export const captureInput = z.object({
+  id: z.uuid().optional(),
   derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
-  title: z.string().trim().min(1, "Enter a title.").max(300),
+  title: inputText.trim().min(1, "Enter a title.").max(nameLengthLimit),
   content: z.union([documentCapture, captureContent, captureContentArray]),
   sources: z.array(sourceInput).max(20, "Add at most 20 Sources.").optional(),
-  notes: z.string().max(1_000_000).optional(),
+  notes: inputText.max(1_000_000).optional(),
   collectionIds: z
     .array(z.uuid())
     .refine((ids) => new Set(ids).size === ids.length),
@@ -247,6 +267,10 @@ export const formatOrigin = (value: Origin) => {
   return `${name} (${value.startsWith("agent:") ? "Agent" : "AI service"})`;
 };
 
+// "You" for Items you saved, else the connection or service that saved them.
+export const originName = (value: Origin) =>
+  value === "user" ? "You" : value.slice(value.indexOf(":") + 1);
+
 const itemLifecycle = z.enum(["active", "archived", "trashed"]);
 const relationshipReference = relationshipInput.extend({
   origin,
@@ -277,6 +301,7 @@ export const capturedItem = z.object({
   maturity: z.enum(["raw", "reviewed"]),
   validity: z.enum(validities),
   origin: z.literal("user"),
+  replayed: z.literal(true).optional(),
 });
 
 export type CapturedItem = z.infer<typeof capturedItem>;
@@ -332,6 +357,10 @@ export const itemDetail = capturedItem
   })
   .extend({
     content: contentDocumentShape,
+    // Stored pixel dimensions, before EXIF orientation, for the web views.
+    imageSizes: z
+      .record(z.uuid(), z.object({ width: z.number(), height: z.number() }))
+      .optional(),
     regionComments: regionComment.array(),
     templates: templateTarget.array().optional(),
     skill: z
@@ -390,28 +419,6 @@ export const previousLifecycleLabels = {
   active: "Active",
   archived: "Archived",
 } as const satisfies Record<PreviousLifecycle, string>;
-export const trashedItemDetail = itemDetail.extend({
-  lifecycle: z.literal("trashed"),
-  previousLifecycle,
-  removedMemberships: membershipReference.array(),
-  keptFiles: z.array(
-    z.object({
-      assetId: z.uuid(),
-      filename: z.string(),
-      mediaType: z.string().nullable(),
-      previewAssetId: z.uuid().nullable(),
-      usedBy: z.array(
-        z.object({
-          id: z.uuid(),
-          title: z.string(),
-          itemType: z.enum(itemTypes).nullable(),
-          description: z.string().nullable(),
-        })
-      ),
-    })
-  ),
-});
-
 // Lightweight Item identity and display metadata for discovery.
 export const itemSummary = itemDetail.pick({
   id: true,
@@ -439,6 +446,30 @@ export const galleryItemPreview = z.object({
   url: z.string().nullable(),
 });
 export type GalleryItemPreview = z.infer<typeof galleryItemPreview>;
+
+export const trashedItemDetail = itemDetail.extend({
+  lifecycle: z.literal("trashed"),
+  previousLifecycle,
+  previewAssetId: z.uuid().nullable(),
+  preview: galleryItemPreview.optional(),
+  removedMemberships: membershipReference.array(),
+  keptFiles: z.array(
+    z.object({
+      assetId: z.uuid(),
+      filename: z.string(),
+      mediaType: z.string().nullable(),
+      previewAssetId: z.uuid().nullable(),
+      usedBy: z.array(
+        z.object({
+          id: z.uuid(),
+          title: z.string(),
+          itemType: z.enum(itemTypes).nullable(),
+          description: z.string().nullable(),
+        })
+      ),
+    })
+  ),
+});
 
 export const browseItemPage = z.object({
   items: browseItemSummary.array(),
@@ -493,7 +524,49 @@ export const unreviewedItem = inboxItem.extend({
   memberships: membershipReference.array(),
 });
 export type UnreviewedItem = z.infer<typeof unreviewedItem>;
-export const trashedItemSummary = itemSummary.extend({
+
+// The Inbox and Unreviewed agent items filter by the name that saved an Item.
+export const workbenchFilter = z.object({
+  origin: inputText.min(1).optional(),
+});
+// Items leave these lists while they are worked through, so a page starts after
+// the last loaded Item instead of at an offset. Its creation time keeps the
+// microseconds that dates lose, and the place survives the Item's deletion.
+const workbenchPosition = z.object({
+  id: z.uuid(),
+  createdAt: z.iso.datetime({ precision: 6 }),
+});
+export type WorkbenchPosition = z.infer<typeof workbenchPosition>;
+export const workbenchInput = z.object({
+  after: workbenchPosition.optional(),
+  ...workbenchFilter.shape,
+  order: itemOrder.default("oldest"),
+});
+export type WorkbenchInput = z.infer<typeof workbenchInput>;
+export type WorkbenchFilter = Partial<Omit<WorkbenchInput, "after">>;
+// Counts cover the whole list, whatever the filter or page.
+const workbenchCounts = z.object({
+  total: count,
+  origins: z.object({ name: z.string(), count }).array(),
+});
+export type WorkbenchCounts = z.infer<typeof workbenchCounts>;
+export const inboxPage = z.object({
+  items: inboxItem.array(),
+  // Where the next page starts, or null at the end of the list.
+  next: workbenchPosition.nullable(),
+  counts: workbenchCounts,
+});
+export const unreviewedPage = inboxPage.extend({
+  items: unreviewedItem.array(),
+});
+export type InboxPage = z.infer<typeof inboxPage>;
+export type UnreviewedPage = z.infer<typeof unreviewedPage>;
+export const archivedPage = z.object({
+  items: itemSummary.array(),
+  hasNext: z.boolean(),
+  total: count,
+});
+const trashedItemSummary = itemSummary.extend({
   previousLifecycle,
   movedAt: z.iso.datetime().nullable(),
   previewAssetId: z.uuid().nullable(),
@@ -501,6 +574,26 @@ export const trashedItemSummary = itemSummary.extend({
   preview: galleryItemPreview.optional(),
 });
 export type TrashedItemSummary = z.infer<typeof trashedItemSummary>;
+export const trashedInput = itemPageInput.extend({
+  was: previousLifecycle.optional(),
+});
+const trashGroupCounts = z.object({
+  today: count,
+  week: count,
+  earlier: count,
+});
+export type TrashGroupCounts = z.infer<typeof trashGroupCounts>;
+// Counts cover all of Trash, whatever the filter or page.
+const trashCounts = z.object({
+  active: trashGroupCounts,
+  archived: trashGroupCounts,
+});
+export type TrashCounts = z.infer<typeof trashCounts>;
+export const trashedPage = z.object({
+  items: trashedItemSummary.array(),
+  hasNext: z.boolean(),
+  counts: trashCounts,
+});
 export type TrashedItemDetail = z.infer<typeof trashedItemDetail>;
 export type MovedItemNotice = Pick<
   ItemDetail,
@@ -522,12 +615,23 @@ export const setItemPinnedInput = z.object({
 
 // Relationship selection needs location context without expanding general discovery.
 // Add Relationship lists each target with its card preview (Paper 06.2).
-export const relationshipTarget = itemSummary.extend({
+const relationshipTarget = itemSummary.extend({
   memberships: z.array(membershipReference),
   previewAssetId: z.uuid().nullable(),
   preview: galleryItemPreview.nullable(),
 });
 export type RelationshipTarget = z.infer<typeof relationshipTarget>;
+export const relationshipQueryLimit = 300;
+export const relationshipTargetsInput = itemPageInput.extend({
+  sourceItemId: z.uuid(),
+  query: inputText.trim().max(relationshipQueryLimit).default(""),
+  itemType: z.enum(itemTypes).optional(),
+});
+export const relationshipTargetPage = z.object({
+  items: relationshipTarget.array(),
+  hasNext: z.boolean(),
+  total: count,
+});
 
 // Update accepts only explicitly targeted Item fields. Content uses the same
 // document and file shape as capture, but existing private asset references
@@ -539,31 +643,26 @@ export const editDocument = z
       .array(
         z.strictObject({
           assetId: z.uuid(),
-          file: z.file().max(captureFileSizeLimit),
+          file: captureFile,
         })
       )
-      .max(captureContentLimit),
+      .max(captureFileCountLimit),
   })
   .refine(({ document, files }) => {
     const refs = new Set(
       assetReferences(document).map(({ assetId }) => assetId)
     );
     return (
-      refs.size <= captureContentLimit &&
+      refs.size <= captureFileCountLimit &&
       files.length === new Set(files.map(({ assetId }) => assetId)).size &&
       files.every(({ assetId }) => refs.has(assetId)) &&
       files.reduce((total, { file }) => total + file.size, 0) <=
         captureTotalFileSizeLimit &&
-      document.doc.content.some(
-        (node) => originalText(node).trim().length > 0
-      ) &&
-      document.doc.content.filter(
-        (node) =>
-          node.type === "horizontalRule" || originalText(node).trim().length > 0
-      ).length <= captureContentLimit
+      document.doc.content.some((node) => originalText(node).trim().length > 0)
     );
   }, "Invalid Content or attachments.");
 
+const storedSourceLimit = 1000;
 export const updateItemInput = captureInput
   .pick({
     title: true,
@@ -575,13 +674,21 @@ export const updateItemInput = captureInput
   })
   .extend({
     itemType: z.enum(itemTypes).nullable(),
+    // Links added to Content become Sources, so a stored list can be longer
+    // than what one capture accepts.
+    sources: z
+      .array(sourceInput)
+      .max(storedSourceLimit, `Keep at most ${storedSourceLimit} Sources.`)
+      .optional(),
     maturity: capturedItem.shape.maturity,
-    description: z.string().max(1_000_000).nullable(),
-    usage: z.string().max(1_000_000).nullable(),
-    scope: z.string().max(1_000_000).nullable(),
-    compatibility: z.string().max(1_000_000).nullable(),
+    description: inputText.max(1_000_000).nullable(),
+    usage: inputText.max(1_000_000).nullable(),
+    scope: inputText.max(1_000_000).nullable(),
+    compatibility: inputText.max(1_000_000).nullable(),
     content: editDocument,
     preserveVerification: z.boolean(),
+    // Retired evidence, by the Revision it verified, to make current again.
+    reinstateVerificationRevision: z.number().int().nonnegative(),
   })
   .partial()
   .extend({
@@ -592,7 +699,10 @@ export const updateItemInput = captureInput
 export type UpdateItemInput = z.input<typeof updateItemInput>;
 export const updatedItem = z.object({
   revision: z.number().int().nonnegative(),
+  validity: z.enum(validities),
   replacements: z.array(z.object({ draftId: z.uuid(), assetId: z.uuid() })),
+  // Links in the saved Content that became Sources with this edit.
+  linkedSources: z.string().array(),
   content: contentDocumentShape.optional(),
 });
 

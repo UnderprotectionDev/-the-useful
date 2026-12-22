@@ -1,16 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ArchiveRestore, Check } from "lucide-react";
 
-import {
-  LifecycleConfirmation,
-  useInvalidateItemLifecycle,
-} from "@/features/items/public";
+import { LifecycleConfirmation } from "@/features/items/public";
 import { previousLifecycleLabels } from "@/features/items/schemas";
-import type {
-  TrashedItemDetail,
-  TrashedItemSummary,
-} from "@/features/items/schemas";
+import type { TrashedItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 import { TrashDialogItem } from "./trash-dialog-item";
 import {
@@ -23,16 +21,14 @@ import {
 export const RestoreItemDialog = ({
   detail,
   refreshing,
-  summary,
 }: {
   detail: TrashedItemDetail;
   refreshing: boolean;
-  summary?: TrashedItemSummary;
 }) => {
   const { id, title, previousLifecycle, memberships } = detail;
   const [first, ...other] = memberships;
   const destination = previousLifecycle === "archived" ? "Archive" : "Inbox";
-  const invalidate = useInvalidateItemLifecycle(id, "restore");
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   return (
     <LifecycleConfirmation
@@ -45,7 +41,9 @@ export const RestoreItemDialog = ({
       refreshing={refreshing}
       options={rpcQuery.items.restore.mutationOptions()}
       input={{ id }}
-      invalidate={invalidate}
+      invalidate={async () => {
+        await invalidate(libraryWrites.leaveTrash([id]));
+      }}
       afterClose={async () => {
         await navigate({
           to: "/items/$itemId",
@@ -55,7 +53,7 @@ export const RestoreItemDialog = ({
       }}
       description={`Restore ${title} to ${previousLifecycleLabels[previousLifecycle]}?`}
     >
-      <TrashDialogItem detail={detail} summary={summary} />
+      <TrashDialogItem detail={detail} />
       <div className="space-y-2 text-label">
         <h3 className="text-subtle-foreground">After Restore</h3>
         <RestoreLifecycle lifecycle={previousLifecycle} />
@@ -66,14 +64,7 @@ export const RestoreItemDialog = ({
         </h3>
         {first ? <RestorePath path={first.path} /> : <p>{destination}</p>}
         <div className="flex items-center gap-3 rounded-md border border-selected-ring bg-selection p-2">
-          <TrashThumbnail
-            entry={{
-              ...detail,
-              preview: summary?.preview,
-              previewAssetId: summary?.previewAssetId,
-            }}
-            className="h-15 w-20"
-          />
+          <TrashThumbnail entry={detail} className="h-15 w-20" />
           <div className="min-w-0 space-y-0.5 wrap-anywhere">
             <p className="font-semibold">{title}</p>
             {detail.description !== null && detail.description !== "" && (

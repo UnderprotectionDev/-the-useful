@@ -1,7 +1,7 @@
 import { itemDetail } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { webSearchInput, searchResult } from "./schemas";
+import { applyHistoryFilters, webSearchInput, searchResult } from "./schemas";
 import { listSearchOrigins, searchLibrary } from "./server/search.server";
 
 export { searchLibraryTool } from "./server/agent-search.server";
@@ -14,6 +14,7 @@ export const search = {
     .input(webSearchInput)
     .output(searchResult)
     .handler(
-      async ({ context, input }) => await searchLibrary(context.owner.id, input)
+      async ({ context, input }) =>
+        await searchLibrary(context.owner.id, applyHistoryFilters(input))
     ),
 };

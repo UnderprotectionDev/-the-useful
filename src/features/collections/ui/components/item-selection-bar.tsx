@@ -1,3 +1,4 @@
+import { useForm, useSelector } from "@tanstack/react-form";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Tag, Trash2, X } from "lucide-react";
@@ -5,6 +6,7 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -15,6 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { useItemActions } from "@/features/collections/hooks/use-item-actions";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { CollectionPicker } from "@/features/collections/ui/components/collection-picker";
+import { splitTags, typedTags } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -90,34 +93,51 @@ const TagForm = ({
   onSubmit: (tags: string[]) => void;
 }) => {
   const id = useId();
-  const [value, setValue] = useState("");
-  const tags = value
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== "");
+  const form = useForm({
+    defaultValues: { tags: "" },
+    onSubmit: ({ value }) => {
+      const tags = splitTags(value.tags);
+      if (tags.length > 0) {
+        onSubmit(tags);
+      }
+    },
+  });
+  const empty = useSelector(
+    form.store,
+    (state) => splitTags(state.values.tags).length === 0
+  );
   return (
     <form
       className="flex flex-col gap-2 p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (tags.length > 0) {
-          onSubmit(tags);
-        }
+        void form.handleSubmit();
       }}
     >
       <label htmlFor={id} className="text-caption text-subtle-foreground">
         Add Tags, separated by commas
       </label>
-      <Input
-        id={id}
-        value={value}
-        maxLength={1000}
-        placeholder="navigation, mobile"
-        onChange={(event) => {
-          setValue(event.target.value);
-        }}
-      />
-      <Button type="submit" disabled={disabled || tags.length === 0}>
+      <form.Field name="tags" validators={{ onSubmit: typedTags }}>
+        {(field) => (
+          <Field data-invalid={!field.state.meta.isValid}>
+            <Input
+              id={id}
+              aria-invalid={!field.state.meta.isValid}
+              aria-describedby={
+                field.state.meta.isValid ? undefined : `${id}-error`
+              }
+              value={field.state.value}
+              maxLength={1000}
+              placeholder="navigation, mobile"
+              onChange={(event) => {
+                field.handleChange(event.target.value);
+              }}
+            />
+            <FieldError id={`${id}-error`} errors={field.state.meta.errors} />
+          </Field>
+        )}
+      </form.Field>
+      <Button type="submit" disabled={disabled || empty}>
         <Tag aria-hidden="true" />
         Add Tags
       </Button>
@@ -163,6 +183,8 @@ export const ItemSelectionBar = ({
         await client.query(
           rpcQuery.collections.itemIds.queryOptions({
             input: { id: current.id },
+            // A batch write must not reach Items another tab or an Agent moved.
+            staleTime: 0,
           })
         )
       );

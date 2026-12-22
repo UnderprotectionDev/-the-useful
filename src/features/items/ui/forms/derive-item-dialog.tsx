@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/button";
 import type { ItemDetail } from "@/features/items/schemas";
 import { captureDefaults } from "@/features/items/ui/forms/capture-draft";
 import type { CaptureDefaults } from "@/features/items/ui/forms/capture-draft";
-import { QuickCaptureForm } from "@/features/items/ui/forms/quick-capture-form";
+import {
+  captureIntent,
+  QuickCaptureForm,
+} from "@/features/items/ui/forms/lazy-quick-capture-form";
 
 const deriveDefaults = (): CaptureDefaults => {
   const defaults = captureDefaults("");
@@ -31,6 +34,7 @@ export const DeriveItemDialog = ({
         variant="outline"
         className="w-full"
         disabled={!hydrated || refreshing}
+        {...captureIntent}
         onClick={() => {
           setOpen(true);
         }}

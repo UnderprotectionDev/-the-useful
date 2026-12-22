@@ -1,4 +1,3 @@
-import type { SQLWrapper } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -18,14 +17,14 @@ import type { ContentDocument } from "@/features/items/schemas";
 
 import { apikey, user } from "./auth";
 import { objectJson } from "./object-json";
-import { searchText, searchVector } from "./search-expressions";
+import { searchText, searchVector, tsvector } from "./search-expressions";
 
 export const collectionView = pgEnum("collection_view", collectionViews);
 
-export const collectionSearchDocument = (table: {
-  name: SQLWrapper;
-  description: SQLWrapper;
-}) => searchText(table.name, table.description);
+const collectionSearchDocument = searchText(
+  sql.identifier("name"),
+  sql.identifier("description")
+);
 
 export const collection = pgTable(
   "collection",
@@ -50,15 +49,16 @@ export const collection = pgTable(
     guidanceRevision: bigint("guidance_revision", { mode: "number" })
       .notNull()
       .default(0),
+    searchText: text("search_text").generatedAlwaysAs(collectionSearchDocument),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      searchVector(collectionSearchDocument)
+    ),
   },
   (table) => [
-    index("collection_search_fts_idx").using(
-      "gin",
-      searchVector(collectionSearchDocument(table))
-    ),
+    index("collection_search_fts_idx").using("gin", table.searchVector),
     index("collection_search_trgm_idx").using(
       "gin",
-      sql`${collectionSearchDocument(table)} gin_trgm_ops`
+      table.searchText.op("gin_trgm_ops")
     ),
     unique("collection_sibling_name")
       .on(table.ownerId, table.parentId, table.name)

@@ -1,8 +1,10 @@
+import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { ListboxItem } from "@ui-sdk/react/listbox";
 import { ArrowDownUp, Check, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import type { ReactNode } from "react";
 
+import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +13,14 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { InboxItem, Origin } from "@/features/items/schemas";
+import { originName } from "@/features/items/schemas";
+import type {
+  InboxItem,
+  ItemOrder,
+  Origin,
+  WorkbenchCounts,
+} from "@/features/items/schemas";
+import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { cn } from "@/lib/utils";
 
 import { ItemThumbnail, itemAge } from "./item-thumbnail";
@@ -20,71 +29,109 @@ import { ItemThumbnail, itemAge } from "./item-thumbnail";
 // Unreviewed agent items (Paper 15.1): Origin filter, order, rows and the
 // preview pane's property rows.
 
-// "You" for Items you saved, else the connection or service that saved them.
-export const originName = (origin: Origin) =>
-  origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
-
 export const savedBy = (origin: Origin) =>
   origin === "user" ? "Saved by you" : `Saved by ${originName(origin)}`;
 
-export type WorkbenchOrder = "oldest" | "newest";
+interface WorkbenchView {
+  origin?: string;
+  order: ItemOrder;
+  // When the rows it replaced were read; see useWorkbenchRows.
+  since: number;
+}
 
-// Filters the rows by who saved them and orders them by when they were saved.
-export const useWorkbenchRows = <
-  T extends Pick<InboxItem, "origin" | "createdAt">,
->(
-  items: T[]
-) => {
-  const [origin, setOrigin] = useState<string | null>(null);
-  const [order, setOrder] = useState<WorkbenchOrder>("oldest");
-  const origins = [
-    ...new Set(items.map((entry) => originName(entry.origin))),
-    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-  ].sort((a, b) => {
-    if (a === "You" || b === "You") {
-      return a === "You" ? -1 : 1;
-    }
-    return a.localeCompare(b);
+// Who saved the listed Items and their order. `listed` follows `view` once its
+// rows have loaded, so the current rows stay on screen until then.
+export const useWorkbenchView = () => {
+  const [view, setView] = useState<WorkbenchView>({
+    order: "oldest",
+    since: 0,
   });
-  const shown = items
-    .filter((entry) => origin === null || originName(entry.origin) === origin)
-    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-    .sort((a, b) =>
-      order === "oldest"
-        ? a.createdAt.localeCompare(b.createdAt)
-        : b.createdAt.localeCompare(a.createdAt)
-    );
-  const counts = new Map(
-    origins.map((name) => [
-      name,
-      items.filter((entry) => originName(entry.origin) === name).length,
-    ])
-  );
+  return { view, setView, listed: useDeferredValue(view) };
+};
+
+const emptyCounts: WorkbenchCounts = { total: 0, origins: [] };
+
+export interface WorkbenchRows<Row> {
+  counts: WorkbenchCounts;
+  total: number;
+  outdated: boolean;
+  items: Row[];
+  hasNextPage: boolean;
+}
+
+export const useWorkbenchRows = <Row,>(
+  { view, setView, listed }: ReturnType<typeof useWorkbenchView>,
+  queryKey: QueryKey,
+  query: {
+    data: InfiniteData<{ counts: WorkbenchCounts; items: Row[] }>;
+    dataUpdatedAt: number;
+    isFetching: boolean;
+    hasNextPage: boolean;
+  }
+): WorkbenchRows<Row> => {
+  const counts = query.data.pages[0]?.counts ?? emptyCounts;
+  const countOf = (name: string | undefined) =>
+    name === undefined
+      ? counts.total
+      : (counts.origins.find((entry) => entry.name === name)?.count ?? 0);
+  // Rows cached for this filter before a write can still show Items that left
+  // the list since; they stay hidden until read again.
+  const outdated =
+    useIsInvalidated(queryKey) &&
+    query.isFetching &&
+    query.dataUpdatedAt < listed.since;
+  // The last Item of the chosen Origin left the list and took its filter along.
+  if (!outdated && view.origin !== undefined && countOf(view.origin) === 0) {
+    setView({ ...view, origin: undefined, since: query.dataUpdatedAt });
+  }
   return {
-    origin,
-    handleOriginChange: setOrigin,
-    order,
-    handleOrderChange: setOrder,
-    origins,
     counts,
-    shown,
+    total: countOf(listed.origin),
+    outdated,
+    items: outdated ? [] : query.data.pages.flatMap((page) => page.items),
+    hasNextPage: query.hasNextPage && !outdated,
+  };
+};
+
+// The Item an address or the end of the loaded rows points to did not load.
+export const LinkedItemError = ({
+  query: { isFetching, refetch },
+}: {
+  query: { isFetching: boolean; refetch: () => Promise<unknown> };
+}) => (
+  <div className="py-3 font-sans text-body-sm">
+    <RetryAlert
+      message="Unable to load the selected Item. Try again."
+      pending={isFetching}
+      onRetry={() => {
+        void refetch();
+      }}
+    />
+  </div>
+);
+
+// The Listbox moves focus without scrolling the page, so its last loaded row
+// asks for more Items itself.
+export const useListEnd = (items: { id: string }[]) => {
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  return {
+    reached: highlighted !== null && highlighted === items.at(-1)?.id,
+    handleHighlight: (value: string | null) => {
+      setHighlighted(value);
+    },
   };
 };
 
 export const OriginFilter = ({
-  total,
-  origins,
   counts,
   value,
   onValueChange,
 }: {
-  total: number;
-  origins: string[];
-  counts: ReadonlyMap<string, number>;
-  value: string | null;
-  onValueChange: (value: string | null) => void;
+  counts: WorkbenchCounts;
+  value: string | undefined;
+  onValueChange: (value: string | undefined) => void;
 }) => {
-  const tab = (entry: string | null, label: string, count: number) => (
+  const tab = (entry: string | undefined, label: string, count: number) => (
     <button
       key={label}
       type="button"
@@ -112,8 +159,8 @@ export const OriginFilter = ({
   return (
     <fieldset className="flex flex-wrap items-center gap-0.5">
       <legend className="sr-only">Saved by</legend>
-      {tab(null, "All", total)}
-      {origins.map((name) => tab(name, name, counts.get(name) ?? 0))}
+      {tab(undefined, "All", counts.total)}
+      {counts.origins.map(({ name, count }) => tab(name, name, count))}
     </fieldset>
   );
 };
@@ -122,8 +169,8 @@ export const OrderMenu = ({
   value,
   onValueChange,
 }: {
-  value: WorkbenchOrder;
-  onValueChange: (value: WorkbenchOrder) => void;
+  value: ItemOrder;
+  onValueChange: (value: ItemOrder) => void;
 }) => (
   <DropdownMenu>
     <DropdownMenuTrigger
@@ -144,7 +191,7 @@ export const OrderMenu = ({
     <DropdownMenuContent align="start" className="w-44">
       <DropdownMenuRadioGroup
         value={value}
-        onValueChange={(next: WorkbenchOrder) => {
+        onValueChange={(next: ItemOrder) => {
           onValueChange(next);
         }}
       >

@@ -1,9 +1,14 @@
+import { useForm } from "@tanstack/react-form";
 import {
   noop,
   useMutation,
   useQuery,
   useQueryClient,
-  useSuspenseQuery,
+  useSuspenseInfiniteQuery,
+} from "@tanstack/react-query";
+import type {
+  InfiniteData,
+  UseSuspenseInfiniteQueryResult,
 } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Listbox } from "@ui-sdk/react/listbox";
@@ -15,9 +20,10 @@ import {
   Plus,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
+import { LoadMore } from "@/components/layout/load-more";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -27,6 +33,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -37,10 +44,11 @@ import { toast } from "@/components/ui/toast";
 import {
   collectionLineage,
   collectionPath,
-  membershipQueryKeys,
   spaceColor,
 } from "@/features/collections/public";
+import { itemSelectionLimit } from "@/features/collections/schemas";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { inboxOptions } from "@/features/inbox/queries";
 import {
   InboxHeading,
   InboxLoadError,
@@ -48,20 +56,29 @@ import {
 import {
   GalleryPreview,
   ItemDialog,
+  LinkedItemError,
   OrderMenu,
   OriginFilter,
   PropertyRow,
   WorkbenchRow,
   itemAge,
   itemSourceLabel,
-  originName,
   savedBy,
   useNewItem,
+  useListEnd,
   useWorkbenchRows,
+  useWorkbenchView,
 } from "@/features/items/public";
-import { stanceLabels } from "@/features/items/schemas";
-import type { InboxItem } from "@/features/items/schemas";
+import type { WorkbenchRows } from "@/features/items/public";
+import {
+  originName,
+  splitTags,
+  stanceLabels,
+  typedTags,
+} from "@/features/items/schemas";
+import type { InboxItem, InboxPage } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 const inboxRoute = getRouteApi("/_owner/inbox");
@@ -71,72 +88,85 @@ type SpaceInk = CSSProperties & { "--space-ink": string };
 const inkOf = (collections: CollectionSummary[], entry: CollectionSummary) =>
   spaceColor(collectionLineage(collections, entry)[0]?.name ?? "");
 
-interface Receipt {
+interface AddRequest {
   itemIds: string[];
   title: string;
   collections: CollectionSummary[];
 }
 
-const settle = async (
-  writes: Promise<unknown>[],
-  refresh: () => Promise<void>,
-  failure: string
-) => {
-  const succeeded = await Promise.all(writes)
-    .then(() => true)
-    .catch(() => false);
-  await refresh();
-  if (!succeeded) {
-    toast.add({ title: failure, type: "error" });
-  }
-  return succeeded;
-};
+// Only the Memberships this write created. An Item filed from elsewhere in the
+// meantime keeps its Membership when the receipt is undone.
+interface Receipt {
+  title: string;
+  collections: CollectionSummary[];
+  added: { itemId: string; collectionId: string }[];
+}
 
 // Adds the chosen Items to every checked Collection, then reports what was
-// added so it can be undone.
+// added so it can be undone. Each Collection is its own write: one failing
+// leaves the others in place.
 const useAddToCollections = (onAdded: (receipt: Receipt) => void) => {
-  const client = useQueryClient();
-  const refresh = async () => {
-    await Promise.all(
-      membershipQueryKeys().map(async (queryKey) => {
-        await client.invalidateQueries({ queryKey });
-      })
-    );
-  };
+  const invalidate = useInvalidateLibrary();
   const add = useMutation(rpcQuery.collections.addItems.mutationOptions());
   const remove = useMutation(
     rpcQuery.collections.removeMembership.mutationOptions()
   );
   return {
     pending: add.isPending || remove.isPending,
-    add: async (receipt: Receipt) => {
-      const added = await settle(
-        receipt.collections.map(
+    add: async (request: AddRequest) => {
+      const results = await Promise.allSettled(
+        request.collections.map(
           async (target) =>
             await add.mutateAsync({
-              itemIds: receipt.itemIds,
+              itemIds: request.itemIds,
               collectionId: target.id,
             })
-        ),
-        refresh,
-        "Unable to add to Collection"
+        )
       );
-      if (added) {
-        onAdded(receipt);
+      await invalidate();
+      const saved = request.collections.filter(
+        (_, index) => results[index]?.status === "fulfilled"
+      );
+      const failed = request.collections.filter(
+        (_, index) => results[index]?.status !== "fulfilled"
+      );
+      if (failed.length > 0) {
+        toast.add({
+          title: "Unable to add to Collection",
+          description: failed.map(({ name }) => name).join(", "),
+          type: "error",
+        });
       }
-      return added;
+      if (saved.length > 0) {
+        onAdded({
+          title: request.title,
+          collections: saved,
+          added: results.flatMap((result, index) => {
+            const target = request.collections[index];
+            return result.status === "fulfilled" && target
+              ? result.value.added.map((itemId) => ({
+                  itemId,
+                  collectionId: target.id,
+                }))
+              : [];
+          }),
+        });
+      }
+      return saved.length > 0;
     },
-    undo: async (receipt: Receipt) =>
-      await settle(
-        receipt.collections.flatMap((target) =>
-          receipt.itemIds.map(
-            async (itemId) =>
-              await remove.mutateAsync({ itemId, collectionId: target.id })
-          )
-        ),
-        refresh,
-        "Unable to undo"
-      ),
+    undo: async (receipt: Receipt) => {
+      const results = await Promise.allSettled(
+        receipt.added.map(
+          async (membership) => await remove.mutateAsync(membership)
+        )
+      );
+      await invalidate();
+      const undone = results.every(({ status }) => status === "fulfilled");
+      if (!undone) {
+        toast.add({ title: "Unable to undo", type: "error" });
+      }
+      return undone;
+    },
   };
 };
 
@@ -151,7 +181,7 @@ const AddToCollection = ({
   title: string;
   pending: boolean;
   label?: string;
-  onAdd: (receipt: Receipt) => Promise<boolean>;
+  onAdd: (request: AddRequest) => Promise<boolean>;
 }) => {
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
@@ -285,23 +315,30 @@ const AddToCollection = ({
 };
 
 const AddTags = ({ itemId }: { itemId: string }) => {
-  const client = useQueryClient();
-  const [value, setValue] = useState("");
+  const invalidate = useInvalidateLibrary();
   const [open, setOpen] = useState(false);
+  const errorId = useId();
   const addTags = useMutation(
     rpcQuery.items.addTags.mutationOptions({
       onSuccess: async () => {
-        setValue("");
+        form.reset();
         setOpen(false);
-        await client.invalidateQueries({
-          queryKey: rpcQuery.items.detail.key({ input: { id: itemId } }),
-        });
+        await invalidate();
       },
       onError: () => {
         toast.add({ title: "Unable to add Tags", type: "error" });
       },
     })
   );
+  const form = useForm({
+    defaultValues: { tags: "" },
+    onSubmit: ({ value }) => {
+      const tags = splitTags(value.tags);
+      if (tags.length > 0) {
+        addTags.mutate({ ids: [itemId], tags });
+      }
+    },
+  });
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -314,24 +351,32 @@ const AddTags = ({ itemId }: { itemId: string }) => {
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const tags = value
-              .split(",")
-              .map((tag) => tag.trim())
-              .filter(Boolean);
-            if (tags.length > 0) {
-              addTags.mutate({ ids: [itemId], tags });
-            }
+            void form.handleSubmit();
           }}
         >
-          <Input
-            aria-label="Add Tags"
-            placeholder="Tags, separated by commas"
-            value={value}
-            autoFocus
-            onChange={(event) => {
-              setValue(event.target.value);
-            }}
-          />
+          <form.Field name="tags" validators={{ onSubmit: typedTags }}>
+            {(field) => (
+              <Field
+                className="min-w-0 flex-1"
+                data-invalid={!field.state.meta.isValid}
+              >
+                <Input
+                  aria-label="Add Tags"
+                  aria-invalid={!field.state.meta.isValid}
+                  aria-describedby={
+                    field.state.meta.isValid ? undefined : errorId
+                  }
+                  placeholder="Tags, separated by commas"
+                  value={field.state.value}
+                  autoFocus
+                  onChange={(event) => {
+                    field.handleChange(event.target.value);
+                  }}
+                />
+                <FieldError id={errorId} errors={field.state.meta.errors} />
+              </Field>
+            )}
+          </form.Field>
           <Button type="submit" disabled={addTags.isPending}>
             Add
           </Button>
@@ -350,7 +395,7 @@ const InboxPane = ({
 }: {
   entry: InboxItem;
   pending: boolean;
-  onAdd: (receipt: Receipt) => Promise<boolean>;
+  onAdd: (request: AddRequest) => Promise<boolean>;
   onOpen: () => void;
   now: number;
 }) => {
@@ -492,6 +537,11 @@ const InboxPane = ({
   );
 };
 
+const isSelectAll = (event: unknown) =>
+  event instanceof KeyboardEvent &&
+  (event.ctrlKey || event.metaKey) &&
+  event.key.toLowerCase() === "a";
+
 type AddActions = ReturnType<typeof useAddToCollections>;
 
 const ReceiptRow = ({
@@ -538,30 +588,71 @@ const ReceiptRow = ({
   );
 };
 
+const useSelectedItem = (
+  items: InboxItem[],
+  selectedId: string | undefined,
+  origin: string | undefined,
+  hasNextPage: boolean
+) => {
+  const loaded = items.find((entry) => entry.id === selectedId);
+  // The link can name an Item the loaded pages do not hold.
+  const beyondPages =
+    selectedId !== undefined && loaded === undefined && hasNextPage;
+  const linked = useQuery({
+    ...rpcQuery.items.inboxEntry.queryOptions({
+      input: { id: selectedId ?? "", origin },
+    }),
+    enabled: beyondPages,
+  });
+  // Null data means the Item left the Inbox; without data it is not known yet.
+  const waiting = beyondPages && linked.data === undefined;
+  return {
+    selected:
+      loaded ??
+      (beyondPages ? linked.data : undefined) ??
+      (waiting ? null : (items.at(0) ?? null)),
+    failed: waiting && linked.isError ? linked : null,
+  };
+};
+
 const InboxWorkbench = ({
-  items,
-  now,
+  rows: { counts, total, outdated, items, hasNextPage },
+  query,
+  view,
+  setView,
+  listed,
   receipt,
   actions,
   onUndo,
-}: {
-  items: InboxItem[];
-  now: number;
+}: ReturnType<typeof useWorkbenchView> & {
+  rows: WorkbenchRows<InboxItem>;
+  query: UseSuspenseInfiniteQueryResult<InfiniteData<InboxPage>>;
   receipt: Receipt | null;
   actions: AddActions;
   onUndo: () => void;
 }) => {
+  const client = useQueryClient();
   const navigate = useNavigate();
-  const { item: selectedId, open } = inboxRoute.useSearch();
-  const rows = useWorkbenchRows(items);
-  const { shown } = rows;
+  const { item: selectedId } = inboxRoute.useSearch();
+  const { dataUpdatedAt: now } = query;
+  const end = useListEnd(items);
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
+  // Selecting the whole list waits for its ids. A later choice wins over them.
+  const choice = useRef(0);
+  const choose = (ids: string[]) => {
+    choice.current += 1;
+    setChecked(ids);
+  };
   const { data: collections = [] } = useQuery(
     rpcQuery.collections.list.queryOptions()
   );
-  const selected =
-    shown.find((entry) => entry.id === selectedId) ?? shown.at(0) ?? null;
+  const { selected, failed } = useSelectedItem(
+    items,
+    selectedId,
+    listed.origin,
+    hasNextPage
+  );
   const select = (id: string | undefined, openDialog = false) => {
     navigate({
       to: "/inbox",
@@ -570,10 +661,36 @@ const InboxWorkbench = ({
       resetScroll: false,
     }).catch(noop);
   };
-  const add = async (next: Receipt) => {
+  // Covers the whole list, not only the loaded pages; again clears it.
+  const toggleAll = async () => {
+    if (checked.length >= Math.min(total, itemSelectionLimit)) {
+      choose([]);
+      return;
+    }
+    choice.current += 1;
+    const { current: request } = choice;
+    try {
+      const ids = await client.query(
+        rpcQuery.items.inboxIds.queryOptions({
+          input: { origin: listed.origin, order: listed.order },
+          // A batch write must not reach Items filed elsewhere since.
+          staleTime: 0,
+        })
+      );
+      if (choice.current === request) {
+        choose(ids);
+      }
+    } catch {
+      toast.add({
+        title: "Unable to select all Items. Try again.",
+        type: "error",
+      });
+    }
+  };
+  const add = async (next: AddRequest) => {
     const added = await actions.add(next);
     if (added) {
-      setChecked([]);
+      choose([]);
       setSelecting(false);
     }
     return added;
@@ -583,16 +700,21 @@ const InboxWorkbench = ({
       <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
         <div className="flex flex-col gap-2">
           <OriginFilter
-            total={items.length}
-            origins={rows.origins}
-            counts={rows.counts}
-            value={rows.origin}
-            onValueChange={rows.handleOriginChange}
+            counts={counts}
+            value={view.origin}
+            onValueChange={(origin) => {
+              // The checked Items may not be listed under another filter.
+              choose([]);
+              setView({ ...view, origin, since: now });
+            }}
           />
           <div className="flex items-center justify-between pl-2.5">
             <OrderMenu
-              value={rows.order}
-              onValueChange={rows.handleOrderChange}
+              value={view.order}
+              onValueChange={(order) => {
+                choose([]);
+                setView({ ...view, order, since: now });
+              }}
             />
             {selecting ? (
               <div className="flex items-center gap-1">
@@ -608,7 +730,7 @@ const InboxWorkbench = ({
                   className="h-7 px-2.5 font-sans font-normal"
                   onClick={() => {
                     setSelecting(false);
-                    setChecked([]);
+                    choose([]);
                   }}
                 >
                   Cancel
@@ -635,18 +757,29 @@ const InboxWorkbench = ({
             onUndo={onUndo}
           />
         )}
+        {outdated && (
+          <output className="py-6 text-body-sm text-muted-foreground">
+            Loading Items…
+          </output>
+        )}
         {selecting ? (
           <Listbox
             key="select"
             multiple
             aria-label="Inbox Items"
             value={checked}
-            onValueChange={(value: string[]) => {
-              setChecked(value);
+            loop={!hasNextPage}
+            onHighlight={end.handleHighlight}
+            onValueChange={(value: string[], { event }) => {
+              if (hasNextPage && isSelectAll(event)) {
+                void toggleAll();
+              } else {
+                choose(value);
+              }
             }}
             className="flex flex-col gap-0.5 outline-none"
           >
-            {shown.map((entry) => (
+            {items.map((entry) => (
               <InboxRow key={entry.id} entry={entry} now={now} checkbox />
             ))}
           </Listbox>
@@ -655,6 +788,9 @@ const InboxWorkbench = ({
             key="browse"
             aria-label="Inbox Items"
             value={selected?.id ?? null}
+            // The last loaded row is not the end of the list.
+            loop={!hasNextPage}
+            onHighlight={end.handleHighlight}
             onValueChange={(value: string | null) => {
               if (value !== null) {
                 select(value);
@@ -662,10 +798,19 @@ const InboxWorkbench = ({
             }}
             className="flex flex-col gap-0.5 outline-none"
           >
-            {shown.map((entry) => (
+            {items.map((entry) => (
               <InboxRow key={entry.id} entry={entry} now={now} />
             ))}
           </Listbox>
+        )}
+        {failed && <LinkedItemError query={failed} />}
+        {!outdated && (
+          <LoadMore
+            shown={items.length}
+            total={total}
+            reached={end.reached}
+            query={query}
+          />
         )}
       </div>
       {selected && (
@@ -680,18 +825,39 @@ const InboxWorkbench = ({
           }}
         />
       )}
-      <ItemDialog
-        itemId={open === true && selected ? selected.id : undefined}
-        origin={
-          <>
-            <span className="text-foreground">Inbox</span> · No Collections
-          </>
-        }
-        onClose={() => {
-          select(selected?.id);
-        }}
-      />
     </div>
+  );
+};
+
+// Opens exactly the Item in the URL. A link or refresh can name an Item that
+// has left the Inbox since; its own details show where it is now.
+const InboxItemDialog = () => {
+  const navigate = useNavigate();
+  const { item: itemId, open } = inboxRoute.useSearch();
+  const { data: detail } = useQuery({
+    ...rpcQuery.items.detail.queryOptions({ input: { id: itemId ?? "" } }),
+    enabled: open === true && itemId !== undefined,
+  });
+  const inInbox =
+    detail?.lifecycle === "active" && detail.memberships.length === 0;
+  return (
+    <ItemDialog
+      itemId={open === true ? itemId : undefined}
+      origin={
+        <>
+          <span className="text-foreground">Inbox</span>
+          {inInbox && " · No Collections"}
+        </>
+      }
+      onClose={() => {
+        navigate({
+          to: "/inbox",
+          search: { item: itemId },
+          replace: true,
+          resetScroll: false,
+        }).catch(noop);
+      }}
+    />
   );
 };
 
@@ -737,7 +903,7 @@ const InboxEmpty = () => {
       <Button
         disabled={newItem === null}
         className="h-8 gap-1.5 px-3 font-semibold"
-        onClick={() => newItem?.()}
+        {...newItem}
       >
         <Plus aria-hidden="true" />
         New Item
@@ -747,13 +913,10 @@ const InboxEmpty = () => {
 };
 
 export const InboxView = () => {
-  const {
-    data: items,
-    dataUpdatedAt,
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(rpcQuery.items.inbox.queryOptions());
+  const workbench = useWorkbenchView();
+  const options = inboxOptions(workbench.listed);
+  const query = useSuspenseInfiniteQuery(options);
+  const rows = useWorkbenchRows(workbench, options.queryKey, query);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const actions = useAddToCollections(setReceipt);
   const { data: collections = [] } = useQuery(
@@ -769,20 +932,20 @@ export const InboxView = () => {
       });
     }
   };
-  if (isRefetchError) {
+  if (query.isRefetchError) {
     return (
       <InboxLoadError
-        retrying={isFetching}
+        retrying={query.isFetching}
         onRetry={() => {
-          void refetch();
+          void query.refetch();
         }}
       />
     );
   }
   return (
     <section aria-label="Inbox" className="flex flex-col">
-      <InboxHeading count={items.length} />
-      {items.length === 0 ? (
+      <InboxHeading count={rows.counts.total} />
+      {rows.counts.total === 0 ? (
         <>
           {receipt && (
             <div className="w-full pb-3 lg:w-104">
@@ -798,13 +961,15 @@ export const InboxView = () => {
         </>
       ) : (
         <InboxWorkbench
-          items={items}
-          now={dataUpdatedAt}
+          {...workbench}
+          rows={rows}
+          query={query}
           receipt={receipt}
           actions={actions}
           onUndo={undo}
         />
       )}
+      <InboxItemDialog />
     </section>
   );
 };

@@ -3,10 +3,15 @@ import type { SQL } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
-import { item, itemAsset, itemRegionComment } from "@/db/schema/items";
+import {
+  item,
+  itemAsset,
+  itemRegionComment,
+  itemRetainedAsset,
+} from "@/db/schema/items";
 
 // Selects the original files an export stores: every asset that an exported
-// Item's Content or region comments reference.
+// Item's Content, Agent revision or region comments reference.
 const exportedAssets = (
   tx: DatabaseTransaction,
   ownerId: string,
@@ -25,6 +30,19 @@ const exportedAssets = (
           .from(itemAsset)
           .innerJoin(item, eq(item.id, itemAsset.itemId))
           .where(and(eq(itemAsset.assetId, asset.id), referencingItem))
+      ),
+      exists(
+        tx
+          .select({ referenced: sql`1` })
+          .from(itemRetainedAsset)
+          .innerJoin(item, eq(item.id, itemRetainedAsset.itemId))
+          .where(
+            and(
+              eq(itemRetainedAsset.assetId, asset.id),
+              referencingItem,
+              sql`${asset.id} = any(${item.agentAssetIds})`
+            )
+          )
       ),
       exists(
         tx

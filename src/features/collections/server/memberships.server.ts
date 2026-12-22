@@ -120,26 +120,31 @@ export const membershipReferences = async (
   ownerId: string,
   itemIds: string[]
 ) => {
-  const collections = await tx
-    .select({
-      id: collection.id,
-      name: collection.name,
-      parentId: collection.parentId,
-      createdByConnectionId: collection.createdByConnectionId,
-    })
-    .from(collection)
-    .where(eq(collection.ownerId, ownerId));
-  const memberships = await tx
-    .select({
-      itemId: membership.itemId,
-      collectionId: membership.collectionId,
-    })
-    .from(membership)
-    .innerJoin(collection, eq(collection.id, membership.collectionId))
-    .where(
-      and(eq(collection.ownerId, ownerId), inArray(membership.itemId, itemIds))
-    )
-    .orderBy(asc(collection.name), asc(collection.id));
+  const [collections, memberships] = await Promise.all([
+    tx
+      .select({
+        id: collection.id,
+        name: collection.name,
+        parentId: collection.parentId,
+        createdByConnectionId: collection.createdByConnectionId,
+      })
+      .from(collection)
+      .where(eq(collection.ownerId, ownerId)),
+    tx
+      .select({
+        itemId: membership.itemId,
+        collectionId: membership.collectionId,
+      })
+      .from(membership)
+      .innerJoin(collection, eq(collection.id, membership.collectionId))
+      .where(
+        and(
+          eq(collection.ownerId, ownerId),
+          inArray(membership.itemId, itemIds)
+        )
+      )
+      .orderBy(asc(collection.name), asc(collection.id)),
+  ]);
   const collectionById = new Map(collections.map((entry) => [entry.id, entry]));
   const paths = new Map<string, MembershipReference[]>();
   for (const entry of memberships) {

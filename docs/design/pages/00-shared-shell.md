@@ -34,7 +34,7 @@ Sayfa dili `00.1 · Library shell · Collection · 1440` ve `00.1 · Library she
 
 ### İçerik ve eylemler
 
-Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırda Home, pin'ler, açık sayfalar ve "N open"; aktif Collection yolu; klavye ile gezinme ve odak iadesi. Search ve Trash'in kendi ekranları [09 · Search](09-search.md) ve [08 · Archive & Trash](08-lifecycle.md) sayfalarındadır.
+Rail'de Search, All Items, Inbox, Review, New Item, Archive, Trash ve hesap; üst satırda Home, pin'ler, açık sayfalar ve "N open"; aktif Collection yolu; klavye ile gezinme ve odak iadesi. Search ve Trash'in kendi ekranları [09 · Search](09-search.md) ve [08 · Archive & Trash](08-lifecycle.md) sayfalarındadır.
 
 ### Durumlar
 
@@ -50,14 +50,14 @@ Rail'de Search, All Items, Inbox, Review, New Item, Trash ve hesap; üst satırd
 - [x] `00.2 · Collection tree · Siblings · 1440`: segment oku kardeş Collection'ları açar
 - [x] `00.2 · Collection tree · Space switch · 1440`: ilk segment Space değiştirici
 - [x] `00.2 · Collection tree · Jump to Collection · 1440`: Library genelinde Collection araması, tam yol
-- [x] `00.2 · Collection tree · Collection menu · 1440`: Open in new tab, New Collection inside, Rename, Move to, Move to Trash
+- [x] `00.2 · Collection tree · Collection menu · 1440`: Open in new tab, New Collection inside, Rename, Move to, Delete Collection
 - [x] `00.2 · Collection tree · Multi-select · 1440`: Move to, Add to Collection, Tag, Move to Trash
 - [x] `00.2 · Collection tree · Drag to move · 1440`: yol, alt Collection ve pin'ler bırakma hedefi
 - [x] `00.2 · Collection tree · Item menu · 1440`: Move to ve Add to Collection üyelik seçicisi
 
 ### İçerik ve eylemler
 
-10 Space; iç içe Collection (6 düzeye kadar), Create, Rename, Move; aynı adlı farklı Collection için tam yol. Gezinme Collection sayfasındaki alt Collection kartları ve breadcrumb'la yapılır: segment oku kardeşleri, ilk segment Space'leri açar; derin yolda ortadaki segmentler … menüsüne katlanır. Collection menüsünde Open, Open in new tab, Pin as tab, New Collection inside, Rename, Move to, Copy link, Move to Trash ve tam yol bulunur. Breadcrumb araması Collection'ları bütün Space'lerde tam yolla bulur; son satır aramayı Item'lara devreder.
+10 Space; iç içe Collection, Create, Rename, Move; aynı adlı farklı Collection için tam yol. Gezinme Collection sayfasındaki alt Collection kartları ve breadcrumb'la yapılır: segment oku kardeşleri, ilk segment Space'leri açar; derin yolda ortadaki segmentler … menüsüne katlanır. Collection menüsünde Open, Open in new tab, Pin as tab, New Collection inside, Rename, Move to, Copy link, Delete Collection ve tam yol bulunur. Breadcrumb araması Collection'ları bütün Space'lerde tam yolla bulur; son satır aramayı Item'lara devreder.
 
 ### Durumlar
 

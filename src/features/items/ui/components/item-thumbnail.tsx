@@ -4,7 +4,7 @@ import type {
   BrowseItemSummary,
   GalleryItemPreview,
 } from "@/features/items/schemas";
-import { HighlightedCode } from "@/features/items/ui/components/content/detail-content";
+import { HighlightedCode } from "@/features/items/ui/components/content/highlighted-code";
 import { cn } from "@/lib/utils";
 
 // Host of the first Source, else the code filename and how many files the

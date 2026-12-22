@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button";
 import type { ItemDetail } from "@/features/items/schemas";
 import { cn } from "@/lib/utils";
 
-import type { ImageSize } from "./image-inspector";
 import { ImageRegionMarkers } from "./image-regions";
+import { originalImageSize } from "./image-size";
+import type { ImageSize } from "./image-size";
 import { InspectImage } from "./inspect-image";
 
 export const RegionCommentItemContext = createContext<Pick<
   ItemDetail,
-  "id" | "revision" | "regionComments"
+  "id" | "revision" | "regionComments" | "imageSizes"
 > | null>(null);
 
 export interface ViewedImage {
@@ -31,7 +32,7 @@ export const ImageViewerReturnContext = createContext<{
   current: string | null;
 } | null>(null);
 
-// A stored image in Content (Paper 05.1 figure): the original on a code-black
+// A stored image in Content (Paper 05.1 figure): its screen copy on a code-black
 // frame, its region markers, an Inspect button and a caption.
 export const StoredImage = ({
   assetId,
@@ -51,6 +52,7 @@ export const StoredImage = ({
   onSize?: (size: ImageSize) => void;
 }) => {
   const item = useContext(RegionCommentItemContext);
+  const stored = item?.imageSizes?.[assetId];
   const openViewer = useContext(ImageViewerContext);
   const returningRef = useContext(ImageViewerReturnContext);
   const comments =
@@ -60,16 +62,13 @@ export const StoredImage = ({
   const [inspecting, setInspecting] = useState(false);
   const recordImageSize = useCallback(
     (image: HTMLImageElement | null) => {
-      if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
-        const dimensions = {
-          width: image.naturalWidth,
-          height: image.naturalHeight,
-        };
+      const dimensions = image && originalImageSize(image, stored);
+      if (dimensions) {
         setSize(dimensions);
         onSize?.(dimensions);
       }
     },
-    [onSize]
+    [onSize, stored]
   );
   if (failed) {
     return (
@@ -101,7 +100,7 @@ export const StoredImage = ({
         <div className="relative mx-auto w-fit max-w-full">
           <img
             ref={recordImageSize}
-            src={`/api/assets/${assetId}?view=inline`}
+            src={`/api/assets/${assetId}?view=screen`}
             alt={alt ?? filename}
             draggable={false}
             className={cn(

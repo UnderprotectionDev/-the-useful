@@ -25,7 +25,6 @@ import { validityLabels } from "@/features/items/schemas";
 import type {
   PreviousLifecycle,
   TrashedItemDetail,
-  TrashedItemSummary,
 } from "@/features/items/schemas";
 import { PermanentDeleteDialog } from "@/features/trash/ui/components/permanent-delete-dialog";
 import { RestoreItemDialog } from "@/features/trash/ui/components/restore-item-dialog";
@@ -39,12 +38,10 @@ import { rpcQuery } from "@/lib/orpc/query";
 const TrashDetails = ({
   detail,
   refreshing,
-  summary,
   was,
 }: {
   detail: TrashedItemDetail;
   refreshing: boolean;
-  summary?: TrashedItemSummary;
   was?: PreviousLifecycle;
 }) => {
   const hydrated = useHydrated();
@@ -92,11 +89,7 @@ const TrashDetails = ({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <RestoreItemDialog
-            detail={detail}
-            summary={summary}
-            refreshing={refreshing}
-          />
+          <RestoreItemDialog detail={detail} refreshing={refreshing} />
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -124,7 +117,6 @@ const TrashDetails = ({
           </DropdownMenu>
           <PermanentDeleteDialog
             detail={detail}
-            summary={summary}
             refreshing={refreshing}
             control={{
               open: deleting,
@@ -200,11 +192,9 @@ const TrashDetails = ({
 export const TrashedItemView = ({
   itemId,
   was,
-  summary,
 }: {
   itemId: string;
   was?: PreviousLifecycle;
-  summary?: TrashedItemSummary;
 }) => {
   const {
     data: detail,
@@ -256,7 +246,6 @@ export const TrashedItemView = ({
               <ScrollArea className="h-full">
                 <TrashDetails
                   detail={detail}
-                  summary={summary}
                   refreshing={isFetching}
                   was={was}
                 />
