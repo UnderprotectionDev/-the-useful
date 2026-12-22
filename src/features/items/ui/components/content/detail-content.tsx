@@ -663,22 +663,32 @@ const CodeFileContext = createContext<ReadonlyMap<string, AssetAttributes>>(
   new Map()
 );
 
+const fileBlockTypes = new Set<ContentNode["type"]>([
+  "codeBlock",
+  "file",
+  "image",
+]);
+
 const renderContent = ({
   document,
   contribution,
   hiddenFiles,
+  filesOnly,
   renderText,
 }: {
   document: ContentDocument;
   contribution?: ItemDetail["agentContributions"];
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
+  // Shows only the code, file and image blocks (Paper 15.1 preview pane).
+  filesOnly?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }): ReactNode => {
   const blocks = document.doc.content ?? [];
   const hidden = new Set(
     blocks.flatMap((node, index) =>
-      node.type === "file" && hiddenFiles?.has(node.attrs.assetId) === true
+      (node.type === "file" && hiddenFiles?.has(node.attrs.assetId) === true) ||
+      (filesOnly === true && !fileBlockTypes.has(node.type))
         ? [index]
         : []
     )
@@ -738,6 +748,7 @@ export const DetailContent = (props: {
   agentDates?: AgentFileDates;
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
+  filesOnly?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }) => {
   const { document, hiddenFiles, contribution, agentDates } = props;

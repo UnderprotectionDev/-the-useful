@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, like, sql } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
@@ -8,15 +8,14 @@ import { membershipReferences } from "@/features/collections/public.server";
 import { unreviewedItem } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
-import { itemPreviewAssetId } from "./item-summary.server";
+import { listInboxItems } from "./item-summary.server";
+
+// Raw Items an Agent connection added; Membership plays no part.
+const rawAgentItem = () =>
+  and(eq(item.maturity, "raw"), like(item.origin, "agent:%"));
 
 const unreviewed = (ownerId: string) =>
-  and(
-    eq(item.ownerId, ownerId),
-    eq(item.lifecycle, "active"),
-    eq(item.maturity, "raw"),
-    like(item.origin, "agent:%")
-  );
+  and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active"), rawAgentItem());
 
 const count = ownerProcedure
   .output(z.int().nonnegative())
@@ -38,19 +37,7 @@ const list = ownerProcedure
     const ownerId = context.owner.id;
     return await db.transaction(
       async (tx) => {
-        const entries = await tx
-          .select({
-            id: item.id,
-            title: item.title,
-            itemType: item.itemType,
-            description: sql<string | null>`left(${item.description}, 500)`,
-            previewAssetId: itemPreviewAssetId(tx, ownerId),
-            origin: item.origin,
-            revision: item.revision,
-          })
-          .from(item)
-          .where(unreviewed(ownerId))
-          .orderBy(desc(item.createdAt), desc(item.id));
+        const entries = await listInboxItems(tx, ownerId, rawAgentItem);
         if (entries.length === 0) {
           return [];
         }

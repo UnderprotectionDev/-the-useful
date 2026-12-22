@@ -6,9 +6,8 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
+import { Listbox } from "@ui-sdk/react/listbox";
 import {
-  ArrowDownUp,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -17,7 +16,7 @@ import {
   SquareArrowOutUpRight,
 } from "lucide-react";
 import { useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,13 +27,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -56,26 +48,25 @@ import {
 import {
   GalleryPreview,
   ItemDialog,
-  ItemThumbnail,
+  OrderMenu,
+  OriginFilter,
+  PropertyRow,
+  WorkbenchRow,
   itemAge,
   itemSourceLabel,
+  originName,
+  savedBy,
   useNewItem,
+  useWorkbenchRows,
 } from "@/features/items/public";
 import { stanceLabels } from "@/features/items/schemas";
-import type { InboxItem, Origin } from "@/features/items/schemas";
+import type { InboxItem } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
 const inboxRoute = getRouteApi("/_owner/inbox");
 
 type SpaceInk = CSSProperties & { "--space-ink": string };
-
-// "You" for Items you saved, else the connection or service that saved them.
-const originName = (origin: Origin) =>
-  origin === "user" ? "You" : origin.slice(origin.indexOf(":") + 1);
-
-const savedBy = (origin: Origin) =>
-  origin === "user" ? "Saved by you" : `Saved by ${originName(origin)}`;
 
 const inkOf = (collections: CollectionSummary[], entry: CollectionSummary) =>
   spaceColor(collectionLineage(collections, entry)[0]?.name ?? "");
@@ -350,23 +341,6 @@ const AddTags = ({ itemId }: { itemId: string }) => {
   );
 };
 
-const PropertyRow = ({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) => (
-  <div className="flex min-h-8 items-center gap-3">
-    <span className="w-22 shrink-0 text-body-sm text-subtle-foreground">
-      {label}
-    </span>
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-body-sm">
-      {children}
-    </div>
-  </div>
-);
-
 const InboxPane = ({
   entry,
   pending,
@@ -518,8 +492,6 @@ const InboxPane = ({
   );
 };
 
-type Order = "oldest" | "newest";
-
 type AddActions = ReturnType<typeof useAddToCollections>;
 
 const ReceiptRow = ({
@@ -581,30 +553,13 @@ const InboxWorkbench = ({
 }) => {
   const navigate = useNavigate();
   const { item: selectedId, open } = inboxRoute.useSearch();
-  const [origin, setOrigin] = useState<string | null>(null);
-  const [order, setOrder] = useState<Order>("oldest");
+  const rows = useWorkbenchRows(items);
+  const { shown } = rows;
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const { data: collections = [] } = useQuery(
     rpcQuery.collections.list.queryOptions()
   );
-  const origins = [
-    ...new Set(items.map((entry) => originName(entry.origin))),
-    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-  ].sort((a, b) => {
-    if (a === "You" || b === "You") {
-      return a === "You" ? -1 : 1;
-    }
-    return a.localeCompare(b);
-  });
-  const shown = items
-    .filter((entry) => origin === null || originName(entry.origin) === origin)
-    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-    .sort((a, b) =>
-      order === "oldest"
-        ? a.createdAt.localeCompare(b.createdAt)
-        : b.createdAt.localeCompare(a.createdAt)
-    );
   const selected =
     shown.find((entry) => entry.id === selectedId) ?? shown.at(0) ?? null;
   const select = (id: string | undefined, openDialog = false) => {
@@ -623,72 +578,22 @@ const InboxWorkbench = ({
     }
     return added;
   };
-  const tab = (value: string | null, label: string, count: number) => (
-    <button
-      key={label}
-      type="button"
-      aria-pressed={origin === value}
-      className={cn(
-        "flex h-7 items-center gap-1.5 rounded-sm px-2.5 font-sans text-body-sm text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring",
-        origin === value &&
-          "bg-selection font-medium text-foreground hover:bg-selection"
-      )}
-      onClick={() => {
-        setOrigin(value);
-      }}
-    >
-      {label}
-      <span className="font-mono text-xs leading-4 text-subtle-foreground">
-        {count}
-      </span>
-    </button>
-  );
   return (
     <div className="flex min-h-[640px] flex-col border-t border-divider lg:flex-row">
       <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
         <div className="flex flex-col gap-2">
-          <fieldset className="flex flex-wrap items-center gap-1">
-            <legend className="sr-only">Saved by</legend>
-            {tab(null, "All", items.length)}
-            {origins.map((name) =>
-              tab(
-                name,
-                name,
-                items.filter((entry) => originName(entry.origin) === name)
-                  .length
-              )
-            )}
-          </fieldset>
+          <OriginFilter
+            total={items.length}
+            origins={rows.origins}
+            counts={rows.counts}
+            value={rows.origin}
+            onValueChange={rows.handleOriginChange}
+          />
           <div className="flex items-center justify-between pl-2.5">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    className="-ml-2.5 h-7 gap-1.5 px-2.5 font-sans font-normal text-muted-foreground"
-                  />
-                }
-              >
-                <ArrowDownUp aria-hidden="true" className="size-3.5" />
-                {order === "oldest" ? "Oldest first" : "Newest first"}
-                <ChevronDown aria-hidden="true" className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-44">
-                <DropdownMenuRadioGroup
-                  value={order}
-                  onValueChange={(value: Order) => {
-                    setOrder(value);
-                  }}
-                >
-                  <DropdownMenuRadioItem value="oldest">
-                    Oldest first
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="newest">
-                    Newest first
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <OrderMenu
+              value={rows.order}
+              onValueChange={rows.handleOrderChange}
+            />
             {selecting ? (
               <div className="flex items-center gap-1">
                 <AddToCollection
@@ -798,53 +703,24 @@ const InboxRow = ({
   entry: InboxItem;
   now: number;
   checkbox?: boolean;
-}) => {
-  const source = itemSourceLabel(entry.preview);
-  return (
-    <ListboxItem
-      value={entry.id}
-      label={entry.title}
-      className="group/row flex h-21 cursor-default items-center gap-3.5 rounded-md p-2 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:bg-selection data-selected:inset-ring-1 data-selected:inset-ring-ring"
-    >
-      {checkbox && (
-        <span
-          aria-hidden="true"
-          className="grid size-4 shrink-0 place-items-center rounded-xs border border-input group-data-selected/row:border-foreground group-data-selected/row:bg-foreground group-data-selected/row:text-background"
-        >
-          <Check className="hidden size-3 stroke-[2.5] group-data-selected/row:block" />
-        </span>
-      )}
-      <ItemThumbnail
-        entry={entry}
-        preview={entry.preview}
-        className="h-16 w-20"
-      />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 font-sans">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-body-sm font-medium">
-            {entry.title}
-          </span>
-          <time
-            dateTime={entry.createdAt}
-            className="w-7 shrink-0 text-right font-mono text-caption text-subtle-foreground"
-          >
-            {itemAge(entry.createdAt, now)}
-          </time>
-        </span>
-        {entry.description !== null && entry.description !== "" && (
-          <span className="line-clamp-2 text-xs leading-4 text-muted-foreground">
-            {entry.description}
-          </span>
-        )}
-        <span className="truncate text-caption text-subtle-foreground">
-          {[entry.itemType, source, originName(entry.origin)]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
+}) => (
+  <WorkbenchRow
+    entry={entry}
+    now={now}
+    checkbox={checkbox}
+    meta={
+      <span className="truncate">
+        {[
+          entry.itemType,
+          itemSourceLabel(entry.preview),
+          originName(entry.origin),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </span>
-    </ListboxItem>
-  );
-};
+    }
+  />
+);
 
 const InboxEmpty = () => {
   const newItem = useNewItem();

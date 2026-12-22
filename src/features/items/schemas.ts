@@ -486,13 +486,13 @@ export const inboxItem = browseItemSummary.extend({
 });
 export type InboxItem = z.infer<typeof inboxItem>;
 
-export const unreviewedItem = browseItemSummary
-  .omit({ createdAt: true, validity: true })
-  .extend({
-    origin,
-    revision: itemDetail.shape.revision,
-    memberships: membershipReference.array(),
-  });
+// Unreviewed agent items carry the Inbox row and preview, the revision the
+// review writes against, and every Collection the Item belongs to.
+export const unreviewedItem = inboxItem.extend({
+  revision: itemDetail.shape.revision,
+  memberships: membershipReference.array(),
+});
+export type UnreviewedItem = z.infer<typeof unreviewedItem>;
 export const trashedItemSummary = itemSummary.extend({
   previousLifecycle,
   movedAt: z.iso.datetime().nullable(),
