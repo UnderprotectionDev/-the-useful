@@ -77,8 +77,9 @@ export const CaptureBoundary = ({
     (CaptureDefaults & { fileImport?: { source?: FileImportSource } }) | null
   >(null);
   const openNewItem = useCallback(() => {
+    const next = captureDefaults("", collectionId);
     // A pasted draft can still be waiting for the form to load.
-    setDraft((current) => current ?? captureDefaults("", collectionId));
+    setDraft((current) => current ?? next);
   }, [collectionId]);
   const openFileImport = (source?: FileImportSource) => {
     const next = {

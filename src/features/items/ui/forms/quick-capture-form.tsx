@@ -586,10 +586,11 @@ const useCaptureSubmission = (derivedFromItemId?: string) => {
     mutation,
     replayed,
     submit: async (input: CaptureInput) => {
-      draftId.current ??= crypto.randomUUID();
+      const id = draftId.current ?? crypto.randomUUID();
+      draftId.current = id;
       return await mutation.mutateAsync({
         ...input,
-        id: draftId.current,
+        id,
         derivedFromItemId,
       });
     },

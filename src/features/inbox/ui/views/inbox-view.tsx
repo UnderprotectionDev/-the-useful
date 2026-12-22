@@ -128,7 +128,7 @@ const useAddToCollections = (onAdded: (receipt: Receipt) => void) => {
         (_, index) => results[index]?.status === "fulfilled"
       );
       const failed = request.collections.filter(
-        (target) => !saved.includes(target)
+        (_, index) => results[index]?.status !== "fulfilled"
       );
       if (failed.length > 0) {
         toast.add({
