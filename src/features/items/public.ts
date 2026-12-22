@@ -16,11 +16,12 @@ export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
 export { quickCopyBlocks } from "./content/quick-copy";
 export { templateTitle } from "./content/templates";
-export { originalText, assetNodes } from "./content/serialization";
+export { originalText, assetNodes, assetPath } from "./content/serialization";
 export {
   copyOriginal,
   DownloadContent,
 } from "./ui/components/content/detail-actions";
+export { codeBlockFiles } from "./ui/components/content/detail-files";
 export { useOriginalFileText } from "./ui/components/content/file-text-query";
 export { InspectImage } from "./ui/components/content/inspect-image";
 

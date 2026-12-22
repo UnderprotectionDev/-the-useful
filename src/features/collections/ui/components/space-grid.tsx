@@ -52,7 +52,7 @@ const SpaceCard = ({
           <span className="flex items-center gap-2 text-body-sm font-semibold">
             <span
               aria-hidden="true"
-              className="size-2 shrink-0 rounded-xs bg-(--space-ink)"
+              className="size-2 shrink-0 rounded-[2px] bg-(--space-ink)"
             />
             <Link
               to="/collections/$collectionId"

@@ -16,7 +16,7 @@ import {
   pendingDeletionCleanup,
   retryDeletionCleanup,
 } from "./server/permanent-delete.server";
-import { listPinned, setPinned } from "./server/pins.server";
+import { listOpen, listPinned, setPinned } from "./server/pins.server";
 import { saveRegionComment } from "./server/region-comments.server";
 import {
   addRelationship,
@@ -52,6 +52,7 @@ export const items = {
   retryDeletionCleanup,
   addRelationship,
   relationshipTargets,
+  listOpen,
   listPinned,
   setPinned,
 };
@@ -72,6 +73,7 @@ export {
 export {
   browseActiveItemSummaries,
   itemPreviewAssetId,
+  listExportItemSummaries,
   readGalleryItemPreviews,
 } from "./server/item-summary.server";
 

@@ -602,10 +602,12 @@ export type MovedItemNotice = Pick<
 
 // A pinned Item is a top-bar destination; `path` is its first Membership, the
 // Space that colours its pin, or null while the Item sits in Inbox.
-export const pinnedItem = itemDetail.pick({ id: true, title: true }).extend({
-  path: z.string().nullable(),
-});
+export const pinnedItem = itemDetail
+  .pick({ id: true, title: true, itemType: true })
+  .extend({ path: z.string().nullable() });
 export type PinnedItem = z.infer<typeof pinnedItem>;
+// The top bar keeps only the ids of this session's open pages.
+export const openItemsInput = z.object({ ids: z.uuid().array().max(200) });
 export const setItemPinnedInput = z.object({
   id: z.uuid(),
   pinned: z.boolean(),

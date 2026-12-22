@@ -1095,7 +1095,12 @@ test("autosave refreshes the edited Item and its pin without reading lists again
   );
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(new Set(calls)).toEqual(
-    new Set(["items/update", "items/detail", "items/listPinned"])
+    new Set([
+      "items/update",
+      "items/detail",
+      "items/listOpen",
+      "items/listPinned",
+    ])
   );
 });
 

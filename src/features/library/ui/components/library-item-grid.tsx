@@ -154,7 +154,7 @@ export const LibraryItemGrid = ({
               >
                 <span
                   aria-hidden="true"
-                  className="mr-1.5 inline-block size-2 rounded-xs bg-(--space-ink)"
+                  className="mr-1.5 inline-block size-2 rounded-[2px] bg-(--space-ink)"
                 />
                 {membership.path}
               </Link>

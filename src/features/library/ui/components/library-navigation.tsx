@@ -96,7 +96,7 @@ const AccountMenu = ({
             size="icon-sm"
             className={
               compact
-                ? "size-[30px] rounded-full border border-input bg-card p-0"
+                ? "size-[30px] rounded-full border-0 bg-card p-0 ring-2 ring-selected-ring"
                 : undefined
             }
             aria-label="Account"
@@ -162,6 +162,10 @@ const AccountMenu = ({
             </span>
           )}
         </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/archive" />}>
+          <Archive aria-hidden="true" />
+          Archive
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/settings" />}>
           <Settings aria-hidden="true" />
           Settings
@@ -202,7 +206,7 @@ const SidebarInboxLink = ({
     {count !== undefined && count > 0 && (
       <Badge
         aria-hidden="true"
-        className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-selection px-1 text-[9px] leading-3 text-foreground"
+        className="pointer-events-none absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full border-0 bg-selection px-[3px] text-[9px] leading-3 font-normal text-foreground"
       >
         {count}
       </Badge>
@@ -235,7 +239,7 @@ const SidebarSearchLink = ({
       aria-label="Search"
       title="Search"
     >
-      <Search aria-hidden="true" className="size-4" />
+      <Search aria-hidden="true" className="size-4 text-foreground" />
     </Link>
   );
 };
@@ -255,6 +259,7 @@ export const LibraryTabs = ({
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && pathname !== "/items/new";
   const lifecycleSurface = trash || item || pathname === "/all-items";
+  const settings = pathname === "/settings";
   const reviewPage = pathname === "/unreviewed-agent-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
@@ -267,7 +272,7 @@ export const LibraryTabs = ({
   const showReview = count !== undefined && count > 0;
   if (libraryShell) {
     const linkClass =
-      "relative grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
+      "relative grid size-10 shrink-0 place-items-center rounded-[11px] text-sidebar-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
     return (
       <>
         <CollectionTopBar id={collectionId} pathname={pathname} />
@@ -294,7 +299,10 @@ export const LibraryTabs = ({
             aria-label="Library"
             title="Library"
           >
-            <Layers aria-hidden="true" className="size-4" />
+            <Layers
+              aria-hidden="true"
+              className="size-[19px] stroke-[1.6] text-foreground"
+            />
           </Link>
           <Link
             className={cn(
@@ -320,7 +328,7 @@ export const LibraryTabs = ({
               title="Unreviewed agent Items"
             >
               <Sparkle aria-hidden="true" className="size-4" />
-              <Badge className="absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full bg-warning px-1 text-[9px] leading-3 text-warning-foreground">
+              <Badge className="absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full border-0 bg-warning px-[3px] text-[9px] leading-3 font-normal text-warning-foreground">
                 {count}
               </Badge>
             </Link>
@@ -328,38 +336,33 @@ export const LibraryTabs = ({
           <div aria-hidden="true" className="h-px w-6 shrink-0 bg-divider" />
           <div
             className={cn(
-              "flex flex-col items-center gap-2",
-              // Paper 15.1: Mark as reviewed is the page's one pink action.
-              (lifecycleSurface || (reviewPage && showReview)) &&
-                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border"
+              "group/capture flex flex-col items-center gap-2",
+              // Paper 16.2: the package dialog holds the one pink action.
+              "[body:has([data-package-dialog])_&_[data-new-item]]:bg-transparent [body:has([data-package-dialog])_&_[data-new-item]]:text-foreground [body:has([data-package-dialog])_&_[data-new-item]]:inset-ring-1 [body:has([data-package-dialog])_&_[data-new-item]]:inset-ring-border-raised",
+              // Paper 15.1 and 16.1: the page's own button is the one pink action.
+              (lifecycleSurface || settings || (reviewPage && showReview)) &&
+                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border-raised"
             )}
           >
             {captureActions}
           </div>
           <div className="mt-auto flex flex-col items-center gap-2">
             <Link
-              className={linkClass}
-              to="/archive"
-              aria-label="Archive"
-              title="Archive"
-            >
-              <Archive aria-hidden="true" className="size-4" />
-            </Link>
-            <Link
-              className={linkClass}
-              to="/agent-access"
-              aria-label="Agent connections"
-              title="Agent connections"
-            >
-              <Cable aria-hidden="true" className="size-4" />
-            </Link>
-            <Link
-              className={cn(linkClass, trash && "bg-selection text-foreground")}
+              className={cn(
+                linkClass,
+                trash
+                  ? "bg-selection text-foreground"
+                  : "text-subtle-foreground"
+              )}
               to="/trash"
               aria-label="Trash"
               title="Trash"
             >
-              <Trash2 aria-hidden="true" className="size-4" />
+              <Trash2
+                aria-hidden="true"
+                // Paper draws the rail can without its two inner lines.
+                className="size-3.5 stroke-[2.2] [&_path[d$=v6]]:hidden"
+              />
             </Link>
             <AccountMenu
               reviewCount={count}

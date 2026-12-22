@@ -5,8 +5,8 @@ import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { SpacesView } from "@/features/collections/public";
-import { useCollectionPageHistory } from "@/features/library/ui/components/collection-page-history";
 import { LibraryItemGrid } from "@/features/library/ui/components/library-item-grid";
+import { usePageHistory } from "@/features/library/ui/components/page-history";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const number = new Intl.NumberFormat("en");
@@ -16,8 +16,10 @@ export const LibraryView = () => {
   const { data: collections } = useSuspenseQuery(
     rpcQuery.collections.list.queryOptions()
   );
-  const { last, open } = useCollectionPageHistory();
-  const resume = collections.find(({ id }) => id === (last ?? open.at(-1)));
+  const { collection, open } = usePageHistory();
+  const resume =
+    collections.find(({ id }) => id === collection) ??
+    collections.find(({ id }) => open.includes(id));
   const inboxLabel = useId();
   const recentLabel = useId();
   const gallery = new Map(home.gallery.map((entry) => [entry.id, entry]));

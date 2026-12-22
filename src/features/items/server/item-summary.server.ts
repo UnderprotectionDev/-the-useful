@@ -122,6 +122,37 @@ export const pageItemSummaries = async (
   };
 };
 
+// The Items an export scope selects, in the order of a Collection page, with
+// their Lifecycle and card preview.
+export const listExportItemSummaries = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  scope: SQL
+) => {
+  const entries = await db
+    .select({
+      id: item.id,
+      title: item.title,
+      itemType: item.itemType,
+      description: sql<string | null>`left(${item.description}, 500)`,
+      lifecycle: item.lifecycle,
+      previewAssetId: itemPreviewAssetId(db, ownerId),
+    })
+    .from(item)
+    .where(and(eq(item.ownerId, ownerId), inArray(item.id, scope)))
+    .orderBy(...createdOrder.newest);
+  const gallery = await readGalleryItemPreviews(
+    db,
+    ownerId,
+    entries.map(({ id }) => id)
+  );
+  const previews = new Map(gallery.map((preview) => [preview.id, preview]));
+  return entries.flatMap((entry) => {
+    const preview = previews.get(entry.id);
+    return preview ? [{ ...entry, preview }] : [];
+  });
+};
+
 export const browseActiveItemSummaries = async (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,

@@ -68,7 +68,10 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // chunks, and smaller files compress slightly worse in total.
 // Includes server-paged Inbox, Archive, Trash, Unreviewed agent items and
 // Add Relationship lists.
-const limit = 1464 * 1024;
+// Includes the Paper 16 Library export summary and the Collection package
+// browser: its UI SDK folder tree, file and static markup previews, and covers.
+// Includes the Paper 00.1 page switcher for open, pinned and closed pages.
+const limit = 1482 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
@@ -104,10 +107,10 @@ const { routes } = manifestModule
   .parse(await import(`../.output/server/${manifestFile}`))
   .tsrStartManifest();
 // Login carries only the framework, validation and sign-in code. Library adds
-// the owner shell. Editors, capture and the Command Palette load on demand.
+// the owner shell with its page switcher. Editors, capture and the Command Palette load on demand.
 const firstVisits = [
   { path: "/login", chain: ["__root__", "/login"], limit: 256 * 1024 },
-  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 476 * 1024 },
+  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 480 * 1024 },
 ];
 for (const { path, chain, limit: visitLimit } of firstVisits) {
   const files = new Set(

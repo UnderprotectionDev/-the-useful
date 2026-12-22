@@ -63,6 +63,14 @@ const text = (files: Map<string, Uint8Array>, path: string) => {
   return new TextDecoder().decode(bytes);
 };
 
+const openPackage = async (page: Page) => {
+  await page
+    .getByRole("button", { name: "Collection actions", exact: true })
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Download package" }).press("Enter");
+  return page.getByRole("dialog", { name: "Download package" });
+};
+
 const downloadPackage = async (page: Page, dialog: Locator) => {
   const pending = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download package" }).press("Enter");
@@ -193,22 +201,30 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   ).toBeEnabled({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Download package" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Download package" });
+  const dialog = await openPackage(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(`${space.name} / Navigation ${prefix}`);
+  const tree = dialog.getByRole("tree", { name: "Package folders" });
+  const preview = dialog.getByRole("region", { name: "Item preview" });
+  const tabsRow = tree.getByRole("treeitem", { name: "Tabs", exact: true });
+  // Opens on the first copy of the shared Item, with its folder expanded.
   await expect(
-    dialog.getByRole("list", { name: "Package folders" })
-  ).toContainText("Breadcrumbs");
+    tree.getByRole("treeitem", { name: "Accessible breadcrumb", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(tabsRow).toHaveAttribute("aria-expanded", "false");
+  await expect(tree).not.toContainText(`Outside ${prefix}`);
+  await expect(preview).toContainText("Breadcrumbs");
+  await expect(dialog).toContainText(
+    "Both copies share one Item ID in the package index."
+  );
+  await preview.getByRole("button", { name: "Also in Tabs" }).press("Enter");
+  await expect(tabsRow).toHaveAttribute("aria-expanded", "true");
   await expect(
-    dialog.getByRole("list", { name: "Package folders" })
-  ).toContainText("Tabs");
-  await expect(
-    dialog.getByRole("list", { name: "Package folders" })
-  ).not.toContainText(`Outside ${prefix}`);
+    preview.getByRole("button", { name: "Also in Breadcrumbs" })
+  ).toBeVisible();
   await expect(dialog).toContainText("Trash is always excluded");
   await expect(dialog).toContainText("1 archived Item left out");
-  await expect(dialog).toContainText("3 Items in this package");
+  await expect(dialog).toContainText(`3 Items in Navigation ${prefix}`);
   const includeArchived = dialog.getByRole("switch", {
     name: "Include archived",
   });
@@ -304,7 +320,7 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
 
   await includeArchived.press("Space");
   await expect(includeArchived).toBeChecked();
-  await expect(dialog).toContainText("4 Items in this package");
+  await expect(dialog).toContainText(`4 Items in Navigation ${prefix}`);
   const withArchive = await readPackage(await downloadPackage(page, dialog));
   const archivedManifest = manifestShape.parse(
     JSON.parse(text(withArchive, `${root}/manifest.json`))
@@ -352,7 +368,7 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Download package" })
+    page.getByRole("button", { name: "Collection actions", exact: true })
   ).toBeFocused();
 });
 
@@ -402,9 +418,8 @@ test("owner downloads a whole Space as its own package folder", async ({
   ).toBeEnabled({
     timeout: 15_000,
   });
-  await page.getByRole("button", { name: "Download package" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Download package" });
-  await expect(dialog).toContainText("2 Items in this package");
+  const dialog = await openPackage(page);
+  await expect(dialog).toContainText(`2 Items in Patterns ${prefix}`);
   const download = await downloadPackage(page, dialog);
   expect(download.suggestedFilename()).toBe(`Patterns ${prefix}.zip`);
 
@@ -446,4 +461,80 @@ test("owner downloads a whole Space as its own package folder", async ({
   expect(text(files, `${root}/Forms/Validation/README.md`)).toContain(
     "[Forms](../README.md)"
   );
+});
+
+test("package preview draws captured markup without running it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const prefix = crypto.randomUUID().slice(0, 8);
+  const space = await owner.collections.create({
+    parentId: null,
+    name: `Markup ${prefix}`,
+  });
+  const capture = async (title: string, code: string) =>
+    await owner.items.capture({
+      title,
+      itemType: "Reusable Part",
+      collectionIds: [space.id],
+      content: {
+        document: {
+          version: 1,
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "codeBlock",
+                attrs: { language: "tsx", filename: "Part.tsx" },
+                content: [{ type: "text", text: code }],
+              },
+              {
+                type: "codeBlock",
+                attrs: { language: "css", filename: "part.css" },
+                content: [
+                  { type: "text", text: ".part { color: rgb(1, 2, 3); }" },
+                ],
+              },
+            ],
+          },
+        },
+        files: [],
+      },
+    });
+  await capture(
+    "Static part",
+    '<p className="part">Drawn<img src="/missing" onError="parent.leaked = 1" /><script>parent.leaked = 1; document.body.textContent = "Ran"</script></p>'
+  );
+  await capture("Dynamic part", "<p>{window.location.href}</p>");
+  // Chromium reports a request the frame's CSP stops before it is sent.
+  const blocked = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/missing")
+  );
+  await page.goto(`/collections/${space.id}`);
+  await expect(
+    page.getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled({ timeout: 15_000 });
+  const dialog = await openPackage(page);
+  const tree = dialog.getByRole("tree", { name: "Package folders" });
+  await tree.getByRole("treeitem", { name: "Static part" }).click();
+  const frame = dialog.getByTitle("Preview of Static part");
+  await expect(frame).toHaveAttribute("sandbox", "");
+  const drawn = frame.contentFrame().locator(".part");
+  await expect(drawn).toContainText("Drawn");
+  await expect(drawn).toHaveCSS("color", "rgb(1, 2, 3)");
+  expect(await page.evaluate(() => "leaked" in window)).toBe(false);
+  const stopped = await blocked;
+  expect(stopped.failure()?.errorText).toBe("csp");
+  // Code that needs to run shows the Item's title instead.
+  await tree.getByRole("treeitem", { name: "Dynamic part" }).click();
+  await expect(
+    dialog.getByRole("figure").getByText("Dynamic part")
+  ).toBeVisible();
+  await expect(dialog.locator("iframe")).toHaveCount(0);
 });

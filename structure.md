@@ -65,11 +65,16 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   ├── public.server.ts
 │   │   │   └── schemas.ts
 │   │   ├── export/
+│   │   │   ├── hooks/
 │   │   │   ├── server/
 │   │   │   ├── ui/
 │   │   │   │   └── components/
+│   │   │   ├── package-files.ts
 │   │   │   ├── package-names.ts
+│   │   │   ├── package-tree.ts
+│   │   │   ├── static-markup.ts
 │   │   │   ├── params.ts
+│   │   │   ├── procedures.server.ts
 │   │   │   ├── public.ts
 │   │   │   └── public.server.ts
 │   │   ├── foundation/
@@ -118,6 +123,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 │   │   │   └── schemas.ts
 │   │   ├── settings/
 │   │   │   └── ui/
+│   │   │       ├── components/
 │   │   │       └── views/
 │   │   └── trash/
 │   │       ├── ui/

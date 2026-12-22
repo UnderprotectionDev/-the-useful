@@ -27,7 +27,10 @@ import {
   downloadAsset,
   handleAgentUpload,
 } from "@/features/assets/public.server";
-import { downloadCollectionPackage } from "@/features/export/public.server";
+import {
+  downloadCollectionPackage,
+  downloadLibraryExport,
+} from "@/features/export/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
 import { handleAgentAssetDownload } from "@/features/items/public.server";
 import type {
@@ -308,7 +311,13 @@ const requestPackage = async (headers: Headers, id: string, query = "") =>
     id
   );
 
-const readPackageManifest = async (response: Response) => {
+const libraryManifest = z.looseObject({
+  collections: z.array(z.looseObject({ id: z.uuid() })),
+  items: z.array(z.looseObject({ lifecycle: z.string() })),
+  assets: z.array(z.looseObject({ id: z.uuid() })),
+});
+
+const readZipManifest = async (response: Response) => {
   expect(response.status).toBe(200);
   const zip = new ZipReader(
     new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer()))
@@ -316,16 +325,16 @@ const readPackageManifest = async (response: Response) => {
   try {
     const entries = await zip.getEntries();
     const manifestEntry = entries.find(({ filename }) =>
-      filename.endsWith("/manifest.json")
+      /(?:^|\/)manifest\.json$/u.test(filename)
     );
     if (!manifestEntry || manifestEntry.directory) {
       throw new Error("Missing package manifest");
     }
     return {
       entryNames: entries.map(({ filename }) => filename),
-      manifest: packageManifest.parse(
-        JSON.parse(await manifestEntry.getData(new TextWriter()))
-      ),
+      manifest: z
+        .unknown()
+        .parse(JSON.parse(await manifestEntry.getData(new TextWriter()))),
     };
   } finally {
     await zip.close();
@@ -354,6 +363,11 @@ const everyPage = async <T extends { id: string }>(
         ...(await everyPage(read, page + 1, result.next ?? undefined)),
       ]
     : result.items;
+};
+
+const readPackageManifest = async (response: Response) => {
+  const { entryNames, manifest } = await readZipManifest(response);
+  return { entryNames, manifest: packageManifest.parse(manifest) };
 };
 
 const listCollectionItems = async (
@@ -2211,10 +2225,26 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       await writer.items.trash({ id: trashed.id });
       const outsideOnly = await capture("Outside only", [outside.id]);
 
-      const summary = await reader.collections.packageSummary({
+      const contents = await reader.exports.packageContents({
         id: navigation.id,
       });
-      expect(summary).toEqual({ activeItemCount: 2, archivedItemCount: 1 });
+      // Newest first, like the Collection page.
+      expect(
+        contents.items.map(({ id, lifecycle }) => ({ id, lifecycle }))
+      ).toEqual([
+        { id: archived.id, lifecycle: "archived" },
+        { id: direct.id, lifecycle: "active" },
+        { id: shared.id, lifecycle: "active" },
+      ]);
+      expect(contents.memberships).toHaveLength(4);
+      for (const membership of [
+        { collectionId: navigation.id, itemId: direct.id },
+        { collectionId: breadcrumbs.id, itemId: shared.id },
+        { collectionId: tabs.id, itemId: shared.id },
+        { collectionId: tabs.id, itemId: archived.id },
+      ]) {
+        expect(contents.memberships).toContainEqual(membership);
+      }
 
       const byDefault = await readPackageManifest(
         await requestPackage(second.headers, navigation.id)
@@ -2229,7 +2259,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(new Set(byDefault.manifest.items.map(({ id }) => id))).toEqual(
         new Set([shared.id, direct.id])
       );
-      expect(byDefault.manifest.items).toHaveLength(summary.activeItemCount);
+      expect(byDefault.manifest.items).toHaveLength(2);
       const collectionFields = Object.keys(
         byDefault.manifest.collections.find(({ id }) => id === navigation.id) ??
           {}
@@ -2276,9 +2306,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const withArchived = await readPackageManifest(
         await requestPackage(second.headers, navigation.id, "?archived=true")
       );
-      expect(withArchived.manifest.items).toHaveLength(
-        summary.activeItemCount + summary.archivedItemCount
-      );
+      expect(withArchived.manifest.items).toHaveLength(contents.items.length);
       expect(
         withArchived.manifest.items.find(({ id }) => id === archived.id)
       ).toMatchObject({ lifecycle: "archived" });
@@ -2292,12 +2320,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
 
       // A Space is packaged like any Collection; its root keeps a null parent.
-      const spaceSummary = await reader.collections.packageSummary({
+      const spaceContents = await reader.exports.packageContents({
         id: space.id,
       });
-      expect(spaceSummary).toEqual({
-        activeItemCount: 3,
-        archivedItemCount: 1,
+      expect(spaceContents.items).toHaveLength(4);
+      // The Library export also counts Items in Trash.
+      const library = await reader.exports.librarySummary();
+      expect(library.spaces.find(({ id }) => id === space.id)).toEqual({
+        id: space.id,
+        name: "Package Space",
+        items: 5,
       });
       const spacePackage = await readPackageManifest(
         await requestPackage(second.headers, space.id)
@@ -2335,15 +2367,48 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       }
       expect(
-        await safe(writer.collections.packageSummary({ id: foreignId }))
+        await safe(writer.exports.packageContents({ id: foreignId }))
       ).toMatchObject({ error: { code: "NOT_FOUND" } });
       expect(
         await safe(
           fixture
             .libraryClient(fixture.otherSession.headers)
-            .collections.packageSummary({ id: own.id })
+            .exports.packageContents({ id: own.id })
         )
       ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .exports.librarySummary()
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+    });
+
+    test("Library export summary matches the exported manifest", async () => {
+      const { first } = await fixture.sessions();
+      const summary = await fixture
+        .libraryClient(first.headers)
+        .exports.librarySummary();
+      const zip = await readZipManifest(
+        await downloadLibraryExport(
+          new Request("http://127.0.0.1/api/export", {
+            headers: first.headers,
+          })
+        )
+      );
+      const manifest = libraryManifest.parse(zip.manifest);
+      const lifecycles = (lifecycle: string) =>
+        manifest.items.filter((entry) => entry.lifecycle === lifecycle).length;
+      expect(summary.items).toEqual({
+        active: lifecycles("active"),
+        archived: lifecycles("archived"),
+        trashed: lifecycles("trashed"),
+      });
+      expect(summary.spaces.length + summary.collections).toBe(
+        manifest.collections.length
+      );
+      expect(summary.originalFiles).toBe(manifest.assets.length);
     });
 
     test("Inbox contains only the owner's Active Items without Memberships", async () => {
@@ -2650,13 +2715,18 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(pinned).toContainEqual({
         id: filed.id,
         title: "Pinned filed reference",
+        itemType: null,
         path: `Design / ${child.name}`,
       });
       expect(pinned).toContainEqual({
         id: unfiled.id,
         title: "Pinned Inbox note",
+        itemType: null,
         path: null,
       });
+      // Pins keep the order in which their Items were made.
+      const order = pinned.map(({ id }) => id);
+      expect(order.indexOf(filed.id)).toBeLessThan(order.indexOf(unfiled.id));
       // A pin is navigation state, not an Item change.
       const after = await client.items.detail({ id: filed.id });
       expect(after.revision).toBe(before.revision);
@@ -2667,8 +2737,19 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const entries = await reader.items.listPinned();
         return entries.map(({ id }) => id);
       };
+      const openIds = async (ids: string[]) => {
+        const entries = await reader.items.listOpen({ ids });
+        return entries.map(({ id }) => id);
+      };
+      // Collection ids and unknown ids are left out.
+      expect(await openIds([unfiled.id, child.id, filed.id])).toEqual([
+        filed.id,
+        unfiled.id,
+      ]);
+      expect(await openIds([])).toEqual([]);
       await client.items.trash({ id: unfiled.id });
       expect(await pinnedIds()).not.toContain(unfiled.id);
+      expect(await openIds([unfiled.id])).toEqual([]);
       expect(
         client.items.setPinned({ id: unfiled.id, pinned: false })
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -2691,11 +2772,15 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         pinned: true,
       });
       expect(await pinnedIds()).not.toContain(foreignId);
+      expect(await openIds([foreignId])).toEqual([]);
       expect(
         client.items.setPinned({ id: foreignId, pinned: true })
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       expect(
         libraryClient(otherSession.headers).items.listPinned()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(
+        libraryClient(otherSession.headers).items.listOpen({ ids: [filed.id] })
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
       expect(
         libraryClient(new Headers()).items.setPinned({

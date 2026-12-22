@@ -39,7 +39,13 @@ export default defineConfig({
       preset: "bun",
       compressPublicAssets: { gzip: true, brotli: true },
       routeRules: {
-        "/fonts/**": { headers: { "cache-control": immutable } },
+        "/fonts/**": {
+          headers: {
+            "cache-control": immutable,
+            // Sandboxed previews have an opaque origin and still use the app font.
+            "access-control-allow-origin": "*",
+          },
+        },
       },
     }),
     react(),

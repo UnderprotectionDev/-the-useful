@@ -24,6 +24,7 @@ export const libraryWrites = {
   itemAutosave: () => ({
     only: [
       rpcQuery.items.detail.key(),
+      rpcQuery.items.listOpen.key(),
       rpcQuery.items.listPinned.key(),
       rpcQuery.search.key(),
     ],
@@ -53,6 +54,7 @@ const inLibrary = (query: Query) =>
       rpcQuery.collections.key(),
       rpcQuery.library.key(),
       rpcQuery.search.key(),
+      rpcQuery.exports.key(),
     ],
     query
   );

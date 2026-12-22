@@ -443,6 +443,8 @@ test("a renamed, then deleted Collection updates pins, open Items and Trash", as
   );
   const { id } = await collection("Before");
   const member = await item("Member", [id]);
+  // A pinned Item has no tab of its own.
+  const opened = await item("Opened", [id]);
   const removed = await item("Removed", [id]);
   await client.items.setPinned({ id: member.id, pinned: true });
   await client.items.trash({ id: removed.id });
@@ -450,9 +452,9 @@ test("a renamed, then deleted Collection updates pins, open Items and Trash", as
     .getByRole("listitem")
     .filter({ hasText: removed.title });
   const openPage = page
-    .getByRole("link", { name: `Close ${member.title} page` })
+    .getByRole("button", { name: `Close ${opened.title} page` })
     .locator("..");
-  await page.goto(`/items/${member.id}`);
+  await page.goto(`/items/${opened.id}`);
   await expect(openPage).toContainText(`Before ${suffix}`);
   await visit(page, "/trash");
   await expect(trashRow).toContainText(`Before ${suffix}`);
@@ -467,7 +469,7 @@ test("a renamed, then deleted Collection updates pins, open Items and Trash", as
     "title",
     new RegExp(`After ${suffix}`, "u")
   );
-  await visit(page, `/items/${member.id}`);
+  await visit(page, `/items/${opened.id}`);
   await expect(openPage).toContainText(`After ${suffix}`);
   await visit(page, "/trash");
   await expect(trashRow).toContainText(`After ${suffix}`);

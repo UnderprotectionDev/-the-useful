@@ -147,4 +147,4 @@ The Paper 08 Archive and Trash screens, including deletion impact, Item submenus
 
 Paper 09 Search adds the full-page Search workspace with a Base UI query suggestion popup, UI SDK Collection trees, and Item and Collection result previews. The client build measured 1,382,867 gzip bytes of JS and CSS. The total budget is 1,352 KiB (1,384,448 bytes).
 
-Capture, the edit form, Command Palette search and pending states now load on demand, so the first visit is budgeted on its own. The client build measured 1,497,853 gzip bytes of JS and CSS in total (budget 1,464 KiB, 1,499,136 bytes), 252,677 for `/login` (budget 256 KiB) and 475,143 for `/` (budget 476 KiB).
+Capture, the edit form, Command Palette search and pending states now load on demand, so the first visit is budgeted on its own. The client build measured 1,516,607 gzip bytes of JS and CSS in total (budget 1,482 KiB, 1,517,568 bytes), 254,112 for `/login` (budget 256 KiB) and 490,257 for `/` (budget 480 KiB).
