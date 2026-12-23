@@ -37,14 +37,10 @@ const unfiled =
 export const inbox = ownerProcedure
   .input(workbenchInput)
   .output(inboxPage)
-  .handler(
-    async ({ context, input }) =>
-      await database().transaction(
-        async (tx) =>
-          await readWorkbenchPage(tx, context.owner.id, unfiled(tx), input),
-        { isolationLevel: "repeatable read", accessMode: "read only" }
-      )
-  );
+  .handler(async ({ context, input }) => {
+    const db = database();
+    return await readWorkbenchPage(db, context.owner.id, unfiled(db), input);
+  });
 
 export const inboxEntry = ownerProcedure
   .input(workbenchFilter.extend({ id: z.uuid() }))

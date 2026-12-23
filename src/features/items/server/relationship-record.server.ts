@@ -48,26 +48,26 @@ export const insertRelationship = async (
     .onConflictDoNothing();
 };
 
-export const relationshipReferences = async (
-  tx: DatabaseTransaction,
+export const relationshipReferenceFields = {
+  sourceItemId: relationship.sourceItemId,
+  targetItemId: relationship.targetItemId,
+  type: relationship.type,
+  origin: relationship.origin,
+  createdByConnectionId: relationship.createdByConnectionId,
+  otherItemId: item.id,
+  title: item.title,
+  itemType: item.itemType,
+  lifecycle: item.lifecycle,
+};
+
+export const relationshipReferenceRows = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
   itemId: string,
   visibility: ItemVisibility
-) => {
-  const rows = await tx
-    .select({
-      sourceItemId: relationship.sourceItemId,
-      targetItemId: relationship.targetItemId,
-      type: relationship.type,
-      origin: relationship.origin,
-      createdByConnectionId: relationship.createdByConnectionId,
-      otherItem: {
-        id: item.id,
-        title: item.title,
-        itemType: item.itemType,
-        lifecycle: item.lifecycle,
-      },
-    })
+) =>
+  db
+    .select(relationshipReferenceFields)
     .from(relationship)
     .innerJoin(
       item,
@@ -87,8 +87,16 @@ export const relationshipReferences = async (
       )
     )
     .orderBy(asc(item.title), asc(item.id), asc(relationship.type));
-  return rows.map(({ createdByConnectionId, ...reference }) => ({
-    ...reference,
-    ...(createdByConnectionId === null ? {} : { createdByConnectionId }),
-  }));
-};
+
+export const asRelationshipReference = ({
+  otherItemId,
+  title,
+  itemType,
+  lifecycle,
+  createdByConnectionId,
+  ...reference
+}: Awaited<ReturnType<typeof relationshipReferenceRows>>[number]) => ({
+  ...reference,
+  otherItem: { id: otherItemId, title, itemType, lifecycle },
+  ...(createdByConnectionId === null ? {} : { createdByConnectionId }),
+});

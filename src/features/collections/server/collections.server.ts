@@ -30,9 +30,8 @@ import {
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import {
-  browseCollectionItems,
   collectionOverview,
-  readCollectionOverview,
+  readCollectionItems,
 } from "./collection-browse.server";
 import { getGuidance, updateGuidance } from "./collection-guidance.server";
 import type { Hierarchy } from "./collection-hierarchy.server";
@@ -249,33 +248,15 @@ export const collections = {
         gallery: galleryItemPreview.array(),
       })
     )
-    .handler(async ({ context, input }) => {
-      const ownerId = context.owner.id;
-      return await database().transaction(
-        async (tx) => {
-          const [[current], result, overview] = await Promise.all([
-            tx
-              .select({ defaultView: collection.defaultView })
-              .from(collection)
-              .where(
-                and(
-                  eq(collection.ownerId, ownerId),
-                  eq(collection.id, input.id)
-                )
-              ),
-            browseCollectionItems(tx, ownerId, input.id, input.page),
-            readCollectionOverview(tx, ownerId, input.id),
-          ]);
-          if (!current) {
-            throw new ORPCError("NOT_FOUND", {
-              message: "Collection not found.",
-            });
-          }
-          return { ...result, ...current, overview };
-        },
-        { isolationLevel: "repeatable read" }
-      );
-    }),
+    .handler(
+      async ({ context, input }) =>
+        await readCollectionItems(
+          database(),
+          context.owner.id,
+          input.id,
+          input.page
+        )
+    ),
   getGuidance,
   updateGuidance,
   listPinned: ownerProcedure

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows } from "@/db/json-rows.server";
 import { asset } from "@/db/schema/assets";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { validatedImageAssetFilter } from "@/features/assets/public.server";
@@ -51,74 +52,121 @@ export const itemPreviewAssetId = (
     .orderBy(asset.id)
     .limit(1)})`;
 
-export const pageItemSummaries = async (
-  db: Pick<DatabaseTransaction, "select">,
+export const itemSummarySnapshot = (
+  db: Pick<DatabaseTransaction, "select" | "$with">,
   ownerId: string,
   {
     lifecycle = "active",
+    includeCursor = false,
     scope,
     page,
     pageSize = itemPageSize,
     order,
+    name = "item_page",
   }: {
     lifecycle?: typeof item.$inferSelect.lifecycle;
+    includeCursor?: boolean;
     scope?: (itemId: SQLWrapper) => SQL | undefined;
     page: number;
     pageSize?: number;
     order: SQL[];
+    name?: string;
   }
 ) => {
   // Previews are looked up after the offset, for the returned rows only.
-  const pageRows = db
-    .select({
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: sql<string | null>`left(${item.description}, 500)`.as(
-        "summary_description"
-      ),
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-      validity: item.validity,
-      origin: item.origin,
-      revision: item.revision,
-      previousLifecycle: item.previousLifecycle,
-      position:
-        sql<number>`row_number() OVER (ORDER BY ${sql.join(order, sql`, `)})`.as(
-          "position"
+  const pageRows = db.$with(name).as(
+    db
+      .select({
+        id: item.id,
+        title: item.title,
+        itemType: item.itemType,
+        description: sql<string | null>`left(${item.description}, 500)`.as(
+          "summary_description"
         ),
-    })
-    .from(item)
-    .where(summaryScope(ownerId, lifecycle, scope))
-    .orderBy(...order)
-    .limit(pageSize + 1)
-    .offset(page * pageSize)
-    .as("item_page");
-  const entries = await db
-    .select({
-      id: pageRows.id,
-      title: pageRows.title,
-      itemType: pageRows.itemType,
-      description: pageRows.description,
-      createdAt: pageRows.createdAt,
-      updatedAt: pageRows.updatedAt,
-      validity: pageRows.validity,
-      origin: pageRows.origin,
-      revision: pageRows.revision,
-      previousLifecycle: pageRows.previousLifecycle,
-      previewAssetId: itemPreviewAssetId(db, ownerId, pageRows.id),
-    })
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        validity: item.validity,
+        origin: item.origin,
+        revision: item.revision,
+        previousLifecycle: item.previousLifecycle,
+        position:
+          sql<number>`row_number() OVER (ORDER BY ${sql.join(order, sql`, `)})`.as(
+            "position"
+          ),
+      })
+      .from(item)
+      .where(summaryScope(ownerId, lifecycle, scope))
+      .orderBy(...order)
+      .limit(pageSize + 1)
+      .offset(page * pageSize)
+  );
+  const fields = {
+    id: pageRows.id,
+    title: pageRows.title,
+    itemType: pageRows.itemType,
+    description: pageRows.description,
+    createdAt: pageRows.createdAt,
+    updatedAt: pageRows.updatedAt,
+    validity: pageRows.validity,
+    origin: pageRows.origin,
+    revision: pageRows.revision,
+    previousLifecycle: pageRows.previousLifecycle,
+    previewAssetId: itemPreviewAssetId(db, ownerId, pageRows.id),
+    cursorTime: includeCursor
+      ? sql<string>`to_char(${pageRows.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
+      : sql<null>`null`,
+  };
+  const entries = jsonRows(
+    db.select(fields).from(pageRows).orderBy(asc(pageRows.position)),
+    fields
+  );
+  const ids = sql`${db
+    .select({ id: pageRows.id })
     .from(pageRows)
-    .orderBy(asc(pageRows.position));
+    .where(sql`${pageRows.position} <= ${(page + 1) * pageSize}`)}`;
+  return { pageRows, entries, ids, pageSize, includeCursor };
+};
+
+export const activeItemSummarySnapshot = (
+  db: Parameters<typeof itemSummarySnapshot>[0],
+  ownerId: string,
+  scope: ((itemId: SQLWrapper) => SQL) | undefined,
+  page: number,
+  pageSize = itemPageSize,
+  order: ItemOrder = "newest",
+  name?: string
+) =>
+  itemSummarySnapshot(db, ownerId, {
+    scope,
+    page,
+    pageSize,
+    order: createdOrder[order],
+    name,
+  });
+
+export const resolveItemSummaries = (
+  { pageSize, includeCursor }: ReturnType<typeof itemSummarySnapshot>,
+  entries: ReturnType<typeof itemSummarySnapshot>["entries"]["_"]["type"]
+) => {
+  const last = entries[pageSize - 1];
   return {
     items: entries
       .slice(0, pageSize)
-      .map(({ createdAt, updatedAt, ...entry }) => ({
+      .map(({ createdAt, updatedAt, cursorTime: _cursorTime, ...entry }) => ({
         ...entry,
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt?.toISOString() ?? null,
+        createdAt: new Date(createdAt).toISOString(),
+        updatedAt:
+          updatedAt === null ? null : new Date(updatedAt).toISOString(),
       })),
     hasNext: entries.length > pageSize,
+    ...(includeCursor && {
+      nextPosition:
+        entries.length > pageSize &&
+        last !== undefined &&
+        last.cursorTime !== null
+          ? { id: last.id, createdAt: last.cursorTime }
+          : null,
+    }),
   };
 };
 
@@ -153,30 +201,12 @@ export const listExportItemSummaries = async (
   });
 };
 
-export const browseActiveItemSummaries = async (
+const galleryPreviewRows = (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  scope: ((itemId: SQLWrapper) => SQL) | undefined,
-  page: number,
-  pageSize = itemPageSize,
-  order: ItemOrder = "newest"
-) =>
-  await pageItemSummaries(db, ownerId, {
-    scope,
-    page,
-    pageSize,
-    order: createdOrder[order],
-  });
-
-export const readGalleryItemPreviews = async (
-  db: Pick<DatabaseTransaction, "select">,
-  ownerId: string,
-  ids: string[],
-  includeGalleryDetails = false
+  scope: SQL,
+  includeGalleryDetails: boolean
 ) => {
-  if (ids.length === 0) {
-    return [];
-  }
   const codeBlock = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "codeBlock")')`;
   const firstSource = db
     .select({ url: itemSource.url })
@@ -228,28 +258,59 @@ export const readGalleryItemPreviews = async (
       ORDER BY position, entry LIMIT 4
     ) AS lines WHERE line->>'text' <> ''
   )`;
-  return await db
-    .select({
-      id: item.id,
-      opening,
-      excerpt: sql<string>`left(coalesce(nullif(${item.description}, ''), ${paragraph} #>> '{content,0,text}', library_search_content(${item.content}), ''), 360)`,
-      code: sql<string | null>`left(${codeBlock} #>> '{content,0,text}', 480)`,
-      filename: sql<string | null>`${codeBlock} #>> '{attrs,filename}'`,
-      language: sql<string | null>`${codeBlock} #>> '{attrs,language}'`,
-      heading: sql<string | null>`left(${heading} #>> '{content,0,text}', 100)`,
-      files: includeGalleryDetails
-        ? sql<string[]>`ARRAY(${files})`
-        : sql<string[]>`ARRAY[]::text[]`,
-      relatedCount: includeGalleryDetails
-        ? sql<number>`CASE WHEN ${item.itemType} = 'Principle' THEN cardinality(${relatedItems}) ELSE 0 END`
-        : sql<number>`0`,
-      relatedPreviewIds: includeGalleryDetails
-        ? sql<
-            string[]
-          >`CASE WHEN ${item.itemType} = 'Principle' THEN ${relatedPreviews} ELSE ARRAY[]::uuid[] END`
-        : sql<string[]>`ARRAY[]::uuid[]`,
-      url: sql<string | null>`(${firstSource})`,
-    })
-    .from(item)
-    .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
+  const fields = {
+    id: item.id,
+    opening,
+    excerpt: sql<string>`left(coalesce(nullif(${item.description}, ''), ${paragraph} #>> '{content,0,text}', library_search_content(${item.content}), ''), 360)`,
+    code: sql<string | null>`left(${codeBlock} #>> '{content,0,text}', 480)`,
+    filename: sql<string | null>`${codeBlock} #>> '{attrs,filename}'`,
+    language: sql<string | null>`${codeBlock} #>> '{attrs,language}'`,
+    heading: sql<string | null>`left(${heading} #>> '{content,0,text}', 100)`,
+    files: includeGalleryDetails
+      ? sql<string[]>`ARRAY(${files})`
+      : sql<string[]>`ARRAY[]::text[]`,
+    relatedCount: includeGalleryDetails
+      ? sql<number>`CASE WHEN ${item.itemType} = 'Principle' THEN cardinality(${relatedItems}) ELSE 0 END`
+      : sql<number>`0`,
+    relatedPreviewIds: includeGalleryDetails
+      ? sql<
+          string[]
+        >`CASE WHEN ${item.itemType} = 'Principle' THEN ${relatedPreviews} ELSE ARRAY[]::uuid[] END`
+      : sql<string[]>`ARRAY[]::uuid[]`,
+    url: sql<string | null>`(${firstSource})`,
+  };
+  return {
+    fields,
+    query: db
+      .select(fields)
+      .from(item)
+      .where(and(eq(item.ownerId, ownerId), scope)),
+  };
+};
+
+export const galleryPreviewSnapshot = (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  ids: SQL,
+  includeGalleryDetails = false
+) => {
+  const { fields, query } = galleryPreviewRows(
+    db,
+    ownerId,
+    sql`${item.id} = ANY(ARRAY(${ids}))`,
+    includeGalleryDetails
+  );
+  return jsonRows(query, fields);
+};
+
+export const readGalleryItemPreviews = async (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  ids: string[]
+) => {
+  if (ids.length === 0) {
+    return [];
+  }
+  return await galleryPreviewRows(db, ownerId, inArray(item.id, ids), false)
+    .query;
 };

@@ -288,6 +288,7 @@ export const StoredFiles = ({
                     <img
                       src={`/api/assets/${file.assetId}?view=thumbnail`}
                       alt=""
+                      loading="lazy"
                       className="size-full object-cover"
                       ref={(image) => {
                         if (
@@ -879,7 +880,8 @@ const DatesFooter = ({
   onHistory: () => void;
 }) => (
   <div className="flex items-center justify-between px-5 py-3.5 text-caption tracking-normal text-subtle-foreground">
-    <span className="font-mono">
+    {/* A minute can pass between the server's text and hydration. */}
+    <span className="font-mono" suppressHydrationWarning>
       Created {formatDay(detail.createdAt)} · Updated{" "}
       {detail.origin === "user"
         ? formatAgo(detail.updatedAt)

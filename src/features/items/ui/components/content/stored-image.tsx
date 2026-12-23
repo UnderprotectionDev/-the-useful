@@ -103,6 +103,9 @@ export const StoredImage = ({
             src={`/api/assets/${assetId}?view=screen`}
             alt={alt ?? filename}
             draggable={false}
+            // React preloads other images ahead of the page's scripts, which
+            // then wait for a free connection before the page accepts clicks.
+            fetchPriority="low"
             className={cn(
               "block max-h-[75vh] max-w-full object-contain",
               presentation === "cover" && "max-h-[246px]"

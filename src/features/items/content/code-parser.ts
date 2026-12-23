@@ -1,4 +1,4 @@
-import type { Parser } from "prosemirror-highlight";
+import type { ParserOptions } from "prosemirror-highlight";
 
 import { loadGrammar, shikiThemes } from "@/lib/highlighter";
 
@@ -16,9 +16,15 @@ export const loadCodeParser = async (language: string) => {
   });
   // The package adapter advances one character per line break. Preserve CR
   // (including mixed line endings) in the document, without wrong offsets.
-  const parse: Parser = (options): ReturnType<Parser> =>
-    options.content.includes("\r")
-      ? []
-      : parser({ ...options, language: loaded.lang });
-  return parse;
+  return (options: ParserOptions) => {
+    if (options.content.includes("\r")) {
+      return [];
+    }
+    try {
+      const decorations = parser({ ...options, language: loaded.lang });
+      return Array.isArray(decorations) ? decorations : [];
+    } catch {
+      return [];
+    }
+  };
 };

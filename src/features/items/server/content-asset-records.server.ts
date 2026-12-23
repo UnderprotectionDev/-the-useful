@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -6,6 +6,20 @@ import { asset } from "@/db/schema/assets";
 import { item, itemAsset, itemRetainedAsset } from "@/db/schema/items";
 
 import { visibleIn } from "./item-record.server";
+
+const currentAssetScope = (ownerId: string, itemId: string) =>
+  and(eq(itemAsset.itemId, itemId), eq(asset.ownerId, ownerId));
+
+export const currentOwnedAssetIds = (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  itemId: string
+) =>
+  sql<string[]>`ARRAY(${db
+    .select({ id: asset.id })
+    .from(itemAsset)
+    .innerJoin(asset, eq(asset.id, itemAsset.assetId))
+    .where(currentAssetScope(ownerId, itemId))})`;
 
 export const findCurrentItemAsset = async (
   ownerId: string,
@@ -31,11 +45,10 @@ export const findCurrentItemAsset = async (
     .innerJoin(asset, eq(asset.id, itemAsset.assetId))
     .where(
       and(
-        eq(item.id, itemId),
+        currentAssetScope(ownerId, itemId),
         eq(item.ownerId, ownerId),
         visibleIn("library"),
-        eq(asset.id, assetId),
-        eq(asset.ownerId, ownerId)
+        eq(asset.id, assetId)
       )
     );
   return entry;

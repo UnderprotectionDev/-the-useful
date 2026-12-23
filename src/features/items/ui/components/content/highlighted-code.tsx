@@ -20,11 +20,11 @@ export const HighlightedCode = ({
   preview?: boolean;
   lineNumbers?: boolean;
   wrap?: boolean;
-  // Highlights the whole text, then shows only the first lines.
   maxLines?: number;
   startLine?: number;
 }) => {
-  const lines = useHighlightedCode(text, language);
+  const endLine = maxLines === undefined ? undefined : startLine - 1 + maxLines;
+  const lines = useHighlightedCode(text, language, endLine);
   return (
     <CodeBlockContent
       aria-label={label}
@@ -34,14 +34,9 @@ export const HighlightedCode = ({
       wrap={wrap}
       {...(preview && { tabIndex: -1 })}
     >
-      {lines
-        .slice(
-          startLine - 1,
-          maxLines === undefined ? undefined : startLine - 1 + maxLines
-        )
-        .map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
+      {lines.slice(startLine - 1, endLine).map((line, index) => (
+        <CodeBlockLine key={index}>{line}</CodeBlockLine>
+      ))}
     </CodeBlockContent>
   );
 };

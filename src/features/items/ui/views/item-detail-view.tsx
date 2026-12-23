@@ -336,12 +336,26 @@ export const ItemDetailView = ({
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
-  const [mode, setMode] = useState<ItemMode>("preview");
+  const [mode, setMode] = useState<ItemMode | "pending-edit">("preview");
   const inspector = useInspectorState();
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [tab, setTab] = useState<InspectorTab>("details");
   const [viewing, setViewing] = useState<ViewedImage | null>(null);
   const returning = useRef<string | null>(null);
+  const editable = detail.lifecycle !== "trashed";
+  if (mode === "pending-edit") {
+    if (isRefetchError || !editable) {
+      setMode("preview");
+    } else if (!isFetching) {
+      setMode("edit");
+    }
+  }
+  const chooseMode = (next: ItemMode) => {
+    if (next === "edit") {
+      void preloadEditItem();
+    }
+    setMode(next === "edit" ? "pending-edit" : next);
+  };
   if (mode === "edit") {
     return (
       <Suspense fallback={<p className="p-6">Loading Item editor…</p>}>
@@ -418,7 +432,6 @@ export const ItemDetailView = ({
           selectFile(fileKey(match));
         };
   };
-  const editable = detail.lifecycle !== "trashed";
   const [template] = detail.templates ?? [];
   const inline = editable && template?.blockIndex === null;
   const render = (slots?: {
@@ -436,9 +449,8 @@ export const ItemDetailView = ({
         />
         {editable && (
           <ModeSwitch
-            mode="preview"
-            disabled={isFetching}
-            onModeChange={setMode}
+            mode={mode === "pending-edit" ? "edit" : "preview"}
+            onModeChange={chooseMode}
             onIntent={() => {
               void preloadEditItem();
             }}
@@ -494,7 +506,7 @@ export const ItemDetailView = ({
                     }
                     onHistory={openHistory}
                     onAddNote={() => {
-                      setMode("edit");
+                      chooseMode("edit");
                     }}
                     onClose={() => {
                       inspector.handleOpenChange(false);

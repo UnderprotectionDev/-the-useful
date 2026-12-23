@@ -1,11 +1,8 @@
-import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { Placeholder } from "@tiptap/extensions";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import { createHighlightPlugin } from "prosemirror-highlight";
-import type { Parser } from "prosemirror-highlight";
 import {
   useEffect,
   useImperativeHandle,
@@ -37,6 +34,7 @@ import {
 import { captureContentLimit } from "@/features/items/schemas";
 import type { DocumentCapture } from "@/features/items/schemas";
 
+import { CodeHighlight } from "./code-highlight.client";
 import { SlashMenu } from "./editor-actions";
 import { EditorToolbar } from "./editor-toolbar.client";
 import {
@@ -79,36 +77,6 @@ export interface CaptureLayout {
     enabled: boolean;
   };
 }
-
-const Highlight = Extension.create({
-  name: "shikiHighlight",
-  addProseMirrorPlugins() {
-    const parsers = new Map<string, Parser | null>();
-    const pending = new Map<string, Promise<void>>();
-    return [
-      createHighlightPlugin({
-        parser: (options): ReturnType<Parser> => {
-          const language = options.language ?? "";
-          if (parsers.has(language)) {
-            return parsers.get(language)?.(options) ?? [];
-          }
-          const load = async () => {
-            try {
-              const { loadCodeParser } =
-                await import("@/features/items/content/code-parser");
-              parsers.set(language, await loadCodeParser(language));
-            } catch {
-              parsers.set(language, null);
-            }
-          };
-          const task = pending.get(language) ?? load();
-          pending.set(language, task);
-          return task;
-        },
-      }),
-    ];
-  },
-});
 
 class DraftFiles {
   private readonly files: Map<string, File>;
@@ -284,7 +252,7 @@ const SharedEditor = ({
         onDrop: insertFiles,
       }),
       SlashMenu.configure({ chooseFile: dropzone.open }),
-      Highlight,
+      CodeHighlight,
     ],
     enablePasteRules: false,
     editorProps: {

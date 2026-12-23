@@ -198,6 +198,7 @@ Tek paketli, feature-based modüler monolit için hedef yapı. Dosya ve klasörl
 ├── tests/
 │   ├── e2e/
 │   ├── integration/
+│   ├── performance/
 │   └── storybook/
 ├── .env.example
 ├── .gitignore

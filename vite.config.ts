@@ -51,6 +51,14 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
   ],
+  server: {
+    warmup: {
+      clientFiles: [
+        "./src/features/items/ui/forms/edit-item-form.tsx",
+        "./src/features/items/ui/components/editor/shared-editor.client.tsx",
+      ],
+    },
+  },
   resolve: { tsconfigPaths: true },
   optimizeDeps: { exclude: ["bun"] },
   ssr: { external: ["bun"] },

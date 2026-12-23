@@ -86,6 +86,199 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   await page.goto("/");
 });
 
+test("Edit uses the revision returned by an in-flight preview refresh", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Refreshing Item ${crypto.randomUUID()}`;
+  const { id } = await owner.items.capture({
+    title,
+    content: { kind: "text", text: "Original content" },
+    collectionIds: [],
+  });
+  const { revision } = await owner.items.detail({ id });
+  await page.goto(`/items/${id}`);
+  const mode = page.getByRole("radiogroup", { name: "Item mode" });
+  const edit = mode.getByRole("radio", { name: "Edit", exact: true });
+  const preview = mode.getByRole("radio", { name: "Preview", exact: true });
+  await expect(edit).toBeEnabled();
+
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  await page.route(
+    "**/api/rpc/items/detail",
+    async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  try {
+    await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange"))
+    );
+    await started.promise;
+    await edit.click();
+    await expect(edit).toBeChecked();
+    await expect(page.getByLabel("Title", { exact: true })).toHaveCount(0);
+    await preview.click();
+    await expect(preview).toBeChecked();
+    await edit.click();
+    await expect(edit).toBeChecked();
+    await owner.items.update({ id, revision, title: `${title} refreshed` });
+  } finally {
+    release.resolve(undefined);
+  }
+
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    `${title} refreshed`
+  );
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await editor.fill("Saved after the refresh");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    "Saved after the refresh"
+  );
+});
+
+test("code is editable before highlighting and decorations follow the typed text", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Code edit ${crypto.randomUUID()}`,
+    content: {
+      kind: "code",
+      language: "typescript",
+      text: Array.from(
+        { length: 300 },
+        (_, i) => `const line${i} = ${i};`
+      ).join("\n"),
+    },
+    collectionIds: [],
+  });
+  await page.goto(`/items/${id}`);
+  const previewLines = page
+    .getByRole("region", { name: "Content", exact: true })
+    .locator("[data-slot=code-block-line]");
+  await expect(previewLines).toHaveCount(13);
+  const started = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  await page.route(
+    /\/code-parser(?:-[^/]+\.js|\.ts)(?:\?.*)?$/u,
+    async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  const code = editor.locator("pre");
+  const highlighted = code.locator(".shiki");
+  try {
+    await editItem(page);
+    await expect(editor).toBeEditable();
+    await started.promise;
+    await expect(highlighted).toHaveCount(0);
+    // The start of the first line.
+    await code.click({ position: { x: 1, y: 8 } });
+    await expect
+      .poll(async () => await page.evaluate(() => getSelection()?.type))
+      .toBe("Caret");
+    await page.keyboard.insertText("let value = 7; ");
+    await expect(code).toContainText("let value = 7;");
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(highlighted.first()).toHaveText("let");
+  await expect(highlighted.last()).toHaveText(";");
+  await editor.press("ControlOrMeta+z");
+  await expect(code).not.toContainText("let value = 7;");
+  await expect(highlighted.first()).toHaveText("const");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Show 287 more lines" }).click();
+  await expect(previewLines).toHaveCount(300);
+  await expect(previewLines.last().locator("span[style]").first()).toHaveText(
+    "const"
+  );
+});
+
+const codeTokens = async (locator: Locator) =>
+  await locator.evaluateAll((spans) =>
+    spans.map((span) => [span.textContent, span.getAttribute("style")])
+  );
+
+test("typing retains code colours and settles to the same result as a fresh block", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const text = Array.from(
+    { length: 300 },
+    (_, index) => `const line${index} = ${index};`
+  ).join("\n");
+  const { id } = await owner.items.capture({
+    title: `Highlighted edits ${crypto.randomUUID()}`,
+    content: [text, `//${text}`].map((value) => ({
+      kind: "code",
+      language: "typescript",
+      text: value,
+    })),
+    collectionIds: [],
+  });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  const edited = editor.locator("pre").first();
+  const reference = editor.locator("pre").last();
+  const editedTokens = edited.locator(".shiki");
+  const referenceTokens = reference.locator(".shiki");
+  await expect(editedTokens.first()).toHaveText("const");
+  await expect(referenceTokens.first()).toHaveText("//const line0 = 0;");
+  await edited.click({ position: { x: 1, y: 8 } });
+
+  // Check the DOM after each mutation, including updates between the two keys.
+  await edited.evaluate((block: HTMLElement) => {
+    const observer = new MutationObserver(() => {
+      if (!block.querySelector(".shiki")) {
+        block.dataset.coloursDisappeared = "true";
+      }
+    });
+    observer.observe(block, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await page.keyboard.press("/");
+  await page.keyboard.press("/");
+  await expect(edited).toHaveText(`//${text}`);
+  const expected = await codeTokens(referenceTokens);
+  await expect
+    .poll(async () => await codeTokens(editedTokens))
+    .toEqual(expected);
+  await expect(edited).not.toHaveAttribute("data-colours-disappeared", "true");
+
+  await editor.press("ControlOrMeta+z");
+  await expect(edited).toHaveText(text);
+  await expect(editedTokens.first()).toHaveText("const");
+  const language = editor.getByLabel("Language", { exact: true }).first();
+  await language.fill("plain text");
+  await expect(editedTokens).toHaveCount(0);
+  expect(await codeTokens(referenceTokens)).toEqual(expected);
+  await language.fill("TypeScript");
+  await expect(editedTokens.first()).toHaveText("const");
+});
+
 test("owner edits an existing Item with keyboard and sees autosaved metadata and Content", async ({
   page,
 }) => {

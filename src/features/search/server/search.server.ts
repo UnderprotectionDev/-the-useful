@@ -1,10 +1,11 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, count, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { SQL, SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
 import { asset, textualAssetFilter } from "@/db/schema/assets";
 import { collection } from "@/db/schema/collections";
 import { item, itemAsset, itemSearch, itemSource } from "@/db/schema/items";
@@ -16,13 +17,14 @@ import {
 import {
   collectionPath,
   descendants,
-  membershipReferences,
-  requireCollection,
+  membershipReferenceSnapshot,
+  resolveMembershipReferences,
 } from "@/features/collections/public.server";
 import {
   itemPreviewAssetId,
-  readGalleryItemPreviews,
+  galleryPreviewSnapshot,
 } from "@/features/items/public.server";
+import { galleryItemPreview } from "@/features/items/schemas";
 import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 
@@ -51,7 +53,7 @@ const originFilter = (origin: WebSearchInput["origin"]) => {
 };
 
 const matchingItems = (
-  tx: DatabaseTransaction,
+  tx: Pick<DatabaseTransaction, "select" | "execute">,
   ownerId: string,
   input: WebSearchInput
 ): SQL | undefined => {
@@ -97,7 +99,7 @@ const matchingItems = (
 };
 
 const itemConditions = (
-  tx: DatabaseTransaction,
+  tx: Pick<DatabaseTransaction, "select" | "execute">,
   ownerId: string,
   input: WebSearchInput
 ) => {
@@ -187,12 +189,12 @@ const collectionStatsRow = z.object({
 });
 
 const collectionStats = (
-  tx: DatabaseTransaction,
+  tx: Pick<DatabaseTransaction, "select" | "execute">,
   ownerId: string,
-  collectionIds: string[]
+  collectionIds: SQL
 ) => sql`
     WITH RECURSIVE branch(id, root_id) AS (
-      SELECT id, id FROM collection WHERE owner_id = ${ownerId} AND id IN ${collectionIds}
+      SELECT id, id FROM collection WHERE owner_id = ${ownerId} AND id = ANY(ARRAY(${collectionIds}))
       UNION SELECT c.id, b.root_id FROM collection c JOIN branch b ON c.parent_id = b.id
       WHERE c.owner_id = ${ownerId}
     ), members AS (
@@ -212,18 +214,23 @@ const collectionStats = (
     FROM candidates c GROUP BY c.root_id
   `;
 
-const itemPage = (
-  tx: DatabaseTransaction,
+const itemPage = (input: WebSearchInput) =>
+  input.resultType === "collections"
+    ? sql`SELECT id, false AS exact_title, NULL::timestamptz AS created_at
+          FROM matched_items WHERE false`
+    : sql`
+    SELECT id, exact_title, created_at
+    FROM matched_items
+    ${input.resultType === undefined ? sql.empty() : sql`WHERE item_type = ${input.resultType}`}
+    ORDER BY exact_title DESC, created_at DESC, id DESC
+    LIMIT ${pageSize + 1} OFFSET ${input.page * pageSize}
+  `;
+
+const itemPageRows = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
   input: WebSearchInput
 ) => sql`
-    WITH page AS MATERIALIZED (
-      SELECT id, exact_title, created_at
-      FROM matched_items
-      ${input.resultType === undefined ? sql.empty() : sql`WHERE item_type = ${input.resultType}`}
-      ORDER BY exact_title DESC, created_at DESC, id DESC
-      LIMIT ${pageSize + 1} OFFSET ${input.page * pageSize}
-    )
     SELECT item.id, item.title, item.item_type AS "itemType",
       left(item.description, 500) AS description, item.created_at AS "createdAt",
       item.lifecycle, item.maturity, item.validity, item.stance, item.origin,
@@ -234,88 +241,12 @@ const itemPage = (
       } AS "previewText",
       ${input.presentation === true ? item.tags : sql`ARRAY[]::text[]`} AS tags,
       left(${storedContentText(item.content)}, 300) AS summary,
-      ${itemPreviewAssetId(tx, ownerId)} AS "previewAssetId"
-    FROM page JOIN item ON item.id = page.id
-    ORDER BY page.exact_title DESC, page.created_at DESC, page.id DESC
+      ${itemPreviewAssetId(db, ownerId)} AS "previewAssetId"
+    FROM item_page JOIN item ON item.id = item_page.id
+    ORDER BY item_page.exact_title DESC, item_page.created_at DESC, item_page.id DESC
   `;
 
-const jsonRows = (query: SQL) =>
-  sql`(SELECT coalesce(jsonb_agg(rows), '[]'::jsonb) FROM (${query}) rows)`;
-
-const itemResults = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  input: WebSearchInput,
-  collectionIds: string[]
-) => {
-  const conditions = itemConditions(tx, ownerId, input);
-  const presentation = input.presentation === true;
-  // This statement shares the filtered Item identities across page, facets and
-  // Collection counts without sending the full match set through the driver.
-  const [result] = await tx.execute(sql`
-    WITH matched_items AS MATERIALIZED (
-      SELECT id, item_type, validity, lifecycle
-        ${
-          input.resultType === "collections"
-            ? sql.empty()
-            : sql`, created_at,
-          library_search_text(title) = library_search_text(${input.query}) AS exact_title`
-        }
-      FROM item WHERE ${conditions}
-    )
-    SELECT
-      ${input.resultType === "collections" ? sql`'[]'::jsonb` : jsonRows(itemPage(tx, ownerId, input))} AS entries,
-      ${
-        presentation
-          ? jsonRows(sql`SELECT item_type AS "itemType", validity, lifecycle, count(*)::int AS total
-            FROM matched_items GROUP BY item_type, validity, lifecycle`)
-          : sql`'[]'::jsonb`
-      } AS facets,
-      ${
-        presentation && collectionIds.length > 0
-          ? jsonRows(collectionStats(tx, ownerId, collectionIds))
-          : sql`'[]'::jsonb`
-      } AS stats
-  `);
-  const entries = itemResultRow.array().parse(result?.entries);
-  const page = entries.slice(0, pageSize);
-  const references =
-    page.length === 0
-      ? undefined
-      : await membershipReferences(
-          tx,
-          ownerId,
-          page.map(({ id }) => id)
-        );
-  return {
-    items: page.map(({ createdAt, ...entry }) => ({
-      ...entry,
-      createdAt: createdAt.toISOString(),
-      summary: entry.summary.trim(),
-      memberships: references?.get(entry.id) ?? [],
-    })),
-    hasNext: entries.length > pageSize,
-    facets: presentation
-      ? itemFacets(facetRow.array().parse(result?.facets))
-      : undefined,
-    stats: new Map(
-      collectionStatsRow
-        .array()
-        .parse(result?.stats)
-        .map(({ id, ...row }) => [id, row])
-    ),
-  };
-};
-
-const collectionResults = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  input: WebSearchInput
-) => {
-  // Item-only filters do not produce unrelated Collection hits.
-  if (!input.query || hasItemValueFilters(input)) {
-    return { collections: [], hasNext: false, total: 0 };
-  }
+const collectionConditions = (ownerId: string, input: WebSearchInput) => {
   const scope = scopeIds(ownerId, input);
   const subtreeScope =
     scope === undefined ? undefined : sql`${collection.id} IN (${scope})`;
@@ -326,52 +257,11 @@ const collectionResults = async (
           eq(collection.parentId, input.collectionId)
         )
       : subtreeScope;
-  const conditions = and(
+  return and(
     eq(collection.ownerId, ownerId),
     collectionScope,
     matches(collection.searchText, collection.searchVector, input.query)
   );
-  const [{ total } = { total: 0 }] =
-    input.presentation === true
-      ? await tx.select({ total: count() }).from(collection).where(conditions)
-      : [];
-  if (input.resultType !== undefined && input.resultType !== "collections") {
-    return { collections: [], hasNext: false, total };
-  }
-  const entries = await tx
-    .select({
-      id: collection.id,
-      name: collection.name,
-      description: sql<string>`left(${collection.description}, 500)`,
-      parentId: collection.parentId,
-    })
-    .from(collection)
-    .where(conditions)
-    .orderBy(asc(collection.name), asc(collection.id))
-    .limit(pageSize + 1)
-    .offset(input.page * pageSize);
-  if (entries.length === 0) {
-    return { collections: [], hasNext: false, total };
-  }
-  const tree = await tx
-    .select({
-      id: collection.id,
-      name: collection.name,
-      parentId: collection.parentId,
-    })
-    .from(collection)
-    .where(eq(collection.ownerId, ownerId));
-  const page = entries.slice(0, pageSize);
-  return {
-    collections: page.map((entry) => ({
-      collectionId: entry.id,
-      name: entry.name,
-      description: entry.description,
-      path: collectionPath(tree, entry),
-    })),
-    hasNext: entries.length > pageSize,
-    total,
-  };
 };
 
 // Include named Origins, not only the User/Agent/AI grouping. History
@@ -398,40 +288,164 @@ export const searchLibrary = async (
   if (!db) {
     throw new ORPCError("INTERNAL_SERVER_ERROR");
   }
-  return await db.transaction(
-    async (tx) => {
-      if (input.collectionId !== undefined) {
-        await requireCollection({ tx, ownerId }, input.collectionId);
-      }
-      const collections = await collectionResults(tx, ownerId, input);
-      const items = await itemResults(
-        tx,
-        ownerId,
-        input,
-        collections.collections.map(({ collectionId }) => collectionId)
-      );
-      return {
-        items: items.items,
-        collections: collections.collections.map((entry) => ({
-          ...entry,
-          ...(input.presentation === true &&
-            (items.stats.get(entry.collectionId) ?? {
-              itemCount: 0,
-              matchingItems: 0,
-              previewAssetIds: [],
-            })),
-        })),
-        hasNext: items.hasNext || collections.hasNext,
-        ...(items.facets && {
-          facets: { ...items.facets, collections: collections.total },
-          gallery: await readGalleryItemPreviews(
-            tx,
-            ownerId,
-            items.items.map(({ id }) => id)
-          ),
-        }),
-      };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
+  const presentation = input.presentation === true;
+  const showItems = input.resultType !== "collections";
+  // Item-only filters do not produce unrelated Collection hits.
+  const matchCollections = input.query !== "" && !hasItemValueFilters(input);
+  const showCollections =
+    matchCollections &&
+    (input.resultType === undefined || input.resultType === "collections");
+  const scopeExists =
+    input.collectionId === undefined
+      ? undefined
+      : sql<boolean>`EXISTS (${db
+          .select({ id: collection.id })
+          .from(collection)
+          .where(
+            and(
+              eq(collection.ownerId, ownerId),
+              eq(collection.id, input.collectionId)
+            )
+          )})`;
+  const collectionFields = {
+    id: collection.id,
+    name: collection.name,
+    description: collection.description,
+    parentId: collection.parentId,
+  };
+  const matchedCollections = db.$with("matched_collections").as(
+    db
+      .select(collectionFields)
+      .from(collection)
+      .where(
+        matchCollections
+          ? and(scopeExists, collectionConditions(ownerId, input))
+          : sql`false`
+      )
   );
+  const collectionPage = db.$with("collection_page").as(
+    db
+      .select({
+        id: matchedCollections.id,
+        name: matchedCollections.name,
+        description:
+          sql<string>`left(${matchedCollections.description}, 500)`.as(
+            "description"
+          ),
+        parentId: matchedCollections.parentId,
+      })
+      .from(matchedCollections)
+      .where(showCollections ? undefined : sql`false`)
+      .orderBy(asc(matchedCollections.name), asc(matchedCollections.id))
+      .limit(pageSize + 1)
+      .offset(input.page * pageSize)
+  );
+  const matchedItems = db.$with("matched_items", {}).as(sql`
+    SELECT id, item_type, validity, lifecycle
+      ${
+        showItems
+          ? sql`, created_at,
+          library_search_text(title) = library_search_text(${input.query}) AS exact_title`
+          : sql.empty()
+      }
+    FROM item WHERE ${and(scopeExists, itemConditions(db, ownerId, input))}
+  `);
+  const page = db.$with("item_page", {}).as(itemPage(input));
+  const itemIds = sql`
+    SELECT id FROM item_page ORDER BY exact_title DESC, created_at DESC, id DESC
+    LIMIT ${pageSize}
+  `;
+  const collectionIds = sql`
+    SELECT id FROM collection_page ORDER BY name, id LIMIT ${pageSize}
+  `;
+  const snapshot = await selectSnapshot(
+    db,
+    {
+      scopeExists: scopeExists ?? sql<boolean>`true`,
+      entries: showItems
+        ? jsonRows(itemPageRows(db, ownerId, input))
+        : sql`'[]'::json`,
+      collectionEntries: jsonRows(
+        db
+          .select({
+            id: collectionPage.id,
+            name: collectionPage.name,
+            description: collectionPage.description,
+            parentId: collectionPage.parentId,
+          })
+          .from(collectionPage)
+          .orderBy(asc(collectionPage.name), asc(collectionPage.id)),
+        collectionFields
+      ),
+      collectionTotal: presentation
+        ? sql<number>`(SELECT count(*)::int FROM matched_collections)`
+        : sql<number>`0`,
+      facets: presentation
+        ? jsonRows(sql`SELECT item_type AS "itemType", validity, lifecycle, count(*)::int AS total
+        FROM matched_items GROUP BY item_type, validity, lifecycle`)
+        : sql`'[]'::json`,
+      stats:
+        presentation && showCollections
+          ? sql`CASE WHEN EXISTS (SELECT 1 FROM collection_page) THEN ${jsonRows(collectionStats(db, ownerId, collectionIds))} ELSE '[]'::json END`
+          : sql`'[]'::json`,
+      gallery:
+        presentation && showItems
+          ? galleryPreviewSnapshot(db, ownerId, itemIds)
+          : sql`'[]'::json`,
+      ...membershipReferenceSnapshot(
+        db,
+        ownerId,
+        itemIds,
+        sql`EXISTS (SELECT 1 FROM item_page) OR EXISTS (SELECT 1 FROM collection_page)`
+      ),
+    },
+    matchedItems,
+    page,
+    matchedCollections,
+    collectionPage
+  );
+  if (!snapshot.scopeExists) {
+    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+  }
+
+  const entries = itemResultRow.array().parse(snapshot.entries);
+  const references = resolveMembershipReferences(
+    snapshot.collections,
+    snapshot.memberships
+  );
+  const stats = new Map(
+    collectionStatsRow
+      .array()
+      .parse(snapshot.stats)
+      .map(({ id, ...row }) => [id, row])
+  );
+  return {
+    items: entries.slice(0, pageSize).map(({ createdAt, ...entry }) => ({
+      ...entry,
+      createdAt: createdAt.toISOString(),
+      summary: entry.summary.trim(),
+      memberships: references.get(entry.id) ?? [],
+    })),
+    collections: snapshot.collectionEntries.slice(0, pageSize).map((entry) => ({
+      collectionId: entry.id,
+      name: entry.name,
+      description: entry.description,
+      path: collectionPath(snapshot.collections, entry),
+      ...(presentation &&
+        (stats.get(entry.id) ?? {
+          itemCount: 0,
+          matchingItems: 0,
+          previewAssetIds: [],
+        })),
+    })),
+    hasNext:
+      entries.length > pageSize || snapshot.collectionEntries.length > pageSize,
+    ...(presentation && {
+      facets: {
+        ...itemFacets(facetRow.array().parse(snapshot.facets)),
+        collections: snapshot.collectionTotal,
+      },
+      gallery: galleryItemPreview.array().parse(snapshot.gallery),
+    }),
+  };
 };

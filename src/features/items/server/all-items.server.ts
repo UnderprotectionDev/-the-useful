@@ -4,8 +4,12 @@ import type { SQL } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
 import { item } from "@/db/schema/items";
-import { membershipReferences } from "@/features/collections/public.server";
+import {
+  membershipReferenceSnapshot,
+  resolveMembershipReferences,
+} from "@/features/collections/public.server";
 import {
   allItemPage,
   allItemsInput,
@@ -15,8 +19,9 @@ import type { AllItemCounts, AllItemsFilter } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import {
-  browseActiveItemSummaries,
-  readGalleryItemPreviews,
+  activeItemSummarySnapshot,
+  galleryPreviewSnapshot,
+  resolveItemSummaries,
 } from "./item-summary.server";
 
 // Letter case folds the way Library Search folds it.
@@ -36,19 +41,31 @@ const filterScope = (filter: AllItemsFilter | undefined) => {
     : () => and(current, eq(item.itemType, filter)) ?? current;
 };
 
-const readCounts = async (
-  tx: Pick<DatabaseTransaction, "select">,
+const countFields = {
+  itemType: item.itemType,
+  deprecated: sql<boolean>`${item.validity} = 'deprecated'`,
+  count: count(),
+};
+
+const countRows = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
   matching: SQL | undefined
-): Promise<AllItemCounts> => {
-  const deprecated = sql<boolean>`${item.validity} = 'deprecated'`;
-  const rows = await tx
-    .select({ itemType: item.itemType, deprecated, count: count() })
+) => {
+  const query = db
+    .select(countFields)
     .from(item)
     .where(
       and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active"), matching)
     )
-    .groupBy(item.itemType, deprecated);
+    .groupBy(item.itemType, countFields.deprecated);
+
+  return jsonRows(query, countFields);
+};
+
+const readCounts = (
+  rows: ReturnType<typeof countRows>["_"]["type"]
+): AllItemCounts => {
   const counts: AllItemCounts = {
     total: 0,
     current: 0,
@@ -87,34 +104,36 @@ export const allItems = ownerProcedure
     const scope = filterScope(input.type);
     const matching =
       input.query === undefined ? undefined : queryScope(input.query);
-    return await db.transaction(
-      async (tx) => {
-        const [result, counts] = await Promise.all([
-          browseActiveItemSummaries(
-            tx,
-            ownerId,
-            () => and(scope(), matching) ?? scope(),
-            input.page,
-            itemPageSize,
-            input.order
-          ),
-          readCounts(tx, ownerId, matching),
-        ]);
-        const ids = result.items.map(({ id }) => id);
-        const [references, gallery] = await Promise.all([
-          membershipReferences(tx, ownerId, ids),
-          readGalleryItemPreviews(tx, ownerId, ids, true),
-        ]);
-        return {
-          ...result,
-          gallery,
-          counts,
-          items: result.items.map((entry) => ({
-            ...entry,
-            memberships: references.get(entry.id) ?? [],
-          })),
-        };
-      },
-      { isolationLevel: "repeatable read" }
+    const page = activeItemSummarySnapshot(
+      db,
+      ownerId,
+      () => and(scope(), matching) ?? scope(),
+      input.page,
+      itemPageSize,
+      input.order
     );
+    const snapshot = await selectSnapshot(
+      db,
+      {
+        entries: page.entries,
+        counts: countRows(db, ownerId, matching),
+        gallery: galleryPreviewSnapshot(db, ownerId, page.ids, true),
+        ...membershipReferenceSnapshot(db, ownerId, page.ids),
+      },
+      page.pageRows
+    );
+    const references = resolveMembershipReferences(
+      snapshot.collections,
+      snapshot.memberships
+    );
+    const result = resolveItemSummaries(page, snapshot.entries);
+    return {
+      ...result,
+      gallery: snapshot.gallery,
+      counts: readCounts(snapshot.counts),
+      items: result.items.map((entry) => ({
+        ...entry,
+        memberships: references.get(entry.id) ?? [],
+      })),
+    };
   });

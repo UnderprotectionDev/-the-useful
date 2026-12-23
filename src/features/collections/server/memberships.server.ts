@@ -4,6 +4,7 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows } from "@/db/json-rows.server";
 import { collection } from "@/db/schema/collections";
 import { membership, trashedMembershipRemoval } from "@/db/schema/memberships";
 import { collectionPath } from "@/features/collections/hierarchy";
@@ -114,37 +115,69 @@ export const removeMembership = async (
   return removed.length > 0;
 };
 
-// Resolve all current Membership paths from the owner's Collection tree.
-export const membershipReferences = async (
-  tx: DatabaseTransaction,
+const collectionReferenceFields = {
+  id: collection.id,
+  name: collection.name,
+  parentId: collection.parentId,
+  createdByConnectionId: collection.createdByConnectionId,
+};
+
+const membershipReferenceFields = {
+  itemId: membership.itemId,
+  collectionId: membership.collectionId,
+};
+
+const membershipReferenceRows = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  itemIds: string[]
+  scope: SQL | undefined,
+  collectionsScope?: SQL
+) => ({
+  collections: db
+    .select(collectionReferenceFields)
+    .from(collection)
+    .where(and(eq(collection.ownerId, ownerId), collectionsScope)),
+  memberships: db
+    .select(membershipReferenceFields)
+    .from(membership)
+    .innerJoin(collection, eq(collection.id, membership.collectionId))
+    .where(and(eq(collection.ownerId, ownerId), scope))
+    .orderBy(asc(collection.name), asc(collection.id)),
+});
+
+export const membershipReferenceSnapshot = (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  scope: SQL | ((itemId: SQLWrapper) => SQL | undefined),
+  collectionsScope?: SQL
 ) => {
-  const [collections, memberships] = await Promise.all([
-    tx
-      .select({
-        id: collection.id,
-        name: collection.name,
-        parentId: collection.parentId,
-        createdByConnectionId: collection.createdByConnectionId,
-      })
-      .from(collection)
-      .where(eq(collection.ownerId, ownerId)),
-    tx
-      .select({
-        itemId: membership.itemId,
-        collectionId: membership.collectionId,
-      })
-      .from(membership)
-      .innerJoin(collection, eq(collection.id, membership.collectionId))
-      .where(
-        and(
-          eq(collection.ownerId, ownerId),
-          inArray(membership.itemId, itemIds)
-        )
-      )
-      .orderBy(asc(collection.name), asc(collection.id)),
-  ]);
+  const itemScope =
+    typeof scope === "function"
+      ? scope(membership.itemId)
+      : and(
+          sql`EXISTS (${scope})`,
+          sql`${membership.itemId} = ANY(ARRAY(${scope}))`
+        );
+  const rows = membershipReferenceRows(
+    db,
+    ownerId,
+    itemScope,
+    collectionsScope ??
+      (typeof scope === "function" ? undefined : sql`EXISTS (${scope})`)
+  );
+  return {
+    collections: jsonRows(rows.collections, collectionReferenceFields),
+    memberships: jsonRows(rows.memberships, membershipReferenceFields),
+  };
+};
+
+export const resolveMembershipReferences = (
+  collections: Pick<
+    typeof collection.$inferSelect,
+    keyof typeof collectionReferenceFields
+  >[],
+  memberships: (typeof membership.$inferSelect)[]
+) => {
   const collectionById = new Map(collections.map((entry) => [entry.id, entry]));
   const paths = new Map<string, MembershipReference[]>();
   for (const entry of memberships) {
@@ -165,6 +198,23 @@ export const membershipReferences = async (
     }
   }
   return paths;
+};
+
+const membershipReferences = async (
+  tx: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  itemIds: string[]
+) => {
+  const rows = membershipReferenceRows(
+    tx,
+    ownerId,
+    inArray(membership.itemId, itemIds)
+  );
+  const [collections, memberships] = await Promise.all([
+    rows.collections,
+    rows.memberships,
+  ]);
+  return resolveMembershipReferences(collections, memberships);
 };
 
 export const membershipPaths = async (

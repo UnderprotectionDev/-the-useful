@@ -4,8 +4,6 @@ import { textEncodingOf } from "@/features/assets/public";
 import { logger } from "@/server/logger.server";
 import { readStoredFilePrefix } from "@/server/storage/storage.server";
 
-import { findCurrentItemAsset } from "./content-asset-records.server";
-
 const frontmatterLimit = 16 * 1024;
 const frontmatter =
   /^---[\t ]*\r?\n(?<yaml>[\s\S]*?)\r?\n---[\t ]*(?:\r?\n|$)/u;
@@ -26,17 +24,9 @@ const decodeFilePrefix = (bytes: Uint8Array) => {
   );
 };
 
-export const readSkillMetadata = async (
-  ownerId: string,
-  itemId: string,
-  assetId: string
-) => {
+export const readSkillMetadata = async (assetId: string) => {
   try {
-    const asset = await findCurrentItemAsset(ownerId, itemId, assetId);
-    if (!asset) {
-      return null;
-    }
-    const bytes = await readStoredFilePrefix(asset.id, frontmatterLimit);
+    const bytes = await readStoredFilePrefix(assetId, frontmatterLimit);
     const yaml = frontmatter.exec(decodeFilePrefix(bytes))?.groups?.yaml;
     if (yaml === undefined) {
       return null;
