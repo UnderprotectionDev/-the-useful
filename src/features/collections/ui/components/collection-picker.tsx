@@ -34,7 +34,7 @@ const InkedPath = ({
   const [space, ...rest] = collectionLineage(collections, entry);
   return (
     <span className="min-w-0 flex-1 truncate">
-      <span className="text-(--space-ink)">{space?.name}</span>
+      <span className="space-text">{space?.name}</span>
       {rest.map(({ id, name }) => (
         <span key={id}> › {name}</span>
       ))}
@@ -102,9 +102,7 @@ export const CollectionPicker = ({
       >
         {memberships !== undefined && <Box checked={checked} />}
         <InkedPath collections={collections} entry={entry} />
-        {here && (
-          <span className="shrink-0 text-caption text-(--space-ink)">here</span>
-        )}
+        {here && <span className="shrink-0 text-caption space-text">here</span>}
       </CommandItem>
     );
   };

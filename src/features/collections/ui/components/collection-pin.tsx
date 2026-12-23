@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHydrated } from "@tanstack/react-router";
 import { Pin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export const useCollectionPin = (id: string) => {
 };
 
 export const CollectionPin = ({ id }: { id: string }) => {
+  const hydrated = useHydrated();
   const { pinned, isError, disabled, toggle } = useCollectionPin(id);
   let label = pinned ? "Pinned" : "Pin";
   if (isError) {
@@ -45,7 +47,7 @@ export const CollectionPin = ({ id }: { id: string }) => {
     <Button
       variant="outline"
       aria-pressed={pinned}
-      disabled={disabled}
+      disabled={!hydrated || disabled}
       onClick={toggle}
       className="h-8 gap-1.5 border-border px-2.5 font-sans font-normal aria-pressed:bg-selection"
     >

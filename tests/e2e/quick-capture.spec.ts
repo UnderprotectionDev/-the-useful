@@ -173,13 +173,13 @@ const showToolbar = async (dialog: Locator) => {
 };
 
 // The aside's "Where it goes" names the first destination, or Inbox; the
-// footer repeats it with +N for further Memberships unless it shows an error.
+// footer repeats it with +N for further Memberships.
 const whereItGoes = (dialog: Locator) =>
   dialog.getByRole("region", { name: "Where it goes", exact: true });
 const expectDestination = async (
   dialog: Locator,
   path: string,
-  { others = [], footer = true }: { others?: string[]; footer?: boolean } = {}
+  { others = [] }: { others?: string[] } = {}
 ) => {
   await expect(
     whereItGoes(dialog).getByText(path, { exact: true }).first()
@@ -191,11 +191,9 @@ const expectDestination = async (
       )
     ).toBeVisible();
   }
-  if (footer) {
-    await expect(dialog.getByText(/^Saves to /u)).toContainText(
-      `Saves to ${path}${others.length > 0 ? ` +${others.length}` : ""}`
-    );
-  }
+  await expect(dialog.getByText(/^Saves to /u)).toContainText(
+    `Saves to ${path}${others.length > 0 ? ` +${others.length}` : ""}`
+  );
   const also = whereItGoes(dialog).getByRole("list", { name: "Also saves to" });
   await (others.length > 0
     ? expect(also.getByRole("listitem")).toHaveText(others)
@@ -251,7 +249,7 @@ const fillSource = async (
   fields: Partial<Record<"URL" | "Project" | "Commit" | "Document", string>>
 ) => {
   const add = dialog.getByRole("button", {
-    name: /^Add (?:another )?source$/iu,
+    name: /^(?:Add source|Edit Source .+)$/iu,
   });
   if ((await add.count()) > 0) {
     await add.click();
@@ -1174,7 +1172,7 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   );
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(
-    /Not saved\s*Your draft is kept\. Try again\./u
+    /Couldn’t save Item\s*Your draft is still here\./u
   );
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
     "Revised code title"
@@ -1182,15 +1180,14 @@ test("pasted URLs and code use the open Collection and preserve a changed draft 
   await expect(dialog.locator(".content-editor pre code")).toHaveText(code, {
     useInnerText: false,
   });
-  // The footer shows the failure in place of the destination.
-  await expectDestination(dialog, "Inbox", { footer: false });
+  await expectDestination(dialog, "Inbox");
   await dialog.getByLabel("Title", { exact: true }).press("ControlOrMeta+A");
   await paste(page, "Edited through clipboard");
   await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
     "Edited through clipboard"
   );
   await expect(dialog).toHaveCount(1);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.getByRole("button", { name: "Retry save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // The newest toast is first; older stacked toasts are hidden.
   await expect(
@@ -2205,7 +2202,7 @@ test("ZIP capture keeps the preview and rolls back storage when one upload fails
     expect(enabledFailure.ok()).toBe(true);
     await save.click();
     await expect(preview.getByRole("alert")).toHaveText(
-      /^Not saved\s*Your draft is kept\. Try again\.$/u
+      /^Couldn’t save Item\s*Your draft is still here\.$/u
     );
     expect(await listObjects()).toEqual(before);
   } finally {
@@ -2225,7 +2222,9 @@ test("ZIP capture keeps the preview and rolls back storage when one upload fails
       title
     );
     await expect.poll(included).toEqual(new Set(files.map(({ path }) => path)));
-    await save.click();
+    await preview
+      .getByRole("button", { name: "Retry save", exact: true })
+      .click();
     await expect(preview).toHaveCount(0);
     await inbox.reload();
     await expect(inboxEntry(inbox, title)).toHaveCount(1);
@@ -2327,8 +2326,9 @@ test("corrects a URL block to Text and Code and back without changing its value"
   await expect(link).toHaveValue("Not a URL");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText(
-    "Enter an HTTP or HTTPS URL."
+    "Enter a full URL, for example https://example.com."
   );
+  await expect(link).toHaveAttribute("aria-invalid", "true");
   await link.fill(url);
   await expect(link).toHaveValue(url);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -2695,10 +2695,10 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     },
     { times: 1 }
   );
-  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  const save = dialog.getByRole("button", { name: /^(?:Save|Retry save)$/u });
   await save.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText(
-    /Not saved\s*Your draft is kept\. Try again\./u
+    /Couldn’t save Item\s*Your draft is still here\./u
   );
   await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue(
     "My context"
@@ -2730,7 +2730,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await createSeparate.press("Enter");
   await expect(warning).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toContainText(
-    /Not saved\s*Your draft is kept\. Try again\./u
+    /Couldn’t save Item\s*Your draft is still here\./u
   );
   await expect(dialog.getByLabel("Relative path").nth(1)).toHaveValue(
     "src/original.bin"
@@ -3847,7 +3847,8 @@ for (const previous of ["Active", "Archived"] as const) {
       await expect(
         page
           .getByRole("complementary", { name: "Trashed Item details" })
-          .getByText(`Design / ${collectionName}`, { exact: true })
+          .getByRole("list", { name: "Collections in Design" })
+          .getByText(collectionName, { exact: true })
       ).toBeVisible();
       await page.getByRole("link", { name: "Library", exact: true }).click();
       await design.click();
@@ -3879,9 +3880,9 @@ for (const previous of ["Active", "Archived"] as const) {
       await expect(
         page.getByText("Inbox · No Memberships.", { exact: true })
       ).toBeVisible();
-      await expect(
-        page.getByRole("list", { name: "Deleted Collections" })
-      ).toContainText(`Design / ${collectionName}`);
+      const returns = page.getByRole("list", { name: "Collections in Design" });
+      await expect(returns).toContainText(collectionName);
+      await expect(returns).toContainText("Deleted");
     }
     const restore = page.getByRole("button", { name: "Restore", exact: true });
     await expect(restore).toBeEnabled();
@@ -3896,7 +3897,9 @@ for (const previous of ["Active", "Archived"] as const) {
         dialog.getByRole("list", { name: "Deleted Collections" })
       ).toContainText(`Design / ${collectionName}`);
     }
-    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expect(
+      dialog.getByRole("button", { name: "Restore", exact: true })
+    ).toBeFocused();
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations).toEqual([]);
     await page.keyboard.press("Escape");

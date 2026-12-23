@@ -35,20 +35,28 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const weekdayFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  timeZone: "UTC",
+});
+
 const groupItems = (items: TrashedItemSummary[], now: number) => {
   const today = Math.floor(now / day) * day;
   const weekStart = today - ((new Date(today).getUTCDay() + 6) % 7) * day;
   const groups = [
     {
       label: "Today",
-      date: dateFormat.format(today),
+      date: `${weekdayFormat.format(today)} ${dateFormat.format(today)}`,
       items: items.filter(
         ({ movedAt }) => movedAt !== null && Date.parse(movedAt) >= today
       ),
     },
     {
       label: "This week",
-      date: dateFormat.formatRange(weekStart, Math.max(weekStart, today - day)),
+      // "7–9 Dec" within one month, "30 Nov – 2 Dec" across two.
+      date: dateFormat
+        .formatRange(weekStart, Math.max(weekStart, today - day))
+        .replace(/(?<=\d)\s–\s/u, "–"),
       items: items.filter(
         ({ movedAt }) =>
           movedAt !== null &&
@@ -82,7 +90,7 @@ const RestoreDestination = ({ entry }: { entry: TrashedItemSummary }) => {
     <>
       <RestorePath path={membership.path} />
       {entry.memberships.length > 1 && (
-        <span className="shrink-0 rounded-sm bg-card px-1">
+        <span className="flex h-5 shrink-0 items-center rounded-[4px] bg-secondary px-1.5 font-mono text-[11px] text-muted-foreground">
           +{entry.memberships.length - 1}
         </span>
       )}
@@ -101,27 +109,32 @@ const TrashRows = ({
   was?: PreviousLifecycle;
   now: number;
 }) => (
-  <div className="mt-3">
+  <div className="mt-2">
     <div
       aria-hidden="true"
-      className="flex gap-6 border-b border-divider px-3 py-4 text-label text-subtle-foreground"
+      className="flex gap-6 px-3 pt-2 pb-2.5 text-label text-subtle-foreground"
     >
       <span className="flex-1">Item</span>
       <span className={cn("hidden sm:block", destinationClass)}>
         After Restore
       </span>
-      <span className="min-w-28 text-right">Moved to Trash</span>
+      <span className={cn("flex justify-end whitespace-nowrap", dateClass)}>
+        Moved to Trash
+      </span>
     </div>
     {groupItems(items, now).map(({ label, date, items: group }) => (
-      <section key={label} aria-label={label} className="mb-3">
-        <div className="flex h-11 items-center gap-2.5 px-3 pt-2 text-label">
+      <section key={label} aria-label={label} className="mb-3.5">
+        <div className="flex h-11.5 items-center gap-2.5 px-3 pt-2 pb-0.5 text-label">
           <h2 className="font-semibold">{label}</h2>
-          <span className="text-subtle-foreground">{group.length}</span>
-          <span className="ml-auto font-mono text-mono-sm text-subtle-foreground">
+          <span className="font-mono text-[12px]/4 text-subtle-foreground">
+            {group.length}
+          </span>
+          <span aria-hidden="true" className="h-px flex-1 bg-divider" />
+          <span className="font-mono text-[12px] leading-4 text-subtle-foreground">
             {date}
           </span>
         </div>
-        <ul>
+        <ul className="flex flex-col gap-0.5">
           {group.map((entry) => {
             const selected = itemId === entry.id;
             return (
@@ -133,7 +146,7 @@ const TrashRows = ({
                   aria-label={entry.title}
                   aria-current={selected ? "page" : undefined}
                   className={cn(
-                    "flex min-h-20 items-center gap-6 rounded-md border border-transparent p-[11px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
+                    "flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
                     selected &&
                       "border-selected-ring bg-selection hover:bg-selection"
                   )}
@@ -141,16 +154,20 @@ const TrashRows = ({
                   <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
                     <TrashThumbnail
                       entry={entry}
-                      className="hidden h-14 w-28 md:flex"
+                      className="hidden h-15 w-28 md:flex"
                     />
-                    <div className="min-w-0 space-y-1">
-                      <span className="block font-semibold wrap-anywhere">
+                    <div className="flex min-w-0 flex-col gap-[3px]">
+                      <span className="block text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
                         {entry.title}
                       </span>
-                      <span className="block truncate text-muted-foreground">
-                        {[entry.itemType, entry.description]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <span className="block truncate text-[14px] leading-5 text-muted-foreground">
+                        {entry.itemType && (
+                          <span className="text-subtle-foreground">
+                            {entry.itemType}
+                            {(entry.description ?? "") !== "" && " · "}
+                          </span>
+                        )}
+                        {entry.description}
                       </span>
                       <span className="block text-subtle-foreground sm:hidden">
                         <RestoreLifecycle lifecycle={entry.previousLifecycle} />
@@ -159,18 +176,18 @@ const TrashRows = ({
                   </div>
                   <div
                     className={cn(
-                      "hidden shrink-0 space-y-1 sm:block",
+                      "hidden shrink-0 flex-col gap-1.5 sm:flex",
                       destinationClass
                     )}
                   >
                     <RestoreLifecycle lifecycle={entry.previousLifecycle} />
-                    <div className="flex items-center gap-2 text-caption text-subtle-foreground">
+                    <div className="flex items-center gap-2 text-[12px]/4 text-muted-foreground">
                       <RestoreDestination entry={entry} />
                     </div>
                   </div>
                   <span
                     className={cn(
-                      "shrink-0 font-mono text-mono-sm text-subtle-foreground",
+                      "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
                       dateClass
                     )}
                   >
@@ -215,7 +232,10 @@ const TrashFilters = ({
     },
   ];
   return (
-    <nav aria-label="Previous Lifecycle" className="mt-1 flex flex-wrap gap-1">
+    <nav
+      aria-label="Previous Lifecycle"
+      className="mt-2 flex flex-wrap gap-1 border-b border-divider pb-3"
+    >
       {filters.map(({ label, value, count }) => (
         <Link
           key={label}
@@ -225,11 +245,17 @@ const TrashFilters = ({
           className={cn(
             buttonVariants({ variant: "ghost", size: "sm" }),
             "h-7 gap-2 px-2.5 font-normal text-muted-foreground",
-            was === value && "bg-selection text-foreground hover:bg-selection"
+            was === value &&
+              "bg-selection font-semibold text-foreground hover:bg-selection"
           )}
         >
           {label}
-          <span className="font-mono text-mono-sm text-subtle-foreground">
+          <span
+            className={cn(
+              "font-mono text-[12px]/4 font-normal",
+              was === value ? "text-muted-foreground" : "text-subtle-foreground"
+            )}
+          >
             {count}
           </span>
         </Link>
@@ -285,8 +311,8 @@ export const TrashView = ({
           itemId !== undefined && "hidden lg:block"
         )}
       >
-        <section className="flex min-h-[calc(100dvh-64px)] flex-col px-4 pt-8 pb-4 sm:px-8">
-          <header className="space-y-1">
+        <section className="flex min-h-[calc(100dvh-64px)] flex-col px-4 pt-7 pb-4 sm:px-8">
+          <header className="space-y-1.5">
             <div className="flex items-baseline gap-3">
               <Heading
                 tabIndex={itemId === undefined ? -1 : undefined}
@@ -334,12 +360,7 @@ export const TrashView = ({
         </section>
       </ScrollArea>
       {itemId !== undefined && (
-        <TrashedItemView
-          key={itemId}
-          itemId={itemId}
-          was={was}
-          summary={items.find(({ id }) => id === itemId)}
-        />
+        <TrashedItemView key={itemId} itemId={itemId} was={was} />
       )}
     </div>
   );

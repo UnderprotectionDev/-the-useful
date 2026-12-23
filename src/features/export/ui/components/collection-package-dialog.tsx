@@ -217,7 +217,7 @@ export const CollectionPackageDialog = ({
       <DialogContent
         finalFocus={returnFocus}
         style={ink}
-        data-package-dialog=""
+        data-primary-dialog=""
         className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 font-sans ring-1 ring-border-raised sm:max-w-[min(1120px,calc(100%-2rem))] [&>[data-slot=dialog-close]]:top-7 [&>[data-slot=dialog-close]]:right-5 [&>[data-slot=dialog-close]]:text-muted-foreground"
       >
         <DialogHeader className="min-h-21 shrink-0 flex-row flex-wrap items-center justify-between gap-x-4 gap-y-0 border-b border-divider py-3 pr-16 pl-5">

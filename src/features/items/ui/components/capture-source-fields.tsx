@@ -1,4 +1,4 @@
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CaptureDraft } from "@/features/items/ui/forms/capture-draft";
 import { bareUrl } from "@/features/items/ui/forms/capture-kind";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
+import { cn } from "@/lib/utils";
 
 type DraftSource = CaptureDraft["sources"][number];
 const sourceKeys = [
@@ -16,7 +17,9 @@ const sourceKeys = [
 ] as const;
 
 const Caption = ({ children }: { children: string }) => (
-  <span className="text-caption text-subtle-foreground">{children}</span>
+  <span className="text-caption tracking-normal text-subtle-foreground">
+    {children}
+  </span>
 );
 
 const ContextRows = ({ summary }: { summary: CaptureSummary }) => {
@@ -74,7 +77,7 @@ export const CaptureSourceAndNotes = ({
       aria-label="Source and Notes"
       className="flex flex-col gap-3.5 border-t border-divider pt-5"
     >
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
           <h3 className="text-caption text-subtle-foreground">Source</h3>
           {source === undefined ? (
@@ -84,32 +87,26 @@ export const CaptureSourceAndNotes = ({
           )}
         </div>
         {source === undefined ? (
-          <>
-            {fromLink && (
-              <p className="truncate font-mono text-sm text-muted-foreground">
-                {bareUrl(summary.url ?? "")}
-              </p>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={
+              fromLink ? `Edit Source ${bareUrl(summary.url ?? "")}` : undefined
+            }
+            className={cn(
+              "truncate rounded-xs text-left text-label outline-none hover:text-foreground focus-visible:focus-ring",
+              fromLink
+                ? "font-mono text-muted-foreground"
+                : "text-subtle-foreground"
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={disabled}
-              className="-ml-2 w-fit text-sm font-normal text-muted-foreground"
-              onClick={() => {
-                onSourcesChange([{ draftId: crypto.randomUUID() }]);
-              }}
-            >
-              {fromLink ? (
-                <>
-                  <PlusIcon aria-hidden="true" className="size-3" />
-                  Add another Source
-                </>
-              ) : (
-                "Add source"
-              )}
-            </Button>
-          </>
+            onClick={() => {
+              onSourcesChange([
+                { draftId: crypto.randomUUID(), url: summary.url },
+              ]);
+            }}
+          >
+            {fromLink ? bareUrl(summary.url ?? "") : "Add source"}
+          </button>
         ) : (
           <Tabs
             value={tab}
@@ -173,11 +170,11 @@ export const CaptureSourceAndNotes = ({
         </label>
         <textarea
           id={`${id}-notes`}
-          rows={2}
+          rows={1}
           value={notes}
           disabled={disabled}
           placeholder="Why you kept it, in your words"
-          className="field-sizing-content min-h-10 w-full resize-none rounded-sm bg-transparent text-body-sm text-muted-foreground outline-none placeholder:text-subtle-foreground focus-visible:text-foreground focus-visible:focus-ring"
+          className="field-sizing-content w-full resize-none rounded-xs bg-transparent text-label text-foreground outline-none placeholder:text-subtle-foreground focus-visible:focus-ring"
           onChange={(event) => {
             onNotesChange(event.target.value);
           }}

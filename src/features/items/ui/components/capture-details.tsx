@@ -44,7 +44,7 @@ const Row = ({
 );
 
 const ghostTrigger =
-  "h-7 -ml-2 w-auto border-transparent bg-transparent px-2 text-sm hover:border-transparent hover:bg-highlight data-placeholder:text-subtle-foreground [&>svg]:opacity-0 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
+  "h-7 -ml-[9px] w-auto border-transparent bg-transparent px-2 text-sm hover:border-transparent hover:bg-highlight data-placeholder:text-subtle-foreground [&>svg]:opacity-0 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
 
 const unspecified = "";
 

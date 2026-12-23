@@ -142,3 +142,5 @@ Ticket 55 adds the Collection package dialog with its Include archived Switch. F
 The Paper 08 Archive and Trash screens, including deletion impact, Item submenus, and the temporary All Items row, measured 1,353,948 gzip bytes of JS and CSS. The total budget is 1,323 KiB (1,354,752 bytes).
 
 Paper 09 Search adds the full-page Search workspace with a Base UI query suggestion popup, UI SDK Collection trees, and Item and Collection result previews. The client build measured 1,382,867 gzip bytes of JS and CSS. The total budget is 1,352 KiB (1,384,448 bytes).
+
+Paper 17 Shared Dialogs & States adds in-place All Items search with its loading, empty and error states, the Restore and permanent delete dialogs, the file card with inline download status, the opening lines of row thumbnails, the page preview of a pasted link and the icons Paper draws differently from Lucide. The client build measured 1,482,159 gzip bytes of JS and CSS. The total budget is 1,448 KiB (1,482,752 bytes).

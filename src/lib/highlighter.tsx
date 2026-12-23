@@ -49,6 +49,8 @@ const usefulPartsTheme = () => {
       },
       {
         scope: [
+          // The name in "create index …" reads as an identifier.
+          "entity.name.function.sql",
           "meta.tag keyword.operator.assignment",
           "meta.tag punctuation.separator.key-value",
         ],

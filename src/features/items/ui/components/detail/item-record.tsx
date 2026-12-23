@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import {
   Bot,
-  Link2,
-  Pencil,
   ChevronLeft,
   ChevronRight,
-  Archive,
   CircleCheckBig,
+  Link2,
   Minus,
+  Pencil,
   RotateCw,
   ShieldCheck,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { ActiveIcon, ArchivedIcon } from "@/components/ui/icons";
 import { useCollectionItemSequence } from "@/features/collections/public";
 import {
   formatOrigin,
@@ -32,6 +32,7 @@ import { ItemPath, SpaceSwatch } from "./item-path";
 import {
   formatDay,
   formatShortDay,
+  isFilePage,
   originName,
   ownerTags,
 } from "./item-record-fields";
@@ -55,21 +56,6 @@ const ReviewedIcon = () => (
       strokeWidth="1.75"
     />
     <circle cx="12" cy="12" r="3.5" fill="currentColor" />
-  </svg>
-);
-
-export const ActiveIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="text-muted-foreground">
-    <rect
-      x="4"
-      y="4"
-      width="16"
-      height="16"
-      rx="4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-    />
   </svg>
 );
 
@@ -133,9 +119,9 @@ const TemplateMeta = ({ variableCount }: { variableCount: number }) =>
 
 const ItemStance = ({
   stance,
-  isTemplate,
-}: Pick<ItemDetail, "stance"> & { isTemplate: boolean }) =>
-  (stance !== "unspecified" || !isTemplate) && (
+  setOnly,
+}: Pick<ItemDetail, "stance"> & { setOnly: boolean }) =>
+  (stance !== "unspecified" || !setOnly) && (
     <>
       <MetaDot />
       <li className="flex shrink-0 items-center">
@@ -153,10 +139,10 @@ const ItemStance = ({
 
 const ItemValidity = ({
   validity,
-  isTemplate,
-}: Pick<ItemDetail, "validity"> & { isTemplate: boolean }) => {
+  setOnly,
+}: Pick<ItemDetail, "validity"> & { setOnly: boolean }) => {
   if (validity === "unspecified") {
-    return isTemplate ? null : (
+    return setOnly ? null : (
       <span className="shrink-0 text-muted-foreground">
         Validity unspecified
       </span>
@@ -192,14 +178,12 @@ export const RecordHeader = ({
   const [template] = detail.templates ?? [];
   const variableCount =
     template?.blockIndex === null ? template.variables.length : 0;
+  const setOnly = variableCount > 0 || isFilePage(detail);
   return (
-    <header
-      className="flex w-full max-w-[848px] flex-col gap-4 data-[template]:gap-5"
-      data-template={variableCount > 0 ? "" : undefined}
-    >
+    <header className="flex w-full max-w-[848px] flex-col gap-5">
       <h1
         tabIndex={-1}
-        className="max-w-[720px] text-display font-bold tracking-display wrap-anywhere outline-none"
+        className="max-w-[728px] text-display font-bold tracking-display wrap-anywhere outline-none"
       >
         {detail.title}
       </h1>
@@ -237,8 +221,8 @@ export const RecordHeader = ({
             </>
           )}
         </li>
-        <ItemStance stance={detail.stance} isTemplate={variableCount > 0} />
-        {variableCount > 0 && detail.stance === "unspecified" && <MetaDot />}
+        <ItemStance stance={detail.stance} setOnly={setOnly} />
+        {setOnly && detail.stance === "unspecified" && <MetaDot />}
         <li className="flex shrink-0 items-center gap-2 text-foreground">
           {byline === undefined && (
             <StatusIcon>
@@ -246,15 +230,18 @@ export const RecordHeader = ({
               {detail.maturity === "reviewed" ? "Reviewed" : "Raw"}
             </StatusIcon>
           )}
-          <ItemValidity
-            validity={detail.validity}
-            isTemplate={variableCount > 0}
-          />
+          <ItemValidity validity={detail.validity} setOnly={setOnly} />
           <StatusIcon>
             {detail.lifecycle === "archived" ? (
-              <Archive aria-hidden="true" className="text-muted-foreground" />
+              <ArchivedIcon
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
             ) : (
-              <ActiveIcon />
+              <ActiveIcon
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
             )}
             {detail.lifecycle === "archived" ? "Archived" : "Active"}
           </StatusIcon>
@@ -590,7 +577,8 @@ export const CollectionNeighbours = ({
   if (
     collection === undefined ||
     sequence.position === undefined ||
-    sequence.total === undefined
+    sequence.total === undefined ||
+    sequence.total === 1
   ) {
     return null;
   }

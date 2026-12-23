@@ -8,22 +8,21 @@ import {
   Copy,
   Ellipsis,
   Eye,
+  LayoutGrid,
   Link2,
-  SlidersHorizontal,
+  SearchX,
   Trash2,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useDeferredValue, useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
-import { RetryAlert } from "@/components/layout/retry-alert";
+import { ContentState } from "@/components/layout/content-state";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast, useToastManager } from "@/components/ui/toast";
@@ -42,7 +41,7 @@ import {
   opensInPlace,
   quickCopyBlocks,
 } from "@/features/items/public";
-import { itemTypes, validityLabels } from "@/features/items/schemas";
+import { validityLabels } from "@/features/items/schemas";
 import type {
   AllItemCounts,
   AllItemsFilter,
@@ -52,7 +51,12 @@ import type {
   MovedItemNotice,
 } from "@/features/items/schemas";
 import { allItemsOptions } from "@/features/library/queries";
-import { AllItemsHeader } from "@/features/library/ui/components/all-items-states";
+import {
+  AllItemsFrame,
+  AllItemsLoadError,
+  AllItemsSkeleton,
+  filterCount,
+} from "@/features/library/ui/components/all-items-states";
 import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
@@ -145,114 +149,6 @@ const groupByDate = (items: DateGroup["items"], now: number) => {
     }
   }
   return groups;
-};
-
-const tabs: { value: AllItemsFilter | undefined; label: string }[] = [
-  { value: undefined, label: "All" },
-  ...itemTypes.map((type) => ({ value: type, label: type })),
-];
-
-const filterCount = (
-  counts: AllItemCounts,
-  value: AllItemsFilter | undefined
-) => {
-  if (value === undefined) {
-    return counts.current;
-  }
-  return value === "deprecated" ? counts.deprecated : counts.types[value];
-};
-
-const TypeTab = ({
-  value,
-  label,
-  count,
-  current,
-  order,
-  muted = false,
-}: {
-  value: AllItemsFilter | undefined;
-  label: string;
-  count: number;
-  current: AllItemsFilter | undefined;
-  order: ItemOrder | undefined;
-  muted?: boolean;
-}) => {
-  const selected = value === current;
-  return (
-    <Link
-      to="/all-items"
-      search={{ type: value, order }}
-      aria-current={selected ? "page" : undefined}
-      className={cn(
-        "flex h-7 shrink-0 items-center gap-2 rounded-sm px-2.5 font-sans text-body-sm transition-colors outline-none hover:bg-highlight focus-visible:focus-ring",
-        muted ? "text-subtle-foreground" : "text-muted-foreground",
-        selected &&
-          "bg-selection font-semibold text-foreground hover:bg-selection"
-      )}
-    >
-      {label}
-      <span
-        className={cn(
-          "font-mono text-xs leading-4 font-normal",
-          selected ? "text-muted-foreground" : "text-subtle-foreground"
-        )}
-      >
-        {countFormat.format(count)}
-      </span>
-    </Link>
-  );
-};
-
-const orderLabels = {
-  newest: "Newest first",
-  oldest: "Oldest first",
-} satisfies Record<ItemOrder, string>;
-
-const DisplayMenu = ({
-  type,
-  order,
-}: {
-  type: AllItemsFilter | undefined;
-  order: ItemOrder;
-}) => {
-  const navigate = useNavigate();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-2 border-border px-2.5 font-sans text-body-sm font-normal text-muted-foreground"
-          />
-        }
-      >
-        <SlidersHorizontal aria-hidden="true" />
-        <span className="text-foreground">Display</span>
-        <span aria-hidden="true" className="h-3.5 w-px bg-divider" />
-        <span className="font-mono text-xs leading-4 text-subtle-foreground">
-          {order === "newest" ? "Newest" : "Oldest"} · by date
-        </span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuRadioGroup
-          value={order}
-          onValueChange={(value: ItemOrder) => {
-            navigate({
-              to: "/all-items",
-              search: { type, order: value === "newest" ? undefined : value },
-            }).catch(noop);
-          }}
-        >
-          {(["newest", "oldest"] as const).map((value) => (
-            <DropdownMenuRadioItem key={value} value={value}>
-              {orderLabels[value]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 };
 
 const copyLink = async (id: string) => {
@@ -576,8 +472,11 @@ const MovedItemRow = ({ title }: { title: string }) => (
 
 const useMovedItemRows = (
   items: AllItemSummary[],
-  type?: AllItemsFilter,
-  order?: ItemOrder
+  {
+    type,
+    order,
+    query,
+  }: { type?: AllItemsFilter; order?: ItemOrder; query?: string }
 ) => {
   const { toasts } = useToastManager<{ movedItem?: MovedItemNotice }>();
   const rows = new Map<string, AllItemSummary | MovedItemNotice>();
@@ -596,7 +495,8 @@ const useMovedItemRows = (
       rows.set(item.id, item);
     }
   }
-  if (rows.size === 0) {
+  // The notice only holds a row's place; it never answers a search.
+  if (rows.size === 0 || query !== undefined) {
     return items;
   }
   for (const item of items) {
@@ -615,14 +515,20 @@ const useMovedItemRows = (
 export const AllItemsView = ({
   type,
   order,
+  query: typed,
   item,
 }: {
   type?: AllItemsFilter;
   order?: ItemOrder;
+  query?: string;
   item?: string;
 }) => {
   const navigate = useNavigate();
-  const options = allItemsOptions({ type, order });
+  const searchField = useRef<HTMLInputElement>(null);
+  // Keeps the current list on screen until the results for the new query
+  // arrive, instead of suspending the whole page on each keystroke.
+  const query = useDeferredValue(typed);
+  const options = allItemsOptions({ type, order, query });
   const invalidated = useIsInvalidated(options.queryKey);
   const {
     data,
@@ -657,13 +563,12 @@ export const AllItemsView = ({
         }
       : undefined;
   };
-  const shownItems = useMovedItemRows(items, type, order);
+  const shownItems = useMovedItemRows(items, { type, order, query });
   const groups = groupByDate(shownItems, now);
   let list: ReactNode;
   if (isRefetchError) {
     list = (
-      <RetryAlert
-        message="Unable to refresh Items."
+      <AllItemsLoadError
         pending={isFetching}
         onRetry={() => {
           void refetch();
@@ -671,22 +576,41 @@ export const AllItemsView = ({
       />
     );
   } else if (invalidated && fetchStatus !== "idle") {
-    list = (
-      <output className="py-6 text-body-sm text-muted-foreground">
-        Loading Items…
-      </output>
-    );
+    list = <AllItemsSkeleton />;
   } else if (groups.length === 0) {
-    list = (
-      <div className="flex flex-col items-center gap-2 py-24 text-center">
-        <h2 className="font-sans text-title font-semibold">No Items yet</h2>
-        <p className="font-sans text-body text-muted-foreground">
-          {type === undefined
-            ? "Use New Item, paste content, or drop a file to capture."
-            : `No ${type === "deprecated" ? "Deprecated" : type} Items in your Library.`}
-        </p>
-      </div>
-    );
+    list =
+      query === undefined ? (
+        <ContentState
+          icon={LayoutGrid}
+          title="No Items yet"
+          description={
+            type === undefined
+              ? "Use New Item, paste content, or drop a file to capture."
+              : `No ${type === "deprecated" ? "Deprecated" : type} Items in your Library.`
+          }
+        />
+      ) : (
+        <ContentState
+          icon={SearchX}
+          title="No Items match"
+          description="Try another search or clear it."
+        >
+          <Button
+            variant="outline"
+            onClick={() => {
+              // The button leaves with this state; the field keeps the focus.
+              searchField.current?.focus();
+              navigate({
+                to: "/all-items",
+                search: { type, order },
+                resetScroll: false,
+              }).catch(noop);
+            }}
+          >
+            Clear search
+          </Button>
+        </ContentState>
+      );
   } else {
     list = (
       <>
@@ -730,37 +654,15 @@ export const AllItemsView = ({
       </>
     );
   }
+  const noMatches = query !== undefined && items.length === 0;
   return (
-    <section aria-labelledby="all-items-title" className="flex flex-col">
-      <AllItemsHeader total={counts.total} type={type} />
-      <nav
-        aria-label="Item types"
-        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-divider pb-3"
-      >
-        <div className="flex min-w-0 items-center gap-4 overflow-x-auto">
-          {tabs.map(({ value, label }) => (
-            <TypeTab
-              key={label}
-              value={value}
-              label={label}
-              count={filterCount(counts, value)}
-              current={type}
-              order={order}
-            />
-          ))}
-          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-divider" />
-          <TypeTab
-            value="deprecated"
-            label={validityLabels.deprecated}
-            count={counts.deprecated}
-            current={type}
-            order={order}
-            muted
-          />
-        </div>
-        <DisplayMenu type={type} order={order ?? "newest"} />
-      </nav>
-      {list}
+    <AllItemsFrame
+      total={query === undefined ? counts.total : undefined}
+      counts={noMatches ? undefined : counts}
+      params={{ type, order, query: typed }}
+      inputRef={searchField}
+    >
+      <div aria-busy={typed !== query}>{list}</div>
       <ItemDialog
         itemId={item}
         origin={<span className="text-foreground">All Items</span>}
@@ -778,6 +680,6 @@ export const AllItemsView = ({
           open(undefined);
         }}
       />
-    </section>
+    </AllItemsFrame>
   );
 };

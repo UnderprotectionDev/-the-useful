@@ -43,7 +43,7 @@ const OwnerLayout = () => {
 export const Route = createFileRoute("/_owner")({
   validateSearch: searchModalParams,
   headers: () => ({ "Cache-Control": "private, no-store" }),
-  beforeLoad: async ({ search }) => {
+  beforeLoad: async ({ search, cause }) => {
     try {
       await rpc.library.open();
     } catch (error) {
@@ -60,7 +60,11 @@ export const Route = createFileRoute("/_owner")({
           });
         }
       }
-      throw error;
+      // A lost connection between two open pages leaves the shell in place;
+      // the next page then shows its own error and Retry.
+      if (cause !== "stay" || error instanceof ORPCError) {
+        throw error;
+      }
     }
     if (search.searchModal !== undefined) {
       redirect({
@@ -73,7 +77,18 @@ export const Route = createFileRoute("/_owner")({
   },
   loader: async ({ context }) => {
     await Promise.all([
-      context.queryClient.query(rpcQuery.collections.list.queryOptions()),
+      context.queryClient
+        .query(rpcQuery.collections.list.queryOptions())
+        .catch((error: unknown) => {
+          // The shell keeps the Collections it already shows.
+          if (
+            context.queryClient.getQueryData(
+              rpcQuery.collections.list.queryKey()
+            ) === undefined
+          ) {
+            throw error;
+          }
+        }),
       context.queryClient
         .query(rpcQuery.collections.listPinned.queryOptions())
         .catch(() => null),

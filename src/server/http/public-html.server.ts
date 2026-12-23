@@ -25,7 +25,9 @@ const publicIPv4 = (address: string) =>
   isIPv4(address) && !blocked.check(address, "ipv4");
 
 const maxBytes = 256 * 1024;
-const boundedHtml = async (response: Response) => {
+// Reads at most maxBytes: a page's metadata is in its head, at the start, so the
+// rest of a longer page is left unread.
+export const boundedHtml = async (response: Response) => {
   if (!response.body) {
     return null;
   }
@@ -40,58 +42,87 @@ const boundedHtml = async (response: Response) => {
       if (done) {
         return html + decoder.decode();
       }
-      size += value.byteLength;
-      if (size > maxBytes) {
-        return null;
+      const rest = maxBytes - size;
+      html += decoder.decode(value.subarray(0, rest), { stream: true });
+      if (value.byteLength >= rest) {
+        return html;
       }
-      html += decoder.decode(value, { stream: true });
+      size += value.byteLength;
     }
   } finally {
     await reader.cancel();
   }
 };
 
+// The public IPv4 address of a URL the policy allows, or null.
+const publicAddress = async (url: URL) => {
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.hostname.startsWith("[")
+  ) {
+    return null;
+  }
+  const addresses = isIPv4(url.hostname)
+    ? [url.hostname]
+    : await new Resolver({ timeout: 1000, tries: 1 }).resolve4(url.hostname);
+  const [address] = addresses;
+  return address !== undefined && addresses.every(publicIPv4) ? address : null;
+};
+
 // Connect to the checked IPv4 address, not a re-resolved hostname.
-// HTTPS still verifies the original hostname; never forward credentials or redirects.
-export const fetchPublicHtml = async (value: string) => {
+// HTTPS still verifies the original hostname; never forward credentials.
+const connect = async (url: URL, address: string, signal: AbortSignal) => {
+  const target = new URL(url);
+  target.hostname = address;
+  return await fetch(target, {
+    headers: { Host: url.host, Accept: "text/html" },
+    tls: { serverName: url.hostname, rejectUnauthorized: true },
+    redirect: "manual",
+    proxy: false,
+    signal,
+  });
+};
+
+const maxRedirects = 5;
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+
+// Reads a public page and the address it was read from. fetch never follows a
+// redirect itself: every hop passes the same checks as the first address, and
+// all hops share one time limit.
+export const fetchPublicHtml = async (value: string, request = connect) => {
   try {
-    const url = new URL(value);
-    if (
-      !["http:", "https:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.hostname.startsWith("[")
-    ) {
-      return null;
-    }
-    const addresses = isIPv4(url.hostname)
-      ? [url.hostname]
-      : await new Resolver({ timeout: 1000, tries: 1 }).resolve4(url.hostname);
-    const [address] = addresses;
-    if (address === undefined || !addresses.every(publicIPv4)) {
-      return null;
-    }
-    const target = new URL(url);
-    target.hostname = address;
-    const response = await fetch(target, {
-      headers: { Host: url.host, Accept: "text/html" },
-      tls: { serverName: url.hostname, rejectUnauthorized: true },
-      redirect: "manual",
-      proxy: false,
-      signal: AbortSignal.timeout(2500),
-    });
-    if (
-      !response.ok ||
-      response.headers
-        .get("content-type")
-        ?.toLowerCase()
-        .startsWith("text/html") !== true
-    ) {
+    const signal = AbortSignal.timeout(2500);
+    let url = new URL(value);
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each address comes from the previous response.
+      const address = await publicAddress(url);
+      if (address === null) {
+        return null;
+      }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- each address comes from the previous response.
+      const response = await request(url, address, signal);
+      const type = response.headers.get("content-type")?.toLowerCase();
+      if (response.ok && type?.startsWith("text/html") === true) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- the last response ends the loop.
+        const html = await boundedHtml(response);
+        return html === null ? null : { html, url: url.href };
+      }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the unread body must be released before the next hop.
       await response.body?.cancel();
-      return null;
+      const location = response.headers.get("location");
+      if (!redirectStatuses.has(response.status) || location === null) {
+        return null;
+      }
+      const next = new URL(location, url);
+      if (url.protocol === "https:" && next.protocol !== "https:") {
+        return null;
+      }
+      url = next;
     }
-    return await boundedHtml(response);
+    return null;
   } catch {
     return null;
   }

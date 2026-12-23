@@ -39,7 +39,14 @@ import type { DocumentCapture } from "@/features/items/schemas";
 
 import { SlashMenu } from "./editor-actions";
 import { EditorToolbar } from "./editor-toolbar.client";
-import { AssetNodeView, CodeNodeView, LinkNodeView } from "./node-views";
+import {
+  AssetNodeView,
+  CodeNodeView,
+  EditableContext,
+  LinkNodeView,
+  LinkProblemContext,
+  LinkStatusContext,
+} from "./node-views";
 import { MakeVariable, TemplateDecorations } from "./template-editor.client";
 
 export interface SharedEditorHandle {
@@ -63,8 +70,11 @@ export interface CaptureLayout {
   // Dock the toolbar inside the body after `before`, sticky while scrolling
   // (Item page edit mode); otherwise it sits above the body.
   toolbarInBody?: boolean;
-  // Derive Item (Paper 06.3) shows no paste note under its document.
+  // Quick drafts and Derive Item (Paper 04.1 and 06.3) show no paste note.
   pasteNote?: boolean;
+  // Set once a save has found an invalid Link block.
+  linkProblem?: string;
+  linkStatus?: "fetching" | "fetched";
   template?: {
     enabled: boolean;
   };
@@ -126,6 +136,20 @@ const templateAction = (layout: CaptureLayout | undefined, editor: Editor) =>
 
 const editorTemplateAttribute = (layout: CaptureLayout) =>
   layout.template?.enabled === true ? "" : undefined;
+
+const LinkStateContext = ({
+  layout,
+  children,
+}: {
+  layout: CaptureLayout;
+  children: ReactNode;
+}) => (
+  <LinkProblemContext value={layout.linkProblem ?? null}>
+    <LinkStatusContext value={layout.linkStatus ?? null}>
+      {children}
+    </LinkStatusContext>
+  </LinkProblemContext>
+);
 
 const SharedEditor = ({
   initial,
@@ -490,7 +514,11 @@ const SharedEditor = ({
             data-template-editor={editorTemplateAttribute(layout)}
             style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
           >
-            <EditorContent editor={editor} />
+            <EditableContext value={!disabled}>
+              <LinkStateContext layout={layout}>
+                <EditorContent editor={editor} />
+              </LinkStateContext>
+            </EditableContext>
           </div>
           {errorMessage}
           {layout.after}

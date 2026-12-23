@@ -46,7 +46,7 @@ const InkedPath = ({ path }: { path: string }) => {
   const [space = "", ...rest] = path.split(pathSeparator);
   return (
     <>
-      <span className="text-(--space-ink)">{space}</span>
+      <span className="space-text">{space}</span>
       {rest.map((segment, index) => (
         // Path segments are positional; equal names can repeat in one path.
         // oxlint-disable-next-line react/no-array-index-key
@@ -70,6 +70,7 @@ const MembershipRow = ({
       <Link
         to="/collections/$collectionId"
         params={{ collectionId: membership.collectionId }}
+        data-space-row={openedFrom ? "tinted" : ""}
         className={cn(
           "flex h-[38px] items-center gap-2.5 rounded-md px-2.5 text-[12px] leading-4 text-sidebar-foreground outline-none hover:bg-highlight focus-visible:focus-ring",
           openedFrom &&
@@ -86,9 +87,7 @@ const MembershipRow = ({
           <InkedPath path={membership.path} />
         </span>
         {openedFrom && (
-          <span className="shrink-0 text-caption text-(--space-ink)">
-            Opened from
-          </span>
+          <span className="shrink-0 text-caption space-text">Opened from</span>
         )}
       </Link>
     </li>
@@ -193,6 +192,7 @@ const detailPreview = (
       excerpt: item.content.doc.content
         .map((node) => originalText(node))
         .join("\n"),
+      opening: [],
       code: null,
       filename: null,
       language: null,

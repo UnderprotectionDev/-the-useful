@@ -178,10 +178,12 @@ export const tagList = (tag: z.ZodType<string, string>) =>
     .max(50)
     .transform((tags) => [...new Set(tags.filter((value) => value !== ""))]);
 export const captureTag = z.string().trim().max(100);
+export const titleMessage = "Enter a title.";
+export const titleLength = 300;
 export const captureInput = z.object({
   derivedFromItemId: z.uuid().optional(),
   allowDuplicate: z.boolean().optional(),
-  title: z.string().trim().min(1, "Enter a title.").max(300),
+  title: z.string().trim().min(1, titleMessage).max(titleLength),
   content: z.union([documentCapture, captureContent, captureContentArray]),
   sources: z.array(sourceInput).max(20, "Add at most 20 Sources.").optional(),
   notes: z.string().max(1_000_000).optional(),
@@ -208,7 +210,7 @@ export const relationshipInput = z.object({
 });
 export type RelationshipInput = z.infer<typeof relationshipInput>;
 
-const linkMetadata = z.object({
+export const linkMetadata = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
   site: z.string().optional(),
@@ -216,6 +218,7 @@ const linkMetadata = z.object({
   favicon: z.string().optional(),
 });
 export type LinkMetadata = z.infer<typeof linkMetadata>;
+export const linkPreviewInput = z.object({ url: webUrl });
 const storedContent = z.union([
   textContent,
   codeContent,
@@ -426,9 +429,18 @@ const browseItemSummary = itemSummary.extend({
   previewAssetId: z.uuid().nullable(),
 });
 export type BrowseItemSummary = z.infer<typeof browseItemSummary>;
+// One opening line of an Item's Content, as a small card draws it.
+const previewLine = z.object({
+  type: z.enum(["heading", "paragraph", "quote", "step"]),
+  text: z.string(),
+  done: z.boolean(),
+});
+export type PreviewLine = z.infer<typeof previewLine>;
+
 export const galleryItemPreview = z.object({
   id: z.uuid(),
   excerpt: z.string(),
+  opening: previewLine.array(),
   code: z.string().nullable(),
   filename: z.string().nullable(),
   language: z.string().nullable(),
@@ -455,16 +467,19 @@ export type ItemOrder = z.infer<typeof itemOrder>;
 // All Items shows current Items by type; Deprecated Items are listed apart.
 export const allItemsFilter = z.enum([...itemTypes, "deprecated"]);
 export type AllItemsFilter = z.infer<typeof allItemsFilter>;
+export const allItemsQuery = z.string().trim().normalize().min(1).max(300);
 export const allItemsInput = itemPageInput.extend({
   type: allItemsFilter.optional(),
   order: itemOrder.default("newest"),
+  // Matches titles and descriptions, like the All Items search field says.
+  query: allItemsQuery.optional(),
 });
 const allItemSummary = browseItemSummary.extend({
   memberships: membershipReference.array(),
 });
 const count = z.int().nonnegative();
 const allItemCounts = z.object({
-  // Every Active Item, Deprecated included.
+  // Every Active Item that matches the query, Deprecated included.
   total: count,
   // Active Items that are not Deprecated, the "All" filter.
   current: count,

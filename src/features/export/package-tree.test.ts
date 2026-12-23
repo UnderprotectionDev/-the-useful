@@ -23,6 +23,7 @@ const item = (
   preview: {
     id,
     excerpt: "",
+    opening: [],
     code: null,
     filename: null,
     language: null,

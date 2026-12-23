@@ -6,7 +6,6 @@ import {
   ArchiveIcon,
   CopyIcon,
   Trash2Icon,
-  CircleCheckIcon,
   InfoIcon,
   TriangleAlertIcon,
   OctagonXIcon,
@@ -182,7 +181,18 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
   let icon: React.ReactNode = null;
 
   if (type === "success") {
-    icon = <CircleCheckIcon className="text-success" aria-hidden="true" />;
+    icon = (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" className="fill-success" />
+        <path
+          d="m7.5 12 3 3 6-6"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="stroke-success-foreground"
+        />
+      </svg>
+    );
   }
 
   if (type === "info") {
@@ -229,6 +239,11 @@ const ToastIcon = ({ type }: { type: string | undefined }) => {
   );
 };
 
+// A confirmation with nothing to act on leaves by itself, so it has no close
+// button; hovering it still pauses the timer and a swipe still dismisses it.
+const isPlainSuccess = (item: ToastPrimitive.Root.ToastObject) =>
+  item.type === "success" && !item.actionProps;
+
 const ToastList = () => {
   const { toasts } = ToastPrimitive.useToastManager();
 
@@ -236,25 +251,26 @@ const ToastList = () => {
     <Toast
       key={toastItem.id}
       toast={toastItem}
-      className={
-        toastItem.type === "trash" || toastItem.type === "archive"
-          ? "ring-1 ring-border-raised ring-inset"
-          : undefined
-      }
+      className={cn(
+        "ring-1 ring-input ring-inset",
+        (toastItem.type === "trash" || toastItem.type === "archive") &&
+          "ring-border-raised"
+      )}
     >
       <ToastContent
-        className={
+        className={cn(
           Boolean(toastItem.description) &&
-          !["copy", "archive", "trash"].includes(toastItem.type ?? "")
-            ? "items-start"
-            : undefined
-        }
+            !["copy", "archive", "trash"].includes(toastItem.type ?? "") &&
+            "items-start",
+          isPlainSuccess(toastItem) && "py-3.5"
+        )}
       >
         <ToastIcon type={toastItem.type} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <ToastTitle
             className={
-              Boolean(toastItem.description) && toastItem.type !== "copy"
+              toastItem.type === "success" ||
+              (Boolean(toastItem.description) && toastItem.type !== "copy")
                 ? "font-semibold"
                 : undefined
             }
@@ -267,7 +283,7 @@ const ToastList = () => {
           <ToastDescription className="shrink-0 font-mono text-mono-sm text-subtle-foreground" />
         )}
         <ToastAction />
-        <ToastClose />
+        {!isPlainSuccess(toastItem) && <ToastClose />}
       </ToastContent>
     </Toast>
   ));

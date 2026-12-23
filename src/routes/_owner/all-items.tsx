@@ -18,8 +18,13 @@ const AllItemsPage = () => {
 export const Route = createFileRoute("/_owner/all-items")({
   validateSearch: allItemsSearch,
   loaderDeps: ({ search: { type, order } }) => ({ type, order }),
-  loader: async ({ context, deps }) => {
-    await context.queryClient.infiniteQuery(allItemsOptions(deps));
+  // The query stays out of loaderDeps: typing keeps this match and its field
+  // mounted, and the view swaps the list when the new results arrive.
+  loader: async ({ context, deps, location }) => {
+    const { query } = allItemsSearch.parse(location.search);
+    await context.queryClient.infiniteQuery(
+      allItemsOptions({ ...deps, query })
+    );
   },
   pendingComponent: AllItemsLoading,
   errorComponent: AllItemsError,

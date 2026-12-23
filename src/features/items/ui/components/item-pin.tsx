@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHydrated } from "@tanstack/react-router";
 import { Pin } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ export const useItemPin = (id: string) => {
 
 // Pins the Item to the top bar as a destination; the current view stays open.
 export const ItemPin = ({ id }: { id: string }) => {
+  const hydrated = useHydrated();
   const { pinned, isError, ready, pending, toggle } = useItemPin(id);
   let label = pinned ? "Pinned" : "Pin";
   if (isError) {
@@ -48,7 +50,7 @@ export const ItemPin = ({ id }: { id: string }) => {
       size="sm"
       variant="outline"
       aria-pressed={pinned}
-      disabled={!ready || pending}
+      disabled={!hydrated || !ready || pending}
       onClick={toggle}
     >
       {!isError && (

@@ -1,4 +1,9 @@
-import { noop, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  noop,
+  onlineManager,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Listbox } from "@ui-sdk/react/listbox";
 import {
@@ -501,7 +506,9 @@ export const UnreviewedItemsView = () => {
     isFetching,
     refetch,
   } = useSuspenseQuery(
-    rpcQuery.items.review.list.queryOptions({ refetchOnWindowFocus: "always" })
+    rpcQuery.items.review.list.queryOptions({
+      refetchOnWindowFocus: () => onlineManager.isOnline() && "always",
+    })
   );
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   if (isRefetchError) {

@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import {
   Copy,
   Download,
@@ -106,6 +106,7 @@ export const CollectionMenu = ({
   onAction: (action: CollectionAction) => void;
   isChild?: boolean;
 }) => {
+  const hydrated = useHydrated();
   const pin = useCollectionPin(entry.id);
   let pinLabel = pin.pinned ? "Unpin tab" : "Pin as tab";
   if (pin.isError) {
@@ -125,7 +126,7 @@ export const CollectionMenu = ({
             aria-label={
               isChild ? `Actions for ${entry.name}` : "Collection actions"
             }
-            disabled={disabled}
+            disabled={!hydrated || disabled}
             className={
               isChild
                 ? "relative z-10 bg-popover/80 opacity-0 group-focus-within/child:opacity-100 group-hover/child:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"

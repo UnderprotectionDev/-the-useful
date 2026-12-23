@@ -60,7 +60,10 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // Includes the Paper 16 Library export summary and the Collection package
 // browser: its UI SDK folder tree, file and static markup previews, and covers.
 // Includes the Paper 00.1 page switcher for open, pinned and closed pages.
-const limit = 1440 * 1024;
+// Includes the Paper 17 shared states: All Items search with its loading, empty
+// and error states, the Trash dialogs, the file card without a preview, the
+// opening lines of row thumbnails and the page preview of a pasted link.
+const limit = 1448 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
