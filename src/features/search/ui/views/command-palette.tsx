@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
+import { paletteHandle } from "@/components/layout/quick-search";
 import {
   Dialog,
   DialogContent,
@@ -53,6 +54,25 @@ const PaletteFallback = ({
   </div>
 );
 
+const PaletteBody = ({
+  query,
+  ...props
+}: { query: string } & Omit<
+  ComponentProps<typeof PaletteSearch>,
+  "initialQuery"
+>) => {
+  const [loadingQuery, setLoadingQuery] = useState(query);
+  return (
+    <Suspense
+      fallback={
+        <PaletteFallback query={loadingQuery} onQueryChange={setLoadingQuery} />
+      }
+    >
+      <PaletteSearch initialQuery={loadingQuery} {...props} />
+    </Suspense>
+  );
+};
+
 type PaletteHandoff =
   | { kind: "newItem" }
   | { kind: "image"; target: ImageTarget };
@@ -67,17 +87,15 @@ const PaletteDialog = ({
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<ImageTarget | null>(null);
   const [afterClose, setAfterClose] = useState<PaletteHandoff | null>(null);
-  const [loadingQuery, setLoadingQuery] = useState("");
   const navigating = useRef(false);
+  const popup = useRef<HTMLDivElement>(null);
   useHotkey(
     "Mod+K",
     () => {
       if (open) {
         setOpen(false);
       } else {
-        navigating.current = false;
-        setLoadingQuery("");
-        setOpen(true);
+        paletteHandle.openWithPayload({});
       }
     },
     {
@@ -93,8 +111,15 @@ const PaletteDialog = ({
   return (
     <>
       <Dialog
+        handle={paletteHandle}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (next) {
+            navigating.current = false;
+            setAfterClose(null);
+          }
+          setOpen(next);
+        }}
         onOpenChangeComplete={(next) => {
           if (!next) {
             if (afterClose?.kind === "newItem") {
@@ -106,29 +131,26 @@ const PaletteDialog = ({
           }
         }}
       >
-        <DialogContent
-          className="top-[min(120px,13.333dvh)] flex h-[min(600px,calc(86.667dvh-12px))] max-w-[calc(100%-24px)] translate-y-0 flex-col gap-0 overflow-hidden p-0 font-sans shadow-[inset_0_0_0_1px_var(--border-raised),0_12px_32px_var(--scrim)] sm:max-w-[min(960px,calc(100%-24px))]"
-          showCloseButton={false}
-          allowedHotkeyScopes={[paletteScope]}
-          finalFocus={() => !navigating.current}
-        >
-          <DialogHeader className="sr-only">
-            <DialogTitle>Command Palette</DialogTitle>
-            <DialogDescription>
-              Search and open Items and Collections.
-            </DialogDescription>
-          </DialogHeader>
-          {open && (
-            <Suspense
-              fallback={
-                <PaletteFallback
-                  query={loadingQuery}
-                  onQueryChange={setLoadingQuery}
-                />
-              }
-            >
-              <PaletteSearch
-                initialQuery={loadingQuery}
+        {({ payload }) => (
+          <DialogContent
+            ref={popup}
+            className="top-[min(120px,13.333dvh)] flex h-[min(600px,calc(86.667dvh-12px))] max-w-[calc(100%-24px)] translate-y-0 flex-col gap-0 overflow-hidden p-0 font-sans shadow-[inset_0_0_0_1px_var(--border-raised),0_12px_32px_var(--scrim)] sm:max-w-[min(960px,calc(100%-24px))]"
+            showCloseButton={false}
+            allowedHotkeyScopes={[paletteScope]}
+            finalFocus={() => !navigating.current}
+          >
+            <DialogHeader className="sr-only">
+              <DialogTitle>Command Palette</DialogTitle>
+              <DialogDescription>
+                Search and open Items and Collections.
+              </DialogDescription>
+            </DialogHeader>
+            {open && (
+              <PaletteBody
+                // A trigger's payload arrives one render after it opens the dialog.
+                key={`${payload?.collectionId}:${payload?.query}`}
+                query={payload?.query ?? ""}
+                initialCollectionId={payload?.collectionId}
                 destination={destination}
                 onNewItem={() => {
                   handoff({ kind: "newItem" });
@@ -141,12 +163,15 @@ const PaletteDialog = ({
                 }}
                 onNavigate={(differentTarget) => {
                   navigating.current = differentTarget;
+                  // Base UI refocuses the dialog when its focused input is
+                  // removed, which could take focus from the new page.
+                  popup.current?.focus();
                   setOpen(false);
                 }}
               />
-            </Suspense>
-          )}
-        </DialogContent>
+            )}
+          </DialogContent>
+        )}
       </Dialog>
       {image && (
         <InspectImage

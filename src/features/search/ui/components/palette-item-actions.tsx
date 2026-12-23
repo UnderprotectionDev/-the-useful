@@ -464,7 +464,7 @@ export const PaletteItemActions = ({
   );
   const back = (
     <Button
-      className="z-1 col-start-2 row-start-4 mr-5 w-20 self-center justify-self-end max-sm:mr-3"
+      className="z-1 col-start-2 row-start-4 mr-5 w-20 self-center justify-self-end max-sm:hidden"
       variant="outline"
       size="lg"
       onClick={onBack}
@@ -486,7 +486,7 @@ export const PaletteItemActions = ({
           back,
           bodyClassName: palettePreviewClass,
           footerClassName:
-            "col-start-2 row-start-4 flex items-center justify-end pr-[108px] max-sm:pr-[100px]",
+            "col-start-2 row-start-4 flex items-center justify-end pr-[108px] max-sm:hidden",
         }}
       />
     );

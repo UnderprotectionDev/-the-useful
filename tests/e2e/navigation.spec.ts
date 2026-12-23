@@ -234,7 +234,9 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   await page.keyboard.press("Tab");
   await expect(pin).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: /^Search in /u })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: /^Search in /u })
+  ).toBeFocused();
 
   const childLink = page
     .getByRole("region", { name: "Collections", exact: true })
@@ -261,7 +263,7 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     page.getByRole("heading", { name: child.name, exact: true })
   ).toBeFocused();
 
-  const scopedSearch = page.getByRole("link", { name: /^Search in /u });
+  const scopedSearch = page.getByRole("button", { name: /^Search in /u });
   const search = page.getByRole("region", { name: "Search", exact: true });
   const searchHeading = search.getByRole("heading", {
     name: "Search",
@@ -269,8 +271,22 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
   });
   const input = search.getByRole("combobox", { name: "Search Library" });
   const scopeMenu = search.getByRole("button", { name: /^Search in:/u });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const paletteInput = palette.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  const viewAll = palette.getByRole("option", { name: "View all results" });
+  const viewAllResults = async () => {
+    await expect(viewAll).toBeVisible();
+    await paletteInput.press("End");
+    await expect(viewAll).toHaveAttribute("aria-selected", "true");
+    await paletteInput.press("Enter");
+    await expect(searchHeading).toBeFocused();
+  };
   await openByTab(page, scopedSearch);
-  await expect(searchHeading).toBeFocused();
+  await expect(paletteInput).toBeFocused();
+  await paletteInput.fill(record.title);
+  await viewAllResults();
   await expect(scopeMenu).toContainText(child.name);
   await page.getByRole("link", { name: "Close Search page" }).press("Enter");
   await expect(search).toHaveCount(0);
@@ -278,15 +294,20 @@ test("owner navigates Spaces, Collections, search and detail with meaningful key
     page.getByRole("heading", { name: child.name, exact: true })
   ).toBeFocused();
 
-  const globalSearch = navigation.getByRole("link", {
+  const globalSearch = navigation.getByRole("button", {
     name: "Search",
     exact: true,
   });
   await openByTab(page, globalSearch);
-  await expect(searchHeading).toBeFocused();
+  await expect(paletteInput).toBeFocused();
+  await paletteInput.fill(record.title);
+  await viewAllResults();
   await expect(scopeMenu).toContainText("Library");
-  await input.fill(record.title);
-  await input.press("Enter");
+  await expect(input).toHaveValue(record.title);
+  await expect(globalSearch).toHaveAttribute("aria-current", "page");
+  await openByTab(page, globalSearch, "Shift+Tab");
+  await expect(input).toBeFocused();
+  await expect(palette).toHaveCount(0);
   await search
     .getByRole("link", { name: record.title, exact: true })
     .press("Enter");
@@ -822,6 +843,27 @@ test("owner moves through the Collection tree from the breadcrumb", async ({
       name: `Search Items for “breadcrumbs ${suffix}”`,
     })
   ).toBeVisible();
+  await page.getByRole("option", { name: /^Search Items for/u }).click();
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const search = palette.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await expect(jump).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue(`breadcrumbs ${suffix}`);
+  await expect(
+    palette.getByRole("button", { name: /^Search in:/u })
+  ).toContainText("Library");
+  await expect(page).toHaveURL(`/collections/${mobile.id}`);
+  await search.press("Escape");
+  await expect(palette).toHaveCount(0);
+  const switcher = breadcrumb.getByRole("button", { name: "Switch Space" });
+  await expect(switcher).toBeFocused();
+
+  await switcher.press("Enter");
+  await expect(jump).toBeFocused();
+  await jump.fill(`breadcrumbs ${suffix}`);
+  await expect(result).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/collections/${crumbs.id}`);
 });

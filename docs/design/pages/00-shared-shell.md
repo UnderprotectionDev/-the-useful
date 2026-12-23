@@ -8,7 +8,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 | 00.2 · Collection tree | 10 Space: Design, Engineering, Product, AI & Workflows, Gaming, Writing, Research, Music, Reading, Personal |
 | 00.3 · Account navigation | Sign out, Agent connections, Settings, Unreviewed agent items |
 
-**Kabuk: Rail + Tabs.** Solda 60px rail durur; üstten alta Search, All Items, Inbox, Review, New Item, altta Trash ve hesap bulunur. Inbox ve Review sayıları yalnız rail rozetlerindedir; Review rozeti yalnız Unreviewed agent items sayısı 0'dan büyükken görünür. New Item tek pembe öğedir; üzerine gelince ya da odaklanınca kaydedeceği yeri gösterir ("Saves to Research / Examples / Mobile apps"). Collection dışında hedef Inbox'tır.
+**Kabuk: Rail + Tabs.** Solda 60px rail durur; üstten alta Search, All Items, Inbox, Review, New Item, altta Trash ve hesap bulunur. Inbox ve Review sayıları yalnız rail rozetlerindedir; Review rozeti yalnız Unreviewed agent items sayısı 0'dan büyükken görünür. New Item tek pembe öğedir; üzerine gelince ya da odaklanınca kaydedeceği yeri gösterir ("Saves to Research / Examples / Mobile apps"). Collection dışında hedef Inbox'tır. Search, sayfadan ayrılmadan Library kapsamlı [Command Palette](10-command-palette.md) açar; /search sayfasında seçili görünür ve arama alanına odaklanır.
 
 Üst satırda Home düğmesi, pin'ler, açık sayfa sekmeleri ve "N open" menüsü durur. Pin'ler 32px Space renginde harf kareleridir; yalnız seçili pin adıyla genişler. Seçili pin ayrıca sekme açmaz. Açılan Collection ve Item'lar sekme olarak kalır; sekmeler ad ve yol alt yazısı taşır, × ile kapanır. "N open" ve pin simgesinin yanındaki ok aynı sayfa listesini açar: arama kutusu, Open, Pinned ve Recently closed filtreleri, tam yollar. "N open" Open filtresiyle, pin oku Pinned filtresiyle başlar. Sabitlenmiş sayfalar açık sayılır ve listeden kapatılamaz; Close unpinned diğer sekmeleri kapatır. Home'da seçili sekme yoktur.
 
@@ -57,7 +57,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Archive, Trash ve hesap; üs
 
 ### İçerik ve eylemler
 
-10 Space; iç içe Collection, Create, Rename, Move; aynı adlı farklı Collection için tam yol. Gezinme Collection sayfasındaki alt Collection kartları ve breadcrumb'la yapılır: segment oku kardeşleri, ilk segment Space'leri açar; derin yolda ortadaki segmentler … menüsüne katlanır. Collection menüsünde Open, Open in new tab, Pin as tab, New Collection inside, Rename, Move to, Copy link, Delete Collection ve tam yol bulunur. Breadcrumb araması Collection'ları bütün Space'lerde tam yolla bulur; son satır aramayı Item'lara devreder.
+10 Space; iç içe Collection, Create, Rename, Move; aynı adlı farklı Collection için tam yol. Gezinme Collection sayfasındaki alt Collection kartları ve breadcrumb'la yapılır: segment oku kardeşleri, ilk segment Space'leri açar; derin yolda ortadaki segmentler … menüsüne katlanır. Collection menüsünde Open, Open in new tab, Pin as tab, New Collection inside, Rename, Move to, Copy link, Delete Collection ve tam yol bulunur. Breadcrumb araması Collection'ları bütün Space'lerde tam yolla bulur; son satır yazılan metni Library kapsamlı Command Palette'e devreder.
 
 ### Durumlar
 

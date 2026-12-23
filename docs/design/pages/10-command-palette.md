@@ -4,7 +4,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 | Ekran | Ne çizilir |
 | --- | --- |
-| 10.1 · Command Palette | Mod+K |
+| 10.1 · Command Palette | Mod+K, rail Search, Search in {Collection}, breadcrumb araması |
 | 10.2 · Content actions | Copy, Open image, Download file, Open Item |
 | 10.3 · Template in Palette | Değişken alanları, varsayılanlar, doldurulmuş metin, Copy, Back |
 
@@ -17,12 +17,13 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Mod+K; Search Items and Collections, Open, Copy, New Item; odaktaki uygun parametresiz metin en fazla iki klavye eyleminde kopyalanır; Escape ve odak iadesi.
+Mod+K, rail'deki Search, "Search in {Collection}" ve breadcrumb araması aynı Palette'i açar. Mod+K ve rail boş sorgu ve Library kapsamıyla, Collection girişi o Collection ve alt Collection'larıyla, breadcrumb yazılan metinle başlar; boş sorgulu Collection kapsamı içeriğini listeler. Search Items and Collections, Open, Copy, New Item; sonuç listesinin sonundaki View all results aynı aramayı tam sayfa [Search](09-search.md)'te açar, Palette sayfalanmaz; odaktaki uygun parametresiz metin en fazla iki klavye eyleminde kopyalanır; Escape ve odak iadesi.
 
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
+- 640px altında yalnız sonuç listesi görünür; önizleme ve Content eylemleri gizlenir, sonuca dokunmak onu açar. Searching…, hata ve Retry, geçersiz sorgu ve No results listenin yerinde gösterilir.
 
 **Spec:** [16-palette](../../specs/16-palette/spec.md).
 

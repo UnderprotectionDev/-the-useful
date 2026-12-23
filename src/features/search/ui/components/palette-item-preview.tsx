@@ -20,9 +20,9 @@ import { PalettePath } from "./palette-results";
 import { SearchMark } from "./search-mark";
 
 export const palettePreviewClass =
-  "col-start-2 row-start-3 min-h-0 min-w-0 overflow-auto border-l border-border-raised px-5 py-4 text-body-sm leading-[18px] max-sm:px-3";
+  "col-start-2 row-start-3 min-h-0 min-w-0 overflow-auto border-l border-border-raised px-5 py-4 text-body-sm leading-[18px] max-sm:hidden";
 export const paletteFooterClass =
-  "col-start-2 row-start-4 flex min-w-0 items-center gap-2 overflow-x-auto p-2 pr-5 before:ml-auto max-sm:pr-3";
+  "col-start-2 row-start-4 flex min-w-0 items-center gap-2 overflow-x-auto p-2 pr-5 before:ml-auto max-sm:hidden";
 
 export const PaletteHeading = ({
   item,

@@ -1,7 +1,7 @@
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { noop, useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -33,14 +33,18 @@ import { useIsInvalidated } from "@/hooks/use-is-invalidated";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
-const emptySearchInput = webSearchInput.parse({ presentation: true });
+const emptySearchInput = webSearchInput.parse({});
 
 const usePaletteSearchResults = (input: WebSearchInput) => {
   const [debounced] = useDebouncedValue(input.query, { wait: 200 });
   const searching =
     hasSearchCriteria(input) || input.collectionId !== undefined;
   const ready = searching && debounced === input.query;
-  const options = searchQueryOptions({ ...input, query: debounced });
+  const options = searchQueryOptions({
+    ...input,
+    query: debounced,
+    presentation: true,
+  });
   const result = useQuery({ ...options, enabled: ready });
   const invalidated = useIsInvalidated(options.queryKey);
   const failed = ready && result.isError;
@@ -76,7 +80,20 @@ const usePaletteEntries = (input: WebSearchInput, draft: string) => {
   const recent = initial ? (home.data?.recent ?? []) : [];
   const items = search.entries?.items ?? recent;
   const collections = search.entries?.collections ?? [];
-  return { ...search, criteria, initial, invalid, items, collections };
+  // The Search page asks for a query or filter; a scope alone lists nothing there.
+  const showViewAll =
+    search.entries !== undefined &&
+    items.length + collections.length > 0 &&
+    hasSearchCriteria(criteria);
+  return {
+    ...search,
+    criteria,
+    initial,
+    invalid,
+    items,
+    collections,
+    showViewAll,
+  };
 };
 
 type PaletteEntries = ReturnType<typeof usePaletteEntries>;
@@ -137,17 +154,19 @@ const PaletteResultList = ({
   templateOpen,
   query,
   entries,
-  page,
-  changeSearch,
   openItem,
   openCollection,
-}: Pick<PaletteEntries, "items" | "collections" | "initial" | "entries"> & {
+  showViewAll,
+  onViewAll,
+}: Pick<
+  PaletteEntries,
+  "items" | "collections" | "initial" | "entries" | "showViewAll"
+> & {
   templateOpen: boolean;
   query: string;
-  page: number;
-  changeSearch: (patch: Partial<WebSearchInput>) => void;
   openItem: (id: string) => void;
   openCollection: (id: string) => void;
+  onViewAll: () => void;
 }) => (
   <CommandList
     inert={templateOpen}
@@ -170,28 +189,11 @@ const PaletteResultList = ({
       query={query}
       onOpen={openCollection}
     />
-    {entries && (page > 0 || entries.hasNext) && (
-      <CommandGroup heading={`Page ${page + 1}`}>
-        {page > 0 && (
-          <CommandItem
-            value="page:previous"
-            onSelect={() => {
-              changeSearch({ page: page - 1 });
-            }}
-          >
-            <ChevronLeft aria-hidden="true" /> Previous page
-          </CommandItem>
-        )}
-        {entries.hasNext && (
-          <CommandItem
-            value="page:next"
-            onSelect={() => {
-              changeSearch({ page: page + 1 });
-            }}
-          >
-            <ChevronRight aria-hidden="true" /> Next page
-          </CommandItem>
-        )}
+    {showViewAll && (
+      <CommandGroup>
+        <CommandItem value="search:all" onSelect={onViewAll}>
+          View all results
+        </CommandItem>
       </CommandGroup>
     )}
   </CommandList>
@@ -212,7 +214,15 @@ const PaletteSearchPreview = ({
   collection?: SearchResult["collections"][number];
   empty: boolean;
 }) => (
-  <div className={cn(palettePreviewClass, "space-y-2")}>
+  <div
+    className={cn(
+      palettePreviewClass,
+      "space-y-2",
+      // One column: the message takes the place of the empty list.
+      (invalid || pending || failed || empty) &&
+        "max-sm:col-start-1 max-sm:block max-sm:border-l-0"
+    )}
+  >
     {collection && (
       <>
         <p className="text-subtle-foreground">Collection</p>
@@ -247,14 +257,16 @@ const PaletteSearchPreview = ({
 
 export const PaletteSearch = ({
   initialQuery,
+  initialCollectionId,
   onNavigate,
   onClose,
   onOpenImage,
   onNewItem,
   destination,
 }: {
-  // Text typed while this view was loading.
+  // Includes text typed while this view was loading.
   initialQuery: string;
+  initialCollectionId?: string;
   onNavigate: (differentTarget: boolean) => void;
   onClose: () => void;
   onOpenImage: (image: ImageTarget) => void;
@@ -263,7 +275,13 @@ export const PaletteSearch = ({
 }) => {
   const navigate = useNavigate();
   const current = useParams({ strict: false });
-  const [input, setInput] = useState(emptySearchInput);
+  const onSearchPage = useLocation({
+    select: ({ pathname }) => pathname === "/search",
+  });
+  const [input, setInput] = useState<WebSearchInput>({
+    ...emptySearchInput,
+    collectionId: initialCollectionId,
+  });
   const [draft, setDraft] = useState(initialQuery);
   const [selection, setSelection] = useState("");
   const [template, setTemplate] = useState<{
@@ -281,6 +299,7 @@ export const PaletteSearch = ({
     refetch,
     items,
     collections,
+    showViewAll,
   } = usePaletteEntries(input, draft);
   const selectedItem = items.find(({ id }) => selection === `item:${id}`);
   const selectedCollection = collections.find(
@@ -289,7 +308,7 @@ export const PaletteSearch = ({
   const templateOpen = template !== undefined;
   const changeSearch = (patch: Partial<WebSearchInput>) => {
     setSelection("");
-    setInput((previous) => ({ ...previous, page: 0, ...patch }));
+    setInput((previous) => ({ ...previous, ...patch }));
   };
   const changeDraft = (query: string) => {
     setDraft(query);
@@ -312,6 +331,18 @@ export const PaletteSearch = ({
       }).catch(noop);
     }
   };
+  const viewAll = () => {
+    onNavigate(!onSearchPage);
+    navigate({
+      to: "/search",
+      search: (previous) => ({
+        ...criteria,
+        returnCollectionId: onSearchPage
+          ? previous.returnCollectionId
+          : current.collectionId,
+      }),
+    }).catch(noop);
+  };
   const createAction = templateOpen ? null : (
     <NewItemAction
       initial={initial}
@@ -322,7 +353,7 @@ export const PaletteSearch = ({
   const selectedId = template?.id ?? selectedItem?.id;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,11fr)_minmax(0,13fr)] grid-rows-[56px_auto_minmax(0,1fr)_60px]">
+    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[56px_auto_minmax(0,1fr)_60px] sm:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]">
       <Command
         className="contents"
         shouldFilter={false}
@@ -359,10 +390,10 @@ export const PaletteSearch = ({
           templateOpen={templateOpen}
           query={criteria.query}
           entries={entries}
-          page={input.page}
-          changeSearch={changeSearch}
           openItem={openItem}
           openCollection={openCollection}
+          showViewAll={showViewAll}
+          onViewAll={viewAll}
         />
       </Command>
       {initial && createAction}
