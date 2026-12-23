@@ -1,26 +1,32 @@
+import { ORPCError } from "@orpc/server";
 import { and, eq, exists, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
+import { collection } from "@/db/schema/collections";
 import { membership } from "@/db/schema/memberships";
 import {
-  browseActiveItemSummaries,
+  activeItemSummarySnapshot,
+  galleryPreviewSnapshot,
   itemPreviewAssetId,
-  readGalleryItemPreviews,
+  resolveItemSummaries,
 } from "@/features/items/public.server";
 
-export const browseCollectionItems = async (
-  tx: DatabaseTransaction,
+type Database = Pick<DatabaseTransaction, "select" | "$with" | "with">;
+
+const collectionItemSnapshot = (
+  db: Database,
   ownerId: string,
   id: string,
   page: number
-) => {
-  const result = await browseActiveItemSummaries(
-    tx,
+) =>
+  activeItemSummarySnapshot(
+    db,
     ownerId,
     (itemId) =>
       exists(
-        tx
+        db
           .select({ itemId: membership.itemId })
           .from(membership)
           .where(
@@ -29,13 +35,20 @@ export const browseCollectionItems = async (
       ),
     page
   );
-  const gallery = await readGalleryItemPreviews(
-    tx,
-    ownerId,
-    result.items.map((entry) => entry.id),
-    true
+
+export const browseCollectionItems = async (
+  db: Database,
+  ownerId: string,
+  id: string,
+  page: number
+) => {
+  const summary = collectionItemSnapshot(db, ownerId, id, page);
+  const { entries } = await selectSnapshot(
+    db,
+    { entries: summary.entries },
+    summary.pageRows
   );
-  return { ...result, gallery };
+  return resolveItemSummaries(summary, entries);
 };
 
 const collectionPreview = z.object({
@@ -51,12 +64,11 @@ export const collectionOverview = z.object({
   children: collectionPreview.array(),
 });
 
-export const readCollectionOverview = async (
-  tx: DatabaseTransaction,
+const collectionOverviewRows = (
+  tx: Pick<DatabaseTransaction, "select">,
   ownerId: string,
   id: string
-) => {
-  const [result] = await tx.execute(sql`
+) => sql`
     WITH RECURSIVE branch(id, root_id) AS (
       SELECT id, id FROM collection WHERE parent_id = ${id} AND owner_id = ${ownerId}
       UNION
@@ -100,6 +112,37 @@ export const readCollectionOverview = async (
       JOIN collection child ON child.id = s.root_id
       LEFT JOIN direct_children d ON d.parent_id = s.root_id
       LEFT JOIN child_previews previews ON previews.root_id = s.root_id), '[]'::jsonb) AS children
-  `);
-  return collectionOverview.parse(result);
+  `;
+
+export const readCollectionItems = async (
+  db: Database,
+  ownerId: string,
+  id: string,
+  page: number
+) => {
+  const summary = collectionItemSnapshot(db, ownerId, id, page);
+  const current = db
+    .select({ defaultView: collection.defaultView })
+    .from(collection)
+    .where(and(eq(collection.ownerId, ownerId), eq(collection.id, id)));
+  const snapshot = await selectSnapshot(
+    db,
+    {
+      entries: summary.entries,
+      current: jsonRows(current, { defaultView: collection.defaultView }),
+      gallery: galleryPreviewSnapshot(db, ownerId, summary.ids, true),
+      overview: jsonRows(collectionOverviewRows(db, ownerId, id)),
+    },
+    summary.pageRows
+  );
+  const [view] = snapshot.current;
+  if (!view) {
+    throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
+  }
+  return {
+    ...resolveItemSummaries(summary, snapshot.entries),
+    ...view,
+    gallery: snapshot.gallery,
+    overview: collectionOverview.parse(snapshot.overview[0]),
+  };
 };

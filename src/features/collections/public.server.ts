@@ -1,8 +1,9 @@
 export {
   addMemberships,
   membershipPaths,
-  membershipReferences,
+  membershipReferenceSnapshot,
   replaceMemberships,
+  resolveMembershipReferences,
   withoutMembership,
 } from "./server/memberships.server";
 

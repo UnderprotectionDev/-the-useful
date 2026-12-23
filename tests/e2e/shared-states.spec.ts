@@ -16,7 +16,9 @@ test("owner narrows All Items in place, clears an empty search and retries a fai
   baseURL,
 }) => {
   const client = await ownerClient(context, baseURL);
-  const token = crypto.randomUUID().slice(0, 8);
+  // Starts with a letter: the URL quotes a query that reads as a number, such
+  // as 2e174720.
+  const token = `t${crypto.randomUUID().slice(0, 8)}`;
   const title = `Ledger 100%_${token}`;
   await client.items.capture({
     title,

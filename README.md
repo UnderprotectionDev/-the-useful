@@ -86,6 +86,18 @@ To include the authenticated Collection browser flow in verification, use the sa
 
 Collection names are trimmed and Unicode-normalized (NFC), then compared case-sensitively within the same parent, including the Library root. Spaces are root Collections, not a separate record type.
 
+### Measuring the Item page
+
+`bun run measure` clicks through the built application in Chromium and reports the time from a click until the next screen is painted and usable: opening an Item, Edit, and the main pages. It runs against the disposable database and storage endpoint above, through a proxy that delays both by 50 ms per round trip, about what a hosted database costs. The first run adds a small Library with one Item each of short text, long text, code, images and files. Use a database of its own; the Items stay in it.
+
+```sh
+bun run build && bun run measure
+bun run measure --server path/to/older/.output --server .output   # alternates two builds
+bun run measure --server development --cold --runs 1              # a server that just started
+```
+
+`ready` is the median wait in milliseconds. `dataEnd` and `scriptsEnd` say when its request and its code arrived; `blocked` and `blockedAfter` are main-thread work before that moment and in the second after it. `--only` selects `dialog`, `page`, `edit`, `refresh` or `pages`; `--latency 0` removes the network, and `--json` keeps every sample.
+
 ### CI quality checks
 
 Pull requests and pushes to `main` run these workflows. `bun run verify` remains the local entry point. The [CI research notes](docs/research/ci-workflows.md) cover tool behavior, upstream documentation and workflow boundaries.

@@ -44,7 +44,7 @@ export const collectionParentFilter = (parentId: string | null) =>
     : eq(collection.parentId, parentId);
 
 export const requireCollection = async (
-  { tx, ownerId }: { tx: DatabaseTransaction; ownerId: string },
+  { tx, ownerId }: { tx: Pick<DatabaseTransaction, "select">; ownerId: string },
   id: string
 ) => {
   const [result] = await tx

@@ -21,6 +21,7 @@
     "hooks": "git config core.hooksPath .githooks",
     "intent": "intent",
     "test:e2e:dev": "E2E_MODE=development playwright test",
+    "measure": "bun tests/performance/measure.ts",
     "db:migrate": "bun scripts/migrate.ts",
     "test:coverage": "bun test --coverage --coverage-reporter=text --coverage-reporter=lcov src scripts tests/integration",
     "quality:duplicates": "fallow dupes src --min-lines 8 --min-tokens 60 --format github-summary",

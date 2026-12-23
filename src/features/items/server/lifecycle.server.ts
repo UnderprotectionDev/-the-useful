@@ -5,9 +5,13 @@ import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
 import { item } from "@/db/schema/items";
 import { trashedMembershipRemoval } from "@/db/schema/memberships";
-import { membershipReferences } from "@/features/collections/public.server";
+import {
+  membershipReferenceSnapshot,
+  resolveMembershipReferences,
+} from "@/features/collections/public.server";
 import {
   archivedPage,
   itemPageInput,
@@ -21,8 +25,9 @@ import { lockItem, recordOwnerItemChange } from "./item-record.server";
 import {
   createdOrder,
   movedOrder,
-  pageItemSummaries,
-  readGalleryItemPreviews,
+  itemSummarySnapshot,
+  galleryPreviewSnapshot,
+  resolveItemSummaries,
   summaryScope,
 } from "./item-summary.server";
 
@@ -103,17 +108,23 @@ export const archived = ownerProcedure
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
     const ownerId = context.owner.id;
-    return await db.transaction(
-      async (tx) => ({
-        ...(await pageItemSummaries(tx, ownerId, {
-          lifecycle: "archived",
-          page: input.page,
-          order: createdOrder.newest,
-        })),
-        total: await tx.$count(item, summaryScope(ownerId, "archived")),
-      }),
-      { isolationLevel: "repeatable read", accessMode: "read only" }
+    const page = itemSummarySnapshot(db, ownerId, {
+      lifecycle: "archived",
+      page: input.page,
+      order: createdOrder.newest,
+    });
+    const snapshot = await selectSnapshot(
+      db,
+      {
+        entries: page.entries,
+        total: sql<number>`(${db.$count(item, summaryScope(ownerId, "archived"))})::int`,
+      },
+      page.pageRows
     );
+    return {
+      ...resolveItemSummaries(page, snapshot.entries),
+      total: snapshot.total,
+    };
   });
 
 export const trash = lifecycleTransition(
@@ -133,20 +144,29 @@ const movedSince = (unit: "day" | "week") =>
 
 // Counted by when each Item was moved, in the UTC days and Monday-based weeks
 // Trash groups its rows by.
-const trashCounts = async (
-  tx: Pick<DatabaseTransaction, "select">,
+const countFields = {
+  previousLifecycle: item.previousLifecycle,
+  total: count(),
+  today: movedSince("day"),
+  week: movedSince("week"),
+};
+
+const countRows = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string
 ) => {
-  const rows = await tx
-    .select({
-      previousLifecycle: item.previousLifecycle,
-      total: count(),
-      today: movedSince("day"),
-      week: movedSince("week"),
-    })
+  const query = db
+    .select(countFields)
     .from(item)
     .where(summaryScope(ownerId, "trashed"))
     .groupBy(item.previousLifecycle);
+
+  return jsonRows(query, countFields);
+};
+
+const trashCounts = (
+  rows: ReturnType<typeof countRows>["_"]["type"]
+): TrashCounts => {
   const counts: TrashCounts = {
     active: { today: 0, week: 0, earlier: 0 },
     archived: { today: 0, week: 0, earlier: 0 },
@@ -172,33 +192,40 @@ export const trashed = ownerProcedure
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
     const ownerId = context.owner.id;
-    return await db.transaction(
-      async (tx) => {
-        const { items, hasNext } = await pageItemSummaries(tx, ownerId, {
-          lifecycle: "trashed",
-          scope: () =>
-            was === undefined ? undefined : eq(item.previousLifecycle, was),
-          page,
-          order: movedOrder,
-        });
-        const ids = items.map(({ id }) => id);
-        const memberships = await membershipReferences(tx, ownerId, ids);
-        const previews = await readGalleryItemPreviews(tx, ownerId, ids);
-        const previewById = new Map(
-          previews.map((preview) => [preview.id, preview])
-        );
-        return trashedPage.parse({
-          items: items.map(({ updatedAt, ...entry }) => ({
-            ...entry,
-            // Trashed Items are read-only. Their last owner change moved them here.
-            movedAt: updatedAt,
-            memberships: memberships.get(entry.id) ?? [],
-            preview: previewById.get(entry.id),
-          })),
-          hasNext,
-          counts: await trashCounts(tx, ownerId),
-        });
+    const summary = itemSummarySnapshot(db, ownerId, {
+      lifecycle: "trashed",
+      scope: () =>
+        was === undefined ? undefined : eq(item.previousLifecycle, was),
+      page,
+      order: movedOrder,
+    });
+    const snapshot = await selectSnapshot(
+      db,
+      {
+        entries: summary.entries,
+        counts: countRows(db, ownerId),
+        gallery: galleryPreviewSnapshot(db, ownerId, summary.ids),
+        ...membershipReferenceSnapshot(db, ownerId, summary.ids),
       },
-      { isolationLevel: "repeatable read", accessMode: "read only" }
+      summary.pageRows
     );
+    const { items, hasNext } = resolveItemSummaries(summary, snapshot.entries);
+    const memberships = resolveMembershipReferences(
+      snapshot.collections,
+      snapshot.memberships
+    );
+    const previewById = new Map(
+      snapshot.gallery.map((preview) => [preview.id, preview])
+    );
+    return trashedPage.parse({
+      items: items.map(({ updatedAt, ...entry }) => ({
+        ...entry,
+        // Trashed Items are read-only. Their last owner change moved them here.
+        movedAt: updatedAt,
+        memberships: memberships.get(entry.id) ?? [],
+        preview: previewById.get(entry.id),
+      })),
+      hasNext,
+      counts: trashCounts(snapshot.counts),
+    });
   });

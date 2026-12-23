@@ -71,10 +71,12 @@ export {
   recordOwnerItemChanges,
 } from "./server/item-record.server";
 export {
-  browseActiveItemSummaries,
+  activeItemSummarySnapshot,
+  galleryPreviewSnapshot,
   itemPreviewAssetId,
   listExportItemSummaries,
   readGalleryItemPreviews,
+  resolveItemSummaries,
 } from "./server/item-summary.server";
 
 export { contentDocument } from "./content/validation";

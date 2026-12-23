@@ -1,10 +1,14 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
+import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
 import { item } from "@/db/schema/items";
-import { membershipReferences } from "@/features/collections/public.server";
+import {
+  membershipReferenceSnapshot,
+  resolveMembershipReferences,
+} from "@/features/collections/public.server";
 import {
   openItemsInput,
   pinnedItem,
@@ -22,35 +26,39 @@ const database = () => {
 
 // Navigation entries with the path of each Item's first Membership. Trashed
 // Items leave the bar until restored.
-const readNavigationItems = async (ownerId: string, condition: SQL) =>
-  await database().transaction(
-    async (tx) => {
-      const rows = await tx
-        .select({ id: item.id, title: item.title, itemType: item.itemType })
-        .from(item)
-        .where(
-          and(
-            eq(item.ownerId, ownerId),
-            condition,
-            ne(item.lifecycle, "trashed")
-          )
-        )
-        .orderBy(asc(item.createdAt), asc(item.id));
-      if (rows.length === 0) {
-        return [];
-      }
-      const paths = await membershipReferences(
-        tx,
-        ownerId,
-        rows.map(({ id }) => id)
-      );
-      return rows.map((row) => ({
-        ...row,
-        path: paths.get(row.id)?.[0]?.path ?? null,
-      }));
-    },
-    { isolationLevel: "repeatable read" }
+const readNavigationItems = async (ownerId: string, condition: SQL) => {
+  const db = database();
+  const fields = { id: item.id, title: item.title, itemType: item.itemType };
+  const rows = db.$with("navigation_items").as(
+    db
+      .select({ ...fields, createdAt: item.createdAt })
+      .from(item)
+      .where(
+        and(eq(item.ownerId, ownerId), condition, ne(item.lifecycle, "trashed"))
+      )
   );
+  const entries = db
+    .select({ id: rows.id, title: rows.title, itemType: rows.itemType })
+    .from(rows)
+    .orderBy(asc(rows.createdAt), asc(rows.id));
+  const ids = sql`${db.select({ id: rows.id }).from(rows)}`;
+  const snapshot = await selectSnapshot(
+    db,
+    {
+      entries: jsonRows(entries, fields),
+      ...membershipReferenceSnapshot(db, ownerId, ids),
+    },
+    rows
+  );
+  const paths = resolveMembershipReferences(
+    snapshot.collections,
+    snapshot.memberships
+  );
+  return snapshot.entries.map((row) => ({
+    ...row,
+    path: paths.get(row.id)?.[0]?.path ?? null,
+  }));
+};
 
 // Pins are an owner navigation preference: they neither advance the Item
 // Revision nor close Agent edits.

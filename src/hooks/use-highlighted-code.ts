@@ -7,9 +7,31 @@ const loadLanguage = async (language: string) => {
   return await load(language);
 };
 
-export const useHighlightedCode = (value: string, language: string) => {
+export const codeForHighlighting = (value: string, lineLimit?: number) => {
   // A trailing newline would render as an extra empty line.
   const code = value.endsWith("\n") ? value.slice(0, -1) : value;
+  if (lineLimit === undefined) {
+    return code;
+  }
+  if (lineLimit === 0) {
+    return "";
+  }
+  let end = -1;
+  for (let line = 0; line < lineLimit; line += 1) {
+    end = code.indexOf("\n", end + 1);
+    if (end === -1) {
+      return code;
+    }
+  }
+  return code.slice(0, end);
+};
+
+export const useHighlightedCode = (
+  value: string,
+  language: string,
+  lineLimit?: number
+) => {
+  const code = codeForHighlighting(value, lineLimit);
   const [loaded, setLoaded] = React.useState<{
     language: string;
     highlighter: Awaited<ReturnType<typeof loadHighlighter>>;

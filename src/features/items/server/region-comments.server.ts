@@ -1,9 +1,11 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows } from "@/db/json-rows.server";
 import { item, itemAsset, itemRegionComment } from "@/db/schema/items";
 import { hasValidatedImageMetadata } from "@/features/assets/public.server";
 import { assetNodes } from "@/features/items/content/serialization";
@@ -14,7 +16,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 import { findCurrentItemAsset } from "./content-asset-records.server";
 import { checkRevision, recordOwnerItemChange } from "./item-record.server";
 
-const currentImageIds = (content: ContentDocument) =>
+export const currentImageIds = (content: ContentDocument) =>
   assetNodes(content).flatMap(({ type, attrs }) =>
     type === "image" ? [attrs.assetId] : []
   );
@@ -39,34 +41,31 @@ export const asRegionComment = ({
   keyof typeof commentFields
 >) => ({ id, assetId, text, region });
 
-export const readRegionComments = async (
-  tx: DatabaseTransaction,
+export const regionCommentSnapshot = (
+  db: Pick<DatabaseTransaction, "select">,
   itemId: string,
-  content: ContentDocument
-) => {
-  const imageIds = currentImageIds(content);
-  if (imageIds.length === 0) {
-    return [];
-  }
-  const comments = await tx
-    .select(commentFields)
-    .from(itemRegionComment)
-    .innerJoin(
-      itemAsset,
-      and(
-        eq(itemAsset.itemId, itemRegionComment.itemId),
-        eq(itemAsset.assetId, itemRegionComment.assetId)
+  imageIds: SQL
+) =>
+  jsonRows(
+    db
+      .select(commentFields)
+      .from(itemRegionComment)
+      .innerJoin(
+        itemAsset,
+        and(
+          eq(itemAsset.itemId, itemRegionComment.itemId),
+          eq(itemAsset.assetId, itemRegionComment.assetId)
+        )
       )
-    )
-    .where(
-      and(
-        eq(itemRegionComment.itemId, itemId),
-        inArray(itemRegionComment.assetId, imageIds)
+      .where(
+        and(
+          eq(itemRegionComment.itemId, itemId),
+          sql`${itemRegionComment.assetId} = ANY(${imageIds})`
+        )
       )
-    )
-    .orderBy(itemRegionComment.createdRevision);
-  return comments.map(asRegionComment);
-};
+      .orderBy(itemRegionComment.createdRevision),
+    commentFields
+  );
 
 export const saveRegionComment = ownerProcedure
   .input(
