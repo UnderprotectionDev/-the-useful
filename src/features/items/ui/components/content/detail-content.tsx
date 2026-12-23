@@ -52,10 +52,11 @@ import {
   shortDay,
 } from "./detail-files";
 import type { AgentFileDates } from "./detail-files";
-import { languageNames } from "./file-language";
+import { fileKind, languageNames } from "./file-language";
 import { useOriginalFileText } from "./file-text-query";
 import { HighlightedCode } from "./highlighted-code";
 import { StoredImage } from "./stored-image";
+import { UnsupportedFile } from "./unsupported-file";
 
 const foldedLines = 13;
 const lineCount = (text: string) => text.replace(/\n$/u, "").split("\n").length;
@@ -147,18 +148,18 @@ const CodeContent = ({
       ? undefined
       : use(CodeFileContext).get(filename);
   return (
-    <CodeBlock className="max-w-[760px] border-divider">
+    <CodeBlock className="@container w-full max-w-[760px] border-divider">
       <CodeBlockHeader className="h-11 gap-2.5 border-b border-divider pt-0 pr-2 pl-4">
         <File aria-hidden="true" className="size-3.5 shrink-0" />
         <CodeBlockTitle className="font-mono text-label font-normal">
           {title}
         </CodeBlockTitle>
-        <span className="shrink-0 text-caption text-subtle-foreground">
+        <span className="shrink-0 text-caption text-subtle-foreground @max-md:hidden">
           {[kind, `${lines} ${lines === 1 ? "line" : "lines"}`, origin?.label]
             .filter(Boolean)
             .join(" · ")}
         </span>
-        <CodeBlockActions className="m-0 gap-1">
+        <CodeBlockActions className="m-0 gap-1 @max-md:[&_button>span]:sr-only">
           <Button
             variant="ghost"
             size="sm"
@@ -169,7 +170,7 @@ const CodeContent = ({
             }}
           >
             <WrapText aria-hidden="true" />
-            Wrap
+            <span>Wrap</span>
           </Button>
           <CopyCode value={text} label={`Copy code ${number}`} />
           {stored !== undefined && (
@@ -217,11 +218,6 @@ const CodeContent = ({
     </CodeBlock>
   );
 };
-
-const fileKind = (filename: string) =>
-  filename.includes(".")
-    ? (filename.split(".").at(-1) ?? "").toUpperCase()
-    : "";
 
 const StoredCodePreview = ({
   title,
@@ -344,6 +340,9 @@ const StoredFileRow = ({ node }: { node: { attrs: AssetAttributes } }) => {
   const origin = useFileOrigin(node.attrs.assetId);
   if (origin !== null && isTextMediaType(node.attrs.mediaType)) {
     return <StoredCodeFile attrs={node.attrs} origin={origin} />;
+  }
+  if (!isTextMediaType(node.attrs.mediaType)) {
+    return <UnsupportedFile attrs={node.attrs} origin={origin?.label} />;
   }
   return (
     <div className="flex w-full max-w-[760px] items-center gap-3 rounded-md border border-divider bg-code px-4 py-3">
@@ -616,6 +615,30 @@ const CodeFileContext = createContext<ReadonlyMap<string, AssetAttributes>>(
   new Map()
 );
 
+const CodeCard = ({ node }: { node: ContentNode }) => {
+  if (node.type !== "codeBlock") {
+    return null;
+  }
+  const filename = node.attrs?.filename ?? "";
+  return (
+    <figure className="w-full overflow-hidden rounded-sm border border-border bg-code">
+      {filename !== "" && (
+        <figcaption className="flex h-7 items-end border-b border-border bg-card pl-2">
+          <span className="flex h-6 items-center truncate rounded-t-[4px] bg-code px-2.5 font-mono text-caption tracking-normal text-muted-foreground">
+            {filename}
+          </span>
+        </figcaption>
+      )}
+      <HighlightedCode
+        text={originalText(node).replace(/\n$/u, "")}
+        language={node.attrs?.language ?? ""}
+        label={filename === "" ? "Code" : filename}
+        className="max-h-80 border-0 bg-transparent px-3.5 py-2.5"
+      />
+    </figure>
+  );
+};
+
 const fileBlockTypes = new Set<ContentNode["type"]>([
   "codeBlock",
   "file",
@@ -627,6 +650,7 @@ const renderContent = ({
   contribution,
   hiddenFiles,
   filesOnly,
+  codeCards,
   renderText,
 }: {
   document: ContentDocument;
@@ -635,6 +659,7 @@ const renderContent = ({
   hiddenFiles?: ReadonlySet<string>;
   // Shows only the code, file and image blocks (Paper 15.1 preview pane).
   filesOnly?: boolean;
+  codeCards?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }): ReactNode => {
   const blocks = document.doc.content ?? [];
@@ -651,14 +676,14 @@ const renderContent = ({
   const attributed = new Set(
     allAgentBlocks(blocks, contribution) ? [] : contribution?.contentBlocks
   );
-  const nodeMapping =
-    renderText === undefined
-      ? contentMapping.nodeMapping
-      : {
-          ...contentMapping.nodeMapping,
-          text: ({ node }: { node: ContentNode }): ReactNode =>
-            node.type === "text" ? renderText(node) : null,
-        };
+  const nodeMapping = {
+    ...contentMapping.nodeMapping,
+    ...(codeCards === true && { codeBlock: CodeCard }),
+    ...(renderText && {
+      text: ({ node }: { node: ContentNode }): ReactNode =>
+        node.type === "text" ? renderText(node) : null,
+    }),
+  };
   const mapping =
     hidden.size > 0 || (contribution && attributed.size > 0)
       ? {
@@ -702,6 +727,8 @@ export const DetailContent = (props: {
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
   filesOnly?: boolean;
+  // Shows code as plain cards without tools (Paper 08.2 preview).
+  codeCards?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }) => {
   const { document, hiddenFiles, contribution, agentDates } = props;

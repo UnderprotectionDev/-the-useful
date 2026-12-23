@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
@@ -54,6 +54,8 @@ interface ConfirmationProps<TData, TError, TInput> {
   // Opened from elsewhere (the Item page More menu) instead of its own button.
   control?: LifecycleDialogControl;
   appearance?: "restore" | "delete";
+  // Another dialog has the lead, so this one's button steps back.
+  dimmed?: boolean;
   onComplete?: (data: TData) => void;
 }
 
@@ -62,13 +64,11 @@ const ConfirmationHeader = ({
   title,
   description,
   icon,
-  pending,
 }: {
   appearance?: "restore" | "delete";
   title: string;
   description: ReactNode;
   icon: ReactNode;
-  pending: boolean;
 }) => (
   <AlertDialogHeader
     className={
@@ -77,23 +77,23 @@ const ConfirmationHeader = ({
         : "flex flex-row items-center gap-3.5 text-left"
     }
   >
-    {appearance === "delete" && (
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-destructive text-destructive [&_svg]:size-4">
+    {appearance !== undefined && (
+      <span
+        className={cn(
+          "inline-flex size-9 shrink-0 items-center justify-center rounded-md border [&_svg]:size-4 [&_svg]:stroke-[1.75]",
+          appearance === "delete"
+            ? "border-destructive text-destructive [&_svg]:stroke-[1.9]"
+            : "border-border-raised text-foreground"
+        )}
+      >
         {icon}
       </span>
     )}
-    <AlertDialogTitle>{title}</AlertDialogTitle>
-    {appearance === "restore" && (
-      <AlertDialogCancel
-        aria-label="Close"
-        variant="ghost"
-        size="icon-sm"
-        className="ml-auto text-muted-foreground"
-        disabled={pending}
-      >
-        <X aria-hidden="true" />
-      </AlertDialogCancel>
-    )}
+    <AlertDialogTitle
+      className={appearance === undefined ? undefined : "self-center"}
+    >
+      {title}
+    </AlertDialogTitle>
     <AlertDialogDescription
       className={appearance === undefined ? undefined : "sr-only"}
     >
@@ -102,10 +102,35 @@ const ConfirmationHeader = ({
   </AlertDialogHeader>
 );
 
-const confirmationWidths = {
-  restore: "data-[size=default]:sm:max-w-[460px]",
-  delete: "data-[size=default]:sm:max-w-[420px]",
-};
+// Restore leads with the primary colour until its dialog takes over.
+const ConfirmationTrigger = ({
+  restoring,
+  open,
+  disabled,
+  icon,
+  action,
+}: {
+  restoring: boolean;
+  open: boolean;
+  disabled: boolean;
+  icon: ReactNode;
+  action: string;
+}) => (
+  <AlertDialogTrigger
+    className={cn(
+      buttonVariants({ variant: restoring && !open ? "default" : "outline" }),
+      restoring &&
+        "gap-1.5 font-semibold [&_svg]:size-3.5! [&_svg]:stroke-[1.9]",
+      restoring &&
+        open &&
+        "aria-expanded:bg-transparent [&_svg]:text-muted-foreground"
+    )}
+    disabled={disabled}
+  >
+    {restoring ? <Undo2 aria-hidden="true" /> : icon}
+    {action}
+  </AlertDialogTrigger>
+);
 
 export const LifecycleConfirmation = <TData, TError, TInput>({
   action,
@@ -123,6 +148,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   afterClose,
   control,
   appearance,
+  dimmed = false,
   onComplete,
 }: ConfirmationProps<TData, TError, TInput>) => {
   const hydrated = useHydrated();
@@ -130,6 +156,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
   const open = control?.open ?? ownOpen;
   const setOpen = control?.onOpenChange ?? setOwnOpen;
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const actionRef = useRef<HTMLButtonElement>(null);
   const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation({
     ...options,
@@ -159,29 +186,23 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
       }}
     >
       {control === undefined && (
-        <AlertDialogTrigger
-          className={buttonVariants(
-            appearance === "restore"
-              ? { variant: "default", size: "sm" }
-              : { variant: "outline", size: "default" }
-          )}
+        <ConfirmationTrigger
+          restoring={appearance === "restore"}
+          open={open || dimmed}
           disabled={!hydrated || refreshing}
-        >
-          {icon}
-          {action}
-        </AlertDialogTrigger>
+          icon={icon}
+          action={action}
+        />
       )}
       <AlertDialogContent
         forceBackdrop
-        initialFocus={cancelRef}
+        // Restore undoes a move, so it leads; anything else starts on Cancel.
+        initialFocus={appearance === "restore" ? actionRef : cancelRef}
         finalFocus={control?.trigger}
         className={
           appearance === undefined
             ? undefined
-            : cn(
-                "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto shadow-popover ring-1 ring-border-raised ring-inset [@media(min-height:850px)]:top-[26.5dvh] [@media(min-height:850px)]:max-h-[70dvh] [@media(min-height:850px)]:translate-y-0",
-                confirmationWidths[appearance]
-              )
+            : "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]"
         }
       >
         <ConfirmationHeader
@@ -189,7 +210,6 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
           title={title}
           description={description}
           icon={icon}
-          pending={mutation.isPending}
         />
         {children}
         {mutation.isError && (
@@ -206,7 +226,9 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
+            ref={actionRef}
             variant={destructive ? "destructive-solid" : "default"}
+            className={appearance === "delete" ? "[&_svg]:stroke-2" : undefined}
             disabled={mutation.isPending || refreshing}
             onClick={() => {
               mutation.mutate(input);

@@ -1,5 +1,6 @@
 import {
   noop,
+  onlineManager,
   useQuery,
   useSuspenseInfiniteQuery,
 } from "@tanstack/react-query";
@@ -598,7 +599,7 @@ export const UnreviewedItemsView = () => {
   const options = unreviewedOptions(workbench.listed);
   const query = useSuspenseInfiniteQuery({
     ...options,
-    refetchOnWindowFocus: "always",
+    refetchOnWindowFocus: () => onlineManager.isOnline() && "always",
   });
   const rows = useWorkbenchRows(workbench, options.queryKey, query);
   const [receipt, setReceipt] = useState<Receipt | null>(null);

@@ -416,9 +416,7 @@ const SpaceSwitcher = ({
                             {root && (
                               <span className="block truncate text-caption text-subtle-foreground">
                                 in{" "}
-                                <span className="text-(--space-ink)">
-                                  {root.name}
-                                </span>
+                                <span className="space-text">{root.name}</span>
                                 {parents.map(({ id, name }) => (
                                   <Fragment key={id}> / {name}</Fragment>
                                 ))}

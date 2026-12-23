@@ -1,7 +1,7 @@
 import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { XIcon } from "lucide-react";
+import { LinkIcon, XIcon } from "lucide-react";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type {
   ClipboardEvent,
@@ -21,6 +21,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import type { ContentDocument } from "@/features/items/content/schema";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
+import { useLinkPreview } from "@/features/items/hooks/use-link-preview";
+import type { LinkPreview } from "@/features/items/hooks/use-link-preview";
 import { captureInput, documentCapture } from "@/features/items/schemas";
 import type {
   CaptureInput,
@@ -46,6 +48,7 @@ import {
   ImportPreview,
 } from "@/features/items/ui/components/capture-file-import";
 import { CaptureFooter } from "@/features/items/ui/components/capture-footer";
+import { CaptureLinkPreview } from "@/features/items/ui/components/capture-link-preview";
 import { CaptureSourceAndNotes } from "@/features/items/ui/components/capture-source-fields";
 import {
   DeriveAside,
@@ -74,9 +77,9 @@ import {
 } from "@/features/items/ui/forms/capture-kind";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
 import {
-  draftStatus,
+  checkedDraft,
   footerCounts,
-  footerError,
+  linkUrlMessage,
   plural,
   submissionMessages,
   titleOrigin,
@@ -86,6 +89,7 @@ import type {
   FileImportPreview,
   FileImportSource,
 } from "@/features/items/ui/forms/file-import";
+import { nameLengthLimit } from "@/lib/input-text";
 import { rpcQuery } from "@/lib/orpc/query";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
@@ -107,7 +111,11 @@ const useCaptureForm = (
         const result = documentCapture.safeParse(snapshot());
         return result.success
           ? undefined
-          : result.error.issues.map(({ message }) => message).join(" ");
+          : result.error.issues
+              .map(({ message, path }) =>
+                path.at(-1) === "url" ? linkUrlMessage : message
+              )
+              .join("\n");
       },
     },
     onSubmitMeta: { allowDuplicate: false },
@@ -186,9 +194,17 @@ const DraftGhost = ({
       <MiniTile
         eyebrow={eyebrow}
         title={title || "Untitled"}
-        className="rounded-[3px] bg-black px-1.5 py-1.5"
+        className="h-full overflow-hidden rounded-[3px] bg-black p-1.5 [&>:first-child:not(:last-child)]:text-[8px]/2.5 [&>:first-child:not(:last-child)]:text-code-line-number [&>:last-child]:line-clamp-2 [&>:last-child]:font-heavy [&>:last-child]:tracking-[-0.02em] [&>:last-child]:text-white"
       />
     )}
+  </div>
+);
+
+// A link draft that has no name yet.
+const UnnamedGhost = () => (
+  <div className="flex h-[76px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-border-strong text-caption tracking-normal text-muted-foreground">
+    <LinkIcon aria-hidden="true" className="size-4" />
+    Draft
   </div>
 );
 
@@ -208,6 +224,8 @@ const ghostEyebrow = (
 // Quick drafts keep one kind bar; anything else gets the full editor with its
 // toolbar. Both end with the grow line, so a block can follow a link or file.
 const captureLayout = ({
+  linkProblem,
+  linkPreview,
   quick,
   summary,
   duplicate,
@@ -216,6 +234,8 @@ const captureLayout = ({
   grow,
   insertRow,
 }: {
+  linkProblem?: string;
+  linkPreview?: LinkPreview;
   quick: boolean;
   summary: CaptureSummary;
   duplicate: boolean;
@@ -227,6 +247,7 @@ const captureLayout = ({
 }): CaptureLayout => {
   if (insertRow !== undefined) {
     return {
+      linkProblem,
       toolbar: false,
       before: (
         <>
@@ -241,8 +262,17 @@ const captureLayout = ({
       pasteNote: false,
     };
   }
+  const pagePreview = linkPreview?.status === "fetched" && (
+    <CaptureLinkPreview
+      key={linkPreview.url}
+      url={linkPreview.url}
+      metadata={linkPreview.metadata}
+    />
+  );
   if (!quick) {
     return {
+      linkProblem,
+      linkStatus: linkPreview?.status,
       toolbar: !duplicate,
       before: (
         <>
@@ -253,6 +283,7 @@ const captureLayout = ({
       // Same shape as the quick layout, so a focused grow line is not remounted.
       after: (
         <>
+          {pagePreview}
           {false}
           {grow}
         </>
@@ -264,6 +295,8 @@ const captureLayout = ({
   }
   const titleFirst = summary.kind === "text" || summary.kind === "code";
   return {
+    linkProblem,
+    linkStatus: linkPreview?.status,
     toolbar: false,
     before: (
       <>
@@ -274,6 +307,7 @@ const captureLayout = ({
     ),
     after: (
       <>
+        {pagePreview}
         {!titleFirst && title}
         {grow}
       </>
@@ -281,6 +315,7 @@ const captureLayout = ({
     bodyClassName:
       "flex flex-col gap-6 px-5 py-8 sm:px-14 lg:min-h-0 lg:flex-1 lg:overflow-y-auto",
     placeholder: "Write something useful…",
+    pasteNote: false,
   };
 };
 
@@ -304,6 +339,7 @@ const CaptureAside = ({
   summary,
   disabled,
   ghost,
+  brief,
   onCollectionsChange,
   onDetailsChange,
   onSourcesChange,
@@ -315,6 +351,7 @@ const CaptureAside = ({
   summary: CaptureSummary;
   disabled: boolean;
   ghost: ReactNode;
+  brief: boolean;
   onCollectionsChange: (next: string[]) => void;
   onDetailsChange: ComponentProps<typeof CaptureDetails>["onChange"];
   onSourcesChange: (next: CaptureDraft["sources"]) => void;
@@ -335,6 +372,7 @@ const CaptureAside = ({
         selected={values.collectionIds}
         disabled={disabled}
         ghost={ghost}
+        brief={brief}
         onChange={onCollectionsChange}
       />
     )}
@@ -398,23 +436,38 @@ const captureState = ({
   };
 };
 
+// "Navigation Menu" beside its site's name, not "Navigation Menu – Radix".
+const withoutSite = (title: string, site: string | undefined) => {
+  if (site === undefined || !title.endsWith(site)) {
+    return title;
+  }
+  return title.slice(0, -site.length).replace(/\s+[–—|·:-]\s+$/u, "") || title;
+};
+
 const draftGhost = (
   state: CaptureState,
   values: Pick<CaptureDraft, "title" | "itemType">,
-  image: () => File | undefined
-) => (
-  <DraftGhost
-    title={values.title}
-    eyebrow={
-      state.importing
-        ? plural(state.fileCount, "file")
-        : ghostEyebrow(state.summary, values.itemType)
-    }
-    image={
-      state.summary.kind === "image" && !state.importing ? image() : undefined
-    }
-  />
-);
+  {
+    unnamed,
+    site,
+    image,
+  }: { unnamed: boolean; site?: string; image: () => File | undefined }
+) =>
+  unnamed ? (
+    <UnnamedGhost />
+  ) : (
+    <DraftGhost
+      title={withoutSite(values.title, site)}
+      eyebrow={
+        state.importing
+          ? plural(state.fileCount, "file")
+          : (site ?? ghostEyebrow(state.summary, values.itemType))
+      }
+      image={
+        state.summary.kind === "image" && !state.importing ? image() : undefined
+      }
+    />
+  );
 
 const CaptureHeader = ({
   title,
@@ -423,14 +476,14 @@ const CaptureHeader = ({
   onClose,
 }: {
   title: string;
-  status: string;
+  status: string | null;
   disabled: boolean;
   onClose: () => void;
 }) => (
   <header className="flex h-14 shrink-0 items-center gap-3 border-b border-divider pr-4 pl-7">
     <DialogTitle className="text-base font-bold">{title}</DialogTitle>
     <DialogDescription className="min-w-0 truncate text-body-sm text-subtle-foreground">
-      Draft · {status}
+      {status === null ? "Draft" : `Draft · ${status}`}
     </DialogDescription>
     <span className="flex-1" />
     <Button
@@ -441,7 +494,10 @@ const CaptureHeader = ({
       disabled={disabled}
       onClick={onClose}
     >
-      <XIcon aria-hidden="true" className="text-muted-foreground" />
+      <XIcon
+        aria-hidden="true"
+        className="stroke-[2.4] text-muted-foreground"
+      />
     </Button>
   </header>
 );
@@ -607,6 +663,10 @@ const duplicateConflict = (
   error: ReturnType<typeof useCaptureMutation>["error"]
 ) => (isDefinedError(error) && error.code === "CONFLICT" ? error.data : null);
 
+// The Item the footer offers to open; null when the match is not readable.
+const duplicateMatchId = (duplicate: ReturnType<typeof duplicateConflict>) =>
+  duplicate ? (duplicate.matches[0]?.id ?? null) : undefined;
+
 // Derive Item's insert row: Block, Code, Image, File and the Item type.
 const DeriveDocumentRow = ({
   editor,
@@ -638,6 +698,38 @@ const DeriveDocumentRow = ({
   </DeriveInsertRow>
 );
 
+// Names the draft until the owner does: after the folder or ZIP, the page a
+// lone link points at, or the Content itself.
+const useDraftTitle = (
+  form: ReturnType<typeof useCaptureForm>,
+  doc: ContentDocument["doc"] | null,
+  { readable, importTitle }: { readable: boolean; importTitle?: string }
+) => {
+  const { kind, url } = summarizeDraft(doc);
+  const linkPreview = useLinkPreview(
+    readable && kind === "link" ? url : undefined
+  );
+  // A page may name itself longer than an Item title can be, or with nothing.
+  const named = linkPreview?.metadata.title?.slice(0, nameLengthLimit).trim();
+  const pageTitle = named === "" ? undefined : named;
+  const [derivedTitle, setDerivedTitle] = useState<string>();
+  const autoTitle = importTitle ?? pageTitle ?? derivedTitle;
+  useEffect(() => {
+    if (
+      autoTitle !== undefined &&
+      form.getFieldMeta("title")?.isDirty !== true
+    ) {
+      form.setFieldValue("title", autoTitle, { dontUpdateMeta: true });
+    }
+  }, [form, autoTitle]);
+  return {
+    linkPreview,
+    pageTitle,
+    site: linkPreview?.metadata.site,
+    setDerivedTitle,
+  };
+};
+
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
@@ -664,6 +756,8 @@ export const QuickCaptureForm = ({
   const [grown, setGrown] = useState(
     () => !quickKinds.has(summarizeDraft(defaults.content.document.doc).kind)
   );
+  // The last edit left Content that can't be saved, such as a broken URL.
+  const [invalid, setInvalid] = useState(false);
   const [doc, setDoc] = useState<ContentDocument["doc"] | null>(
     defaults.content.document.doc
   );
@@ -684,20 +778,14 @@ export const QuickCaptureForm = ({
   const form = useCaptureForm(defaults.metadata, submit, onSaved, () =>
     importing ? preview?.content : editorRef.current?.snapshot()
   );
-  const keepDerivedTitle = (derived: string) => {
-    if (form.getFieldMeta("title")?.isDirty !== true) {
-      form.setFieldValue("title", derived, { dontUpdateMeta: true });
+  const { linkPreview, pageTitle, site, setDerivedTitle } = useDraftTitle(
+    form,
+    doc,
+    {
+      readable: !importing && derivedFrom === undefined && !invalid,
+      importTitle: preview?.title,
     }
-  };
-  const importTitle = preview?.title;
-  useEffect(() => {
-    if (
-      importTitle !== undefined &&
-      form.getFieldMeta("title")?.isDirty !== true
-    ) {
-      form.setFieldValue("title", importTitle, { dontUpdateMeta: true });
-    }
-  }, [form, importTitle]);
+  );
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const submissionErrors = useSelector(form.store, (state) => state.errors);
   const values = useSelector(form.store, (state) => state.values);
@@ -719,9 +807,14 @@ export const QuickCaptureForm = ({
     pending,
     editorReady,
   });
-  const { summary, ready, disabled, submitReady } = state;
-  const error = footerError(submissionMessages(submissionErrors), state);
-  const title = (
+  const { ready, disabled, submitReady } = state;
+  const { summary, linkProblem, unnamed, error, blocked, failed, status } =
+    checkedDraft(state, {
+      messages: submissionMessages(submissionErrors),
+      invalid,
+      titleDirty,
+    });
+  const title = !unnamed && (
     <form.Field name="title">
       {(field) => (
         <CaptureTitle
@@ -730,6 +823,7 @@ export const QuickCaptureForm = ({
           origin={titleOrigin(state, {
             dirty: titleDirty,
             value: values.title,
+            page: pageTitle,
           })}
           muted={state.duplicate}
           bare={derivedFrom !== undefined}
@@ -747,6 +841,8 @@ export const QuickCaptureForm = ({
     />
   );
   const layout = captureLayout({
+    linkProblem,
+    linkPreview,
     quick: state.quick,
     summary,
     duplicate: state.duplicate,
@@ -777,9 +873,11 @@ export const QuickCaptureForm = ({
       />
     ),
   });
-  const ghost = draftGhost(state, values, () =>
-    firstImageFile(doc, defaults.content.files)
-  );
+  const ghost = draftGhost(state, values, {
+    unnamed,
+    site,
+    image: () => firstImageFile(doc, defaults.content.files),
+  });
   const [firstMatch] = duplicate?.matches ?? [];
   const onCollectionsChange = (next: string[]) => {
     form.setFieldValue("collectionIds", next);
@@ -803,12 +901,13 @@ export const QuickCaptureForm = ({
       }}
     >
       <DialogContent
+        data-primary-dialog=""
         className={cn(
           "flex h-[calc(100dvh-2rem)] max-w-none",
           derivedFrom
             ? "w-[min(1320px,calc(100%-2rem))]"
             : "w-[min(1120px,calc(100%-2rem))]",
-          "flex-col gap-0 overflow-hidden rounded-xl border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+          "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
         )}
         initialFocus={prefilled ? saveRef : undefined}
         showCloseButton={false}
@@ -816,7 +915,7 @@ export const QuickCaptureForm = ({
         <ModeHeader
           derivedFrom={derivedFrom}
           title={mode.title}
-          status={draftStatus(state, error !== undefined)}
+          status={status}
           disabled={isSubmitting}
           onClose={onClose}
         />
@@ -871,11 +970,12 @@ export const QuickCaptureForm = ({
                       setEditorReady(true);
                     }}
                     onChange={(next) => {
+                      setInvalid(next === null);
                       if (next) {
                         setDoc(next.doc);
                       }
                     }}
-                    onDerivedTitle={keepDerivedTitle}
+                    onDerivedTitle={setDerivedTitle}
                   />
                 </Suspense>
               )}
@@ -888,6 +988,7 @@ export const QuickCaptureForm = ({
               summary={summary}
               disabled={disabled}
               ghost={ghost}
+              brief={blocked}
               onCollectionsChange={onCollectionsChange}
               onDetailsChange={onDetailsChange}
               onSourcesChange={onSourcesChange}
@@ -899,7 +1000,8 @@ export const QuickCaptureForm = ({
             collectionIds={values.collectionIds}
             counts={footerCounts(state)}
             error={error}
-            duplicateMatchId={duplicate ? (firstMatch?.id ?? null) : undefined}
+            failed={failed}
+            duplicateMatchId={duplicateMatchId(duplicate)}
             replayed={replayed}
             isSubmitting={isSubmitting}
             ready={ready}

@@ -23,7 +23,7 @@ const clean = (value: string) => {
 };
 const safeUrl = (value: string, base: string) => {
   try {
-    const url = new URL(value, base);
+    const url = new URL(decodeHTML(value), base);
     if (
       ["https:", "http:"].includes(url.protocol) &&
       !url.username &&
@@ -43,11 +43,18 @@ export const extractLinkMetadata = async (
 ): Promise<LinkMetadata> => {
   const metadata: LinkMetadata = {};
   let title = "";
+  let titles = 0;
   try {
     await new HTMLRewriter()
+      // Only the first title names the page; inline icons carry their own.
       .on("title", {
+        element() {
+          titles += 1;
+        },
         text(chunk) {
-          title += chunk.text;
+          if (titles === 1) {
+            title += chunk.text;
+          }
         },
       })
       .on("meta", {
@@ -99,8 +106,8 @@ export const extractLinkMetadata = async (
 
 export const readLinkMetadata = async (url: string): Promise<LinkMetadata> => {
   try {
-    const html = await fetchPublicHtml(url);
-    return html === null ? {} : await extractLinkMetadata(html, url);
+    const page = await fetchPublicHtml(url);
+    return page === null ? {} : await extractLinkMetadata(page.html, page.url);
   } catch {
     return {};
   }

@@ -6,11 +6,18 @@ import { rpcQuery } from "@/lib/orpc/query";
 export const allItemsOptions = ({
   type,
   order,
+  query,
 }: {
   type?: AllItemsFilter;
   order?: ItemOrder;
+  query?: string;
 }) =>
   rpcQuery.items.allItems.infiniteOptions({
-    input: (page: number) => ({ page, type, order: order ?? "newest" }),
+    input: (page: number) => ({
+      page,
+      type,
+      order: order ?? "newest",
+      query,
+    }),
     ...zeroBasedPages,
   });

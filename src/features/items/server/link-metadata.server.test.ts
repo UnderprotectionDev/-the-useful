@@ -20,3 +20,21 @@ test("metadata provides original text and resolves relative media links", async 
     favicon: "https://example.test/favicon.png",
   });
 });
+
+test("metadata decodes the address of a preview image", async () => {
+  const metadata = await extractLinkMetadata(
+    '<meta property="og:image" content="/og?title=Dialog&amp;size=2">',
+    "https://example.test"
+  );
+  expect(metadata).toEqual({
+    image: "https://example.test/og?title=Dialog&size=2",
+  });
+});
+
+test("metadata reads the page title, not the titles of its inline icons", async () => {
+  const metadata = await extractLinkMetadata(
+    "<head><title>Dialog</title></head><body><svg><title>Close icon</title></svg></body>",
+    "https://example.test"
+  );
+  expect(metadata).toEqual({ title: "Dialog" });
+});

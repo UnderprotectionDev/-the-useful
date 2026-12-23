@@ -1,7 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArchiveRestore, Check } from "lucide-react";
+import { Folder, Inbox, Link as LinkIcon, RotateCcw } from "lucide-react";
 
-import { LifecycleConfirmation } from "@/features/items/public";
+import { ArchivedIcon } from "@/components/ui/icons";
+import {
+  assetNodes,
+  ItemPath,
+  LifecycleConfirmation,
+} from "@/features/items/public";
 import { previousLifecycleLabels } from "@/features/items/schemas";
 import type { TrashedItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -10,32 +15,69 @@ import {
   useInvalidateLibrary,
 } from "@/lib/orpc/use-invalidate-library";
 
-import { TrashDialogItem } from "./trash-dialog-item";
 import {
-  RemovedMemberships,
-  RestoreLifecycle,
-  RestorePath,
-  TrashThumbnail,
-} from "./trash-item-summary";
+  countLabel,
+  EffectGroup,
+  EffectRow,
+  EffectSummary,
+  TrashDialogItem,
+} from "./trash-dialog-item";
+
+const ReturnRows = ({
+  detail: { previousLifecycle, memberships },
+}: {
+  detail: TrashedItemDetail;
+}) => (
+  <>
+    {previousLifecycle === "archived" && (
+      <EffectRow icon={ArchivedIcon} detail="Hidden from normal discovery">
+        <p className="font-medium">Archive</p>
+      </EffectRow>
+    )}
+    {previousLifecycle === "active" && memberships.length === 0 && (
+      <EffectRow icon={Inbox} detail="No Collection">
+        <p className="font-medium">Inbox</p>
+      </EffectRow>
+    )}
+    {memberships.map(({ collectionId, path }) => (
+      <EffectRow key={collectionId} icon={Folder} detail="Collection">
+        <p>
+          <ItemPath path={path} />
+        </p>
+      </EffectRow>
+    ))}
+  </>
+);
 
 export const RestoreItemDialog = ({
   detail,
   refreshing,
+  dimmed,
 }: {
   detail: TrashedItemDetail;
   refreshing: boolean;
+  dimmed: boolean;
 }) => {
-  const { id, title, previousLifecycle, memberships } = detail;
-  const [first, ...other] = memberships;
-  const destination = previousLifecycle === "archived" ? "Archive" : "Inbox";
+  const { id, title, previousLifecycle, removedMemberships } = detail;
+  const files = new Set(
+    assetNodes(detail.content).map(({ attrs }) => attrs.assetId)
+  ).size;
+  const kept = [
+    detail.relationships.length > 0 &&
+      countLabel(detail.relationships.length, "Relationship"),
+    files > 0 && countLabel(files, "file"),
+  ]
+    .filter(Boolean)
+    .join(" and ");
   const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   return (
     <LifecycleConfirmation
       action="Restore"
       title="Restore Item?"
-      icon={<ArchiveRestore aria-hidden="true" />}
+      icon={<RotateCcw aria-hidden="true" />}
       appearance="restore"
+      dimmed={dimmed}
       pendingLabel="Restoring…"
       failureMessage="Unable to restore Item. Try again."
       refreshing={refreshing}
@@ -54,57 +96,35 @@ export const RestoreItemDialog = ({
       description={`Restore ${title} to ${previousLifecycleLabels[previousLifecycle]}?`}
     >
       <TrashDialogItem detail={detail} />
-      <div className="space-y-2 text-label">
-        <h3 className="text-subtle-foreground">After Restore</h3>
-        <RestoreLifecycle lifecycle={previousLifecycle} />
-      </div>
-      <div className="space-y-2 text-label">
-        <h3 className="text-subtle-foreground">
-          {first ? "Collection preview" : "Destination"}
-        </h3>
-        {first ? <RestorePath path={first.path} /> : <p>{destination}</p>}
-        <div className="flex items-center gap-3 rounded-md border border-selected-ring bg-selection p-2">
-          <TrashThumbnail entry={detail} className="h-15 w-20" />
-          <div className="min-w-0 space-y-0.5 wrap-anywhere">
-            <p className="font-semibold">{title}</p>
-            {detail.description !== null && detail.description !== "" && (
-              <p className="line-clamp-2 text-caption text-muted-foreground">
-                {detail.description}
-              </p>
-            )}
-            {detail.itemType && (
-              <p className="text-caption text-subtle-foreground">
-                {detail.itemType}
-              </p>
-            )}
-          </div>
-        </div>
-        {other.length > 0 && (
-          <ul
-            aria-label="Other surviving Memberships"
-            className="max-h-28 space-y-1 overflow-y-auto"
-          >
-            {other.map(({ collectionId, path }) => (
-              <li key={collectionId}>
-                <RestorePath path={path} />
-              </li>
+      <EffectSummary>
+        <EffectGroup title="Returns to">
+          <ReturnRows detail={detail} />
+        </EffectGroup>
+        {removedMemberships.length > 0 && (
+          <EffectGroup title="Not restored" label="Deleted Collections">
+            {removedMemberships.map(({ collectionId, path }) => (
+              <EffectRow
+                key={collectionId}
+                icon={Folder}
+                detail="Deleted Collection · not recreated"
+              >
+                <p className="font-mono text-muted-foreground">{path}</p>
+              </EffectRow>
             ))}
-          </ul>
+          </EffectGroup>
         )}
-      </div>
-      <section className="space-y-2 border-b border-border-raised pb-3 text-label text-subtle-foreground">
-        {detail.removedMemberships.length > 0 && (
-          <>
-            <h3>Not restored</h3>
-            <RemovedMemberships memberships={detail.removedMemberships} />
-          </>
+        {kept !== "" && (
+          <EffectGroup title="Kept with it">
+            <EffectRow icon={LinkIcon}>
+              <p className="font-medium">{kept}</p>
+            </EffectRow>
+          </EffectGroup>
         )}
-        <p>Deleted Collections are not recreated.</p>
-      </section>
-      <p className="flex gap-2 text-body-sm text-muted-foreground">
-        <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        Content, files and surviving Relationships are kept. Stance, Maturity
-        and Validity stay unchanged.
+      </EffectSummary>
+      <p className="text-body">
+        {previousLifecycle === "archived"
+          ? "It leaves Trash and stays Archived."
+          : "It leaves Trash and becomes Active again."}
       </p>
     </LifecycleConfirmation>
   );

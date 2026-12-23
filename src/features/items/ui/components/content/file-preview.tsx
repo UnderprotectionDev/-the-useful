@@ -19,6 +19,7 @@ import type { StoredFile } from "./file-tree";
 import { HighlightedCode } from "./highlighted-code";
 import type { ImageSize } from "./image-size";
 import { StoredImage } from "./stored-image";
+import { PreviewUnavailable } from "./unsupported-file";
 
 const FileMarkdown = lazy(async () => {
   const { FileMarkdown: Markdown } = await import("./file-markdown");
@@ -363,10 +364,7 @@ export const FilePreview = ({
           />
         )}
         {file.type === "file" && !textFile && (
-          <p className="m-auto p-6 text-center text-label text-muted-foreground">
-            Preview unavailable for {mediaType}. Download the original file to
-            open it.
-          </p>
+          <PreviewUnavailable filename={filename} className="m-auto" />
         )}
       </CodeBlock>
     </section>

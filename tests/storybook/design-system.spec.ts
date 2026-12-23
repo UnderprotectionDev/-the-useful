@@ -238,7 +238,7 @@ const colors = {
   "--diff-added": "#0f2e1b",
   "--diff-removed": "#3d1b18",
   "--space-orchid": "#cd8ee6",
-  "--space-cornflower": "#659ff4",
+  "--space-cornflower": "#6ba3f4",
   "--space-yellow": "#f1e16b",
   "--space-mint": "#4cd7c8",
   "--space-moss": "#97c25b",
@@ -246,7 +246,7 @@ const colors = {
   "--space-sky": "#87dffe",
   "--space-periwinkle": "#d3cefd",
   "--space-foreground": "#141414",
-  "--chart-1": "#659ff4",
+  "--chart-1": "#6ba3f4",
   "--chart-2": "#cd8ee6",
   "--chart-3": "#f1e16b",
   "--chart-4": "#4cd7c8",
@@ -257,7 +257,7 @@ const colors = {
   "--space-iris": "#a6b2f7",
   "--space-peony": "#fea8f6",
   "--space-teal": "#1db4b3",
-  "--space-tangerine": "#f28058",
+  "--space-tangerine": "#f2835b",
 };
 
 test("Paper theme is dark in both OS color schemes and all semantic colors resolve", async ({

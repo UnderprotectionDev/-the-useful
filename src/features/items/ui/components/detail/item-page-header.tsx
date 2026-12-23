@@ -1,22 +1,16 @@
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
-  Archive,
   ArchiveRestore,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code,
-  Copy,
   Download,
-  Folder,
   Ellipsis,
-  Eye,
+  Folder,
   Link2,
-  PanelRight,
-  Pencil,
   Pin,
   SquareArrowOutUpRight,
-  Trash2,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -36,6 +30,14 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  ArchivedIcon,
+  CopyPagesIcon,
+  EditIcon,
+  InspectorIcon,
+  PreviewIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -118,7 +120,11 @@ const CollectionStepper = ({
   itemId: string;
 }) => {
   const sequence = useCollectionItemSequence(collectionId, page, itemId);
-  if (sequence.position === undefined || sequence.total === undefined) {
+  if (
+    sequence.position === undefined ||
+    sequence.total === undefined ||
+    sequence.total === 1
+  ) {
     return null;
   }
   const step = (direction: "previous" | "next") => {
@@ -191,10 +197,10 @@ export const ItemHeaderPath = ({
           aria-label={`Back to ${fallback}`}
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon-sm" }),
-            "text-muted-foreground [&_svg]:size-4"
+            "text-muted-foreground"
           )}
         >
-          <ChevronLeft aria-hidden="true" />
+          <ChevronLeft aria-hidden="true" className="size-4" />
         </Link>
       ) : (
         <Link
@@ -203,10 +209,10 @@ export const ItemHeaderPath = ({
           aria-label="Back to Collection"
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon-sm" }),
-            "text-muted-foreground [&_svg]:size-4"
+            "text-muted-foreground"
           )}
         >
-          <ChevronLeft aria-hidden="true" />
+          <ChevronLeft aria-hidden="true" className="size-4" />
         </Link>
       )}
       {/* Narrow headers keep room for the mode switch and Inspector. */}
@@ -278,18 +284,18 @@ export const ModeSwitch = ({
       }}
     >
       <SegmentedControlItem value="preview" className="sm:w-28">
-        <Eye aria-hidden="true" />
+        <PreviewIcon aria-hidden="true" />
         <span className="max-sm:sr-only">Preview</span>
       </SegmentedControlItem>
       <SegmentedControlItem value="edit" className="sm:w-28">
-        <Pencil aria-hidden="true" />
+        <EditIcon aria-hidden="true" />
         <span className="max-sm:sr-only">Edit</span>
       </SegmentedControlItem>
     </SegmentedControl>
   );
 };
 
-const copyText = async (value: string, title: string, description: string) => {
+const copyText = async (value: string, title: string, description?: string) => {
   try {
     await navigator.clipboard.writeText(value);
     toast.add({ title, description, type: "success" });
@@ -333,11 +339,7 @@ export const CopyForAgent = ({
 }) => {
   const codes = codeBlocks(detail);
   const copyContext = () => {
-    void copyText(
-      agentContext(detail),
-      "Agent context copied",
-      `Text, Stance, Usage, Scope and Compatibility for ${detail.title}.`
-    );
+    void copyText(agentContext(detail), "Copied for agent");
   };
   return (
     <div className="flex shrink-0 gap-0.5">
@@ -346,7 +348,7 @@ export const CopyForAgent = ({
         className="rounded-r-xs pl-3.5"
         onClick={copyContext}
       >
-        <Copy aria-hidden="true" className="size-3.5" />
+        <CopyPagesIcon aria-hidden="true" className="size-3.5" />
         <span className="max-sm:sr-only">Copy for agent</span>
       </Button>
       <DropdownMenu>
@@ -367,7 +369,7 @@ export const CopyForAgent = ({
         <DropdownMenuContent align="end" className="w-70">
           <DropdownMenuItem className="items-start" onClick={copyContext}>
             <MenuEntry
-              icon={<Copy aria-hidden="true" className="size-4" />}
+              icon={<CopyPagesIcon aria-hidden="true" className="size-4" />}
               title="Copy agent context"
               description="Text, code, Stance, Validity, Usage, Source. Stored files are not included."
             />
@@ -491,7 +493,7 @@ export const InspectorToggle = ({
       onOpenChange(!open);
     }}
   >
-    <PanelRight aria-hidden="true" />
+    <InspectorIcon aria-hidden="true" />
   </Button>
 );
 
@@ -550,7 +552,7 @@ const ItemOrganizationMenus = ({
         <DropdownMenuSubTrigger
           disabled={!hydrated || refreshing || stance.pending}
         >
-          <Pencil aria-hidden="true" /> Edit Stance
+          <EditIcon aria-hidden="true" /> Edit Stance
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           <DropdownMenuRadioGroup
@@ -598,6 +600,7 @@ export const ItemMoreMenu = ({
   refreshing: boolean;
   onOrganize?: () => void;
 }) => {
+  const hydrated = useHydrated();
   const pin = useItemPin(detail.id);
   const unarchive = useUnarchiveItem();
   const menuRef = useRef<HTMLButtonElement>(null);
@@ -614,11 +617,12 @@ export const ItemMoreMenu = ({
               variant="ghost"
               size="icon"
               aria-label="More Item actions"
+              disabled={!hydrated}
               className="text-muted-foreground"
             />
           }
         >
-          <Ellipsis aria-hidden="true" />
+          <Ellipsis aria-hidden="true" className="stroke-1" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={4} className="w-[260px]">
           <DropdownMenuGroup>
@@ -634,19 +638,15 @@ export const ItemMoreMenu = ({
                   />
                 }
               >
-                <Eye aria-hidden="true" /> Open source
+                <PreviewIcon aria-hidden="true" /> Open source
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
               onClick={() => {
-                void copyText(
-                  agentContext(detail),
-                  "Agent context copied",
-                  detail.title
-                );
+                void copyText(agentContext(detail), "Copied for agent");
               }}
             >
-              <Copy aria-hidden="true" /> Copy for agent
+              <CopyPagesIcon aria-hidden="true" /> Copy for agent
             </DropdownMenuItem>
             {files.length > 0 && (
               <DropdownMenuItem
@@ -698,7 +698,7 @@ export const ItemMoreMenu = ({
                   setDialog("archive");
                 }}
               >
-                <Archive aria-hidden="true" /> Archive…
+                <ArchivedIcon aria-hidden="true" /> Archive…
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem
@@ -728,7 +728,7 @@ export const ItemMoreMenu = ({
                 setDialog("trash");
               }}
             >
-              <Trash2 aria-hidden="true" /> Move to Trash…
+              <TrashIcon aria-hidden="true" /> Move to Trash…
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

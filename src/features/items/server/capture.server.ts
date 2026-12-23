@@ -28,7 +28,12 @@ import {
   contentDocument,
 } from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
-import { captureInput, capturedItem } from "@/features/items/schemas";
+import {
+  captureInput,
+  capturedItem,
+  linkMetadata,
+  linkPreviewInput,
+} from "@/features/items/schemas";
 import type {
   CaptureInput,
   DocumentCapture,
@@ -375,6 +380,11 @@ export const captureUploadedItem = async (
 };
 
 export const items = {
+  // Reads the page behind a draft's link; best effort, nothing is stored.
+  previewLink: ownerProcedure
+    .input(linkPreviewInput)
+    .output(linkMetadata)
+    .handler(async ({ input }) => await readLinkMetadata(input.url)),
   capture: ownerProcedure
     .errors({ CONFLICT: { data: duplicateSourceData } })
     .input(captureInput)

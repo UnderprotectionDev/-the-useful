@@ -1,3 +1,4 @@
+import { titleMessage } from "@/features/items/schemas";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
 
 // Header status, footer counts and title origin for the New Item workspace,
@@ -21,6 +22,10 @@ export interface FooterError {
   messages: string[];
 }
 
+// A Link block names its own problem beside its field, not in the footer.
+export const linkUrlMessage =
+  "Enter a full URL, for example https://example.com.";
+
 export const plural = (count: number, noun: string) =>
   `${count} ${count === 1 ? noun : `${noun}s`}`;
 
@@ -36,8 +41,9 @@ export const submissionMessages = (
       if (entry === undefined) {
         return [];
       }
+      // The editor document reports one issue per line.
       return typeof entry === "string"
-        ? [entry]
+        ? entry.split("\n")
         : Object.values(entry).flatMap((issues) =>
             issues.map(({ message }) => message)
           );
@@ -45,20 +51,23 @@ export const submissionMessages = (
   ),
 ];
 
-export const footerError = (
+const footerError = (
   messages: string[],
   state: Pick<CaptureState, "failed" | "duplicate">
 ): FooterError | undefined => {
   if (messages.length > 0) {
-    return { title: "Can't save yet", messages };
+    return { title: "Can’t save yet", messages };
   }
   if (state.failed && !state.duplicate) {
-    return { title: "Not saved", messages: ["Your draft is kept. Try again."] };
+    return {
+      title: "Couldn’t save Item",
+      messages: ["Your draft is still here."],
+    };
   }
   return undefined;
 };
 
-export const draftStatus = (state: CaptureState, error: boolean) => {
+const draftStatus = (state: CaptureState, error: boolean) => {
   if (state.duplicate) {
     return "same Source found";
   }
@@ -71,7 +80,7 @@ export const draftStatus = (state: CaptureState, error: boolean) => {
     return "previous save found";
   }
   if (error) {
-    return "not saved";
+    return null;
   }
   if (state.importing) {
     return state.pending ? "reading files" : `${state.importKind} import`;
@@ -104,12 +113,47 @@ const titleOrigins: Partial<Record<CaptureSummary["kind"], string>> = {
 
 export const titleOrigin = (
   state: Pick<CaptureState, "importing" | "importKind" | "summary">,
-  title: { dirty: boolean; value: string }
+  title: { dirty: boolean; value: string; page?: string }
 ) => {
   if (title.dirty || title.value === "") {
     return null;
   }
+  if (title.value === title.page) {
+    return "from page";
+  }
   return state.importing
     ? `from ${state.importKind} name`
     : (titleOrigins[state.summary.kind] ?? null);
+};
+
+// The part of the draft state that depends on the last check. A quick link
+// names its Item, so while its URL is broken there is no Title to show yet
+// and the Link block explains why.
+export const checkedDraft = (
+  state: CaptureState,
+  {
+    messages,
+    invalid,
+    titleDirty,
+  }: { messages: string[]; invalid: boolean; titleDirty: boolean }
+) => {
+  const linkInvalid = invalid && messages.includes(linkUrlMessage);
+  const unnamed =
+    linkInvalid && state.quick && state.summary.kind === "link" && !titleDirty;
+  const error = footerError(
+    messages.filter(
+      (message) =>
+        message !== linkUrlMessage && !(unnamed && message === titleMessage)
+    ),
+    state
+  );
+  return {
+    summary: linkInvalid ? { ...state.summary, url: undefined } : state.summary,
+    linkProblem: linkInvalid ? linkUrlMessage : undefined,
+    unnamed,
+    error,
+    blocked: linkInvalid || error !== undefined,
+    failed: error !== undefined && state.failed,
+    status: draftStatus(state, linkInvalid || error !== undefined),
+  };
 };

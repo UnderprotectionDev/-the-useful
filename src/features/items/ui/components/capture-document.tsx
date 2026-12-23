@@ -1,17 +1,15 @@
-import {
-  AlignLeftIcon,
-  CheckIcon,
-  CodeIcon,
-  FileIcon,
-  FolderIcon,
-  ImageIcon,
-  LinkIcon,
-  PlusIcon,
-} from "lucide-react";
+import { CheckIcon, FolderIcon, PlusIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  CodeTextIcon,
+  FileSheetIcon,
+  LinkDraftIcon,
+  PictureIcon,
+  TextLinesIcon,
+} from "@/components/ui/icons";
 import {
   Tooltip,
   TooltipContent,
@@ -21,11 +19,11 @@ import {
 import { cn } from "@/lib/utils";
 
 const kindIcons = {
-  Link: LinkIcon,
-  Text: AlignLeftIcon,
-  Code: CodeIcon,
-  Image: ImageIcon,
-  File: FileIcon,
+  Link: LinkDraftIcon,
+  Text: TextLinesIcon,
+  Code: CodeTextIcon,
+  Image: PictureIcon,
+  File: FileSheetIcon,
   Folder: FolderIcon,
   ZIP: FolderIcon,
 } satisfies Record<string, LucideIcon>;
@@ -135,10 +133,10 @@ export const CaptureTitle = ({
 );
 
 const growActions = [
-  { label: "Add text", icon: AlignLeftIcon, action: "paragraph" },
-  { label: "Add code", icon: CodeIcon, action: "codeBlock" },
-  { label: "Add image", icon: ImageIcon, action: "files" },
-  { label: "Add file", icon: FileIcon, action: "files" },
+  { label: "Add text", icon: TextLinesIcon, action: "paragraph" },
+  { label: "Add code", icon: CodeTextIcon, action: "codeBlock" },
+  { label: "Add image", icon: PictureIcon, action: "files" },
+  { label: "Add file", icon: FileSheetIcon, action: "files" },
 ] as const;
 
 // Grows a single-kind draft into a full document.
@@ -165,13 +163,13 @@ export const CaptureGrowLine = ({
         <span className="grid size-7 place-items-center rounded-sm border border-border">
           <PlusIcon
             aria-hidden="true"
-            className="size-3.5 text-muted-foreground"
+            className="size-3.5 stroke-[2.4] text-muted-foreground"
           />
         </span>
         Write, or drop code, images and files
       </Button>
       <span className="flex-1" />
-      <div className="flex items-center gap-0.5">
+      <div className="-mr-1.5 flex items-center gap-0.5">
         {growActions.map(({ label, icon: Icon, action }) => (
           <Tooltip key={label}>
             <TooltipTrigger
@@ -193,7 +191,7 @@ export const CaptureGrowLine = ({
                 />
               }
             >
-              <Icon aria-hidden="true" className="size-4" />
+              <Icon aria-hidden="true" className="size-4 stroke-[2.25]" />
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
           </Tooltip>

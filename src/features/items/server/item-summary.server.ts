@@ -6,7 +6,7 @@ import { asset } from "@/db/schema/assets";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
 import { validatedImageAssetFilter } from "@/features/assets/public.server";
 import { itemPageSize } from "@/features/items/schemas";
-import type { ItemOrder } from "@/features/items/schemas";
+import type { ItemOrder, PreviewLine } from "@/features/items/schemas";
 
 export const summaryScope = (
   ownerId: string,
@@ -206,9 +206,32 @@ export const readGalleryItemPreviews = async (
   )`;
   const heading = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "heading")')`;
   const paragraph = sql`jsonb_path_query_first(${item.content}, '$.doc.content[*] ? (@.type == "paragraph")')`;
+  // The first lines of Content; each list entry is its own line.
+  const opening = sql<PreviewLine[]>`(
+    SELECT coalesce(jsonb_agg(line ORDER BY position, entry), '[]') FROM (
+      SELECT position, entry, jsonb_build_object(
+        'type', CASE block->>'type'
+          WHEN 'heading' THEN 'heading' WHEN 'blockquote' THEN 'quote'
+          WHEN 'paragraph' THEN 'paragraph' ELSE 'step' END,
+        'text', left(library_search_content(jsonb_build_object('doc', child)), 120),
+        'done', coalesce(child #>> '{attrs,checked}' = 'true', false)
+      ) AS line
+      FROM jsonb_array_elements(${item.content} #> '{doc,content}')
+        WITH ORDINALITY AS blocks(block, position)
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN block->>'type' IN ('orderedList', 'taskList', 'bulletList')
+          THEN block->'content' ELSE jsonb_build_array(block) END
+      ) WITH ORDINALITY AS entries(child, entry)
+      WHERE position <= 4 AND block->>'type' IN (
+        'heading', 'paragraph', 'blockquote', 'orderedList', 'taskList', 'bulletList'
+      )
+      ORDER BY position, entry LIMIT 4
+    ) AS lines WHERE line->>'text' <> ''
+  )`;
   return await db
     .select({
       id: item.id,
+      opening,
       excerpt: sql<string>`left(coalesce(nullif(${item.description}, ''), ${paragraph} #>> '{content,0,text}', library_search_content(${item.content}), ''), 360)`,
       code: sql<string | null>`left(${codeBlock} #>> '{content,0,text}', 480)`,
       filename: sql<string | null>`${codeBlock} #>> '{attrs,filename}'`,

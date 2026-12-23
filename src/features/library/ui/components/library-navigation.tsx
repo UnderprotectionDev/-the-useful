@@ -1,21 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { noop, onlineManager, useQuery } from "@tanstack/react-query";
 import {
-  Archive,
+  Link,
+  useHydrated,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
   Cable,
   Inbox,
-  LayoutGrid,
-  Layers,
   List,
   LogOut,
   Plug,
-  Search,
   Settings,
-  Sparkle,
-  Trash2,
   UserRound,
 } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -28,6 +27,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AllItemsIcon,
+  ArchivedIcon,
+  CollectionsIcon,
+  ReviewIcon,
+  SearchGlassIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth/client";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -57,7 +64,7 @@ const ReviewLink = ({ count }: { count: number }) => (
     aria-description="Unreviewed agent items"
     className={tabClass}
   >
-    <Sparkle aria-hidden="true" className="size-4" />
+    <ReviewIcon aria-hidden="true" className="size-4 stroke-[1.95]" />
     Review
     <Badge className="bg-warning text-warning-foreground">{count}</Badge>
   </Link>
@@ -82,6 +89,7 @@ const AccountMenu = ({
   compact?: boolean;
   container: RefObject<HTMLElement | null>;
 }) => {
+  const hydrated = useHydrated();
   const { data: session } = authClient.useSession();
   const { data: connections } = useQuery(
     rpcQuery.agentAccess.list.queryOptions()
@@ -96,10 +104,11 @@ const AccountMenu = ({
             size="icon-sm"
             className={
               compact
-                ? "size-[30px] rounded-full border-0 bg-card p-0 ring-2 ring-selected-ring"
+                ? "size-[30px] rounded-full border-0 bg-card p-0 ring-selected-ring data-popup-open:ring-2"
                 : undefined
             }
             aria-label="Account"
+            disabled={!hydrated}
           />
         }
       >
@@ -137,7 +146,7 @@ const AccountMenu = ({
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link to="/unreviewed-agent-items" />}>
-          <Sparkle aria-hidden="true" className="text-warning" />
+          <ReviewIcon aria-hidden="true" className="text-warning" />
           Unreviewed agent items
           {reviewCount === 0 ? (
             <span className="ml-auto text-subtle-foreground">All reviewed</span>
@@ -163,7 +172,7 @@ const AccountMenu = ({
           )}
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/archive" />}>
-          <Archive aria-hidden="true" />
+          <ArchivedIcon aria-hidden="true" />
           Archive
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link to="/settings" />}>
@@ -218,12 +227,10 @@ const SidebarSearchLink = ({
   className,
   collectionId,
   pathname,
-  lifecycleSurface,
 }: {
   className: string;
   collectionId?: string;
   pathname: string;
-  lifecycleSurface: boolean;
 }) => {
   const searchPage = pathname === "/search";
   return (
@@ -233,15 +240,34 @@ const SidebarSearchLink = ({
       activeOptions={{ exact: true, includeSearch: false }}
       className={cn(
         className,
-        "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground",
-        !lifecycleSurface && !searchPage && "border border-divider bg-card"
+        "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground"
       )}
       aria-label="Search"
       title="Search"
     >
-      <Search aria-hidden="true" className="size-4 text-foreground" />
+      <SearchGlassIcon aria-hidden="true" className="size-4" />
     </Link>
   );
+};
+
+const railPages = ["/all-items", "/inbox", "/trash"] as const;
+
+// Loads the code of the rail's pages ahead of a click. Without it, a page
+// opened offline can't draw even its own error, and the router reloads the app.
+const useRailPages = (enabled: boolean) => {
+  const router = useRouter();
+  useEffect(() => {
+    if (enabled) {
+      for (const path of railPages) {
+        const page = router.routesByPath[path];
+        // A click loads the page again, so a failure here needs no answer.
+        Promise.all([
+          router.loadRouteChunk(page),
+          router.loadRouteChunk(page, "errorComponent"),
+        ]).catch(noop);
+      }
+    }
+  }, [router, enabled]);
 };
 
 export const LibraryTabs = ({
@@ -256,6 +282,7 @@ export const LibraryTabs = ({
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  useRailPages(libraryShell);
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
   const item = pathname.startsWith("/items/") && pathname !== "/items/new";
   const lifecycleSurface = trash || item || pathname === "/all-items";
@@ -263,7 +290,9 @@ export const LibraryTabs = ({
   const reviewPage = pathname === "/unreviewed-agent-items";
   const navigation = useRef<HTMLElement>(null);
   const { data, isError } = useQuery(
-    rpcQuery.items.review.count.queryOptions({ refetchOnWindowFocus: "always" })
+    rpcQuery.items.review.count.queryOptions({
+      refetchOnWindowFocus: () => onlineManager.isOnline() && "always",
+    })
   );
   const { data: home } = useQuery(
     rpcQuery.library.home.queryOptions({ enabled: libraryShell })
@@ -272,7 +301,7 @@ export const LibraryTabs = ({
   const showReview = count !== undefined && count > 0;
   if (libraryShell) {
     const linkClass =
-      "relative grid size-10 shrink-0 place-items-center rounded-[11px] text-sidebar-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
+      "relative grid size-10 shrink-0 place-items-center rounded-lg text-sidebar-foreground outline-none hover:bg-highlight focus-visible:focus-ring";
     return (
       <>
         <CollectionTopBar id={collectionId} pathname={pathname} />
@@ -290,7 +319,6 @@ export const LibraryTabs = ({
             className={linkClass}
             collectionId={collectionId}
             pathname={pathname}
-            lifecycleSurface={lifecycleSurface}
           />
           <Link
             className={cn(linkClass, item && "bg-selection text-foreground")}
@@ -299,10 +327,7 @@ export const LibraryTabs = ({
             aria-label="Library"
             title="Library"
           >
-            <Layers
-              aria-hidden="true"
-              className="size-[19px] stroke-[1.6] text-foreground"
-            />
+            <CollectionsIcon aria-hidden="true" className="size-[18px]" />
           </Link>
           <Link
             className={cn(
@@ -313,7 +338,7 @@ export const LibraryTabs = ({
             aria-label="All Items"
             title="All Items"
           >
-            <LayoutGrid aria-hidden="true" className="size-4" />
+            <AllItemsIcon aria-hidden="true" className="size-4" />
           </Link>
           <SidebarInboxLink className={linkClass} count={home?.inboxCount} />
           {showReview && (
@@ -327,7 +352,7 @@ export const LibraryTabs = ({
               aria-description="Unreviewed agent items"
               title="Unreviewed agent Items"
             >
-              <Sparkle aria-hidden="true" className="size-4" />
+              <ReviewIcon aria-hidden="true" className="size-4 stroke-[1.95]" />
               <Badge className="absolute top-[3px] right-[3px] h-4 min-w-4 rounded-full border-0 bg-warning px-[3px] text-[9px] leading-3 font-normal text-warning-foreground">
                 {count}
               </Badge>
@@ -337,11 +362,11 @@ export const LibraryTabs = ({
           <div
             className={cn(
               "group/capture flex flex-col items-center gap-2",
-              // Paper 16.2: the package dialog holds the one pink action.
-              "[body:has([data-package-dialog])_&_[data-new-item]]:bg-transparent [body:has([data-package-dialog])_&_[data-new-item]]:text-foreground [body:has([data-package-dialog])_&_[data-new-item]]:inset-ring-1 [body:has([data-package-dialog])_&_[data-new-item]]:inset-ring-border-raised",
+              // Paper 16.2 and 17.2: an open dialog holds the one pink action.
+              "[body:has([data-primary-dialog])_&_[data-new-item]]:bg-transparent [body:has([data-primary-dialog])_&_[data-new-item]]:text-sidebar-foreground [body:has([data-primary-dialog])_&_[data-new-item]]:inset-ring-1 [body:has([data-primary-dialog])_&_[data-new-item]]:inset-ring-border-raised",
               // Paper 15.1 and 16.1: the page's own button is the one pink action.
               (lifecycleSurface || settings || (reviewPage && showReview)) &&
-                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border-raised"
+                "[&_[data-new-item]]:bg-transparent [&_[data-new-item]]:text-sidebar-foreground [&_[data-new-item]]:inset-ring-1 [&_[data-new-item]]:inset-ring-border-raised"
             )}
           >
             {captureActions}
@@ -358,11 +383,7 @@ export const LibraryTabs = ({
               aria-label="Trash"
               title="Trash"
             >
-              <Trash2
-                aria-hidden="true"
-                // Paper draws the rail can without its two inner lines.
-                className="size-3.5 stroke-[2.2] [&_path[d$=v6]]:hidden"
-              />
+              <TrashIcon aria-hidden="true" className="size-4" />
             </Link>
             <AccountMenu
               reviewCount={count}
@@ -389,11 +410,11 @@ export const LibraryTabs = ({
           className="flex flex-wrap items-center gap-1"
         >
           <Link to="/" activeOptions={{ exact: true }} className={tabClass}>
-            <Layers aria-hidden="true" className="size-4" />
+            <CollectionsIcon aria-hidden="true" className="size-4" />
             Library
           </Link>
           <Link to="/search" className={tabClass}>
-            <Search aria-hidden="true" className="size-4" />
+            <SearchGlassIcon aria-hidden="true" className="size-4" />
             Search
           </Link>
           <Link to="/all-items" className={tabClass}>
@@ -406,7 +427,7 @@ export const LibraryTabs = ({
           </Link>
           {showReview && <ReviewLink count={count} />}
           <Link to="/archive" className={tabClass}>
-            <Archive aria-hidden="true" className="size-4" />
+            <ArchivedIcon aria-hidden="true" className="size-4" />
             Archive
           </Link>
           <Link to="/agent-access" className={tabClass}>
@@ -414,7 +435,7 @@ export const LibraryTabs = ({
             Agent connections
           </Link>
           <Link to="/trash" className={tabClass}>
-            <Trash2 aria-hidden="true" className="size-4" />
+            <TrashIcon aria-hidden="true" className="size-4" />
             Trash
           </Link>
           <AccountMenu reviewCount={count} container={navigation} />

@@ -2,21 +2,22 @@ import { useForm } from "@tanstack/react-form";
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
   ArrowUpRight,
-  Link2,
-  Search,
-  LayoutGrid,
-  Folder,
   ChevronDown,
   ChevronRight,
   Code,
   File,
   FileCode,
+  Folder,
   Globe,
   Image,
+  LayoutGrid,
+  Link2,
   List,
   Lock,
   Pencil,
   Plus,
+  Search,
+  User,
   X,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -36,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldError } from "@/components/ui/field";
+import { ActiveIcon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AgentMark } from "@/features/agent-access/public";
@@ -78,8 +80,13 @@ import {
 } from "./item-assessment";
 import { InspectorFrame, InspectorSection } from "./item-page-layout";
 import { ItemPath, SpaceSwatch } from "./item-path";
-import { ActiveIcon, ValidityIcon } from "./item-record";
-import { formatAgo, formatDay, originName } from "./item-record-fields";
+import { ValidityIcon } from "./item-record";
+import {
+  formatAgo,
+  formatDay,
+  isFilePage,
+  originName,
+} from "./item-record-fields";
 import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
@@ -174,8 +181,8 @@ const Outline = ({ detail }: { detail: ItemDetail }) => {
     return null;
   }
   return (
-    <InspectorSection label="In this Item">
-      <ul className="-mx-2 flex flex-col">
+    <InspectorSection label="In this Item" className="gap-2 pb-3">
+      <ul className="-mx-2 flex flex-col gap-0.5">
         {entries.map(({ index, icon: Icon, label }) => (
           <li key={index}>
             <button
@@ -187,8 +194,13 @@ const Outline = ({ detail }: { detail: ItemDetail }) => {
                 scrollToBlock(index);
               }}
             >
-              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="truncate">{label}</span>
+              <Icon
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+              <span className={cn("truncate", Icon === File && "font-mono")}>
+                {label}
+              </span>
             </button>
           </li>
         ))}
@@ -298,10 +310,10 @@ export const StoredFiles = ({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label font-medium">
+                  <span className="block truncate font-mono text-label font-medium">
                     {file.relativePath ?? file.filename}
                   </span>
-                  <span className="block text-caption text-subtle-foreground">
+                  <span className="block font-mono text-caption tracking-normal text-subtle-foreground">
                     {agentLabel ??
                       [
                         sizes[file.assetId],
@@ -466,9 +478,10 @@ const Memberships = ({ detail }: { detail: ItemDetail }) => {
           ? "In Inbox"
           : `In ${count} Collection${count === 1 ? "" : "s"}`
       }
+      className="gap-2 pb-3"
     >
       {count > 0 && (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-1">
           {detail.memberships.map(
             ({ collectionId, path, createdByConnectionId }) => (
               <li key={collectionId} className="flex items-center gap-2.5">
@@ -800,13 +813,13 @@ const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
     detail.maturity === "raw" &&
     detail.lifecycle === "active";
   return (
-    <InspectorSection label="Origin">
+    <InspectorSection label="Origin" className="gap-3">
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2.5">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full">
             {agent === null ? (
-              <span className="flex size-7 items-center justify-center rounded-full bg-secondary text-caption font-semibold text-muted-foreground">
-                You
+              <span className="flex size-7 items-center justify-center rounded-full border border-border text-muted-foreground">
+                <User aria-hidden="true" className="size-3.5" />
               </span>
             ) : (
               <AgentMark name={agent} />
@@ -820,7 +833,7 @@ const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
                     detail.createdByConnectionId === null ? "" : " via MCP"
                   }`}
             </span>
-            <span className="text-caption text-subtle-foreground">
+            <span className="font-mono text-caption tracking-normal text-subtle-foreground">
               {formatDay(detail.createdAt)}
             </span>
           </span>
@@ -834,7 +847,7 @@ const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
             the latest revision.
           </p>
         )}
-        {detail.agentEditLocked === true && (
+        {detail.agentEditLocked === true && !isFilePage(detail) && (
           <div className="flex items-start gap-2.5 pt-1">
             <span className="flex h-[18px] w-7 shrink-0 items-center justify-center">
               <Lock
@@ -865,8 +878,8 @@ const DatesFooter = ({
   detail: ItemDetail;
   onHistory: () => void;
 }) => (
-  <div className="flex items-center justify-between px-5 py-4 text-caption text-subtle-foreground">
-    <span>
+  <div className="flex items-center justify-between px-5 py-3.5 text-caption tracking-normal text-subtle-foreground">
+    <span className="font-mono">
       Created {formatDay(detail.createdAt)} · Updated{" "}
       {detail.origin === "user"
         ? formatAgo(detail.updatedAt)
@@ -874,11 +887,11 @@ const DatesFooter = ({
     </span>
     <button
       type="button"
-      className="flex items-center gap-0.5 rounded-xs hover:text-foreground focus-visible:focus-ring"
+      className="flex items-center gap-1 rounded-xs text-muted-foreground hover:text-foreground focus-visible:focus-ring"
       onClick={onHistory}
     >
       History
-      <ChevronRight aria-hidden="true" className="size-3" />
+      <ChevronRight aria-hidden="true" className="size-3.5" />
     </button>
   </div>
 );
@@ -900,7 +913,8 @@ const DetailsTab = ({
     {!fileWorkspace && (
       <>
         <Outline detail={detail} />
-        {storedFiles ?? <StoredFiles detail={detail} />}
+        {!isFilePage(detail) &&
+          (storedFiles ?? <StoredFiles detail={detail} />)}
         <SourceLinks detail={detail} />
         <UseIt detail={detail} />
       </>
@@ -937,7 +951,8 @@ const DetailsTab = ({
     )}
     <Tags detail={detail} editable={false} />
     {detail.notes === "" ? (
-      onAddNote !== undefined && (
+      onAddNote !== undefined &&
+      !isFilePage(detail) && (
         <InspectorSection label="Your note">
           <button
             type="button"
@@ -1030,7 +1045,10 @@ const LifecycleCard = ({
               className={cardTrigger}
               aria-label="Lifecycle: Active"
             >
-              <ActiveIcon />
+              <ActiveIcon
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
               Active
               <ChevronDown
                 aria-hidden="true"
@@ -1231,7 +1249,7 @@ export const HistoryTab = ({ detail }: { detail: ItemDetail }) => (
 );
 
 const tabClass =
-  "h-12 flex-none px-0 text-label font-medium text-subtle-foreground data-active:font-semibold data-active:text-foreground";
+  "h-12! flex-none px-0 pb-[3px]! text-label font-medium text-subtle-foreground data-active:font-semibold data-active:text-foreground";
 
 // The read-mode Inspector (Paper 05.1 / 05.2): Details, Organize, History.
 export const ItemInspector = ({
@@ -1273,7 +1291,7 @@ export const ItemInspector = ({
     >
       <h2 className="sr-only">{label ?? "Inspector"}</h2>
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-divider px-5">
-        <TabsList variant="line" className="h-12 gap-5 p-0">
+        <TabsList variant="line" className="h-12 gap-5 border-0! p-0!">
           <TabsTrigger value="details" className={tabClass}>
             Details
           </TabsTrigger>
@@ -1288,7 +1306,7 @@ export const ItemInspector = ({
           variant="ghost"
           size="icon-sm"
           aria-label="Close Inspector"
-          className="text-subtle-foreground"
+          className="mt-[7px] self-start text-subtle-foreground"
           onClick={onClose}
         >
           <X aria-hidden="true" />

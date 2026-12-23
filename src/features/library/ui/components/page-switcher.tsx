@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 import {
   File,
@@ -66,8 +66,8 @@ const PageRow = ({
   onClosed: () => void;
 }) => {
   const [space, ...parents] = page.path?.split(" / ") ?? [];
-  const ink: CSSProperties & { "--page-ink": string } = {
-    "--page-ink":
+  const ink: CSSProperties & { "--space-ink": string } = {
+    "--space-ink":
       space === undefined ? "var(--muted-foreground)" : spaceColor(space),
   };
   let Icon: LucideIcon = File;
@@ -81,16 +81,17 @@ const PageRow = ({
       <Link
         {...page.link}
         data-page-link=""
+        data-space-row={page.current === true ? "tinted" : ""}
         onClick={onOpen}
         className={cn(
           "group/page flex items-center gap-3 rounded-[10px] border border-transparent px-2.5 py-[9px] outline-none hover:bg-highlight focus-visible:border-selected-ring focus-visible:bg-selection",
           page.onClose && "pr-10",
           highlighted && "border-selected-ring bg-selection",
           page.current === true &&
-            "rounded-sm border-(--page-ink)/45 bg-(--page-ink)/16 hover:bg-(--page-ink)/16"
+            "rounded-sm border-(--space-ink)/45 bg-(--space-ink)/16 hover:bg-(--space-ink)/16"
         )}
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-(--page-ink)/20 text-(--page-ink)">
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-(--space-ink)/20 text-(--space-ink)">
           <Icon aria-hidden="true" className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -102,14 +103,14 @@ const PageRow = ({
               (page.section ?? "Library")
             ) : (
               <>
-                <span className="text-(--page-ink)">{space}</span>
+                <span className="space-text">{space}</span>
                 {parents.map((parent) => ` / ${parent}`).join("")}
               </>
             )}
           </span>
         </span>
         {page.current === true ? (
-          <span className="text-label text-(--page-ink)">Current</span>
+          <span className="text-label space-text">Current</span>
         ) : (
           <span
             aria-hidden="true"
@@ -191,6 +192,7 @@ export const PageSwitcher = ({
   recent: OpenPage[];
   lastUsed?: string;
 }) => {
+  const hydrated = useHydrated();
   const [shown, setShown] = useState(false);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState("");
@@ -246,7 +248,7 @@ export const PageSwitcher = ({
 
   return (
     <Popover open={shown} onOpenChange={changeOpen}>
-      <PopoverTrigger render={trigger} />
+      <PopoverTrigger disabled={!hydrated} render={trigger} />
       <PopoverContent
         ref={popup}
         aria-label="Pages"

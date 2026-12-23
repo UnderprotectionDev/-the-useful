@@ -420,14 +420,17 @@ test("Home and Collection keep the same open pages and rail positions", async ({
   await expect(tabs).toHaveText(expectedTabs);
   await expect(selectedTabs).toHaveCount(0);
   await expect(home).toHaveAttribute("aria-current", "page");
-  const shellPositions = async () =>
-    await Promise.all([
-      ...names.map(
-        async (name) => await tabs.filter({ hasText: name }).boundingBox()
-      ),
-      rail.getByRole("link", { name: "Inbox", exact: true }).boundingBox(),
-      newItem.boundingBox(),
-    ]);
+  // The tab of the page shown now is wider, so only the places are compared.
+  const shellPositions = async () => {
+    const boxes = await Promise.all(
+      [
+        ...names.map((name) => tabs.filter({ hasText: name })),
+        rail.getByRole("link", { name: "Inbox", exact: true }),
+        newItem,
+      ].map(async (entry) => await entry.boundingBox())
+    );
+    return boxes.map((box) => box && { x: box.x, y: box.y });
+  };
   const homePositions = await shellPositions();
   await tabs.filter({ hasText: names[2] }).click();
   await expect(selectedTabs).toContainText(product.name);
@@ -541,6 +544,29 @@ test("owner finds, opens and closes pages from one list by keyboard", async ({
   await find.fill(`${space.name} / shells`);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/collections/${child.id}`);
+  await expect(pages).toHaveCount(0);
+
+  // The current page's tinted row stays readable in the darkest Space colours.
+  await openPages.press("Enter");
+  const current = pages.locator('[data-space-row="tinted"]');
+  await expect(current).toContainText("Current");
+  for (const ink of ["cornflower", "orchid", "rose", "teal", "tangerine"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one row is recoloured and checked at a time.
+    await current.evaluate((row, name) => {
+      row.parentElement?.style.setProperty(
+        "--space-ink",
+        `var(--space-${name})`
+      );
+    }, ink);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one row is recoloured and checked at a time.
+    const row = await new AxeBuilder({ page })
+      .include('[data-space-row="tinted"]')
+      .withRules("color-contrast")
+      .analyze();
+    expect(row.violations, ink).toEqual([]);
+    expect(row.incomplete, ink).toEqual([]);
+  }
+  await page.keyboard.press("Escape");
   await expect(pages).toHaveCount(0);
 
   await pinnedArrow.press("Enter");
@@ -669,7 +695,9 @@ test("owner opens quick capture by keyboard and sees the destination of the curr
   await expect(newItem).toBeEnabled({ timeout: 15_000 });
   // Every owner route uses the rail: New Item follows Inbox (or Review).
   const openCapture = async (target: string) => {
-    const review = page.getByRole("link", { name: /^Review \d+$/u });
+    const review = page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("link", { name: /^Review \d+$/u });
     const previous =
       (await review.count()) === 0
         ? page.getByRole("link", { name: "Inbox", exact: true })

@@ -11,11 +11,12 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ChevronDown, House, Layers, Pin, X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { CSSProperties, Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { CollectionsIcon, HomeIcon, PinnedIcon } from "@/components/ui/icons";
 import {
   collectionLineage,
   collectionPath,
@@ -122,18 +123,13 @@ interface ContextPage {
 }
 
 const ContextTab = ({ title, count, section }: ContextPage) => (
-  <div className="flex h-[46px] w-36 shrink-0 items-center gap-2 rounded-[10px] bg-background pr-1 pl-3.5 sm:w-62">
+  <div className="flex h-[46px] w-36 shrink-0 items-center gap-2 rounded-md bg-background pr-1 pl-3.5 sm:w-62">
     <div className="min-w-0 flex-1">
-      <span
-        className={cn(
-          "block truncate text-label",
-          section === undefined ? "font-semibold" : "font-sans font-medium"
-        )}
-      >
+      <span className="block truncate font-sans text-label font-medium">
         {title}
       </span>
       {count !== undefined && (
-        <span className="block text-caption text-subtle-foreground">
+        <span className="block font-sans text-caption text-subtle-foreground">
           {count} {count === 1 ? "Item" : "Items"}
         </span>
       )}
@@ -148,7 +144,7 @@ const ContextTab = ({ title, count, section }: ContextPage) => (
       aria-label={`Close ${title} page`}
       className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle-foreground hover:bg-highlight focus-visible:focus-ring"
     >
-      <X aria-hidden="true" className="size-3" />
+      <X aria-hidden="true" className="size-3 stroke-[2.1]" />
     </Link>
   </div>
 );
@@ -173,11 +169,11 @@ const SearchTab = ({
   const back = collections.find(({ id }) => id === returnCollectionId);
   return (
     <div
-      className="flex h-[46px] w-36 min-w-10 items-center gap-1 rounded-[10px] bg-background px-1.5 sm:w-62 sm:gap-2 sm:pr-2.5 sm:pl-3.5"
+      className="flex h-[46px] w-36 min-w-10 items-center gap-1 rounded-md bg-background px-1.5 sm:w-62 sm:gap-2 sm:pr-2.5 sm:pl-3.5"
       style={tabInk}
     >
       <div className="min-w-0 flex-1">
-        <span className="block truncate text-label font-semibold">
+        <span className="block truncate font-sans text-label font-medium">
           Search{query && ` · ${query}`}
         </span>
         <span
@@ -206,7 +202,7 @@ const SearchTab = ({
         replace
         className="grid size-6 shrink-0 place-items-center rounded-sm text-subtle-foreground hover:bg-highlight focus-visible:focus-ring"
       >
-        <X aria-hidden="true" className="size-3" />
+        <X aria-hidden="true" className="size-3 stroke-[2.1]" />
       </Link>
     </div>
   );
@@ -234,7 +230,7 @@ const useContextPage = (pathname: string): ContextPage | null => {
   if (account !== undefined) {
     return { title: account, section: "Account" };
   }
-  return pathname === "/all-items" ? { title: "All Items" } : null;
+  return null;
 };
 
 const collectionPage = (
@@ -278,9 +274,10 @@ const PageTab = ({
   <div
     ref={ref}
     className={cn(
-      "group/tab flex h-[46px] w-32 max-w-full shrink-0 items-center rounded-[10px] pr-2.5 pl-3.5 hover:bg-highlight sm:w-52 sm:max-w-none",
-      page.current === true &&
-        "bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)] hover:bg-[color-mix(in_srgb,var(--pin-ink)_18%,transparent)]"
+      "group/tab flex h-[46px] w-32 max-w-full shrink-0 items-center rounded-md pr-2.5 pl-3.5 sm:max-w-none",
+      page.current === true
+        ? "bg-background sm:w-62"
+        : "hover:bg-highlight sm:w-52"
     )}
     style={spaceInk(space)}
   >
@@ -292,9 +289,9 @@ const PageTab = ({
     >
       <span
         className={cn(
-          "block truncate text-label",
+          "block -translate-y-px truncate font-sans text-label",
           page.current === true
-            ? "font-semibold"
+            ? "font-medium"
             : "font-normal text-sidebar-foreground"
         )}
       >
@@ -313,13 +310,13 @@ const PageTab = ({
       size="icon-xs"
       className={
         page.current === true
-          ? undefined
+          ? "-mr-1.5 text-subtle-foreground"
           : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
       }
       aria-label={`Close ${page.title} page`}
       onClick={onClose}
     >
-      <X aria-hidden="true" />
+      <X aria-hidden="true" className="stroke-[2.1]" />
     </Button>
   </div>
 );
@@ -540,10 +537,10 @@ export const CollectionTopBar = ({
       <Link
         to="/"
         activeOptions={{ exact: true, includeSearch: false }}
-        className="grid size-9 shrink-0 place-items-center rounded-[9px] border border-transparent text-muted-foreground outline-none hover:bg-highlight focus-visible:focus-ring data-[status=active]:border-border data-[status=active]:bg-background"
+        className="grid size-9 shrink-0 place-items-center rounded-[9px] border border-transparent text-subtle-foreground outline-none hover:bg-highlight focus-visible:focus-ring data-[status=active]:border-border data-[status=active]:bg-background"
         aria-label="Library home"
       >
-        <House aria-hidden="true" className="size-3.5" />
+        <HomeIcon aria-hidden="true" className="size-[15px] stroke-[2.1]" />
       </Link>
       {pinned.length + pinnedItems.length > 0 && (
         <>
@@ -562,15 +559,12 @@ export const CollectionTopBar = ({
                 <Button
                   variant="ghost"
                   aria-label="Show pinned pages"
-                  className="-mr-[7px] h-8 shrink-0 gap-[9px] px-1.5 text-sidebar-foreground"
+                  className="-mr-[7px] h-8 shrink-0 gap-2 px-1.5 text-sidebar-foreground"
                 >
-                  <Pin
-                    aria-hidden="true"
-                    className="size-3 rotate-45 fill-current"
-                  />
+                  <PinnedIcon aria-hidden="true" className="size-3" />
                   <ChevronDown
                     aria-hidden="true"
-                    className="size-2.5 translate-y-px stroke-3 text-muted-foreground"
+                    className="-mx-px size-[9px] translate-y-px stroke-3 text-muted-foreground"
                   />
                 </Button>
               }
@@ -642,17 +636,21 @@ export const CollectionTopBar = ({
           <Button
             ref={menuButton}
             variant="outline"
-            className="ml-auto h-[34px] min-w-16 justify-start gap-[7px] rounded-[9px] px-[13px] font-mono text-[12px] font-normal inset-ring-border-raised sm:w-[155px]"
+            className="ml-auto h-8 gap-2 rounded-md px-[13px] font-sans text-[12px] font-normal inset-ring-border-raised"
           >
-            <Layers aria-hidden="true" className="size-[13px]" />
+            <CollectionsIcon
+              aria-hidden="true"
+              className="size-[13px] stroke-[2.1] text-sidebar-foreground"
+            />
             <span>
               {allPages.length}{" "}
               <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">
                 open {allPages.length === 1 ? "page" : "pages"}
               </span>
-            </span>
-            <span aria-hidden="true" className="text-[9px]">
-              ▾
+              <span aria-hidden="true" className="text-[9px]">
+                {" "}
+                ▾
+              </span>
             </span>
           </Button>
         }

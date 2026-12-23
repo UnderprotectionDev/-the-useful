@@ -147,4 +147,6 @@ The Paper 08 Archive and Trash screens, including deletion impact, Item submenus
 
 Paper 09 Search adds the full-page Search workspace with a Base UI query suggestion popup, UI SDK Collection trees, and Item and Collection result previews. The client build measured 1,382,867 gzip bytes of JS and CSS. The total budget is 1,352 KiB (1,384,448 bytes).
 
-Capture, the edit form, Command Palette search and pending states now load on demand, so the first visit is budgeted on its own. The client build measured 1,516,607 gzip bytes of JS and CSS in total (budget 1,482 KiB, 1,517,568 bytes), 254,112 for `/login` (budget 256 KiB) and 490,257 for `/` (budget 480 KiB).
+Paper 17 Shared Dialogs & States adds in-place All Items search with its loading, empty and error states, the Restore and permanent delete dialogs, the file card with inline download status, the opening lines of row thumbnails, the page preview of a pasted link and the icons Paper draws differently from Lucide.
+
+Capture, the edit form, Command Palette search and pending states now load on demand, so the first visit is budgeted on its own. The client build measured 1,529,941 gzip bytes of JS and CSS in total (budget 1,495 KiB, 1,530,880 bytes), 255,467 for `/login` (budget 256 KiB) and 492,914 for `/` (budget 484 KiB).

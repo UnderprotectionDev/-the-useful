@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, count, eq, ne, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
@@ -18,6 +19,12 @@ import {
   readGalleryItemPreviews,
 } from "./item-summary.server";
 
+// Letter case folds the way Library Search folds it.
+const queryScope = (query: string) => {
+  const pattern = `%${query.replaceAll(/[\\%_]/gu, String.raw`\$&`)}%`;
+  return sql`library_search_text(${item.title}, ${item.description}) LIKE library_search_text(${pattern})`;
+};
+
 // "All" and each type list current Items; Deprecated ones are listed apart.
 const filterScope = (filter: AllItemsFilter | undefined) => {
   if (filter === "deprecated") {
@@ -31,13 +38,16 @@ const filterScope = (filter: AllItemsFilter | undefined) => {
 
 const readCounts = async (
   tx: Pick<DatabaseTransaction, "select">,
-  ownerId: string
+  ownerId: string,
+  matching: SQL | undefined
 ): Promise<AllItemCounts> => {
   const deprecated = sql<boolean>`${item.validity} = 'deprecated'`;
   const rows = await tx
     .select({ itemType: item.itemType, deprecated, count: count() })
     .from(item)
-    .where(and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active")))
+    .where(
+      and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active"), matching)
+    )
     .groupBy(item.itemType, deprecated);
   const counts: AllItemCounts = {
     total: 0,
@@ -74,18 +84,21 @@ export const allItems = ownerProcedure
       throw new ORPCError("INTERNAL_SERVER_ERROR");
     }
     const ownerId = context.owner.id;
+    const scope = filterScope(input.type);
+    const matching =
+      input.query === undefined ? undefined : queryScope(input.query);
     return await db.transaction(
       async (tx) => {
         const [result, counts] = await Promise.all([
           browseActiveItemSummaries(
             tx,
             ownerId,
-            filterScope(input.type),
+            () => and(scope(), matching) ?? scope(),
             input.page,
             itemPageSize,
             input.order
           ),
-          readCounts(tx, ownerId),
+          readCounts(tx, ownerId, matching),
         ]);
         const ids = result.items.map(({ id }) => id);
         const [references, gallery] = await Promise.all([

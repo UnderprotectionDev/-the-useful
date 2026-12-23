@@ -2,22 +2,37 @@ import { closeHistory } from "@tiptap/pm/history";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
 import {
+  CircleAlertIcon,
   CopyIcon,
   FileIcon,
   ImageIcon,
-  LinkIcon,
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { use, useId, useState } from "react";
+import { createContext, use, useId, useState } from "react";
 import type { ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FetchedIcon, LinkDraftIcon } from "@/components/ui/icons";
+import { webUrl } from "@/features/items/content/schema";
 import { originalImageSize } from "@/features/items/ui/components/content/image-size";
 import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
 import { cn } from "@/lib/utils";
 
 import { CaptureImagePreview } from "./draft-image";
+
+// What a Link block says about an invalid URL once a save has checked it;
+// null until then, so typing is never interrupted.
+export const LinkProblemContext = createContext<string | null>(null);
+
+// Whether the page behind the draft's link is being read or has been read.
+export const LinkStatusContext = createContext<"fetching" | "fetched" | null>(
+  null
+);
+
+// Whether blocks can be edited. The editor doesn't redraw its blocks when it is
+// locked for a save or unlocked after one, so their controls follow this.
+export const EditableContext = createContext(true);
 
 const attribute = (props: NodeViewProps, name: string) => {
   const value: unknown = props.node.attrs[name];
@@ -68,7 +83,7 @@ const AttributeInput = ({
     {...rest}
     aria-label={label}
     value={attribute(props, name)}
-    disabled={!props.editor.isEditable}
+    disabled={!use(EditableContext)}
     onChange={(event) => {
       props.updateAttributes({
         [name]: event.target.value || (name === "url" ? "" : null),
@@ -93,16 +108,21 @@ const removeNode = (props: NodeViewProps) => {
 const RemoveNode = ({
   props,
   icon: Icon = Trash2Icon,
+  className,
 }: {
   props: NodeViewProps;
   icon?: typeof Trash2Icon;
+  className?: string;
 }) => (
   <Button
     type="button"
     variant="ghost"
     size="icon-sm"
-    className="size-7 shrink-0 text-subtle-foreground hover:text-foreground"
-    disabled={!props.editor.isEditable}
+    className={cn(
+      "size-7 shrink-0 text-subtle-foreground hover:text-foreground",
+      className
+    )}
+    disabled={!use(EditableContext)}
     aria-label="Remove block"
     onClick={() => {
       removeNode(props);
@@ -200,25 +220,88 @@ export const CodeNodeView = (props: NodeViewProps) => {
   );
 };
 
-export const LinkNodeView = (props: NodeViewProps) => (
-  <NodeViewWrapper
-    contentEditable={false}
-    className="flex h-10 items-center gap-3 rounded-sm border border-border-strong bg-background pr-1.5 pl-1.5"
-  >
-    <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold text-foreground">
-      <LinkIcon aria-hidden="true" className="size-3.5" />
-      Link
-    </span>
-    <AttributeInput
-      props={props}
-      name="url"
-      label="Link URL"
-      placeholder="https://…"
-      className="flex-1 font-mono text-sm text-foreground"
-    />
-    <RemoveNode props={props} icon={XIcon} />
-  </NodeViewWrapper>
-);
+export const LinkNodeView = (props: NodeViewProps) => {
+  const id = useId();
+  const problem = use(LinkProblemContext);
+  const status = use(LinkStatusContext);
+  const invalid =
+    problem !== null && !webUrl.safeParse(attribute(props, "url")).success;
+  return (
+    <NodeViewWrapper
+      contentEditable={false}
+      className={cn(
+        "flex flex-col gap-2",
+        (invalid || status !== null) && "mb-1"
+      )}
+    >
+      <div
+        className={cn(
+          "group flex h-10 items-center gap-3 rounded-sm border border-border-strong bg-background px-1.5",
+          status !== null && "pr-3.5",
+          invalid && "border-destructive pr-3.5"
+        )}
+      >
+        <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold text-foreground">
+          <LinkDraftIcon aria-hidden="true" className="size-3.5 stroke-[2.4]" />
+          Link
+        </span>
+        <AttributeInput
+          props={props}
+          name="url"
+          label="Link URL"
+          placeholder="https://…"
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? id : undefined}
+          className="flex-1 truncate font-mono text-sm text-foreground"
+        />
+        <RemoveNode
+          props={props}
+          icon={XIcon}
+          className={cn(
+            "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 disabled:opacity-0 pointer-coarse:opacity-100",
+            // Covers the end of the URL, so showing it moves nothing.
+            status !== null && "-ml-10 bg-background hover:bg-background"
+          )}
+        />
+        {status !== null && (
+          <output
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 text-label",
+              status === "fetched" ? "text-success" : "text-subtle-foreground"
+            )}
+          >
+            {status === "fetched" && (
+              <FetchedIcon
+                aria-hidden="true"
+                className="size-3.5 stroke-[2.7]"
+              />
+            )}
+            {status === "fetched" ? "Fetched" : "Fetching…"}
+          </output>
+        )}
+        {invalid && (
+          <CircleAlertIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-destructive"
+          />
+        )}
+      </div>
+      {invalid && (
+        <p
+          id={id}
+          role="alert"
+          className="flex items-center gap-2 text-label text-foreground"
+        >
+          <CircleAlertIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-destructive"
+          />
+          {problem}
+        </p>
+      )}
+    </NodeViewWrapper>
+  );
+};
 
 const ImageNodeView = ({
   props,
@@ -268,7 +351,7 @@ const ImageNodeView = ({
         <button
           type="button"
           aria-label="Remove block"
-          disabled={!props.editor.isEditable}
+          disabled={!use(EditableContext)}
           className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-md border border-destructive-border bg-popover px-2.5 text-sm font-medium text-destructive shadow-[0_2px_8px_#00000059] transition-colors outline-none hover:bg-destructive-ghost-hover focus-visible:focus-ring disabled:opacity-disabled"
           onClick={() => {
             removeNode(props);

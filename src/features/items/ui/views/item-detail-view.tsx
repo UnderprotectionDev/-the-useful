@@ -76,6 +76,7 @@ import {
   RecordHeader,
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
+import { isFilePage } from "@/features/items/ui/components/detail/item-record-fields";
 import { TemplatePreview } from "@/features/items/ui/components/detail/template-preview";
 import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
@@ -174,7 +175,15 @@ const ItemContent = ({
   filesOnly: boolean;
 }) =>
   filesOnly ? null : (
-    <section aria-label="Content" data-item-document="" className="w-full">
+    <section
+      aria-label="Content"
+      data-item-document=""
+      className={cn(
+        "w-full",
+        // A file that can't be previewed sits close to its header (Paper 17.4).
+        isFilePage(detail) && "-mt-4"
+      )}
+    >
       <h2 className="sr-only">Content</h2>
       <DetailContent
         document={detail.content}
@@ -195,8 +204,23 @@ const ItemRelationships = ({
   detail: ItemDetail;
   refreshing: boolean;
 }) =>
-  detail.skill && detail.relationships.length === 0 ? null : (
+  (Boolean(detail.skill) || isFilePage(detail)) &&
+  detail.relationships.length === 0 ? null : (
     <RelatedItems detail={detail} refreshing={refreshing} />
+  );
+
+// A file page ends with its file; everything else closes with its record.
+const ItemColophon = ({
+  detail,
+  onHistory,
+}: {
+  detail: ItemDetail;
+  onHistory: () => void;
+}) =>
+  isFilePage(detail) ? null : (
+    <div className={cn("w-full", detail.skill && "mt-20")}>
+      <Colophon detail={detail} onHistory={onHistory} />
+    </div>
   );
 
 const ItemPreviewActions = ({
@@ -228,7 +252,9 @@ const ItemPreviewActions = ({
     <>
       <span className="hidden lg:contents">
         {url !== undefined && <OpenSource url={url} />}
-        {!imageLed && <DownloadOriginal detail={detail} />}
+        {!imageLed && !isFilePage(detail) && (
+          <DownloadOriginal detail={detail} />
+        )}
       </span>
       <CopyForAgent detail={detail} primary={!imageLed} />
       {imageLed && (
@@ -546,9 +572,7 @@ export const ItemDetailView = ({
                   />
                 )}
                 <ItemRelationships detail={detail} refreshing={isFetching} />
-                <div className={cn("w-full", detail.skill && "mt-20")}>
-                  <Colophon detail={detail} onHistory={openHistory} />
-                </div>
+                <ItemColophon detail={detail} onHistory={openHistory} />
                 <CollectionNeighbours detail={detail} origin={origin} />
               </ReadingColumn>
             </ItemPageLayout>

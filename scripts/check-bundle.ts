@@ -71,7 +71,10 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // Includes the Paper 16 Library export summary and the Collection package
 // browser: its UI SDK folder tree, file and static markup previews, and covers.
 // Includes the Paper 00.1 page switcher for open, pinned and closed pages.
-const limit = 1482 * 1024;
+// Includes the Paper 17 shared states: All Items search with its loading, empty
+// and error states, the Trash dialogs, the file card without a preview, the
+// opening lines of row thumbnails and the page preview of a pasted link.
+const limit = 1495 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
@@ -107,10 +110,10 @@ const { routes } = manifestModule
   .parse(await import(`../.output/server/${manifestFile}`))
   .tsrStartManifest();
 // Login carries only the framework, validation and sign-in code. Library adds
-// the owner shell with its page switcher. Editors, capture and the Command Palette load on demand.
+// the owner shell with its page switcher, Paper icons and offline page error. Editors, capture and the Command Palette load on demand.
 const firstVisits = [
   { path: "/login", chain: ["__root__", "/login"], limit: 256 * 1024 },
-  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 480 * 1024 },
+  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 484 * 1024 },
 ];
 for (const { path, chain, limit: visitLimit } of firstVisits) {
   const files = new Set(

@@ -1,15 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowDownIcon,
-  ChevronDownIcon,
-  InboxIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { ChevronDownIcon, InboxIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { LandsIcon } from "@/components/ui/icons";
 import {
   Popover,
   PopoverContent,
@@ -159,8 +154,11 @@ export const CollectionNeighbours = ({
           </div>
         ))}
       </div>
-      <p className="flex items-center gap-1.5 pt-0.5 text-caption text-subtle-foreground">
-        <ArrowDownIcon aria-hidden="true" className="size-3 shrink-0" />
+      <p className="flex items-center gap-1.5 pt-0.5 text-caption tracking-normal text-subtle-foreground">
+        <LandsIcon
+          aria-hidden="true"
+          className="size-3 shrink-0 stroke-[2.4]"
+        />
         {caption(data?.overview.directItems)}
       </p>
     </div>
@@ -173,6 +171,7 @@ const DestinationPicker = ({
   value,
   disabled,
   trigger,
+  className,
   onChange,
 }: {
   label: string;
@@ -180,6 +179,7 @@ const DestinationPicker = ({
   value: string | null;
   disabled: boolean;
   trigger: ReactNode;
+  className?: string;
   onChange: (value: string | null) => void;
 }) => {
   const [open, setOpen] = useState(false);
@@ -192,7 +192,10 @@ const DestinationPicker = ({
             type="button"
             variant="ghost"
             size="xs"
-            className="text-sm font-normal text-muted-foreground"
+            className={cn(
+              "text-sm font-normal text-muted-foreground",
+              className
+            )}
           />
         }
       >
@@ -225,12 +228,15 @@ export const CaptureDestination = ({
   selected,
   disabled,
   ghost,
+  brief = false,
   onChange,
 }: {
   collections: CollectionSummary[];
   selected: string[];
   disabled: boolean;
   ghost: ReactNode;
+  // Beside a save problem the caption keeps only the order (Paper 17.2).
+  brief?: boolean;
   onChange: (next: string[]) => void;
 }) => {
   const [primaryId, ...others] = selected;
@@ -249,7 +255,7 @@ export const CaptureDestination = ({
             collections={collections}
             entry={primary}
             className={cn(
-              "flex-1 text-sm font-semibold",
+              "flex-1 text-sm font-semibold [&>span:first-child]:size-3 [&>span:first-child]:rounded-[3px]",
               primary ? undefined : "text-foreground"
             )}
           />
@@ -261,9 +267,13 @@ export const CaptureDestination = ({
             trigger={
               <>
                 Change
-                <ChevronDownIcon aria-hidden="true" className="size-3" />
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="size-3 stroke-[2.4]"
+                />
               </>
             }
+            className="-mr-2 gap-2"
             onChange={replacePrimary}
           />
         </div>
@@ -272,8 +282,8 @@ export const CaptureDestination = ({
             collectionId={primary.id}
             lead={ghost}
             caption={(count) =>
-              count === undefined
-                ? "Lands first, newest first"
+              count === undefined || brief
+                ? "Lands first · newest first"
                 : `Lands first · ${count} ${count === 1 ? "Item" : "Items"}, newest first`
             }
           />
@@ -320,10 +330,11 @@ export const CaptureDestination = ({
             disabled={disabled}
             trigger={
               <>
-                <PlusIcon aria-hidden="true" className="size-3" />
+                <PlusIcon aria-hidden="true" className="size-3 stroke-[2.4]" />
                 Add another Collection
               </>
             }
+            className="h-5 gap-1.5 text-subtle-foreground"
             onChange={(next) => {
               if (next !== null && !selected.includes(next)) {
                 onChange([...selected, next]);

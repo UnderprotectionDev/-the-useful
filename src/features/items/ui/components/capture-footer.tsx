@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { CircleAlertIcon, RotateCwIcon } from "lucide-react";
+import type { Ref } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { collectionPath } from "@/features/collections/public";
@@ -9,34 +9,25 @@ import { collectionColor } from "@/features/items/ui/components/capture-destinat
 import type { FooterError } from "@/features/items/ui/forms/capture-status";
 import { cn } from "@/lib/utils";
 
-const FooterStatus = ({
-  error,
-  children,
-}: {
-  error?: FooterError;
-  children: ReactNode;
-}) =>
-  error ? (
-    <div
-      role="alert"
-      className="flex min-w-0 flex-1 items-center gap-2 text-sm"
-    >
-      <CircleAlertIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-destructive"
-      />
-      <span className="shrink-0 font-semibold text-destructive">
-        {error.title}
-      </span>
-      <span className="line-clamp-2 min-w-0 text-muted-foreground">
-        {error.messages.join(" ")}
-      </span>
+// Says what stopped the save beside the action that repeats it; where the
+// draft goes stays readable on the left (Paper 17.2).
+const SaveProblem = ({ title, messages }: FooterError) => (
+  <div
+    role="alert"
+    className="mr-1 flex max-w-md min-w-0 items-start gap-2 max-sm:order-first max-sm:w-full"
+  >
+    <CircleAlertIcon
+      aria-hidden="true"
+      className="mt-px size-4 shrink-0 text-destructive"
+    />
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <p className="text-label font-medium text-foreground">{title}</p>
+      <p className="line-clamp-2 text-caption tracking-normal text-muted-foreground">
+        {messages.join(" ")}
+      </p>
     </div>
-  ) : (
-    <p className="flex min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground">
-      {children}
-    </p>
-  );
+  </div>
+);
 
 const Destination = ({
   collections,
@@ -46,10 +37,7 @@ const Destination = ({
   entry: CollectionSummary | undefined;
 }) =>
   entry ? (
-    <span
-      className="font-mono"
-      style={{ color: collectionColor(collections, entry) }}
-    >
+    <span style={{ color: collectionColor(collections, entry) }}>
       {collectionPath(collections, entry)}
     </span>
   ) : (
@@ -62,12 +50,54 @@ const catchFailure = (submit: Promise<unknown>) => {
   });
 };
 
+const SaveTarget = ({
+  collections,
+  collectionIds,
+  counts,
+  duplicate,
+  narrow,
+}: {
+  collections: CollectionSummary[];
+  collectionIds: string[];
+  counts: string;
+  duplicate: boolean;
+  // Leaves room for the save problem beside it.
+  narrow: boolean;
+}) => {
+  const primary = collections.find(({ id }) => id === collectionIds[0]);
+  return (
+    <p
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground",
+        narrow && "max-sm:basis-full"
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="size-2.5 shrink-0 rounded-[2px]"
+        style={{
+          backgroundColor: primary
+            ? collectionColor(collections, primary)
+            : "var(--subtle-foreground)",
+        }}
+      />
+      <span className="min-w-0 truncate">
+        {duplicate ? "Separate Item would go to " : "Saves to "}
+        <Destination collections={collections} entry={primary} />
+        {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
+        {!duplicate && counts}
+      </span>
+    </p>
+  );
+};
+
 // Where the draft lands, then the actions: Save, or the duplicate decision.
 export const CaptureFooter = ({
   collections,
   collectionIds,
   counts,
   error,
+  failed,
   duplicateMatchId,
   replayed,
   isSubmitting,
@@ -82,6 +112,8 @@ export const CaptureFooter = ({
   collectionIds: string[];
   counts: string;
   error?: FooterError;
+  // The last save failed: the submit action repeats it.
+  failed: boolean;
   duplicateMatchId?: string | null;
   replayed?: { id: string; title: string };
   isSubmitting: boolean;
@@ -92,33 +124,25 @@ export const CaptureFooter = ({
   onKeepDraft: () => void;
   onCreateSeparate: () => Promise<unknown>;
 }) => {
-  const primary = collections.find(({ id }) => id === collectionIds[0]);
   const duplicate = duplicateMatchId !== undefined;
   const existingItemId = replayed?.id ?? duplicateMatchId ?? undefined;
   return (
-    <footer className="flex min-h-[68px] shrink-0 flex-wrap items-center gap-3 border-t border-divider py-3 pr-5 pl-7">
+    <footer className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-end gap-3 border-t border-divider py-3 pr-5 pl-7">
       {replayed ? (
         <output className="min-w-0 flex-1 text-sm text-muted-foreground">
           “{replayed.title}” was already saved. This draft is still here.
         </output>
       ) : (
-        <FooterStatus error={error}>
-          <span
-            aria-hidden="true"
-            className="size-2.5 shrink-0 rounded-[2px]"
-            style={{
-              backgroundColor: primary
-                ? collectionColor(collections, primary)
-                : "var(--subtle-foreground)",
-            }}
+        <>
+          <SaveTarget
+            collections={collections}
+            collectionIds={collectionIds}
+            counts={counts}
+            duplicate={duplicate}
+            narrow={error !== undefined}
           />
-          <span className="min-w-0 truncate">
-            {duplicate ? "Separate Item would go to " : "Saves to "}
-            <Destination collections={collections} entry={primary} />
-            {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
-            {!duplicate && counts}
-          </span>
-        </FooterStatus>
+          {error && <SaveProblem {...error} />}
+        </>
       )}
       {duplicate || replayed ? (
         <>
@@ -170,7 +194,9 @@ export const CaptureFooter = ({
             disabled={isSubmitting || !ready}
             aria-busy={isSubmitting || undefined}
           >
-            {isSubmitting ? "Saving…" : submitLabel}
+            {failed && <RotateCwIcon aria-hidden="true" />}
+            {isSubmitting && "Saving…"}
+            {!isSubmitting && (failed ? "Retry save" : submitLabel)}
           </Button>
         </>
       )}

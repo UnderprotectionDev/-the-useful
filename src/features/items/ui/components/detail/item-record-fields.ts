@@ -1,4 +1,23 @@
+import { isTextMediaType } from "@/features/assets/public";
 import type { ItemDetail } from "@/features/items/schemas";
+
+const fileOnly = ({ content }: ItemDetail) => {
+  const blocks = content.doc.content.filter(
+    (node) => node.type !== "paragraph" || node.content !== undefined
+  );
+  const [only] = blocks;
+  return blocks.length === 1 &&
+    only?.type === "file" &&
+    !isTextMediaType(only.attrs.mediaType)
+    ? only
+    : undefined;
+};
+
+// Paper 17.4: an Item that is one file the page can't preview. Its file card
+// carries the download, so the page draws only what the Item has set; the
+// rest stays in Organize, History and Edit.
+export const isFilePage = (detail: ItemDetail) =>
+  detail.origin === "user" && fileOnly(detail) !== undefined;
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",

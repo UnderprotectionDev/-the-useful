@@ -1,8 +1,10 @@
 import { useState } from "react";
 
+import { TickIcon } from "@/components/ui/icons";
 import type {
   BrowseItemSummary,
   GalleryItemPreview,
+  PreviewLine,
 } from "@/features/items/schemas";
 import { HighlightedCode } from "@/features/items/ui/components/content/highlighted-code";
 import { cn } from "@/lib/utils";
@@ -57,8 +59,119 @@ export const itemAge = (createdAt: string, now: number) => {
   return shortDate.format(new Date(createdAt));
 };
 
+const TemplateText = ({ text }: { text: string }) =>
+  text.split(/(?<variable>\{\{[^}]*\}\})/u).map((part, index) =>
+    part.startsWith("{{") ? (
+      <span
+        key={index}
+        className="flex h-[13px] items-center rounded-[3px] border border-dashed border-input px-[3px] font-mono text-[8.5px] leading-2.5 font-normal text-foreground"
+      >
+        {part.slice(2, -2).trim()}
+      </span>
+    ) : (
+      part
+    )
+  );
+
+const Step = ({ line, number }: { line: PreviewLine; number: number }) => (
+  <span className="flex items-center gap-[5px]">
+    {line.done ? (
+      <span className="grid size-[11px] shrink-0 place-items-center rounded-full bg-selected-ring">
+        <TickIcon className="size-[7px] stroke-[3.5] text-background" />
+      </span>
+    ) : (
+      <span className="grid size-[11px] shrink-0 place-items-center rounded-full border border-border-badge font-mono text-[7px] leading-2 text-muted-foreground">
+        {number}
+      </span>
+    )}
+    <span
+      className={cn(
+        "truncate leading-3",
+        line.done ? "text-subtle-foreground" : "text-muted-foreground"
+      )}
+    >
+      {line.text}
+    </span>
+  </span>
+);
+
+// The opening lines as Paper 03 and 08 draw them: a quote, numbered steps, a
+// template heading with its variables, or a note on ruled lines.
+const Opening = ({ lines, frame }: { lines: PreviewLine[]; frame: string }) => {
+  const [first] = lines;
+  if (first?.type === "quote") {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          frame,
+          "flex gap-1 border-border-raised bg-accent py-[7px] pr-2 pl-[7px]"
+        )}
+      >
+        <span className="text-[18px] leading-4 font-bold text-border-badge">
+          “
+        </span>
+        <span className="line-clamp-4 text-[10px] leading-3 font-semibold tracking-[-0.01em] text-foreground">
+          {first.text}
+        </span>
+      </div>
+    );
+  }
+  if (first?.type === "step") {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          frame,
+          "flex flex-col justify-center gap-1 bg-card px-2 py-1.5 text-[9px]"
+        )}
+      >
+        {lines.slice(0, 3).map((line, index) => (
+          <Step key={index} line={line} number={index + 1} />
+        ))}
+      </div>
+    );
+  }
+  const [, second] = lines;
+  if (first?.type === "heading" && first.text.includes("{{")) {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          frame,
+          "flex flex-col justify-center gap-1 bg-card px-2 py-1.5"
+        )}
+      >
+        <span className="flex items-center gap-[3px] text-[9px] leading-3 font-bold whitespace-nowrap">
+          <span className="font-mono text-border-badge">##</span>
+          <TemplateText text={first.text} />
+        </span>
+        <span className="line-clamp-2 text-[9.5px] leading-3 text-muted-foreground">
+          {second?.text}
+        </span>
+      </div>
+    );
+  }
+  const note = first?.type === "heading" ? second?.text : first?.text;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(frame, "flex flex-col bg-card px-2 pt-[5px] text-[9px]")}
+    >
+      {first?.type === "heading" && (
+        <span className="shrink-0 truncate border-b border-border pb-px leading-3 font-semibold text-muted-foreground">
+          {first.text}
+        </span>
+      )}
+      <span className="bg-[repeating-linear-gradient(transparent_0_12px,var(--color-divider)_12px_13px)] leading-[13px] wrap-anywhere text-subtle-foreground">
+        {note}
+      </span>
+    </div>
+  );
+};
+
 // A small decorative card of the Item's Content for dense rows: the saved
-// image, the first code block with its filename, or the opening text.
+// image, the first code block with its filename, or the opening lines.
 export const ItemThumbnail = ({
   entry,
   preview,
@@ -103,10 +216,13 @@ export const ItemThumbnail = ({
           language={preview.language ?? ""}
           label={entry.title}
           preview
-          className="min-h-0 scrollbar-none overflow-hidden border-0 bg-transparent px-[7px] py-[5px] font-mono text-[8.5px] leading-[11px] whitespace-pre text-code-foreground [&_*]:leading-[11px]"
+          className="min-h-0 scrollbar-none overflow-hidden border-0 bg-transparent p-1.5 font-mono text-[6.6px] leading-[8.5px] whitespace-pre text-code-foreground [&_*]:leading-[8.5px]"
         />
       </div>
     );
+  }
+  if (preview !== undefined && preview.opening.length > 0) {
+    return <Opening lines={preview.opening} frame={frame} />;
   }
   const excerpt = [preview?.excerpt, entry.description, entry.title].find(
     (text) => text !== undefined && text !== null && text !== ""
