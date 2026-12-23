@@ -3,9 +3,12 @@ import { useHydrated } from "@tanstack/react-router";
 import { ArchiveRestore } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 export const UnarchiveItemButton = ({
   id,
@@ -17,7 +20,7 @@ export const UnarchiveItemButton = ({
   compact?: boolean;
 }) => {
   const hydrated = useHydrated();
-  const mutation = useUnarchiveItem(id);
+  const mutation = useUnarchiveItem();
   return (
     <div className="space-y-2">
       <Button
@@ -43,11 +46,18 @@ export const UnarchiveItemButton = ({
   );
 };
 
-export const useUnarchiveItem = (id: string) => {
-  const invalidateLifecycle = useInvalidateItemLifecycle(id);
+export const useUnarchiveItem = () => {
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   return useMutation(
     rpcQuery.items.unarchive.mutationOptions({
-      onSuccess: invalidateLifecycle,
+      onSuccess: async () => {
+        await invalidate();
+      },
+      // Not awaited: the explanation shows while the screen catches up.
+      onError: (error) => {
+        void refreshOutdated(error);
+      },
     })
   );
 };

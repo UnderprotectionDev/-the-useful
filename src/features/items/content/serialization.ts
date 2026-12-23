@@ -53,7 +53,7 @@ export const assetReferences = (document: ContentDocument): AssetAttributes[] =>
 export const contentFilePresentation = (
   document: ContentDocument,
   reusablePart: boolean,
-  attributedBlocks: number
+  attributedBlocks = 0
 ) => {
   const files = assetNodes(document);
   const filesOnly =

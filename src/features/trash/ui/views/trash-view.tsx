@@ -1,7 +1,8 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Trash2 } from "lucide-react";
 
+import { LoadMore } from "@/components/layout/load-more";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -15,19 +16,29 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { itemAge } from "@/features/items/public";
 import type {
   PreviousLifecycle,
+  TrashCounts,
   TrashedItemSummary,
+  TrashGroupCounts,
 } from "@/features/items/schemas";
+import {
+  trashedOptions,
+  trashGroups,
+  trashTotal,
+} from "@/features/trash/queries";
 import { PendingDeletionCleanup } from "@/features/trash/ui/components/pending-deletion-cleanup";
 import {
   RestoreLifecycle,
   RestorePath,
   TrashThumbnail,
 } from "@/features/trash/ui/components/trash-item-summary";
-import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
 import { TrashedItemView } from "./trashed-item-view";
 
+const emptyCounts: TrashCounts = {
+  active: { today: 0, week: 0, earlier: 0 },
+  archived: { today: 0, week: 0, earlier: 0 },
+};
 const day = 86_400_000;
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -40,12 +51,17 @@ const weekdayFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-const groupItems = (items: TrashedItemSummary[], now: number) => {
+const groupItems = (
+  items: TrashedItemSummary[],
+  counts: TrashGroupCounts,
+  now: number
+) => {
   const today = Math.floor(now / day) * day;
   const weekStart = today - ((new Date(today).getUTCDay() + 6) % 7) * day;
   const groups = [
     {
       label: "Today",
+      count: counts.today,
       date: `${weekdayFormat.format(today)} ${dateFormat.format(today)}`,
       items: items.filter(
         ({ movedAt }) => movedAt !== null && Date.parse(movedAt) >= today
@@ -53,6 +69,7 @@ const groupItems = (items: TrashedItemSummary[], now: number) => {
     },
     {
       label: "This week",
+      count: counts.week,
       // "7–9 Dec" within one month, "30 Nov – 2 Dec" across two.
       date: dateFormat
         .formatRange(weekStart, Math.max(weekStart, today - day))
@@ -66,6 +83,7 @@ const groupItems = (items: TrashedItemSummary[], now: number) => {
     },
     {
       label: "Earlier",
+      count: counts.earlier,
       date: `Before ${dateFormat.format(weekStart)}`,
       items: items.filter(
         ({ movedAt }) => movedAt === null || Date.parse(movedAt) < weekStart
@@ -100,11 +118,13 @@ const RestoreDestination = ({ entry }: { entry: TrashedItemSummary }) => {
 
 const TrashRows = ({
   items,
+  counts,
   itemId,
   was,
   now,
 }: {
   items: TrashedItemSummary[];
+  counts: TrashGroupCounts;
   itemId?: string;
   was?: PreviousLifecycle;
   now: number;
@@ -122,121 +142,118 @@ const TrashRows = ({
         Moved to Trash
       </span>
     </div>
-    {groupItems(items, now).map(({ label, date, items: group }) => (
-      <section key={label} aria-label={label} className="mb-3.5">
-        <div className="flex h-11.5 items-center gap-2.5 px-3 pt-2 pb-0.5 text-label">
-          <h2 className="font-semibold">{label}</h2>
-          <span className="font-mono text-[12px]/4 text-subtle-foreground">
-            {group.length}
-          </span>
-          <span aria-hidden="true" className="h-px flex-1 bg-divider" />
-          <span className="font-mono text-[12px] leading-4 text-subtle-foreground">
-            {date}
-          </span>
-        </div>
-        <ul className="flex flex-col gap-0.5">
-          {group.map((entry) => {
-            const selected = itemId === entry.id;
-            return (
-              <li key={entry.id}>
-                <Link
-                  to="/trash/$itemId"
-                  params={{ itemId: entry.id }}
-                  search={{ was }}
-                  aria-label={entry.title}
-                  aria-current={selected ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
-                    selected &&
-                      "border-selected-ring bg-selection hover:bg-selection"
-                  )}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
-                    <TrashThumbnail
-                      entry={entry}
-                      className="hidden h-15 w-28 md:flex"
-                    />
-                    <div className="flex min-w-0 flex-col gap-[3px]">
-                      <span className="block text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
-                        {entry.title}
-                      </span>
-                      <span className="block truncate text-[14px] leading-5 text-muted-foreground">
-                        {entry.itemType && (
-                          <span className="text-subtle-foreground">
-                            {entry.itemType}
-                            {(entry.description ?? "") !== "" && " · "}
-                          </span>
-                        )}
-                        {entry.description}
-                      </span>
-                      <span className="block text-subtle-foreground sm:hidden">
-                        <RestoreLifecycle lifecycle={entry.previousLifecycle} />
-                      </span>
-                    </div>
-                  </div>
-                  <div
+    {groupItems(items, counts, now).map(
+      ({ label, count, date, items: group }) => (
+        <section key={label} aria-label={label} className="mb-3.5">
+          <div className="flex h-11.5 items-center gap-2.5 px-3 pt-2 pb-0.5 text-label">
+            <h2 className="font-semibold">{label}</h2>
+            <span className="font-mono text-[12px]/4 text-subtle-foreground">
+              {count}
+            </span>
+            <span aria-hidden="true" className="h-px flex-1 bg-divider" />
+            <span className="font-mono text-[12px] leading-4 text-subtle-foreground">
+              {date}
+            </span>
+          </div>
+          <ul className="flex flex-col gap-0.5">
+            {group.map((entry) => {
+              const selected = itemId === entry.id;
+              return (
+                <li key={entry.id}>
+                  <Link
+                    to="/trash/$itemId"
+                    params={{ itemId: entry.id }}
+                    search={{ was }}
+                    aria-label={entry.title}
+                    aria-current={selected ? "page" : undefined}
                     className={cn(
-                      "hidden shrink-0 flex-col gap-1.5 sm:flex",
-                      destinationClass
+                      "flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
+                      selected &&
+                        "border-selected-ring bg-selection hover:bg-selection"
                     )}
                   >
-                    <RestoreLifecycle lifecycle={entry.previousLifecycle} />
-                    <div className="flex items-center gap-2 text-[12px]/4 text-muted-foreground">
-                      <RestoreDestination entry={entry} />
+                    <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
+                      <TrashThumbnail
+                        entry={entry}
+                        className="hidden h-15 w-28 md:flex"
+                      />
+                      <div className="flex min-w-0 flex-col gap-[3px]">
+                        <span className="block text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
+                          {entry.title}
+                        </span>
+                        <span className="block truncate text-[14px] leading-5 text-muted-foreground">
+                          {entry.itemType && (
+                            <span className="text-subtle-foreground">
+                              {entry.itemType}
+                              {(entry.description ?? "") !== "" && " · "}
+                            </span>
+                          )}
+                          {entry.description}
+                        </span>
+                        <span className="block text-subtle-foreground sm:hidden">
+                          <RestoreLifecycle
+                            lifecycle={entry.previousLifecycle}
+                          />
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <span
-                    className={cn(
-                      "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
-                      dateClass
-                    )}
-                  >
-                    {entry.movedAt === null ? (
-                      "—"
-                    ) : (
-                      <time
-                        dateTime={entry.movedAt}
-                        title={dateFormat.format(new Date(entry.movedAt))}
-                      >
-                        {itemAge(entry.movedAt, now)}
-                      </time>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    ))}
+                    <div
+                      className={cn(
+                        "hidden shrink-0 flex-col gap-1.5 sm:flex",
+                        destinationClass
+                      )}
+                    >
+                      <RestoreLifecycle lifecycle={entry.previousLifecycle} />
+                      <div className="flex items-center gap-2 text-[12px]/4 text-muted-foreground">
+                        <RestoreDestination entry={entry} />
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
+                        dateClass
+                      )}
+                    >
+                      {entry.movedAt === null ? (
+                        "—"
+                      ) : (
+                        <time
+                          dateTime={entry.movedAt}
+                          title={dateFormat.format(new Date(entry.movedAt))}
+                        >
+                          {itemAge(entry.movedAt, now)}
+                        </time>
+                      )}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )
+    )}
   </div>
 );
 
 const TrashFilters = ({
-  items,
+  counts,
   was,
 }: {
-  items: TrashedItemSummary[];
+  counts: TrashCounts;
   was?: PreviousLifecycle;
 }) => {
-  const active = items.filter(
-    (item) => item.previousLifecycle === "active"
-  ).length;
   const filters = [
-    { label: "All", value: undefined, count: items.length },
-    { label: "Was Active", value: "active" as const, count: active },
-    {
-      label: "Was Archived",
-      value: "archived" as const,
-      count: items.length - active,
-    },
+    { label: "All", value: undefined },
+    { label: "Was Active", value: "active" as const },
+    { label: "Was Archived", value: "archived" as const },
   ];
   return (
     <nav
       aria-label="Previous Lifecycle"
       className="mt-2 flex flex-wrap gap-1 border-b border-divider pb-3"
     >
-      {filters.map(({ label, value, count }) => (
+      {filters.map(({ label, value }) => (
         <Link
           key={label}
           to="/trash"
@@ -256,7 +273,7 @@ const TrashFilters = ({
               was === value ? "text-muted-foreground" : "text-subtle-foreground"
             )}
           >
-            {count}
+            {trashTotal(counts, value)}
           </span>
         </Link>
       ))}
@@ -291,17 +308,11 @@ export const TrashView = ({
   itemId?: string;
   was?: PreviousLifecycle;
 }) => {
-  const {
-    data: items,
-    dataUpdatedAt,
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(rpcQuery.items.trashed.queryOptions());
-  const visible =
-    was === undefined
-      ? items
-      : items.filter((item) => item.previousLifecycle === was);
+  const query = useSuspenseInfiniteQuery(trashedOptions({ was }));
+  const { data, dataUpdatedAt, isRefetchError, isFetching } = query;
+  const items = data.pages.flatMap((page) => page.items);
+  const counts = data.pages[0]?.counts ?? emptyCounts;
+  const total = trashTotal(counts);
   const Heading = itemId === undefined ? "h1" : "h2";
   return (
     <div data-page="flush" className="flex h-[calc(100dvh-64px)] min-h-0">
@@ -322,10 +333,10 @@ export const TrashView = ({
               </Heading>
               {!isRefetchError && (
                 <span
-                  aria-label={`${items.length} Items`}
+                  aria-label={`${total} Items`}
                   className="font-mono text-body text-subtle-foreground"
                 >
-                  {items.length}
+                  {total}
                 </span>
               )}
             </div>
@@ -338,25 +349,33 @@ export const TrashView = ({
               message="Unable to refresh Trash."
               pending={isFetching}
               onRetry={() => {
-                void refetch();
+                void query.refetch();
               }}
             />
           )}
           <PendingDeletionCleanup />
-          {!isRefetchError && items.length > 0 && (
-            <TrashFilters items={items} was={was} />
+          {!isRefetchError && total > 0 && (
+            <TrashFilters counts={counts} was={was} />
           )}
           {!isRefetchError &&
-            (visible.length === 0 ? (
-              <TrashEmptyState empty={items.length === 0} />
+            (items.length === 0 ? (
+              <TrashEmptyState empty={total === 0} />
             ) : (
               <TrashRows
-                items={visible}
+                items={items}
+                counts={trashGroups(counts, was)}
                 itemId={itemId}
                 was={was}
                 now={dataUpdatedAt}
               />
             ))}
+          {!isRefetchError && (
+            <LoadMore
+              shown={items.length}
+              total={trashTotal(counts, was)}
+              query={query}
+            />
+          )}
         </section>
       </ScrollArea>
       {itemId !== undefined && (

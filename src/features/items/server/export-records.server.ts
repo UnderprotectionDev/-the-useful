@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, inArray } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -32,20 +32,28 @@ const itemFields = {
   scope: item.scope,
   compatibility: item.compatibility,
   revision: item.revision,
+  agentEditLocked: item.agentEditLocked,
   createdByConnectionId: item.createdByConnectionId,
   agentDescription: item.agentDescription,
   agentDescriptionOrigin: item.agentDescriptionOrigin,
   agentObservation: item.agentObservation,
   agentContentBlocks: item.agentContentBlocks,
   agentTags: item.agentTags,
+  agentAssetIds: item.agentAssetIds,
+  agentTitle: item.agentTitle,
+  agentSummary: item.agentSummary,
+  agentRevisedAt: item.agentRevisedAt,
+  agentRevisionFiles: item.agentRevisionFiles,
   itemType: item.itemType,
   stance: item.stance,
   tags: item.tags,
   lifecycle: item.lifecycle,
   previousLifecycle: item.previousLifecycle,
   maturity: item.maturity,
+  reviewedAt: item.reviewedAt,
   validity: item.validity,
   origin: item.origin,
+  pinned: item.pinned,
   createdAt: item.createdAt,
   updatedAt: item.updatedAt,
 };
@@ -62,11 +70,6 @@ export const readExportItems = async (
     itemIds && inArray(item.id, itemIds)
   );
   const target = alias(item, "relationship_target");
-  const entries = await tx
-    .select(itemFields)
-    .from(item)
-    .where(scope)
-    .orderBy(item.id);
   const sources = await tx
     .select({
       id: itemSource.id,
@@ -129,38 +132,60 @@ export const readExportItems = async (
   const attachmentKeys = new Set(
     currentAssets.map(({ itemId, assetId }) => `${itemId}/${assetId}`)
   );
+  const serializeItem = ({
+    content: storedContent,
+    updatedAt,
+    ...entry
+  }: Pick<typeof item.$inferSelect, keyof typeof itemFields>) => {
+    const content = contentDocument.parse(storedContent);
+    const reusablePart = entry.itemType === "Reusable Part";
+    // Attribution affects the reading layout. Export uses the stored files.
+    const { files, storedPreviews } = contentFilePresentation(
+      content,
+      reusablePart
+    );
+    if (
+      files.some(
+        ({ attrs }) => !attachmentKeys.has(`${entry.id}/${attrs.assetId}`)
+      )
+    ) {
+      throw new Error("A current Item attachment is missing.");
+    }
+    return {
+      ...entry,
+      content,
+      updatedAt: updatedAt ?? entry.createdAt,
+      staticPreviewAssetIds: [
+        ...new Set(storedPreviews.map(({ attrs }) => attrs.assetId)),
+      ],
+      skill:
+        reusablePart || entry.itemType === null
+          ? findSkillEntry(content)
+          : null,
+      templates: reusablePart ? readTemplateTargets(content) : [],
+    };
+  };
+  const items: ReturnType<typeof serializeItem>[] = [];
+  const pageSize = 512;
+  let afterId: string | undefined;
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each page uses the last UUID of the preceding page.
+    const page = await tx
+      .select(itemFields)
+      .from(item)
+      .where(
+        and(scope, afterId === undefined ? undefined : gt(item.id, afterId))
+      )
+      .orderBy(item.id)
+      .limit(pageSize);
+    items.push(...page.map(serializeItem));
+    afterId = page.at(-1)?.id;
+    if (page.length < pageSize) {
+      break;
+    }
+  }
   return {
-    items: entries.map(({ content: storedContent, updatedAt, ...entry }) => {
-      const content = contentDocument.parse(storedContent);
-      const reusablePart = entry.itemType === "Reusable Part";
-      const { files, storedPreviews } = contentFilePresentation(
-        content,
-        reusablePart,
-        entry.createdByConnectionId === null
-          ? 0
-          : entry.agentContentBlocks.length
-      );
-      if (
-        files.some(
-          ({ attrs }) => !attachmentKeys.has(`${entry.id}/${attrs.assetId}`)
-        )
-      ) {
-        throw new Error("A current Item attachment is missing.");
-      }
-      return {
-        ...entry,
-        content,
-        updatedAt: updatedAt ?? entry.createdAt,
-        staticPreviewAssetIds: [
-          ...new Set(storedPreviews.map(({ attrs }) => attrs.assetId)),
-        ],
-        skill:
-          reusablePart || entry.itemType === null
-            ? findSkillEntry(content)
-            : null,
-        templates: reusablePart ? readTemplateTargets(content) : [],
-      };
-    }),
+    items,
     sources: sources.map(({ id, itemId, ...source }) => ({
       id,
       itemId,

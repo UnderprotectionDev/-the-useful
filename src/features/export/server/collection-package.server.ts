@@ -10,6 +10,7 @@ import {
   collectionGuidanceMarkdown,
   itemMarkdown,
   link,
+  missingAssetsMarkdown,
   singleLine,
 } from "./export-markdown.server";
 import { readExportSnapshot } from "./export-snapshot.server";
@@ -116,13 +117,15 @@ const flatten = (
 
 const folderMarkdown = (
   { collection, path, subfolders, files }: Folder,
-  parent: Folder | undefined
+  parent: Folder | undefined,
+  missingFiles: string
 ) =>
   [
     `# ${singleLine(collection.name)}\n`,
     parent
       ? `\nParent Collection: ${link(parent.collection.name, "../README.md")}\n`
       : "",
+    missingFiles,
     collectionGuidanceMarkdown(collection),
     subfolders.length > 0
       ? `\n## Collections\n\n${subfolders
@@ -144,7 +147,8 @@ const folderMarkdown = (
 
 const packageMarkdown = function* packageMarkdown(
   manifest: ReturnType<typeof packageManifest>,
-  root: Folder
+  root: Folder,
+  missingAssets: Parameters<typeof missingAssetsMarkdown>[0]
 ) {
   // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
   const items = [...manifest.items].sort(
@@ -170,7 +174,11 @@ const packageMarkdown = function* packageMarkdown(
   for (const { folder, parent } of flatten(root)) {
     yield {
       path: `${folder.path}README.md`,
-      text: folderMarkdown(folder, parent),
+      text: folderMarkdown(
+        folder,
+        parent,
+        parent === undefined ? missingAssetsMarkdown(missingAssets) : ""
+      ),
     };
     const assetPrefix = "../".repeat(folder.path.split("/").length - 1);
     for (const { name, entry } of folder.files) {
@@ -245,7 +253,7 @@ export const downloadCollectionPackage = async (
         root: `${packageEntryName(plan.root.collection.name)}/`,
         format: "the-useful-parts-collection-package",
         manifest,
-        markdown: packageMarkdown(manifest, plan.root),
+        markdown: (missing) => packageMarkdown(manifest, plan.root, missing),
         assets,
       },
       "collection-package.zip",

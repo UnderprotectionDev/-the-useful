@@ -3,6 +3,7 @@ import { renderToMarkdown } from "@tiptap/static-renderer/pm/markdown";
 
 import { contentExtensions } from "./extensions";
 import type { ContentDocument } from "./schema";
+import { contentSchema } from "./validation";
 
 const escapeMarkdown = (value: string) =>
   value.replaceAll(/[\\`*_{}[\]<>#|~]/gu, "\\$&");
@@ -24,7 +25,8 @@ export const toMarkdown = (
   assetDestination: (id: string) => string = (id) => `asset:${id}`
 ) =>
   renderToMarkdown({
-    content: document.doc,
+    // Given plain JSON, the renderer rebuilds the schema for every document.
+    content: contentSchema.nodeFromJSON(document.doc),
     extensions: contentExtensions,
     options: {
       nodeMapping: {
@@ -44,7 +46,7 @@ export const toMarkdown = (
         },
         linkBlock: ({ node }) => `\n<${destination(String(node.attrs.url))}>\n`,
         image: ({ node }) =>
-          `\n![${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](${destination(assetDestination(String(node.attrs.assetId)))})\n`,
+          `\n![${escapeMarkdown(String(node.attrs.alt ?? node.attrs.relativePath ?? node.attrs.filename))}](${destination(assetDestination(String(node.attrs.assetId)))})\n`,
         file: ({ node }) =>
           `\n[${escapeMarkdown(String(node.attrs.relativePath ?? node.attrs.filename))}](${destination(assetDestination(String(node.attrs.assetId)))})\n`,
         taskList: ({ children }) =>
@@ -71,11 +73,11 @@ export const toMarkdown = (
           serializeChildrenToHTMLString(children).trim().replaceAll("\n", " "),
       },
       markMapping: {
-        // CommonMark has no font, color, underline, highlight or alignment
-        // syntax, so these presentation-only marks keep only their text.
+        // Font, color and underline have no portable Markdown syntax.
         textStyle: ({ children }) => serializeChildrenToHTMLString(children),
         underline: ({ children }) => serializeChildrenToHTMLString(children),
-        highlight: ({ children }) => serializeChildrenToHTMLString(children),
+        highlight: ({ children }) =>
+          `<mark>${serializeChildrenToHTMLString(children)}</mark>`,
         code: ({ node }) => {
           const text = node.textContent;
           const fence = backticks(text, 1);

@@ -261,10 +261,12 @@ export const ItemHeaderPath = ({
 export const ModeSwitch = ({
   mode,
   onModeChange,
+  onIntent,
   disabled = false,
 }: {
   mode: ItemMode;
   onModeChange: (mode: ItemMode) => void;
+  onIntent?: () => void;
   disabled?: boolean;
 }) => {
   const hydrated = useHydrated();
@@ -272,6 +274,8 @@ export const ModeSwitch = ({
     <SegmentedControl
       aria-label="Item mode"
       value={mode}
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
       disabled={disabled || !hydrated}
       onValueChange={(value) => {
         if (value === "preview" || value === "edit") {
@@ -508,7 +512,7 @@ const ItemOrganizationMenus = ({
 }) => {
   const hydrated = useHydrated();
   const stance = useItemUpdate(detail);
-  const remove = useRemoveMembership(detail.id, detail.memberships);
+  const remove = useRemoveMembership(detail.memberships);
   return (
     <>
       <DropdownMenuSub>
@@ -598,7 +602,7 @@ export const ItemMoreMenu = ({
 }) => {
   const hydrated = useHydrated();
   const pin = useItemPin(detail.id);
-  const unarchive = useUnarchiveItem(detail.id);
+  const unarchive = useUnarchiveItem();
   const menuRef = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<"archive" | "trash" | null>(null);
   const url = sourceUrl(detail);

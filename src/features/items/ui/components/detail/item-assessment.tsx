@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import {
@@ -38,7 +37,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import {
   stanceLabels,
@@ -54,6 +52,10 @@ import {
   VerifyDialog,
 } from "@/features/items/ui/forms/verify-dialog";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 import { InspectorSection } from "./item-page-layout";
@@ -454,18 +456,14 @@ const ValidityCard = ({
   onVerify: () => void;
 }) => {
   const hydrated = useHydrated();
-  const refresh = useInvalidateItemLifecycle(detail.id);
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation(
     rpcQuery.items.setValidity.mutationOptions({
-      onSuccess: refresh,
-      onError: async (error) => {
-        if (
-          error instanceof ORPCError &&
-          (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-        ) {
-          await refresh();
-        }
+      onSuccess: async () => {
+        await invalidate();
       },
+      onError: refreshOutdated,
     })
   );
   return (

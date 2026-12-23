@@ -1,9 +1,16 @@
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useQuery,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Link, useMatch, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useMatch,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { ChevronDown, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { CSSProperties, Ref } from "react";
@@ -18,6 +25,7 @@ import {
 } from "@/features/collections/public";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import type { PinnedItem } from "@/features/items/schemas";
+import { trashTotal, trashedOptions } from "@/features/trash/public";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -209,11 +217,14 @@ const accountPages: Record<string, string> = {
 // The page shown now when it is not a Collection, an Item or Search.
 const useContextPage = (pathname: string): ContextPage | null => {
   const trash = pathname === "/trash" || pathname.startsWith("/trash/");
-  const listing = useQuery(
-    rpcQuery.items.trashed.queryOptions({ enabled: trash })
-  );
+  const { was } = useSearch({ strict: false });
+  const listing = useInfiniteQuery({
+    ...trashedOptions({ was }),
+    enabled: trash,
+  });
   if (trash) {
-    return { title: "Trash", count: listing.data?.length };
+    const counts = listing.data?.pages[0]?.counts;
+    return { title: "Trash", count: counts && trashTotal(counts) };
   }
   const account = accountPages[pathname];
   if (account !== undefined) {

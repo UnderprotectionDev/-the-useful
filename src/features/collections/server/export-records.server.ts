@@ -38,6 +38,10 @@ export const readExportCollections = async (
       ...collectionFields,
       ...guidanceFields,
       defaultView: collection.defaultView,
+      notesDocument: collection.notesDocument,
+      noteItemIds: collection.noteItemIds,
+      createdAt: collection.createdAt,
+      pinned: collection.pinned,
       agent: collectionOriginFields,
     })
     .from(collection)

@@ -15,6 +15,8 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { FetchedIcon, LinkDraftIcon } from "@/components/ui/icons";
 import { webUrl } from "@/features/items/content/schema";
+import { originalImageSize } from "@/features/items/ui/components/content/image-size";
+import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
 import { cn } from "@/lib/utils";
 
 import { CaptureImagePreview } from "./draft-image";
@@ -312,6 +314,9 @@ const ImageNodeView = ({
     width: number;
     height: number;
   }>();
+  const stored = use(RegionCommentItemContext)?.imageSizes?.[
+    attribute(props, "assetId")
+  ];
   const filename = attribute(props, "filename");
   const size: unknown = props.node.attrs.size;
   const meta = [
@@ -333,14 +338,13 @@ const ImageNodeView = ({
           />
         ) : (
           <img
-            src={`/api/assets/${attribute(props, "assetId")}?view=inline`}
+            src={`/api/assets/${attribute(props, "assetId")}?view=screen`}
             alt={attribute(props, "alt") || filename}
             className="max-h-[260px] max-w-full rounded-sm object-contain"
             onLoad={({ currentTarget }) => {
-              setDimensions({
-                width: currentTarget.naturalWidth,
-                height: currentTarget.naturalHeight,
-              });
+              setDimensions(
+                originalImageSize(currentTarget, stored) ?? undefined
+              );
             }}
           />
         )}

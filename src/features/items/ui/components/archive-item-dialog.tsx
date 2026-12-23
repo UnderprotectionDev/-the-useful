@@ -1,8 +1,8 @@
 import { Archive } from "lucide-react";
 
-import { useInvalidateItemLifecycle } from "@/features/items/hooks/use-invalidate-item-lifecycle";
 import { useLifecycleUndo } from "@/features/items/hooks/use-lifecycle-undo";
 import { rpcQuery } from "@/lib/orpc/query";
+import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
 import type { LifecycleDialogControl } from "./lifecycle-confirmation";
 import { LifecycleConfirmation } from "./lifecycle-confirmation";
@@ -18,7 +18,7 @@ export const ArchiveItemDialog = ({
   refreshing: boolean;
   control?: LifecycleDialogControl;
 }) => {
-  const invalidate = useInvalidateItemLifecycle(id, "library");
+  const invalidate = useInvalidateLibrary();
   const notify = useLifecycleUndo(id, title, "archive", "active");
   return (
     <LifecycleConfirmation

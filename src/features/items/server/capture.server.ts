@@ -1,10 +1,11 @@
 import { ORPCError } from "@orpc/server";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, itemAsset, itemSource } from "@/db/schema/items";
+import { membership } from "@/db/schema/memberships";
 import {
   persistCaptureAssets,
   publishAgentUpload,
@@ -51,6 +52,7 @@ import { readLinkMetadata } from "./link-metadata.server";
 import { insertRelationship } from "./relationship-record.server";
 import type { AgentAttribution } from "./relationship-record.server";
 import {
+  appendLinkSources,
   serializeStoredSource,
   storedSourceFields,
 } from "./stored-source.server";
@@ -68,12 +70,7 @@ const prepareSources = async (
   input: Pick<CaptureInput, "sources">,
   links: string[]
 ) => {
-  const sources = [...(input.sources ?? [])];
-  for (const url of links) {
-    if (!sources.some((source) => source.url === url)) {
-      sources.push({ url });
-    }
-  }
+  const sources = appendLinkSources(input.sources ?? [], links);
   return await Promise.all(
     sources.map(async (source) => ({
       ...source,
@@ -86,26 +83,80 @@ const prepareSources = async (
   );
 };
 
+const readCapturedItem = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  id: string
+) => {
+  const [existing] = await tx
+    .select()
+    .from(item)
+    .where(
+      and(eq(item.id, id), eq(item.ownerId, ownerId), eq(item.origin, "user"))
+    )
+    .for("no key update");
+  if (!existing) {
+    return null;
+  }
+  const sources = await tx
+    .select(storedSourceFields)
+    .from(itemSource)
+    .where(eq(itemSource.itemId, id));
+  const collections = await tx
+    .select({ id: membership.collectionId })
+    .from(membership)
+    .where(eq(membership.itemId, id));
+  return {
+    ...existing,
+    sources: sources.map(serializeStoredSource),
+    collectionIds: collections.map((entry) => entry.id),
+    replayed: true as const,
+  };
+};
+
+const checkCaptureTarget = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: CaptureFields,
+  sources: Awaited<ReturnType<typeof prepareSources>>
+) => {
+  const urls = sources.flatMap(({ url }) => (url === null ? [] : [url]));
+  if (
+    input.id !== undefined ||
+    input.collectionIds.length > 0 ||
+    urls.length > 0
+  ) {
+    await lockCollectionHierarchy(tx, ownerId);
+  }
+  if (input.id !== undefined) {
+    const existing = await readCapturedItem(tx, ownerId, input.id);
+    if (existing) {
+      return existing;
+    }
+  }
+  await enforceDuplicateSource(tx, ownerId, urls, input.allowDuplicate);
+  return null;
+};
+
 const publishCapture = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: CaptureFields,
   document: ContentDocument,
   sources: Awaited<ReturnType<typeof prepareSources>>,
-  persistAssets: (tx: DatabaseTransaction) => Promise<void>,
+  persistAssets: () => Promise<void>,
   preparedAssetIds: ReadonlySet<string>,
   agent?: AgentCaptureAttribution
 ) => {
-  const urls = sources.flatMap(({ url }) => (url === null ? [] : [url]));
-  if (input.collectionIds.length > 0 || urls.length > 0) {
-    await lockCollectionHierarchy(tx, ownerId);
+  const existing = await checkCaptureTarget(tx, ownerId, input, sources);
+  if (existing) {
+    return existing;
   }
-  await enforceDuplicateSource(tx, ownerId, urls, input.allowDuplicate);
   assertAllowedAssetReferences(document, preparedAssetIds);
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
   ];
-  const id = crypto.randomUUID();
+  const id = input.id ?? crypto.randomUUID();
   const [created] = await tx
     .insert(item)
     .values({
@@ -136,9 +187,10 @@ const publishCapture = async (
       // A new Item is unedited, so Updated starts at Created.
       updatedAt: sql`now()`,
     })
+    .onConflictDoNothing({ target: item.id })
     .returning();
   if (!created) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR");
+    throw new ORPCError("BAD_REQUEST", { message: "Item ID is unavailable." });
   }
   const collectionIds = await addMemberships(
     tx,
@@ -146,7 +198,7 @@ const publishCapture = async (
     id,
     input.collectionIds
   );
-  await persistAssets(tx);
+  await persistAssets();
   if (assetIds.length) {
     await tx
       .insert(itemAsset)
@@ -219,6 +271,19 @@ export const captureItem = async (
   input: z.output<typeof captureInput>,
   agent?: AgentCaptureAttribution
 ) => {
+  const { id } = input;
+  if (id !== undefined) {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const existing = await db.transaction(
+      async (tx) => await readCapturedItem(tx, ownerId, id)
+    );
+    if (existing) {
+      return existing;
+    }
+  }
   const { document: provisional, files } = captureDocument(input.content);
   const validated = contentDocument.safeParse(provisional);
   if (!validated.success) {
@@ -234,7 +299,7 @@ export const captureItem = async (
   return await withCaptureAssets(
     ownerId,
     files.map(({ file }) => file),
-    async (prepared, persist) => {
+    async (tx, prepared, persist) => {
       const byDraftId = new Map(
         files.map(({ assetId }, index) => [assetId, prepared[index]])
       );
@@ -263,22 +328,15 @@ export const captureItem = async (
           ),
         },
       });
-      const db = getDatabase();
-      if (!db) {
-        throw new ORPCError("INTERNAL_SERVER_ERROR");
-      }
-      return await db.transaction(
-        async (tx) =>
-          await publishCapture(
-            tx,
-            ownerId,
-            input,
-            document,
-            sources,
-            persist,
-            new Set(prepared.map(({ assetId }) => assetId)),
-            agent
-          )
+      return await publishCapture(
+        tx,
+        ownerId,
+        input,
+        document,
+        sources,
+        persist,
+        new Set(prepared.map(({ assetId }) => assetId)),
+        agent
       );
     }
   );
@@ -311,8 +369,8 @@ export const captureUploadedItem = async (
         input,
         resolved.document,
         sources,
-        async (transaction) => {
-          await persistCaptureAssets(transaction, ownerId, attachments);
+        async () => {
+          await persistCaptureAssets(tx, ownerId, attachments);
         },
         new Set(resolved.assetIds),
         agent

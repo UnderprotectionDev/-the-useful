@@ -378,7 +378,7 @@ test("owner recognizes a trashed Item by its opening and finds its files in Hist
     },
   });
   await client.items.trash({ id });
-  const trashed = await client.items.trashed();
+  const { items: trashed } = await client.items.trashed({});
   expect(trashed.find((entry) => entry.id === id)?.preview?.opening).toEqual([
     { type: "step", text: `Done ${token}`, done: true },
     { type: "step", text: `Next ${token}`, done: false },

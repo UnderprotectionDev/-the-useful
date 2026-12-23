@@ -5,7 +5,6 @@ export {
   useRemoveMembership,
 } from "./ui/components/membership-panel";
 export { MembershipPicker } from "./ui/components/membership-picker";
-export { membershipQueryKeys } from "./membership-queries";
 export { spaceColor } from "./space-color";
 export { useCollectionItemSequence } from "./hooks/use-collection-item-sequence";
 export {

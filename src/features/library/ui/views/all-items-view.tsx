@@ -14,10 +14,11 @@ import {
   Trash2,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { useDeferredValue, useEffect, useRef } from "react";
+import { useDeferredValue, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { ContentState } from "@/components/layout/content-state";
+import { LoadMore } from "@/components/layout/load-more";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -403,58 +404,6 @@ const GroupHeader = ({
   </div>
 );
 
-// Load the next page as the footer nears the viewport.
-const LoadMore = ({
-  shown,
-  total,
-  hasNext,
-  pending,
-  onLoad,
-}: {
-  shown: number;
-  total: number;
-  hasNext: boolean;
-  pending: boolean;
-  onLoad: () => void;
-}) => {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting === true) {
-          onLoad();
-        }
-      },
-      { rootMargin: "400px 0px" }
-    );
-    if (node && hasNext) {
-      observer.observe(node);
-    }
-    return () => {
-      observer.disconnect();
-    };
-  }, [hasNext, onLoad]);
-  return (
-    <div
-      ref={ref}
-      className="flex h-14 items-center justify-center border-t border-divider font-mono text-xs leading-4 text-subtle-foreground"
-    >
-      {hasNext ? (
-        <output>
-          {pending
-            ? "Loading more Items…"
-            : `Showing ${countFormat.format(shown)} of ${countFormat.format(total)} · loads as you scroll`}
-        </output>
-      ) : (
-        <span>
-          Showing {countFormat.format(shown)} of {countFormat.format(total)}
-        </span>
-      )}
-    </div>
-  );
-};
-
 const MovedItemRow = ({ title }: { title: string }) => (
   <li className="flex min-h-12 items-center gap-3 rounded-md border border-divider px-3 py-1.5 sm:gap-6">
     <span className="grid w-14 shrink-0 place-items-center text-subtle-foreground md:w-28">
@@ -530,17 +479,8 @@ export const AllItemsView = ({
   const query = useDeferredValue(typed);
   const options = allItemsOptions({ type, order, query });
   const invalidated = useIsInvalidated(options.queryKey);
-  const {
-    data,
-    dataUpdatedAt: now,
-    isRefetchError,
-    fetchStatus,
-    isFetching,
-    isFetchingNextPage,
-    hasNextPage,
-    fetchNextPage,
-    refetch,
-  } = useSuspenseInfiniteQuery(options);
+  const result = useSuspenseInfiniteQuery(options);
+  const { data, dataUpdatedAt: now, isRefetchError, isFetching } = result;
   const items = data.pages.flatMap((page) => page.items);
   const previews = new Map(
     data.pages.flatMap((page) => page.gallery).map((entry) => [entry.id, entry])
@@ -571,11 +511,11 @@ export const AllItemsView = ({
       <AllItemsLoadError
         pending={isFetching}
         onRetry={() => {
-          void refetch();
+          void result.refetch();
         }}
       />
     );
-  } else if (invalidated && fetchStatus !== "idle") {
+  } else if (invalidated && result.fetchStatus !== "idle") {
     list = <AllItemsSkeleton />;
   } else if (groups.length === 0) {
     list =
@@ -643,13 +583,8 @@ export const AllItemsView = ({
         <LoadMore
           shown={items.length}
           total={filterCount(counts, type)}
-          hasNext={hasNextPage}
-          pending={isFetchingNextPage}
-          onLoad={() => {
-            if (!isFetchingNextPage) {
-              void fetchNextPage();
-            }
-          }}
+          countAtEnd
+          query={result}
         />
       </>
     );

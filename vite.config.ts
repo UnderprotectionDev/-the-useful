@@ -6,6 +6,8 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
+const immutable = "public, max-age=31536000, immutable";
+
 export default defineConfig({
   plugins: [
     devtools({
@@ -20,12 +22,30 @@ export default defineConfig({
         client: { files: ["**/*.server.*", "**/server/**", "**/db/**"] },
         server: { files: ["**/*.client.*"] },
       },
+      router: {
+        codeSplittingOptions: {
+          // The plugin keeps pending components in the entry by default, along
+          // with every feature module they import.
+          defaultBehavior: [
+            ["component"],
+            ["pendingComponent"],
+            ["errorComponent"],
+            ["notFoundComponent"],
+          ],
+        },
+      },
     }),
     nitro({
       preset: "bun",
-      // Sandboxed previews have an opaque origin and still use the app font.
+      compressPublicAssets: { gzip: true, brotli: true },
       routeRules: {
-        "/fonts/**": { headers: { "Access-Control-Allow-Origin": "*" } },
+        "/fonts/**": {
+          headers: {
+            "cache-control": immutable,
+            // Sandboxed previews have an opaque origin and still use the app font.
+            "access-control-allow-origin": "*",
+          },
+        },
       },
     }),
     react(),

@@ -1,5 +1,5 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,9 @@ import {
 } from "@/features/collections/ui/components/collection-sheet";
 import { GuidanceReferenceCard } from "@/features/collections/ui/components/guidance-reference-card";
 import { GuidanceReferencePicker } from "@/features/collections/ui/components/guidance-reference-picker";
+import { preloadable } from "@/lib/preloadable";
 
-const NotesEditor = lazy(
+const [NotesEditor] = preloadable(
   createClientOnlyFn(
     async () => await import("./collection-notes-editor.client")
   )

@@ -9,9 +9,10 @@ import {
   itemTypes,
   stances,
 } from "@/features/items/schemas";
+import { inputText } from "@/lib/input-text";
 
 export const searchInput = z.object({
-  query: z.string().trim().normalize().max(300).default(""),
+  query: inputText.trim().normalize().max(300).default(""),
   collectionId: z.uuid().optional(),
   directOnly: z.boolean().default(false),
   includeArchived: z.boolean().default(false),
@@ -23,6 +24,7 @@ export const searchInput = z.object({
   maturity: itemDetail.shape.maturity.optional(),
   validity: itemDetail.shape.validity.optional(),
   stance: z.enum(stances).optional(),
+  lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]).optional(),
   page: itemPageInput.shape.page,
 });
 
@@ -30,11 +32,16 @@ export const searchResultType = z.enum([...itemTypes, "collections"]);
 export const webSearchInput = searchInput.extend({
   itemTypes: z.enum(itemTypes).array().max(itemTypes.length).optional(),
   collectionFilter: z.uuid().array().max(100).optional(),
-  lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]).optional(),
   resultType: searchResultType.optional(),
   presentation: z.boolean().optional(),
 });
 export type WebSearchInput = z.output<typeof webSearchInput>;
+
+export const applyHistoryFilters = (input: WebSearchInput): WebSearchInput => ({
+  ...input,
+  includeArchived: input.includeArchived || input.lifecycle === "archived",
+  includeDeprecated: input.includeDeprecated || input.validity === "deprecated",
+});
 
 const searchItem = itemSummary.extend({
   lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]),

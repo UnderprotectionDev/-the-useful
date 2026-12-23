@@ -1,3 +1,4 @@
+import { relations } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -104,3 +105,14 @@ export const apikey = pgTable(
     unique().on(table.key),
   ]
 );
+
+// Better Auth joins these tables instead of reading them one after another.
+export const authRelations = {
+  userRelations: relations(user, ({ many }) => ({ accounts: many(account) })),
+  sessionRelations: relations(session, ({ one }) => ({
+    user: one(user, { fields: [session.userId], references: [user.id] }),
+  })),
+  accountRelations: relations(account, ({ one }) => ({
+    user: one(user, { fields: [account.userId], references: [user.id] }),
+  })),
+};

@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { openFromAccountMenu } from "./fixtures/account-menu";
 import { test } from "./fixtures/browser";
+import { settleEditorFocus } from "./fixtures/editor-focus";
 import {
   archiveItem,
   inspector,
@@ -27,6 +28,7 @@ import {
   startMoveToTrash,
 } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
+import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
 
 // Collection cards open the Item modal; "Open as page" reaches the Item page.
 const openItemPageFromModal = async (page: Page, title: string) => {
@@ -45,6 +47,7 @@ const inboxEntry = (page: Page, title: string) =>
     .getByRole("option")
     .filter({ hasText: title });
 const openFromInbox = async (page: Page, title: string) => {
+  await revealRow(inboxEntry(page, title));
   await inboxEntry(page, title).click();
   await page
     .getByRole("article", { name: title })
@@ -114,18 +117,6 @@ const toolbarMenu = async (
   await (keyboard ? trigger.press("Enter") : trigger.click());
   const entry = scope.page().getByRole("menuitem", { name: item, exact: true });
   await (keyboard ? entry.press("Enter") : entry.click());
-};
-
-const settleEditorFocus = async (page: Page) => {
-  await page.evaluate(
-    async () =>
-      // oxlint-disable-next-line promise/avoid-new -- requestAnimationFrame has no promise API.
-      await new Promise((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(resolve);
-        });
-      })
-  );
 };
 
 const fillTitleAfterEditor = async (
@@ -248,6 +239,10 @@ const fillSource = async (
   dialog: Locator,
   fields: Partial<Record<"URL" | "Project" | "Commit" | "Document", string>>
 ) => {
+  // The form loads after its dialog opens.
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true })
+  ).toBeVisible();
   const add = dialog.getByRole("button", {
     name: /^(?:Add source|Edit Source .+)$/iu,
   });
@@ -630,6 +625,9 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
   const secondName = `Engineering reference ${suffix}`;
   const createDestination = async (space: string, name: string) => {
     await page.getByRole("link", { name: space, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: space, exact: true })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Collection actions" }).click();
     await page
       .getByRole("menuitem", { name: "New Collection inside", exact: true })
@@ -706,6 +704,7 @@ test("owner files an Inbox Item into two Spaces and removes each Membership with
     await expect(
       page.getByRole("heading", { name: "Inbox", exact: true })
     ).toBeVisible();
+    await loadEveryRow(page);
   };
   await visitInbox();
   await expect(inboxEntry(page, title)).toHaveCount(0);
@@ -776,6 +775,9 @@ test("Membership refresh failures hide stale controls and Retry only reads", asy
   page,
 }) => {
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toBeVisible();
   const title = `Membership refresh ${crypto.randomUUID()}`;
   await paste(page, title);
   const dialog = page.getByRole("dialog", { name: "New Item" });
@@ -958,6 +960,10 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   );
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("link", { name: "Engineering", exact: true }).click();
+  // Library home lists the same Item; there its link opens the page directly.
+  await expect(
+    page.getByRole("heading", { name: "Engineering", exact: true })
+  ).toBeVisible();
   await page.getByRole("link", { name: sharedTitle, exact: true }).click();
   await openItemPageFromModal(page, sharedTitle);
   await expect(page).toHaveURL(samePath(sharedURL));
@@ -1008,7 +1014,7 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   const itemRow = inboxEntry(page, title);
-  await expect(itemRow).toBeVisible();
+  await revealRow(itemRow);
   await expect(itemRow.locator("time")).toHaveAttribute(
     "datetime",
     /\d{4}-\d{2}-\d{2}T/u
@@ -1035,10 +1041,12 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
-  await expect(itemRow).toBeVisible();
+  await revealRow(itemRow);
+  await loadEveryRow(page);
   await expect(inboxEntry(page, filedTitle)).toHaveCount(0);
   await page.reload();
-  await expect(itemRow).toBeVisible();
+  await revealRow(itemRow);
+  await loadEveryRow(page);
   await expect(inboxEntry(page, filedTitle)).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
@@ -1065,7 +1073,15 @@ test("Inbox distinguishes an empty result from a failed refresh after saving", a
   await page.route(
     inboxRpc,
     async (route) => {
-      await route.fulfill({ json: { json: [] } });
+      await route.fulfill({
+        json: {
+          json: {
+            items: [],
+            next: null,
+            counts: { total: 0, origins: [] },
+          },
+        },
+      });
     },
     { times: 1 }
   );
@@ -1090,7 +1106,7 @@ test("Inbox distinguishes an empty result from a failed refresh after saving", a
 
   await page.unroute(inboxRpc);
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(inboxEntry(page, title)).toBeVisible();
+  await revealRow(inboxEntry(page, title));
 });
 
 test("the grow line stays after the first block so more links can follow", async ({
@@ -1119,6 +1135,54 @@ test("the grow line stays after the first block so more links can follow", async
   await expect(urls.nth(1)).toHaveValue(links[1]);
   await expect(urls.nth(2)).toHaveValue(links[2]);
   await expect(grow).toBeVisible();
+});
+
+test("a lost capture response keeps a changed retry available as a separate Item", async ({
+  page,
+}) => {
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const suffix = crypto.randomUUID();
+  const original = `Saved draft ${suffix}`;
+  const changed = `Edited draft ${suffix}`;
+  await paste(page, original);
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
+    original
+  );
+  await page.route(
+    "**/api/rpc/items/capture",
+    async (route) => {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.abort("failed");
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    /Couldn’t save Item\s*Your draft is still here\./u
+  );
+  await dialog.getByLabel("Title", { exact: true }).fill(changed);
+  await dialog.getByRole("button", { name: "Retry save", exact: true }).click();
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "was already saved" })
+  ).toContainText(original);
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
+    changed
+  );
+  await expect(
+    dialog.getByRole("link", { name: "Open saved Item" })
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Create separate Item" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  const inbox = page.getByRole("listbox", { name: "Inbox Items" });
+  await loadEveryRow(page);
+  await expect(
+    inbox.getByRole("option", { name: new RegExp(`^${original}`, "u") })
+  ).toHaveCount(1);
+  await expect(
+    inbox.getByRole("option", { name: new RegExp(`^${changed}`, "u") })
+  ).toHaveCount(1);
 });
 
 test("pasted URLs and code use the open Collection and preserve a changed draft on retry", async ({
@@ -2227,6 +2291,7 @@ test("ZIP capture keeps the preview and rolls back storage when one upload fails
       .click();
     await expect(preview).toHaveCount(0);
     await inbox.reload();
+    await revealRow(inboxEntry(inbox, title));
     await expect(inboxEntry(inbox, title)).toHaveCount(1);
   } finally {
     await inbox.close();
@@ -2665,6 +2730,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await toolbarMenu(dialog, "Insert", "Add paragraph", { keyboard: true });
   await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
   await toolbarMenu(dialog, "Insert", "Link block", { keyboard: true });
+  await settleEditorFocus(page);
   await dialog.getByLabel("Link URL", { exact: true }).fill(linkSource);
   await dialog.getByLabel("Choose a file").setInputFiles(
     samples.map((sample) => ({
@@ -2673,6 +2739,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
       buffer: Buffer.from(sample.bytes),
     }))
   );
+  await settleEditorFocus(page);
   await dialog.getByLabel("Relative path").first().fill("images/pixel.png");
   await dialog.getByLabel("Relative path").nth(1).fill("src/original.bin");
   await fillSource(dialog, {
@@ -2878,11 +2945,16 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     name: "Inspect image: pixel.png",
   });
   await expect(inspect).toBeVisible();
-  await inspect.press("Enter");
   // The image viewer replaces the page and starts focus at Back to Item.
   const viewer = page.getByRole("region", { name: "Original image" });
   const back = page.getByRole("button", { name: "Back to Item" });
-  await expect(viewer).toBeVisible();
+  // Retries the key: the reloaded page may still be hydrating.
+  await expect(async () => {
+    if (!(await viewer.isVisible())) {
+      await inspect.press("Enter", { timeout: 1000 });
+    }
+    await expect(viewer).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(back).toBeFocused();
   await expect(viewer.getByRole("img", { name: "pixel.png" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
@@ -3153,9 +3225,10 @@ test("duplicate Source matches open the chosen existing Item by identity from th
   await expect(dialog).toHaveCount(0);
   await page.getByRole("heading", { name: "Library", exact: true }).click();
   await paste(page, `${url}#third`);
-  await dialog
-    .getByRole("button", { name: "Save", exact: true })
-    .press("Enter");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  // The opening dialog moves focus to Save; an earlier key press is lost.
+  await expect(save).toBeFocused();
+  await save.press("Enter");
   await expect(
     warning.getByRole("link", { name: "Open existing Second matching Item" })
   ).toBeVisible();

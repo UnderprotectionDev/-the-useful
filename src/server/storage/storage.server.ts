@@ -8,7 +8,7 @@ import { serverEnv } from "@/env.server";
 // public.
 let client: S3Client | undefined;
 
-const getClient = () => {
+const getConfig = () => {
   const {
     S3_ENDPOINT: endpoint,
     S3_BUCKET: bucket,
@@ -23,14 +23,12 @@ const getClient = () => {
   ) {
     return null;
   }
-  client ??= new S3Client({
-    endpoint,
-    bucket,
-    accessKeyId,
-    secretAccessKey,
-    region: "auto",
-  });
-  return client;
+  return { endpoint, bucket, accessKeyId, secretAccessKey, region: "auto" };
+};
+
+const getClient = () => {
+  const config = getConfig();
+  return config ? (client ??= new S3Client(config)) : null;
 };
 
 const storageKey = (id: string) => z.uuid().parse(id);
@@ -61,6 +59,37 @@ export const findStoredFile = async (id: string) => {
     }
     throw error;
   }
+};
+
+// Use a single GET to obtain the body and its size from the same response.
+export const getStoredOriginal = async (id: string, signal: AbortSignal) => {
+  const config = getConfig();
+  if (!config) {
+    throw new Error("Private storage is not configured");
+  }
+  // Bun takes the bucket from the S3 options; the URL supplies the key.
+  const response = await fetch(`s3:///${storageKey(id)}`, {
+    s3: config,
+    signal,
+    decompress: false,
+    redirect: "error",
+  });
+  if (response.status === 404) {
+    const error = await response.text();
+    if (error.includes("<Code>NoSuchKey</Code>")) {
+      return null;
+    }
+    throw new Error("Storage could not read an original file.");
+  }
+  if (response.status !== 200 || response.body === null) {
+    await response.body?.cancel();
+    throw new Error("Storage could not read an original file.");
+  }
+  const length = response.headers.get("content-length");
+  return {
+    stream: response.body,
+    size: length === null ? null : Number(length),
+  };
 };
 
 // Start the object GET before committing HTTP headers so an upstream failure

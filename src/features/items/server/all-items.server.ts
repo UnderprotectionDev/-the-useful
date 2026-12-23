@@ -89,19 +89,22 @@ export const allItems = ownerProcedure
       input.query === undefined ? undefined : queryScope(input.query);
     return await db.transaction(
       async (tx) => {
-        const result = await browseActiveItemSummaries(
-          tx,
-          ownerId,
-          () => and(scope(), matching) ?? scope(),
-          input.page,
-          itemPageSize,
-          input.order
-        );
+        const [result, counts] = await Promise.all([
+          browseActiveItemSummaries(
+            tx,
+            ownerId,
+            () => and(scope(), matching) ?? scope(),
+            input.page,
+            itemPageSize,
+            input.order
+          ),
+          readCounts(tx, ownerId, matching),
+        ]);
         const ids = result.items.map(({ id }) => id);
-        // One transaction connection: read sequentially.
-        const references = await membershipReferences(tx, ownerId, ids);
-        const gallery = await readGalleryItemPreviews(tx, ownerId, ids, true);
-        const counts = await readCounts(tx, ownerId, matching);
+        const [references, gallery] = await Promise.all([
+          membershipReferences(tx, ownerId, ids),
+          readGalleryItemPreviews(tx, ownerId, ids, true),
+        ]);
         return {
           ...result,
           gallery,

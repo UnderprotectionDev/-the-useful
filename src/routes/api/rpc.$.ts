@@ -1,10 +1,13 @@
 import { RPCHandler } from "@orpc/server/fetch";
+import { ResponseCompressionHandlerPlugin } from "@orpc/server/plugins";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { rpcRouter } from "@/server/orpc/router.server";
 import { createRpcContext } from "@/server/request-context.server";
 
-const handler = new RPCHandler(rpcRouter);
+const handler = new RPCHandler(rpcRouter, {
+  plugins: [new ResponseCompressionHandlerPlugin({ encodings: ["gzip"] })],
+});
 
 export const Route = createFileRoute("/api/rpc/$")({
   server: {

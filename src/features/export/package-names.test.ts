@@ -22,3 +22,17 @@ test("suffixes later entries whose names collide ignoring case", () => {
   expect(names("Same title", "")).toBe("Same title");
   expect(names("readme", ".md")).toBe("readme (2).md");
 });
+
+test("fits UTF-8 names, extensions and collision suffixes in 255 bytes", () => {
+  const encoder = new TextEncoder();
+  const cjk = "界".repeat(100);
+  const names = folderNames();
+  const base = packageEntryName(cjk);
+  expect(encoder.encode(base)).toHaveLength(255);
+  expect(names(base, ".md")).toBe(`${"界".repeat(84)}.md`);
+  expect(names(base, ".md")).toBe(`${"界".repeat(82)} (2).md`);
+  const family = "👩‍👩‍👧‍👦";
+  expect(names(packageEntryName(family.repeat(12)), ".md")).toBe(
+    `${family.repeat(10)}.md`
+  );
+});

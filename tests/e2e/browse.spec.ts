@@ -6,12 +6,21 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { RouterClient } from "@orpc/server";
 import { expect } from "@playwright/test";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import sharp from "sharp";
 
+import type { WorkbenchPosition } from "@/features/items/schemas";
 import type { rpcRouter } from "@/server/orpc/router.server";
 
+import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
+import {
+  editItem,
+  openMemberships,
+  openRelationships,
+  startArchive,
+} from "./fixtures/item-page";
+import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
 
 const ownerSession = async (
   context: BrowserContext,
@@ -336,5 +345,667 @@ test("owner opens a Collection Item over the Collection, steps through Items and
   await expect(neighbours).toContainText(`24 of 25 in ${name}`);
   await expect(
     page.getByRole("heading", { level: 1, name: titles[23] })
+  ).toBeVisible();
+});
+
+const libraryFixture = (client: RouterClient<typeof rpcRouter>) => {
+  const suffix = crypto.randomUUID().slice(0, 8);
+  return {
+    client,
+    suffix,
+    collection: async (name: string) =>
+      await client.collections.create({
+        name: `${name} ${suffix}`,
+        parentId: null,
+      }),
+    item: async (
+      name: string,
+      collectionIds: string[] = [],
+      itemType: "Principle" | "Note" = "Note"
+    ) => {
+      const title = `${name} ${suffix}`;
+      const { id } = await client.items.capture({
+        title,
+        content: { kind: "text", text: `Body of ${title}` },
+        collectionIds,
+        itemType,
+      });
+      return { id, title };
+    },
+  };
+};
+
+// Moves through the app's own router, so cached reads stay in place.
+const visit = async (page: Page, href: string) => {
+  // New Item is enabled once hydration ends; navigating earlier breaks it.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
+  await page.evaluate(async (to) => {
+    await window.__TSR_ROUTER__?.navigate({ href: to });
+  }, href);
+};
+
+const pinnedLink = (page: Page, id: string) =>
+  page
+    .getByRole("navigation", { name: "Pinned" })
+    .locator(`a[href="/items/${id}"]`);
+
+test("an edited title reaches the Collection guidance that links the Item", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Guided");
+  const linked = await item("Before", [id]);
+  const { revision } = await client.collections.getGuidance({ id });
+  await client.collections.updateGuidance({
+    id,
+    revision,
+    purpose: "Purpose",
+    description: "",
+    notes: "Notes",
+    noteItemIds: [linked.id],
+  });
+  const card = page
+    .getByRole("dialog", { name: "Collection guidance" })
+    .locator(`a[href="/items/${linked.id}"]`);
+  const openGuidance = async () => {
+    await page.getByRole("button", { name: "Collection actions" }).click();
+    await page.getByRole("menuitem", { name: "Collection guidance" }).click();
+  };
+  await page.goto(`/collections/${id}`);
+  await openGuidance();
+  await expect(card).toContainText(linked.title);
+  await page.keyboard.press("Escape");
+  await visit(page, `/items/${linked.id}`);
+  await editItem(page);
+  await page.getByLabel("Title", { exact: true }).fill("Renamed reference");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await visit(page, `/collections/${id}`);
+  await openGuidance();
+  await expect(card).toContainText("Renamed reference");
+});
+
+test("a renamed, then deleted Collection updates pins, open Items and Trash", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, suffix, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Before");
+  const member = await item("Member", [id]);
+  // A pinned Item has no tab of its own.
+  const opened = await item("Opened", [id]);
+  const removed = await item("Removed", [id]);
+  await client.items.setPinned({ id: member.id, pinned: true });
+  await client.items.trash({ id: removed.id });
+  const trashRow = page
+    .getByRole("listitem")
+    .filter({ hasText: removed.title });
+  const openPage = page
+    .getByRole("button", { name: `Close ${opened.title} page` })
+    .locator("..");
+  await page.goto(`/items/${opened.id}`);
+  await expect(openPage).toContainText(`Before ${suffix}`);
+  await visit(page, "/trash");
+  await expect(trashRow).toContainText(`Before ${suffix}`);
+  await visit(page, `/collections/${id}`);
+  await page.getByRole("button", { name: "Collection actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const rename = page.getByRole("dialog", { name: "Rename Collection" });
+  await rename.getByLabel("Collection name").fill(`After ${suffix}`);
+  await rename.getByRole("button", { name: "Save name" }).click();
+  await expect(rename).toHaveCount(0);
+  await expect(pinnedLink(page, member.id)).toHaveAttribute(
+    "title",
+    new RegExp(`After ${suffix}`, "u")
+  );
+  await visit(page, `/items/${opened.id}`);
+  await expect(openPage).toContainText(`After ${suffix}`);
+  await visit(page, "/trash");
+  await expect(trashRow).toContainText(`After ${suffix}`);
+
+  await visit(page, `/collections/${id}`);
+  await page.getByRole("button", { name: "Collection actions" }).click();
+  await page.getByRole("menuitem", { name: /^Delete/u }).click();
+  await page
+    .getByRole("alertdialog", { name: "Delete Collection?" })
+    .getByRole("button", { name: "Delete Collection" })
+    .click();
+  await expect(page).toHaveURL("/");
+  await visit(page, "/trash");
+  await expect(trashRow).toBeVisible();
+  await expect(trashRow).not.toContainText(`After ${suffix}`);
+});
+
+test("Membership and Relationship changes reach related Items and Collection cards", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, suffix, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Place");
+  const principle = await item("Principle", [id], "Principle");
+  const source = await item("Source");
+  const related = page
+    .getByRole("region", { name: "Related Items" })
+    .getByRole("listitem");
+  const card = page
+    .getByRole("list", { name: "Collection Items" })
+    .getByRole("listitem");
+  await page.goto(`/collections/${id}`);
+  await expect(card).toContainText(principle.title);
+  await expect(card).not.toContainText("1 Item");
+  await visit(page, `/items/${source.id}`);
+  const relationships = await openRelationships(page);
+  await relationships
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  await dialog
+    .getByRole("searchbox", { name: "Search Items" })
+    .fill(principle.title);
+  await page.getByRole("option", { name: principle.title }).click();
+  await dialog
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(related).toContainText(`Place ${suffix}`);
+  await visit(page, `/collections/${id}`);
+  await expect(card).toContainText("1 Item");
+
+  await visit(page, `/items/${principle.id}`);
+  await openMemberships(page);
+  await page.getByRole("button", { name: /^Remove from Collection/u }).click();
+  await expect(page.getByText(`Removed from Place ${suffix}`)).toBeVisible();
+  await visit(page, `/items/${source.id}`);
+  await expect(related).toContainText(principle.title);
+  await expect(related).not.toContainText(`Place ${suffix}`);
+  const { memberships } = await client.items.detail({ id: principle.id });
+  expect(memberships).toEqual([]);
+});
+
+test("Select all and an Item's own menu keep the selection to Items in the Collection", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Selection");
+  const first = await item("First", [id]);
+  const second = await item("Second", [id]);
+  const third = await item("Third", [id]);
+  const archived = await item("Archived", [id]);
+  await client.items.setPinned({ id: first.id, pinned: true });
+  const bar = page.getByRole("toolbar", { name: "Selected Items" });
+  const select = async ({ title }: { title: string }) => {
+    await page.getByRole("checkbox", { name: `Select ${title}` }).click();
+  };
+  await page.goto(`/collections/${id}`);
+  await select(first);
+  await bar.getByRole("button", { name: /^Select all 4/u }).click();
+  await expect(bar.getByRole("status")).toHaveText("4 selected");
+  await page.keyboard.press("Escape");
+  // Another session's write is not announced to this one.
+  await client.items.archive({ id: archived.id });
+  await select(first);
+  await bar.getByRole("button", { name: /^Select all/u }).click();
+  await expect(bar.getByRole("status")).toHaveText("3 selected");
+
+  await page
+    .getByRole("button", { name: `Actions for ${first.title}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(page.getByText("Moved 1 Item to Trash")).toBeVisible();
+  await expect(pinnedLink(page, first.id)).toHaveCount(0);
+  await expect(bar.getByRole("status")).toHaveText("2 selected");
+  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page.getByText("Moved 2 Items to Trash")).toBeVisible();
+  const { items: trashedItems } = await client.items.trashed({});
+  const trashed = trashedItems.map((entry) => entry.id);
+  expect(trashed).toEqual(
+    expect.arrayContaining([first.id, second.id, third.id])
+  );
+  expect(trashed).not.toContain(archived.id);
+});
+
+test("an Inbox link opens the Item it names, also after it was filed", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Filed");
+  const filed = await item("Filed Item", [id]);
+  const waiting = await item("Waiting Item");
+  await page.goto(`/inbox?item=${filed.id}&open=true`);
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: filed.title })
+  ).toBeVisible();
+  await expect(dialog).toContainText(`Filed ${suffix}`);
+  await expect(dialog).not.toContainText("No Collections");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto(`/inbox?item=${waiting.id}&open=true`);
+  await expect(
+    dialog.getByRole("heading", { name: waiting.title })
+  ).toBeVisible();
+  await expect(dialog).toContainText("No Collections");
+});
+
+test("a partly failed Inbox add keeps what succeeded and offers Undo for it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, suffix, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const failing = await collection("Failing");
+  const working = await collection("Working");
+  const entry = await item("Partly added");
+  const memberships = async () => {
+    const detail = await client.items.detail({ id: entry.id });
+    return detail.memberships.map(({ collectionId }) => collectionId);
+  };
+  const failure = Promise.withResolvers<null>();
+  await page.route("**/api/rpc/collections/addItems", async (route) => {
+    if (route.request().postData()?.includes(failing.id) === true) {
+      await route.abort("failed");
+      failure.resolve(null);
+    } else {
+      // The successful write settles after the failed one.
+      await failure.promise;
+      await route.continue();
+    }
+  });
+  await page.goto(`/inbox?item=${entry.id}`);
+  await loadEveryRow(page);
+  await page
+    .getByRole("article", { name: entry.title })
+    .getByRole("button", { name: "Add to Collection" })
+    .click();
+  for (const name of ["Failing", "Working"]) {
+    // Each choice re-renders the list the next one is made in.
+    // oxlint-disable-next-line no-await-in-loop
+    await page
+      .getByRole("option", { name: `${name} ${suffix}` })
+      .first()
+      .click();
+  }
+  await page.getByRole("button", { name: "Add to 2 Collections" }).click();
+  await expect(page.getByText("Unable to add to Collection")).toBeVisible();
+  const receipt = page
+    .getByRole("status")
+    .filter({ hasText: `added to Working ${suffix}` });
+  await expect(receipt).toBeVisible();
+  const row = page
+    .getByRole("listbox", { name: "Inbox Items" })
+    .getByRole("option", { name: entry.title });
+  await expect(row).toHaveCount(0);
+  expect(await memberships()).toEqual([working.id]);
+  await receipt.getByRole("button", { name: "Undo" }).click();
+  await revealRow(row);
+  await expect(receipt).toHaveCount(0);
+  expect(await memberships()).toEqual([]);
+});
+
+test("a Tag added in the Inbox is found by a search opened before", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, item } = libraryFixture(await ownerSession(context, baseURL));
+  const entry = await item("Untagged");
+  const tag = `tag-${suffix}`;
+  await page.goto(`/search?query=${tag}`);
+  await expect(page.getByText(/^No results/u).first()).toBeVisible();
+  await visit(page, `/inbox?item=${entry.id}`);
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByLabel("Add Tags").fill("x".repeat(101));
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Each Tag must be at most 100 characters."
+  );
+  await page.getByLabel("Add Tags").fill(tag);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByLabel("Add Tags")).toHaveCount(0);
+  await visit(page, `/search?query=${tag}`);
+  await expect(
+    page.getByRole("link", { name: entry.title }).first()
+  ).toBeVisible();
+});
+
+test("a Lifecycle conflict refreshes the Item page", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const { id } = await item("Two sessions");
+  await page.goto(`/items/${id}`);
+  await client.items.archive({ id });
+  const archive = await startArchive(page);
+  await archive.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(archive.getByRole("alert")).toHaveText(
+    "Only Active Items can be archived."
+  );
+  await archive.getByRole("button", { name: "Cancel" }).click();
+  const actions = page.getByRole("button", { name: "More Item actions" });
+  await actions.click();
+  const unarchive = page.getByRole("menuitem", { name: "Unarchive" });
+  await expect(unarchive).toBeVisible();
+  await client.items.unarchive({ id });
+  await unarchive.click();
+  await expect(page.getByText("Unable to unarchive Item.")).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await actions.click();
+    await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass();
+});
+
+// More Items than one page of 24 holds.
+const pagedCount = 26;
+const seedPaged = async (add: (index: number) => Promise<{ id: string }>) => {
+  const ids: string[] = [];
+  for (let index = 0; index < pagedCount; index += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- Keeps creation order.
+    const { id } = await add(index);
+    ids.push(id);
+  }
+  return ids;
+};
+const seedAgentItems = async (
+  { client, suffix }: ReturnType<typeof libraryFixture>,
+  baseURL: string | undefined
+) => {
+  const name = `Pager ${suffix}`;
+  const { credential } = await client.agentAccess.create({
+    name,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  try {
+    await seedPaged(async (index) => {
+      const result = await agent.callTool({
+        name: "create_item",
+        arguments: {
+          title: `Agent ${index} ${suffix}`,
+          content: [{ kind: "text", text: `Body ${index}` }],
+        },
+      });
+      return { id: JSON.stringify(result.structuredContent) };
+    });
+  } finally {
+    await agent.close();
+  }
+  return name;
+};
+// Lists page by number or continue from the place a page names.
+const everyPage = async <T extends { id: string }>(
+  read: (input: {
+    page: number;
+    after?: WorkbenchPosition;
+  }) => Promise<
+    { items: T[] } & (
+      | { hasNext: boolean; next?: undefined }
+      | { next: WorkbenchPosition | null }
+    )
+  >,
+  page = 0,
+  after?: WorkbenchPosition
+): Promise<T[]> => {
+  const result = await read({ page, after });
+  const more = "hasNext" in result ? result.hasNext : result.next !== null;
+  return more
+    ? [
+        ...result.items,
+        ...(await everyPage(read, page + 1, result.next ?? undefined)),
+      ]
+    : result.items;
+};
+// Scrolls until the list holds every Item.
+const scrollToEnd = async (page: Page, rows: Locator, total: number) => {
+  await rows.first().hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000);
+    await expect(rows).toHaveCount(total, { timeout: 500 });
+  }).toPass({ timeout: 20_000 });
+};
+
+test("the Inbox pages, filters, links and selects across Items not loaded yet", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const library = libraryFixture(await ownerSession(context, baseURL));
+  const { client, suffix } = library;
+  const agent = await seedAgentItems(library, baseURL);
+  const filed = await library.collection("Filed at once");
+  const all = await everyPage(client.items.inbox);
+  const last = all.at(-1);
+  if (!last) {
+    throw new Error("Expected Inbox Items");
+  }
+  const rows = page
+    .getByRole("listbox", { name: "Inbox Items" })
+    .getByRole("option");
+  // The newest Item closes the oldest-first list, beyond the first page.
+  await page.goto(`/inbox?item=${last.id}`);
+  await expect(page.getByRole("article", { name: last.title })).toBeVisible();
+  await expect(rows).toHaveCount(24);
+  await expect(page.getByRole("region", { name: "Inbox" })).toContainText(
+    `Inbox${all.length}`
+  );
+  const filter = page.getByRole("button", { name: `${agent} ${pagedCount}` });
+  await filter.click();
+  await expect(rows.first()).toContainText(`Agent 0 ${suffix}`);
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+
+  // Moving down by keyboard reaches Items past the first page.
+  await rows.first().click();
+  await page.keyboard.press("End");
+  await expect(rows).toHaveCount(pagedCount);
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("article", { name: `Agent 25 ${suffix}` })
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Oldest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
+  await page.keyboard.press("Escape");
+  await expect(rows.first()).toContainText(`Agent 25 ${suffix}`);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await rows.first().click();
+  await expect(page.getByRole("button", { name: "Add 1" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+a");
+  const addAll = page.getByRole("button", { name: `Add ${pagedCount}` });
+  await addAll.click();
+  await page.getByRole("option", { name: filed.name }).first().click();
+  await page.getByRole("button", { name: `Add to ${filed.name}` }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `added to ${filed.name}` })
+  ).toBeVisible();
+  // Every Item of the filter was filed, loaded or not, and no other Item.
+  const ids = await client.collections.itemIds({ id: filed.id });
+  expect(new Set(ids)).toEqual(
+    new Set(
+      all
+        .filter(
+          ({ title }) => /^Agent \d+ /u.test(title) && title.endsWith(suffix)
+        )
+        .map(({ id }) => id)
+    )
+  );
+  await scrollToEnd(page, rows, all.length - pagedCount);
+});
+
+test("review moves to the next Item past the loaded page", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const library = libraryFixture(await ownerSession(context, baseURL));
+  const { client, suffix } = library;
+  const agent = await seedAgentItems(library, baseURL);
+  const all = await everyPage(client.items.review.list);
+  const last = all.at(-1);
+  const beforeLast = all.at(-2);
+  if (!last || !beforeLast) {
+    throw new Error("Expected Unreviewed Items");
+  }
+  const rows = page
+    .getByRole("listbox", { name: "Unreviewed agent items" })
+    .getByRole("option");
+  const pane = (title: string) => page.getByRole("article", { name: title });
+  const entryRpc = "**/api/rpc/items/review/entry*";
+  await page.route(entryRpc, async (route) => {
+    await route.abort("failed");
+  });
+  await page.goto(`/unreviewed-agent-items?item=${beforeLast.id}`);
+  await expect(rows).toHaveCount(24);
+  // A linked Item that did not load is not replaced by another one.
+  await expect(
+    page.getByText("Unable to load the selected Item. Try again.")
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.unroute(entryRpc);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(pane(beforeLast.title)).toContainText(
+    `Then opens ${last.title}.`
+  );
+  await pane(beforeLast.title)
+    .getByRole("button", { name: "Mark as reviewed" })
+    .click();
+  await expect(pane(last.title)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: beforeLast.title })
+  ).toContainText("Reviewed");
+  await page
+    .getByRole("button", { name: `${agent} ${pagedCount - 1}` })
+    .click();
+  await expect(rows.first()).toContainText(`Agent 0 ${suffix}`);
+  await scrollToEnd(page, rows, pagedCount - 1);
+  await page.getByRole("button", { name: `All ${all.length - 1}` }).click();
+  await scrollToEnd(page, rows, all.length - 1);
+});
+
+test("Archive and Trash load the rest as they scroll and count every Item", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const ids = await seedPaged(async (index) => {
+    const entry = await item(`Kept ${index}`);
+    await client.items.archive({ id: entry.id });
+    return entry;
+  });
+  const archived = await everyPage(client.items.archived);
+  await page.goto("/archive");
+  const archive = page.getByRole("list", { name: "Archived Items" });
+  const archiveRows = archive.getByRole("listitem");
+  await expect(archiveRows).toHaveCount(24);
+  await expect(page.getByText(`${archived.length}Items`)).toBeVisible();
+  await scrollToEnd(page, archiveRows, archived.length);
+
+  await client.items.trashMany({ ids });
+  const wasArchived = await everyPage(
+    async (input) => await client.items.trashed({ ...input, was: "archived" })
+  );
+  const { counts } = await client.items.trashed({});
+  await page.goto("/trash");
+  const rows = page.locator('a[href^="/trash/"]');
+  await expect(rows).toHaveCount(24);
+  await page
+    .getByRole("navigation", { name: "Previous Lifecycle" })
+    .getByRole("link", { name: `Was Archived ${wasArchived.length}` })
+    .click();
+  await expect(page).toHaveURL(/was=archived/u);
+  await expect(page.getByRole("region", { name: "Today" })).toContainText(
+    `Today${counts.archived.today}`
+  );
+  await scrollToEnd(page, rows, wasArchived.length);
+  // The oldest Trashed Item opens although the first page does not hold it.
+  const last = wasArchived.at(-1);
+  await page.goto(`/trash/${last?.id}?was=archived`);
+  await expect(
+    page
+      .getByRole("complementary", { name: "Trashed Item details" })
+      .getByRole("heading", { name: last?.title, level: 1 })
+  ).toBeVisible();
+});
+
+test("Add Relationship searches the whole Library and pages its targets", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const { id } = await collection("Shelf");
+  const oldest = await item("Oldest target", [id]);
+  await seedPaged(async (index) => await item(`Target ${index}`));
+  const source = await item("Linking");
+  await page.goto(`/items/${source.id}`);
+  const relationships = await openRelationships(page);
+  await relationships
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  const rows = dialog.getByRole("option");
+  await expect(rows).toHaveCount(24);
+  const search = dialog.getByRole("searchbox", { name: "Search Items" });
+  // Found by its Collection, although the first page does not hold it.
+  await search.fill(`shelf ${suffix}`);
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  await expect(
+    dialog.getByRole("article", { name: oldest.title })
+  ).toBeVisible();
+  await search.fill(suffix);
+  await expect(
+    dialog.getByText(`${pagedCount + 1} matches · All Spaces`)
+  ).toBeVisible();
+  // The choice survives a search that lists it on a later page.
+  await expect(
+    dialog.getByRole("article", { name: oldest.title })
+  ).toBeVisible();
+  await scrollToEnd(page, rows, pagedCount + 1);
+  await rows.first().focus();
+  await page.keyboard.press("End");
+  await expect(
+    dialog.getByRole("option", { name: oldest.title })
+  ).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("button", { name: "Item type: All" }).click();
+  await page.getByRole("menuitemradio", { name: "Principle" }).click();
+  await expect(dialog.getByText("No matching Items.")).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    relationships.getByRole("link", { name: oldest.title })
   ).toBeVisible();
 });

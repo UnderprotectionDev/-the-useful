@@ -1,7 +1,7 @@
 import { TextReader, ZipWriter } from "@zip.js/zip.js/lib/zip-core.js";
 
 import { logger } from "@/server/logger.server";
-import { findStoredFile } from "@/server/storage/storage.server";
+import { getStoredOriginal } from "@/server/storage/storage.server";
 
 import type {
   ExportCollection,
@@ -28,22 +28,121 @@ export const withRecordPaths = <C extends object, I extends object>(
   items: records.items.map((entry) => ({ ...entry, ...paths.item(entry) })),
 });
 
+type MissingAsset = Pick<
+  ExportRecords["assets"][number],
+  "id" | "path" | "filename"
+>;
+
 interface ZipExport {
   operation: string;
   failure: string;
   // Prefixes every entry, e.g. the package root folder.
   root?: string;
-  // Written as `manifest.json` after the shared format, version and time.
   format: string;
   manifest: object;
-  markdown: Iterable<{ path: string; text: string }>;
+  markdown: (
+    missingAssets: MissingAsset[]
+  ) => Iterable<{ path: string; text: string }>;
   assets: ExportSnapshot["assets"];
 }
 
-// Streams the manifest and Markdown entries, then each private original once, into a ZIP. Original
-// bytes go straight from storage to the response and are checked against their
-// recorded size and SHA-256. A failure aborts the body before the ZIP's
-// central directory is written.
+const manifestChunks = function* manifestChunks(manifest: object) {
+  let separator = "";
+  yield "{";
+  for (const [key, value] of Object.entries(manifest)) {
+    yield `${separator}\n  ${JSON.stringify(key)}: `;
+    separator = ",";
+    if (Array.isArray(value)) {
+      yield "[";
+      let rowSeparator = "";
+      for (const row of value) {
+        yield `${rowSeparator}\n    ${JSON.stringify(row)}`;
+        rowSeparator = ",";
+      }
+      yield rowSeparator ? "\n  ]" : "]";
+    } else {
+      yield JSON.stringify(value);
+    }
+  }
+  yield "\n}\n";
+};
+
+const maxOpenObjects = 4;
+
+const readAhead = function* readAhead(
+  assets: ZipExport["assets"],
+  signal: AbortSignal
+) {
+  const originals = assets.entries();
+  const startNext = () => {
+    const next = originals.next();
+    if (next.done === true) {
+      return [];
+    }
+    const [key, asset] = next.value;
+    // Attach the error handler immediately, including for reads still queued.
+    const opened = (async () => {
+      try {
+        return { file: await getStoredOriginal(key, signal) };
+      } catch (error) {
+        return { error };
+      }
+    })();
+    return [{ asset, opened }];
+  };
+  const pending = Array.from({ length: maxOpenObjects }).flatMap(startNext);
+  let next = pending.shift();
+  while (next !== undefined) {
+    yield next;
+    pending.push(...startNext());
+    next = pending.shift();
+  }
+};
+
+const writeOriginals = async (
+  zip: ZipWriter<unknown>,
+  root: string,
+  assets: ZipExport["assets"],
+  signal: AbortSignal
+) => {
+  const missingAssets: MissingAsset[] = [];
+  for (const { asset, opened } of readAhead(assets, signal)) {
+    signal.throwIfAborted();
+    const { id, path, filename, sha256 } = asset;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Write queued originals in ZIP entry order.
+    const result = await opened;
+    if ("error" in result) {
+      throw result.error;
+    }
+    const { file } = result;
+    if (!file) {
+      missingAssets.push({ id, path, filename });
+      continue;
+    }
+    const digest = sha256 === null ? null : new Bun.CryptoHasher("sha256");
+    const bytes =
+      digest === null
+        ? file.stream
+        : file.stream.pipeThrough(
+            new TransformStream<Uint8Array, Uint8Array>({
+              transform(chunk, controller) {
+                digest.update(chunk);
+                controller.enqueue(chunk);
+              },
+            })
+          );
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
+    const entry = await zip.add(`${root}${path}`, bytes, { signal });
+    if (
+      (file.size !== null && entry.uncompressedSize !== file.size) ||
+      (digest !== null && digest.digest("hex") !== sha256)
+    ) {
+      throw new Error("An original file failed integrity verification.");
+    }
+  }
+  return missingAssets;
+};
+
 const streamZip = (
   {
     operation,
@@ -54,7 +153,7 @@ const streamZip = (
     markdown,
     assets,
   }: ZipExport,
-  signal: AbortSignal
+  requestSignal: AbortSignal
 ) => {
   const output = new TransformStream<Uint8Array, Uint8Array>();
   const zip = new ZipWriter(output.writable, {
@@ -62,52 +161,49 @@ const streamZip = (
     preventClose: true,
     level: 0,
   });
+  const downloads = new AbortController();
+  const signal = AbortSignal.any([requestSignal, downloads.signal]);
   const write = async () => {
-    const manifestText = JSON.stringify(
-      { format, version: 1, exportedAt: new Date().toISOString(), ...manifest },
-      null,
-      2
-    );
-    await zip.add(`${root}manifest.json`, new TextReader(`${manifestText}\n`), {
-      signal,
-    });
-    for (const { path, text } of markdown) {
-      signal.throwIfAborted();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
-      await zip.add(`${root}${path}`, new TextReader(text), { signal });
-    }
-    for (const [storageId, { path, sha256 }] of assets) {
-      signal.throwIfAborted();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one private object at a time.
-      const file = await findStoredFile(storageId);
-      if (!file) {
-        throw new Error("An original file is unavailable.");
+    try {
+      const exportedAt = new Date().toISOString();
+      const missingAssets = await writeOriginals(zip, root, assets, signal);
+      for (const { path, text } of markdown(missingAssets)) {
+        signal.throwIfAborted();
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
+        await zip.add(`${root}${path}`, new TextReader(text), { signal });
       }
-      const digest = sha256 === null ? null : new Bun.CryptoHasher("sha256");
-      const bytes = file.stream().pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            digest?.update(chunk);
-            controller.enqueue(chunk);
+      const encoder = new TextEncoder();
+      const json = manifestChunks({
+        format,
+        version: 1,
+        exportedAt,
+        ...manifest,
+        missingAssets,
+      });
+      await zip.add(
+        `${root}manifest.json`,
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            const chunk = json.next();
+            if (chunk.done === true) {
+              controller.close();
+            } else {
+              controller.enqueue(encoder.encode(chunk.value));
+            }
           },
-        })
+        }),
+        { signal }
       );
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep a single ZIP entry in flight.
-      const entry = await zip.add(`${root}${path}`, bytes, { signal });
-      if (
-        entry.uncompressedSize !== file.size ||
-        (digest !== null && digest.digest("hex") !== sha256)
-      ) {
-        throw new Error("An original file failed integrity verification.");
-      }
+      await zip.close();
+      await output.writable.close();
+    } catch {
+      logger.warn({ operation, code: "EXPORT_STREAM_FAILED" });
+      await output.writable.abort(new Error(failure)).catch(() => null);
+    } finally {
+      downloads.abort();
     }
-    await zip.close();
-    await output.writable.close();
   };
-  void write().catch(async () => {
-    logger.warn({ operation, code: "EXPORT_STREAM_FAILED" });
-    await output.writable.abort(new Error(failure));
-  });
+  void write();
   return output.readable;
 };
 

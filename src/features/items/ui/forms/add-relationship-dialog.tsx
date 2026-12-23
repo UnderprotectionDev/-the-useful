@@ -1,6 +1,11 @@
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+} from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import {
@@ -19,6 +24,7 @@ import {
 import type { ReactNode } from "react";
 import { useState } from "react";
 
+import { LoadMore } from "@/components/layout/load-more";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +49,7 @@ import {
 import {
   itemTypes,
   relationshipInput,
+  relationshipQueryLimit,
   relationshipTypes,
 } from "@/features/items/schemas";
 import type {
@@ -60,7 +67,12 @@ import {
   PreviewFigure,
 } from "@/features/items/ui/components/item-card-preview";
 import type { CardPreview } from "@/features/items/ui/components/item-card-preview";
+import { zeroBasedPages } from "@/lib/orpc/pages";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 type RelationshipType = RelationshipInput["type"];
@@ -331,6 +343,7 @@ const SearchBox = ({
       aria-label="Search Items"
       placeholder="Search Items…"
       value={value}
+      maxLength={relationshipQueryLimit}
       // oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog opens to find an Item
       autoFocus
       className="h-10 w-full rounded-sm border border-border-strong bg-background pr-9 pl-[38px] text-body-sm text-foreground outline-none placeholder:text-subtle-foreground focus-visible:focus-ring [&::-webkit-search-cancel-button]:hidden"
@@ -485,19 +498,6 @@ const defaultTrigger = {
   label: "Add Relationship",
 };
 
-const matchesTarget = (
-  entry: RelationshipTarget,
-  term: string,
-  typeFilter: TypeFilter
-) =>
-  (typeFilter === "All" || entry.itemType === typeFilter) &&
-  (term === "" ||
-    [
-      entry.title,
-      entry.itemType ?? "",
-      ...entry.memberships.map(({ path }) => path),
-    ].some((text) => text.toLowerCase().includes(term)));
-
 const matchCount = (count: number, loading: boolean) =>
   loading
     ? "Loading Items…"
@@ -542,6 +542,7 @@ const DialogHeading = ({
 const TargetList = ({
   entries,
   loaded,
+  loop,
   value,
   disabled,
   linked,
@@ -549,10 +550,11 @@ const TargetList = ({
 }: {
   entries: RelationshipTarget[];
   loaded: boolean;
+  loop: boolean;
   value: string;
   disabled: boolean;
   linked: Map<string, string>;
-  onChange: (value: string) => void;
+  onChange: (target: RelationshipTarget | undefined) => void;
 }) => {
   const labels = targetLabels(entries);
   if (entries.length === 0) {
@@ -567,8 +569,9 @@ const TargetList = ({
       aria-label="Items"
       value={value === "" ? null : value}
       disabled={disabled}
+      loop={loop}
       onValueChange={(next: string | null) => {
-        onChange(next ?? "");
+        onChange(entries.find((entry) => entry.id === next));
       }}
       className="flex flex-col gap-1 outline-none"
     >
@@ -582,6 +585,45 @@ const TargetList = ({
       ))}
     </Listbox>
   );
+};
+
+// The target list as the owner types: the server matches the whole Library.
+const useRelationshipTargets = (sourceItemId: string, open: boolean) => {
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("All");
+  const term = search.trim();
+  const [settledTerm] = useDebouncedValue(term, { wait: 200 });
+  const query = term === "" ? "" : settledTerm;
+  const targets = useInfiniteQuery({
+    ...rpcQuery.items.relationshipTargets.infiniteOptions({
+      input: (page: number) => ({
+        sourceItemId,
+        page,
+        query,
+        itemType: typeFilter === "All" ? undefined : typeFilter,
+      }),
+      ...zeroBasedPages,
+    }),
+    enabled: open,
+    placeholderData: keepPreviousData,
+  });
+  const entries = targets.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = targets.data?.pages[0]?.total ?? 0;
+  const searching =
+    term !== query || targets.isPending || targets.isPlaceholderData;
+  return {
+    search,
+    setSearch,
+    typeFilter,
+    setTypeFilter,
+    targets,
+    entries,
+    total,
+    searching,
+    // Loading a further page leaves the listed Items usable.
+    refreshing: targets.isFetching && !targets.isFetchingNextPage,
+    failed: targets.isError && !targets.isFetchNextPageError,
+  };
 };
 
 // Paper 06.2: find the other Item, choose the type, and see both Items with
@@ -603,27 +645,25 @@ export const AddRelationshipDialog = ({
 }) => {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("All");
-  const client = useQueryClient();
-  const targets = useQuery({
-    ...rpcQuery.items.relationshipTargets.queryOptions({
-      input: { sourceItemId: detail.id },
-    }),
-    enabled: open,
-  });
+  const {
+    search,
+    setSearch,
+    typeFilter,
+    setTypeFilter,
+    targets,
+    entries,
+    total,
+    searching,
+    refreshing: targetsRefreshing,
+    failed,
+  } = useRelationshipTargets(detail.id, open);
+  // Kept apart from the list: another search can leave the choice unlisted.
+  const [selected, setSelected] = useState<RelationshipTarget>();
+  const invalidate = useInvalidateLibrary();
   const mutation = useMutation(
     rpcQuery.items.addRelationship.mutationOptions({
-      onSuccess: async (_, { sourceItemId, targetItemId }) => {
-        await Promise.all(
-          [sourceItemId, targetItemId].map(async (endpointId) => {
-            await client.invalidateQueries({
-              queryKey: rpcQuery.items.detail.key({
-                input: { id: endpointId },
-              }),
-            });
-          })
-        );
+      onSuccess: async () => {
+        await invalidate(libraryWrites.relationship());
         setOpen(false);
       },
     })
@@ -656,28 +696,17 @@ export const AddRelationshipDialog = ({
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
-  const { targetItemId, type, chosenIsSource } = useSelector(
+  const { type, chosenIsSource } = useSelector(
     form.store,
     (state) => state.values
   );
-  const term = search.trim().toLowerCase();
-  // Title matches lead; Items found only by type or path follow.
-  const entries = (targets.data ?? [])
-    .filter((entry) => matchesTarget(entry, term, typeFilter))
-    // oxlint-disable-next-line unicorn/no-array-sort -- Sorting a fresh copy; toSorted needs ES2023 lib.
-    .sort(
-      (a, b) =>
-        Number(!a.title.toLowerCase().includes(term)) -
-        Number(!b.title.toLowerCase().includes(term))
-    );
-  const selected = targets.data?.find((entry) => entry.id === targetItemId);
   const linked = new Map(
     detail.relationships.map((relationship) => [
       relationship.otherItem.id,
       relationshipLabel(detail.id, relationship),
     ])
   );
-  const disabled = isSubmitting || targets.isFetching || targets.isError;
+  const disabled = isSubmitting || targetsRefreshing || failed;
   const canSubmit = !disabled && selected !== undefined;
   const thisCard = (
     <ItemCard
@@ -710,6 +739,7 @@ export const AddRelationshipDialog = ({
           mutation.reset();
           setSearch("");
           setTypeFilter("All");
+          setSelected(undefined);
         }
         setOpen(next);
       }}
@@ -747,14 +777,11 @@ export const AddRelationshipDialog = ({
               <SearchBox value={search} onChange={setSearch} />
               <div className="flex shrink-0 items-center justify-between pl-2">
                 <output className="text-caption tracking-caption text-subtle-foreground">
-                  {matchCount(
-                    entries.length,
-                    targets.isFetching && targets.data === undefined
-                  )}
+                  {matchCount(total, searching && !failed)}
                 </output>
                 <TypeFilterMenu value={typeFilter} onChange={setTypeFilter} />
               </div>
-              {targets.isError && (
+              {failed && (
                 <RetryAlert
                   message="Unable to load Items."
                   pending={targets.isFetching}
@@ -766,15 +793,24 @@ export const AddRelationshipDialog = ({
               <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
                 <TargetList
                   entries={entries}
-                  loaded={targets.data !== undefined}
-                  value={targetItemId}
+                  loaded={!searching}
+                  loop={!targets.hasNextPage}
+                  value={selected?.id ?? ""}
                   disabled={disabled}
                   linked={linked}
-                  onChange={(value) => {
-                    form.setFieldValue("targetItemId", value);
+                  onChange={(target) => {
+                    setSelected(target);
+                    form.setFieldValue("targetItemId", target?.id ?? "");
                     mutation.reset();
                   }}
                 />
+                {!searching && (
+                  <LoadMore
+                    shown={entries.length}
+                    total={total}
+                    query={targets}
+                  />
+                )}
               </div>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-5 px-6 py-5">

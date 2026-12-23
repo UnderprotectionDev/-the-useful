@@ -1,7 +1,7 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
@@ -15,6 +15,7 @@ import {
 import { getAuthConfig } from "@/env.server";
 import { connectionNameMaxLength } from "@/features/agent-access/schemas";
 
+const deniedURL = "/login?reason=denied";
 export const agentKeyConfigId = "agent-connection";
 export const agentKeyStorageUnavailable = "AGENT_KEY_STORAGE_UNAVAILABLE";
 
@@ -117,7 +118,17 @@ const createAuth = (
         rateLimit: { enabled: false },
       }),
     ],
-    onAPIError: { errorURL: "/login?reason=denied" },
+    hooks: {
+      // Better Auth requires asynchronous hooks.
+      // oxlint-disable-next-line eslint/require-await
+      after: createAuthMiddleware(async (context) => {
+        // Private images stay in the browser cache; drop them with the session.
+        if (context.path === "/sign-out") {
+          context.setHeader("Clear-Site-Data", '"cache"');
+        }
+      }),
+    },
+    onAPIError: { errorURL: deniedURL },
     socialProviders: {
       google: {
         clientId: config.GOOGLE_CLIENT_ID,
@@ -131,13 +142,15 @@ const createAuth = (
                 config.OWNER_GOOGLE_EMAIL?.toLowerCase()
               : profile.sub === expectedSubject;
           if (!profile.email_verified || !isAllowed) {
-            throw new APIError("FORBIDDEN", { message: "Access denied" });
+            // Other statuses reach the browser as a JSON body.
+            throw new APIError("FOUND", undefined, { location: deniedURL });
           }
           return {};
         },
       },
     },
     account: { accountLinking: { enabled: false } },
+    advanced: { database: { joins: true } },
     session: { cookieCache: { enabled: false } },
     databaseHooks: {
       user: {
@@ -165,7 +178,7 @@ const createAuth = (
       },
     },
   });
-  return { auth, isOwner };
+  return { auth, isOwner, ownerId: config.OWNER_ID };
 };
 
 let configuredAuth: ReturnType<typeof createAuth> | undefined;

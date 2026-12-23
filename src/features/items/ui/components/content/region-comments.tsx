@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
@@ -34,6 +34,10 @@ import type {
   RegionComment,
 } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 import { ImageRegionSelection } from "./image-regions";
@@ -90,14 +94,14 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
   const trigger = useRef<{ edit: boolean; pointer: boolean }>(null);
   // The action that opened the draft takes focus back when it returns.
   const returning = useRef<"add" | "edit" | null>(null);
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation(
     rpcQuery.items.saveRegionComment.mutationOptions({
-      onSuccess: async (_comment, { itemId }) => {
-        await queryClient.invalidateQueries({
-          queryKey: rpcQuery.items.detail.key({ input: { id: itemId } }),
-        });
+      onSuccess: async () => {
+        await invalidate();
       },
+      onError: refreshOutdated,
     })
   );
   const close = () => {

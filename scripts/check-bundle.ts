@@ -1,5 +1,7 @@
 import { gzipSync } from "node:zlib";
 
+import { z } from "zod";
+
 const directory = ".output/public";
 const assets = [...new Bun.Glob("**/*.{js,css}").scanSync(directory)];
 if (
@@ -8,13 +10,18 @@ if (
 ) {
   throw new Error("Build the client before measuring its JS and CSS.");
 }
-const sizes = await Promise.all(
-  assets.map(
-    async (name) =>
-      gzipSync(await Bun.file(`${directory}/${name}`).bytes()).byteLength
+const sizes = new Map<string, number>(
+  await Promise.all(
+    assets.map(
+      async (name) =>
+        [
+          `/${name}`,
+          gzipSync(await Bun.file(`${directory}/${name}`).bytes()).byteLength,
+        ] as const
+    )
   )
 );
-const total = sizes.reduce((sum, size) => sum + size, 0);
+const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // Includes Item detail and the shared lazy-loaded Shiki core, languages and syntax themes, plus lazy image inspection (Lightbox + Zoom) and the lazy shared Tiptap editor.
 // Includes the lazy CodeMirror source-file editor, Item edit autosave and Archive/Trash lifecycle views.
 // Includes the paginated All Items view and shared route focus/capture destination.
@@ -57,16 +64,79 @@ const total = sizes.reduce((sum, size) => sum + size, 0);
 // and Agent file previews.
 // Includes the Paper 15 review workbench: the Inbox list and preview shared
 // with Unreviewed agent items, whose pane shows the Agent's files.
+// Splitting capture, the palette and pending states out of the first visit adds
+// chunks, and smaller files compress slightly worse in total.
+// Includes server-paged Inbox, Archive, Trash, Unreviewed agent items and
+// Add Relationship lists.
 // Includes the Paper 16 Library export summary and the Collection package
 // browser: its UI SDK folder tree, file and static markup previews, and covers.
 // Includes the Paper 00.1 page switcher for open, pinned and closed pages.
 // Includes the Paper 17 shared states: All Items search with its loading, empty
 // and error states, the Trash dialogs, the file card without a preview, the
 // opening lines of row thumbnails and the page preview of a pasted link.
-const limit = 1448 * 1024;
+const limit = 1495 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
 if (total > limit) {
   throw new Error("Client bundle exceeds the gzip budget.");
+}
+
+// The JS and CSS a first visit requests before any interaction, from the
+// manifest that Start uses for each route's stylesheet and preload links.
+const [manifestFile] = [
+  ...new Bun.Glob("_tanstack-start-manifest_v-*.mjs").scanSync(
+    ".output/server"
+  ),
+];
+if (manifestFile === undefined) {
+  throw new Error("The Start manifest is missing from the server build.");
+}
+const manifestModule = z.object({
+  tsrStartManifest: z.function({
+    input: [],
+    output: z.object({
+      routes: z.record(
+        z.string(),
+        z.object({
+          css: z.string().array().default([]),
+          preloads: z.string().array().default([]),
+        })
+      ),
+    }),
+  }),
+});
+const { routes } = manifestModule
+  .parse(await import(`../.output/server/${manifestFile}`))
+  .tsrStartManifest();
+// Login carries only the framework, validation and sign-in code. Library adds
+// the owner shell with its page switcher, Paper icons and offline page error. Editors, capture and the Command Palette load on demand.
+const firstVisits = [
+  { path: "/login", chain: ["__root__", "/login"], limit: 256 * 1024 },
+  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 484 * 1024 },
+];
+for (const { path, chain, limit: visitLimit } of firstVisits) {
+  const files = new Set(
+    chain.flatMap((id) => {
+      const route = routes[id];
+      if (route === undefined) {
+        throw new Error(`Route ${id} is missing from the Start manifest.`);
+      }
+      return [...route.css, ...route.preloads];
+    })
+  );
+  let size = 0;
+  for (const file of files) {
+    const fileSize = sizes.get(file);
+    if (fileSize === undefined) {
+      throw new Error(`${file} is missing from the client build.`);
+    }
+    size += fileSize;
+  }
+  process.stdout.write(
+    `First visit ${path}: ${files.size} files, ${size} gzip bytes (budget ${visitLimit})\n`
+  );
+  if (size > visitLimit) {
+    throw new Error(`First visit to ${path} exceeds the gzip budget.`);
+  }
 }

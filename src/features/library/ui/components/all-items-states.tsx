@@ -147,7 +147,7 @@ const AllItemsHeader = ({
         <Button
           disabled={newItem === null}
           className="h-8 gap-1.5 px-3 font-semibold"
-          onClick={() => newItem?.()}
+          {...newItem}
         >
           <Plus aria-hidden="true" className="size-3.5 stroke-[2.25]" />
           New Item

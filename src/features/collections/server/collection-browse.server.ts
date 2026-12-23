@@ -63,7 +63,7 @@ export const readCollectionOverview = async (
       SELECT c.id, b.root_id FROM collection c JOIN branch b ON c.parent_id = b.id
         WHERE c.owner_id = ${ownerId}
     ), library_membership AS (
-      SELECT m.collection_id, i.id AS item_id, i.lifecycle FROM membership m
+      SELECT m.collection_id, i.id AS item_id, i.lifecycle, i.created_at FROM membership m
       JOIN item i ON i.id = m.item_id AND i.owner_id = ${ownerId} AND i.lifecycle <> 'trashed'
       WHERE m.collection_id = ${id} OR m.collection_id IN (SELECT id FROM branch)
     ), child_stats AS (
@@ -74,6 +74,20 @@ export const readCollectionOverview = async (
       SELECT parent_id, count(*)::int AS child_count FROM collection
       WHERE owner_id = ${ownerId} AND parent_id IN (SELECT root_id FROM child_stats)
       GROUP BY parent_id
+    ), preview_items AS (
+      SELECT DISTINCT b.root_id, m.item_id, m.created_at
+      FROM branch b JOIN library_membership m ON m.collection_id = b.id
+      WHERE m.lifecycle = 'active'
+    ), preview_candidates AS MATERIALIZED (
+      SELECT p.root_id, p.created_at, ${itemPreviewAssetId(tx, ownerId, sql`p.item_id`)} AS id
+      FROM preview_items p
+    ), ranked_previews AS (
+      SELECT root_id, id, max(created_at) AS created_at,
+        row_number() OVER (PARTITION BY root_id ORDER BY max(created_at) DESC, id) AS rank
+      FROM preview_candidates WHERE id IS NOT NULL GROUP BY root_id, id
+    ), child_previews AS (
+      SELECT root_id, array_agg(id ORDER BY rank) AS ids
+      FROM ranked_previews WHERE rank <= 3 GROUP BY root_id
     )
     SELECT
       (SELECT count(DISTINCT item_id)::int FROM library_membership) AS "totalItems",
@@ -85,21 +99,7 @@ export const readCollectionOverview = async (
       FROM child_stats s
       JOIN collection child ON child.id = s.root_id
       LEFT JOIN direct_children d ON d.parent_id = s.root_id
-      LEFT JOIN LATERAL (
-        SELECT array_agg(preview.id ORDER BY preview.created_at DESC, preview.id) AS ids
-        FROM (
-          SELECT candidate.id, max(candidate.created_at) AS created_at
-          FROM (
-            SELECT DISTINCT item.created_at, ${itemPreviewAssetId(tx, ownerId)} AS id
-            FROM branch b JOIN library_membership m ON m.collection_id = b.id
-            JOIN item ON item.id = m.item_id
-            WHERE b.root_id = s.root_id AND m.lifecycle = 'active'
-          ) candidate WHERE candidate.id IS NOT NULL
-          GROUP BY candidate.id
-          ORDER BY created_at DESC, candidate.id
-          LIMIT 3
-        ) preview
-      ) previews ON true), '[]'::jsonb) AS children
+      LEFT JOIN child_previews previews ON previews.root_id = s.root_id), '[]'::jsonb) AS children
   `);
   return collectionOverview.parse(result);
 };

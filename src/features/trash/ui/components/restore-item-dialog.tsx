@@ -6,11 +6,14 @@ import {
   assetNodes,
   ItemPath,
   LifecycleConfirmation,
-  useInvalidateItemLifecycle,
 } from "@/features/items/public";
 import { previousLifecycleLabels } from "@/features/items/schemas";
 import type { TrashedItemDetail } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 import {
   countLabel,
@@ -66,7 +69,7 @@ export const RestoreItemDialog = ({
   ]
     .filter(Boolean)
     .join(" and ");
-  const invalidate = useInvalidateItemLifecycle(id, "restore");
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   return (
     <LifecycleConfirmation
@@ -80,7 +83,9 @@ export const RestoreItemDialog = ({
       refreshing={refreshing}
       options={rpcQuery.items.restore.mutationOptions()}
       input={{ id }}
-      invalidate={invalidate}
+      invalidate={async () => {
+        await invalidate(libraryWrites.leaveTrash([id]));
+      }}
       afterClose={async () => {
         await navigate({
           to: "/items/$itemId",

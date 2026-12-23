@@ -1,4 +1,5 @@
 import type { AllItemsFilter, ItemOrder } from "@/features/items/schemas";
+import { zeroBasedPages } from "@/lib/orpc/pages";
 import { rpcQuery } from "@/lib/orpc/query";
 
 // Kept apart from the view so the route loader stays out of the view chunk.
@@ -18,7 +19,5 @@ export const allItemsOptions = ({
       order: order ?? "newest",
       query,
     }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) =>
-      last.hasNext ? pages.length : undefined,
+    ...zeroBasedPages,
   });

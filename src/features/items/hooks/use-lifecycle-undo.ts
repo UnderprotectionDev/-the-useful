@@ -9,8 +9,11 @@ import type {
 } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
-
-import { useInvalidateItemLifecycle } from "./use-invalidate-item-lifecycle";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 export const useLifecycleUndo = (
   id: string,
@@ -21,16 +24,14 @@ export const useLifecycleUndo = (
 ) => {
   const archived = action === "archive";
   const router = useRouter();
-  const invalidate = useInvalidateItemLifecycle(
-    id,
-    archived ? "library" : "restore"
-  );
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const undo = useMutation({
     ...(archived
       ? rpcQuery.items.unarchive.mutationOptions()
       : rpcQuery.items.restore.mutationOptions()),
     onSuccess: async () => {
-      await invalidate();
+      await invalidate(archived ? {} : libraryWrites.leaveTrash([id]));
       if (!archived && router.state.location.pathname === `/trash/${id}`) {
         await router.navigate({
           to: "/items/$itemId",
@@ -51,6 +52,7 @@ export const useLifecycleUndo = (
         ),
         type: "error",
       });
+      void refreshOutdated(error);
     },
   });
   return ({ revision }: { revision: number }) => {

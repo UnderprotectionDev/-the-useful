@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   collectionGuidance,
   collectionId,
+  collectionLookupName,
   collectionName,
   collectionSummary,
   collectionView,
@@ -45,7 +46,7 @@ export const agentCollections = {
       z.strictObject({
         parentId: collectionId,
         name: collectionName,
-        description: z.string().optional(),
+        description: collectionGuidance.shape.description.optional(),
       })
     )
     .output(collectionSummary.extend({ created: z.boolean() }))
@@ -77,7 +78,7 @@ export const agentCollections = {
       })
     )
     .input(
-      itemPageInput.extend({
+      itemPageInput.strict().extend({
         parentId: collectionId.nullable().default(null),
       })
     )
@@ -103,7 +104,7 @@ export const agentCollections = {
       z
         .strictObject({
           id: collectionId.optional(),
-          name: collectionName.optional(),
+          name: collectionLookupName.optional(),
           itemPage: itemPageInput.shape.page,
         })
         .refine(

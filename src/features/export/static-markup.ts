@@ -54,7 +54,7 @@ export const staticMarkup = ({ text, extension }: PackageFile) => {
 // font, and only the Item's own CSS on top of the app's text style.
 export const staticMarkupPage = (markup: string, css: string) => {
   const theme = getComputedStyle(document.documentElement);
-  const font = new URL("/fonts/google-sans-code.ttf", window.location.origin);
+  const font = new URL("/fonts/google-sans-code.woff2", window.location.origin);
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src ${font.href}"><style>
 @font-face { font-family: "Google Sans Code"; src: url("${font.href}"); font-weight: 300 800; }
 :root { color-scheme: dark; background: ${theme.getPropertyValue("--card")}; color: ${theme.getPropertyValue("--foreground")}; font: 400 15px/24px "Google Sans Code", system-ui; font-variation-settings: "MONO" 0; -webkit-font-smoothing: antialiased; }

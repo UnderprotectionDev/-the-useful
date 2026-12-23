@@ -26,6 +26,9 @@ const webTransportImports = [
   },
 ];
 
+const featureInterface =
+  "Use the owning feature's schemas, params or public interface.";
+
 export default defineConfig({
   env: core.env,
   extends: [core, react, tanstack],
@@ -69,12 +72,44 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { patterns: ["@/db/**", ...webTransportImports] },
+          {
+            patterns: [
+              "@/db/**",
+              "@/features/*/server/**",
+              ...webTransportImports,
+            ],
+          },
         ],
       },
     },
     {
-      files: ["src/features/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
+      files: ["src/{hooks,lib,server}/**/*.{ts,tsx}"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              "@/routes/**",
+              {
+                group: [
+                  "@/features/**",
+                  "!@/features/*/schemas",
+                  "!@/features/*/params",
+                  "!@/features/*/public",
+                  "!@/features/*/public.server",
+                  "!@/features/*/procedures.server",
+                ],
+                message: featureInterface,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: [
+        "src/{components,features,hooks,lib,routes,server}/**/*.{ts,tsx}",
+      ],
       rules: { "import/no-relative-parent-imports": "error" },
     },
     {
@@ -110,8 +145,7 @@ export default defineConfig({
             "!@/features/*/public",
             "!@/features/*/public.server",
           ],
-          message:
-            "Use the owning feature's schemas, params or public interface.",
+          message: featureInterface,
         },
       ];
       return {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { relativePath } from "@/features/assets/schemas";
+import { inputText, validInputText } from "@/lib/input-text";
 
 import {
   highlightColors,
@@ -15,6 +16,7 @@ export const webUrl = z
     protocol: /^https?$/u,
     error: "Enter an HTTP or HTTPS URL.",
   })
+  .check(validInputText)
   // Browsers percent-encode a host the server's URL parser rejects (for
   // example one with a space), so both sides agree on validity.
   .refine(
@@ -23,17 +25,17 @@ export const webUrl = z
   );
 
 const codeAttrs = z.strictObject({
-  language: z.string().max(100).nullish(),
-  filename: z.string().max(1024).nullish(),
-  usage: z.string().max(10_000).nullish(),
+  language: inputText.max(100).nullish(),
+  filename: inputText.max(1024).nullish(),
+  usage: inputText.max(10_000).nullish(),
 });
 const assetAttrs = z.strictObject({
   assetId: z.uuid(),
-  filename: z.string(),
-  mediaType: z.string(),
+  filename: inputText,
+  mediaType: inputText,
   size: z.number().int().nonnegative(),
   relativePath: relativePath.nullish(),
-  alt: z.string().max(1024).nullish(),
+  alt: inputText.max(1024).nullish(),
 });
 const alignmentAttrs = z.strictObject({
   textAlign: z.enum(textAlignments).nullish(),
@@ -76,9 +78,9 @@ const markSchema = z.discriminatedUnion("type", [
     attrs: z.strictObject({
       href: webUrl,
       target: z.literal("_blank").nullish(),
-      rel: z.string().nullish(),
+      rel: inputText.nullish(),
       class: z.null().optional(),
-      title: z.string().nullish(),
+      title: inputText.nullish(),
     }),
   }),
 ]);
@@ -155,7 +157,7 @@ const nodeSchema: z.ZodType<ContentNode> = z.lazy(() => {
     z.strictObject({ type: z.literal("horizontalRule") }),
     z.strictObject({
       type: z.literal("text"),
-      text: z.string().min(1).max(1_000_000),
+      text: inputText.min(1).max(1_000_000),
       marks: z.array(markSchema).optional(),
     }),
     z.strictObject({

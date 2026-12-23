@@ -1,5 +1,6 @@
-import { and, isNotNull, like } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, like } from "drizzle-orm";
 
+import { getDatabase } from "@/db/client.server";
 import { asset } from "@/db/schema/assets";
 
 const imageMediaTypePrefix = "image/";
@@ -22,3 +23,25 @@ export const hasValidatedImageMetadata = ({
   mediaType.startsWith(imageMediaTypePrefix) &&
   width !== null &&
   height !== null;
+
+export const readImageSizes = async (ownerId: string, assetIds: string[]) => {
+  const db = getDatabase();
+  if (!db || assetIds.length === 0) {
+    return {};
+  }
+  const images = await db
+    .select({ id: asset.id, width: asset.width, height: asset.height })
+    .from(asset)
+    .where(
+      and(
+        eq(asset.ownerId, ownerId),
+        inArray(asset.id, assetIds),
+        validatedImageAssetFilter
+      )
+    );
+  return Object.fromEntries(
+    images.flatMap(({ id, width, height }) =>
+      width === null || height === null ? [] : [[id, { width, height }]]
+    )
+  );
+};

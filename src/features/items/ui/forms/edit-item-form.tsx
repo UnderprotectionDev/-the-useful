@@ -11,7 +11,7 @@ import {
   Plus,
   ShieldCheck,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -38,7 +38,12 @@ import type {
   ConflictField,
   RevisionConflict,
 } from "@/features/items/hooks/use-edit-item-form";
-import { itemTypes, stanceLabels, stances } from "@/features/items/schemas";
+import {
+  itemTypes,
+  splitTags,
+  stanceLabels,
+  stances,
+} from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import {
   ItemInspector,
@@ -59,22 +64,19 @@ import {
   ItemPageLayout,
 } from "@/features/items/ui/components/detail/item-page-layout";
 import { originName } from "@/features/items/ui/components/detail/item-record-fields";
+import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
+import { preloadable } from "@/lib/preloadable";
+import { cn } from "@/lib/utils";
 
-const SharedEditor = lazy(
-  createClientOnlyFn(
-    async () =>
-      await import("@/features/items/ui/components/editor/shared-editor.client")
-  )
-);
-const TemplateVariableList = lazy(
+const [TemplateVariableList] = preloadable(
   createClientOnlyFn(async () => {
     const { TemplateVariableList: List } =
       await import("@/features/items/ui/components/editor/template-editor.client");
     return { default: List };
   })
 );
-const SourceFiles = lazy(
+const [SourceFiles] = preloadable(
   createClientOnlyFn(
     async () =>
       await import("@/features/items/ui/components/editor/source-files.client")
@@ -86,12 +88,6 @@ const applicabilityFields = [
   { name: "scope", label: "Scope" },
   { name: "compatibility", label: "Compatibility" },
 ] as const;
-
-const splitTags = (value: string) =>
-  value
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== "");
 
 // Tag tokens over the comma-separated draft value.
 const TagsField = ({
@@ -511,6 +507,7 @@ export const EditItemForm = ({
     conflict,
     staleConflict,
     failed,
+    preservableVerification,
     save,
     keepMine,
     takeLatest,
@@ -910,7 +907,7 @@ export const EditItemForm = ({
           </form.Field>
         ))}
       </InspectorSection>
-      {detail.validity === "verified" && detail.verification !== null && (
+      {preservableVerification !== null && (
         <form.Field name="preserveVerification">
           {(field) => (
             <InspectorSection>
@@ -918,9 +915,17 @@ export const EditItemForm = ({
                 <p className="flex items-center gap-2 text-label font-medium">
                   <ShieldCheck
                     aria-hidden="true"
-                    className="size-3.5 text-success"
+                    className={cn(
+                      "size-3.5",
+                      detail.validity === "verified"
+                        ? "text-success"
+                        : "text-muted-foreground"
+                    )}
                   />
-                  Verified against {verifiedAgainst(detail.verification)}
+                  {detail.validity === "verified"
+                    ? "Verified against"
+                    : "Last verified against"}{" "}
+                  {verifiedAgainst(preservableVerification)}
                 </p>
                 <div className="flex items-start gap-2">
                   <Checkbox

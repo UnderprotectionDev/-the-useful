@@ -12,7 +12,6 @@ import { CaptureBoundary } from "@/features/items/public";
 import { LibraryTabs } from "@/features/library/ui/components/library-navigation";
 import { searchModalParams } from "@/features/search/params";
 import { CommandPalette } from "@/features/search/public";
-import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const OwnerLayout = () => {
@@ -43,9 +42,11 @@ const OwnerLayout = () => {
 export const Route = createFileRoute("/_owner")({
   validateSearch: searchModalParams,
   headers: () => ({ "Cache-Control": "private, no-store" }),
-  beforeLoad: async ({ search, cause }) => {
+  beforeLoad: async ({ search, context, cause }) => {
     try {
-      await rpc.library.open();
+      // Every owner RPC checks the session itself. This answer, which decides
+      // where to send a visitor, may be as old as any other cached query.
+      await context.queryClient.query(rpcQuery.library.open.queryOptions());
     } catch (error) {
       if (error instanceof ORPCError) {
         if (error.code === "FORBIDDEN") {

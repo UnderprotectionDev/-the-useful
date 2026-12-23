@@ -23,9 +23,7 @@ import { Button } from "@/components/ui/button";
 import {
   CodeBlock,
   CodeBlockActions,
-  CodeBlockContent,
   CodeBlockHeader,
-  CodeBlockLine,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { toast } from "@/components/ui/toast";
@@ -43,7 +41,6 @@ import type {
 import { originalText } from "@/features/items/content/serialization";
 import { formatOrigin } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
-import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 import { DownloadContent } from "./detail-actions";
@@ -57,53 +54,9 @@ import {
 import type { AgentFileDates } from "./detail-files";
 import { fileKind, languageNames } from "./file-language";
 import { useOriginalFileText } from "./file-text-query";
+import { HighlightedCode } from "./highlighted-code";
 import { StoredImage } from "./stored-image";
 import { UnsupportedFile } from "./unsupported-file";
-
-export const HighlightedCode = ({
-  text,
-  language,
-  label,
-  className,
-  preview = false,
-  lineNumbers = false,
-  wrap = false,
-  maxLines,
-  startLine = 1,
-}: {
-  text: string;
-  language: string;
-  label: string;
-  className?: string;
-  /** A decorative thumbnail inside a link: not a separate keyboard stop. */
-  preview?: boolean;
-  lineNumbers?: boolean;
-  wrap?: boolean;
-  // Highlights the whole text, then shows only the first lines.
-  maxLines?: number;
-  startLine?: number;
-}) => {
-  const lines = useHighlightedCode(text, language);
-  return (
-    <CodeBlockContent
-      aria-label={label}
-      className={className}
-      lineNumbers={lineNumbers}
-      startLine={startLine}
-      wrap={wrap}
-      {...(preview && { tabIndex: -1 })}
-    >
-      {lines
-        .slice(
-          startLine - 1,
-          maxLines === undefined ? undefined : startLine - 1 + maxLines
-        )
-        .map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
-    </CodeBlockContent>
-  );
-};
 
 const foldedLines = 13;
 const lineCount = (text: string) => text.replace(/\n$/u, "").split("\n").length;

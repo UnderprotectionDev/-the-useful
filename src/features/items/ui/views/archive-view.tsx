@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Archive, FileText } from "lucide-react";
 
@@ -6,6 +6,7 @@ import {
   itemRowIconClassName,
   itemRowLinkClassName,
 } from "@/components/layout/item-row-styles";
+import { LoadMore } from "@/components/layout/load-more";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,15 +25,13 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { rpcQuery } from "@/lib/orpc/query";
+import { archivedOptions } from "@/features/items/queries";
 
 export const ArchiveView = () => {
-  const {
-    data: items,
-    isRefetchError,
-    isFetching,
-    refetch,
-  } = useSuspenseQuery(rpcQuery.items.archived.queryOptions());
+  const query = useSuspenseInfiniteQuery(archivedOptions());
+  const { data, isRefetchError, isFetching } = query;
+  const items = data.pages.flatMap((page) => page.items);
+  const total = data.pages[0]?.total ?? 0;
   return (
     <section className="space-y-6">
       <PageHeader
@@ -43,9 +42,9 @@ export const ArchiveView = () => {
           !isRefetchError && (
             <Badge className="gap-1.5">
               <span className="font-mono text-mono-sm text-subtle-foreground">
-                {items.length}
+                {total}
               </span>
-              {items.length === 1 ? "Item" : "Items"}
+              {total === 1 ? "Item" : "Items"}
             </Badge>
           )
         }
@@ -55,7 +54,7 @@ export const ArchiveView = () => {
           message="Unable to refresh Archive."
           pending={isFetching}
           onRetry={() => {
-            void refetch();
+            void query.refetch();
           }}
         />
       )}
@@ -110,6 +109,9 @@ export const ArchiveView = () => {
             ))}
           </ul>
         </Card>
+      )}
+      {!isRefetchError && (
+        <LoadMore shown={items.length} total={total} query={query} />
       )}
     </section>
   );

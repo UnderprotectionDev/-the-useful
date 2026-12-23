@@ -3,17 +3,17 @@ import { FileIcon, Link as LinkIcon } from "lucide-react";
 
 import { TrashIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/toast";
-import {
-  assetNodes,
-  LifecycleConfirmation,
-  useInvalidateItemLifecycle,
-} from "@/features/items/public";
+import { assetNodes, LifecycleConfirmation } from "@/features/items/public";
 import type { LifecycleDialogControl } from "@/features/items/public";
 import type {
   PreviousLifecycle,
   TrashedItemDetail,
 } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  libraryWrites,
+  useInvalidateLibrary,
+} from "@/lib/orpc/use-invalidate-library";
 
 import {
   countLabel,
@@ -36,7 +36,7 @@ export const PermanentDeleteDialog = ({
   control: LifecycleDialogControl;
   was?: PreviousLifecycle;
 }) => {
-  const invalidate = useInvalidateItemLifecycle(detail.id, "deleted");
+  const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   const kept = new Set(detail.keptFiles.map(({ assetId }) => assetId));
   const removedFiles = [
@@ -57,7 +57,9 @@ export const PermanentDeleteDialog = ({
       control={control}
       options={rpcQuery.items.deletePermanently.mutationOptions()}
       input={{ id: detail.id, confirmed: true }}
-      invalidate={invalidate}
+      invalidate={async () => {
+        await invalidate(libraryWrites.leaveTrash([detail.id]));
+      }}
       afterClose={async () => {
         await navigate({ to: "/trash", search: { was }, replace: true });
         toast.add({
