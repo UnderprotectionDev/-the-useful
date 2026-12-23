@@ -477,7 +477,7 @@ test("Palette result positions and New Item stay stable while hovering Items and
     await release.promise;
     await route.continue();
   });
-  await page.setViewportSize({ width: 600, height: 520 });
+  await page.setViewportSize({ width: 640, height: 520 });
   await page.goto("/");
   const { dialog, input } = await openPalette(page);
   await input.fill(suffix);
@@ -759,7 +759,7 @@ test("Palette opens images, downloads original files and launches New Item in th
   await checkNewItem("Inbox");
 });
 
-test("Palette reaches later same-named Collection matches and restores focus when reopening the current Collection", async ({
+test("Palette reaches later same-named Collection matches through View all results and restores focus when reopening the current Collection", async ({
   page,
   context,
   baseURL,
@@ -784,20 +784,16 @@ test("Palette reaches later same-named Collection matches and restores focus whe
   const second = await client.search.query({ query: name, page: 1 });
   expect(first.collections).toHaveLength(24);
   expect(second.collections).toHaveLength(1);
-  const [target] = second.collections;
-  if (target === undefined) {
-    throw new Error("Missing later Collection match");
+  const [target] = first.collections;
+  const [later] = second.collections;
+  if (target === undefined || later === undefined) {
+    throw new Error("Missing Collection match");
   }
   await page.goto(`/collections/${target.collectionId}`);
   const trigger = page.getByRole("link", { name: "All Items", exact: true });
   await trigger.focus();
   const { dialog, input } = await openPalette(page);
   await input.fill(name);
-  const next = dialog.getByRole("option", { name: "Next page", exact: true });
-  await expect(next).toBeVisible();
-  await input.press("End");
-  await expect(next).toHaveAttribute("aria-selected", "true");
-  await input.press("Enter");
   const result = dialog.getByRole("option", {
     name: new RegExp(target.path, "u"),
   });
@@ -806,6 +802,242 @@ test("Palette reaches later same-named Collection matches and restores focus whe
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(`/collections/${target.collectionId}`);
   await expect(trigger).toBeFocused();
+
+  await openPalette(page);
+  await input.fill(name);
+  await expect(result).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("option", { name: /page$/u })).toHaveCount(0);
+  await input.press("End");
+  await expect(
+    dialog.getByRole("option", { name: "View all results" })
+  ).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Search", exact: true })
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await page
+    .getByRole("list", { name: "Search results" })
+    .getByRole("link", { name })
+    .click();
+  await expect(page).toHaveURL(`/collections/${later.collectionId}`);
+});
+
+test("Search controls open a fresh Palette with their own scope", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const space = await client.collections.create({
+    name: `Quick scope ${suffix}`,
+    parentId: null,
+  });
+  const child = await client.collections.create({
+    name: "Nested",
+    parentId: space.id,
+  });
+  const capture = async (title: string, collectionIds: string[]) =>
+    await client.items.capture({
+      title: `${title} ${suffix}`,
+      content: { kind: "text", text: suffix },
+      collectionIds,
+    });
+  await capture("Nested Item", [child.id]);
+  await capture("Unfiled Item", []);
+  const collectionUrl = `/collections/${space.id}`;
+  await page.goto(collectionUrl);
+  const rail = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "Search", exact: true });
+  const scoped = page.getByRole("button", {
+    name: `Search in ${space.name}`,
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  const scope = dialog.getByRole("button", { name: /^Search in:/u });
+  const nested = dialog.getByRole("option", { name: /^Nested Item/u });
+  const unfiled = dialog.getByRole("option", { name: /^Unfiled Item/u });
+
+  await rail.click();
+  await expect(input).toBeFocused();
+  await expect(scope).toContainText("Library");
+  await expect(page).toHaveURL(collectionUrl);
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(rail).toBeFocused();
+
+  await scoped.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(scope).toContainText(space.name);
+  await expect(nested).toHaveAttribute("aria-selected", "true");
+  await expect(unfiled).toHaveCount(0);
+  await expect(page).toHaveURL(collectionUrl);
+  const viewAll = dialog.getByRole("option", { name: "View all results" });
+  await expect(viewAll).toHaveCount(0);
+  await input.fill(suffix);
+  await expect(viewAll).toBeVisible();
+  await expect(nested).toBeVisible();
+  await expect(unfiled).toHaveCount(0);
+  await scope.click();
+  await page.getByRole("treeitem", { name: "Library", exact: true }).click();
+  await expect(unfiled).toBeVisible();
+  await expect(nested).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(scope).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(scoped).toBeFocused();
+
+  await openPalette(page);
+  await expect(scope).toContainText("Library");
+  await expect(input).toHaveValue("");
+  await input.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(scoped).toBeFocused();
+});
+
+test("View all results carries the Palette query, scope and filters to Search", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const query = crypto.randomUUID();
+  const space = await client.collections.create({
+    name: `View all ${query}`,
+    parentId: null,
+  });
+  const capture = async (title: string, itemType: "Note" | "Reference") =>
+    await client.items.capture({
+      title,
+      itemType,
+      content: { kind: "text", text: query },
+      collectionIds: [space.id],
+    });
+  await capture("Carried Note", "Note");
+  await capture("Carried Reference", "Reference");
+  await page.goto(`/collections/${space.id}`);
+  const scoped = page.getByRole("button", { name: `Search in ${space.name}` });
+  await expect(scoped).toBeEnabled({ timeout: 15_000 });
+  await scoped.click();
+  const dialog = page.getByRole("dialog", { name: "Command Palette" });
+  const input = dialog.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  await input.fill(query);
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Filters", exact: true })
+    .getByRole("button", { name: "Item type", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Item type", exact: true })
+    .getByRole("checkbox", { name: "Reference", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("option", { name: /^Carried Note/u })
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const viewAll = dialog.getByRole("option", { name: "View all results" });
+  await viewAll.click();
+  await expect(dialog).toHaveCount(0);
+  const results = page.getByRole("region", { name: "Search", exact: true });
+  const field = results.getByRole("combobox", { name: "Search Library" });
+  await expect(results.getByRole("heading", { name: "Search" })).toBeFocused();
+  await expect(field).toHaveValue(query);
+  await expect(
+    results.getByRole("button", { name: /^Search in:/u })
+  ).toContainText(space.name);
+  await expect(
+    results.getByRole("link", { name: "Carried Reference", exact: true })
+  ).toBeVisible();
+  await expect(
+    results.getByRole("link", { name: "Carried Note", exact: true })
+  ).toHaveCount(0);
+
+  // On Search itself, a new Palette search replaces the page's own.
+  await openPalette(page);
+  await input.fill("Carried");
+  await viewAll.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(field).toHaveValue("Carried");
+  await expect(
+    results.getByRole("button", { name: /^Search in:/u })
+  ).toContainText("Library");
+  await page.getByRole("link", { name: "Close Search page" }).click();
+  await expect(page).toHaveURL(`/collections/${space.id}`);
+});
+
+test("Palette shows only the results list on a narrow screen", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const record = await client.items.capture({
+    title: `Narrow ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Hidden preview" },
+    collectionIds: [],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(record.title);
+  const option = dialog.getByRole("option", {
+    name: new RegExp(record.title, "u"),
+  });
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await expect(
+    dialog.getByRole("region", { name: "Content preview" })
+  ).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Open Item" })).toHaveCount(
+    0
+  );
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  await input.fill(crypto.randomUUID());
+  await expect(dialog.getByText("No results", { exact: true })).toBeVisible();
+  await input.fill("\u0344".repeat(300));
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Search query is too long"
+  );
+
+  const searchRpc = "**/api/rpc/search/query";
+  const held = Promise.withResolvers<undefined>();
+  await page.route(searchRpc, async (route) => {
+    await held.promise;
+    await route.abort("failed");
+  });
+  await input.fill(record.title.slice(0, -1));
+  await expect(dialog.getByRole("status")).toHaveText("Searching…");
+  held.resolve(undefined);
+  await expect(dialog.getByRole("alert")).toContainText("Unable to search");
+  await page.unroute(searchRpc);
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await option.click();
+  await expect(page).toHaveURL(`/items/${record.id}`);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("Palette keeps early text and offers Retry when it fails to load", async ({

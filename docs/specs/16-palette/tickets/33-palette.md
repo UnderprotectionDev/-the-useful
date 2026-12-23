@@ -42,3 +42,7 @@
 - Her Copy hedefinde özgün metnin satır sınırlı önizlemesi gösteriliyor; panoya hâlâ tam ve değişmemiş değer yazılıyor. Yükleme sırasında ortak Skeleton ve ekran okuyucu için korunmuş status mesajı kullanılıyor. Open Item, eylem sorgusu beklerken de erişilebilir; cmdk sonucunun kullandığı aynı Router açma/focus davranışını çağırıyor. Önceki sabit sonuç/eylem düzeni ve Tab + Enter Copy akışı korundu.
 - Geciktirilmiş gerçek Item detail yanıtıyla Chromium ve Firefox'ta hem önizleme/hover/scroll hem de yükleme tamamlanmadan Open Item ile doğru içeriğe geçiş testleri geçti.
 - İzole PostgreSQL/S3 ve geçici iki worker ile `bun run verify` geçti: 100 Bun, 75 production/75 development Playwright (Palette 9/9), 139 Storybook interaction, 37 browser regression; bundle 913388/913408 gzip byte. Kalıcı worker ayarı, yeni dependency ve migration yok.
+
+## Quick search follow-up
+
+- 23.12.2026: Palette rail'deki Search, "Search in {Collection}" ve breadcrumb aramasından da açılır. Previous/Next page satırlarının yerini View all results aldı; 640px altında yalnız sonuç listesi görünür. `bun run verify` adımları izole PostgreSQL 16.15 ve bellek içi S3 ile ayrı ayrı çalıştırıldı: check, typecheck, Knip, 203 Bun testi, build, bundle (1530857 / 1530880 gzip byte), 139 Storybook interaction ve 37 browser testi geçti. Production E2E'de 164 testin 163'ü, development E2E'de 163 testin 161'i ilk koşuda geçti. Yoğun makine yükünde zaman aşımına uğrayan üç test (Restore to Archived, Agent usage guide, Item edit) tekrar koşularında geçti.

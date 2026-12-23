@@ -8,11 +8,15 @@ import { Button } from "@/components/ui/button";
 import { DialogHotkeyScope } from "@/components/ui/dialog-hotkey-scope";
 import { cn } from "@/lib/utils";
 
-const Dialog = ({ ...props }: DialogPrimitive.Root.Props) => (
+const Dialog = <Payload,>({
+  ...props
+}: DialogPrimitive.Root.Props<Payload>) => (
   <DialogPrimitive.Root data-slot="dialog" {...props} />
 );
 
-const DialogTrigger = ({ ...props }: DialogPrimitive.Trigger.Props) => (
+const DialogTrigger = <Payload,>({
+  ...props
+}: DialogPrimitive.Trigger.Props<Payload>) => (
   <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 );
 

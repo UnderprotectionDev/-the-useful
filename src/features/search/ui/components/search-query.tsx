@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Folder, Search, X } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { searchFieldId } from "@/components/layout/quick-search";
 import {
   InputGroup,
   InputGroupAddon,
@@ -87,6 +88,7 @@ export const SearchQuery = ({
               <Search aria-hidden="true" className="size-3.5" />
             </InputGroupAddon>
             <Autocomplete.Input
+              id={searchFieldId}
               render={
                 <InputGroupInput ref={field} className="h-full text-body" />
               }

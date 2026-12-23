@@ -27,6 +27,7 @@ Kullanıcı başlık, koleksiyon adı, açıklama, etiket, saklanan metin ve kod
 - Saklanan metin/kod ve metadata PostgreSQL aramasına dahil edilir; link hedefi metni ve ikili içerik dışarıda kalır.
 - Olağan arama Archived, Deprecated ve Trashed kayıtları hariç tutar; geçmiş filtresi ilk ikisini açar, Trash daima ayrı görünümde kalır.
 - Sonuç kısa özet, tür, varsa önizleme, açıklama ve ilgili Collection'ları taşır; filtreler ve sayfalama/limit ortak davranış sağlar.
+- Web'de arama kontrolleri önce Command Palette'i açar; tam sayfa `/search` ikinci adımdır, sayfalamayı ve URL'de saklanan aramayı taşır.
 
 ## Testing Decisions
 

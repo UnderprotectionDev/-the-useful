@@ -9,9 +9,10 @@ import {
   FolderOpen,
   Search,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { paletteHandle } from "@/components/layout/quick-search";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -296,6 +297,7 @@ const SpaceSwitcher = ({
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
   const { data: home } = useQuery(
     rpcQuery.library.home.queryOptions({ enabled: open })
   );
@@ -329,7 +331,11 @@ const SpaceSwitcher = ({
         }
       }}
     >
-      <PopoverTrigger aria-label="Switch Space" className={chevronClass}>
+      <PopoverTrigger
+        ref={trigger}
+        aria-label="Switch Space"
+        className={chevronClass}
+      >
         <ChevronDown aria-hidden="true" className="size-3" />
       </PopoverTrigger>
       <PopoverContent
@@ -435,12 +441,10 @@ const SpaceSwitcher = ({
                   <CommandItem
                     value="search-items"
                     onSelect={() => {
-                      const text = query.trim();
                       close();
-                      void navigate({
-                        to: "/search",
-                        search: { query: text },
-                      });
+                      // The Palette returns focus to where it was on opening.
+                      trigger.current?.focus();
+                      paletteHandle.openWithPayload({ query: query.trim() });
                     }}
                     className="h-8 min-h-0 gap-2.5 rounded-md px-2.5 text-sidebar-foreground [&>svg:last-child]:hidden"
                   >

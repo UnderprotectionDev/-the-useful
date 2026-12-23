@@ -20,7 +20,8 @@ Kullanıcı Mod+K ile ortak aramadan kayıt veya koleksiyon bulur ve klavyeyle a
 
 ## Implementation Decisions
 
-- Palette ortak arama ve kimlik sözleşmesini kullanır; Mod+K ile erişilir.
+- Palette ortak arama ve kimlik sözleşmesini kullanır; Mod+K, rail'deki Search, "Search in {Collection}" ve breadcrumb aramasıyla açılır. Her açılış yeni başlar; Mod+K daima Library kapsamlı ve boştur.
+- Palette sayfalanmaz; sorgu veya filtre varken görünen View all results sorgu, kapsam, filtre ve geçmiş seçimlerini `/search` sayfasına taşır.
 - Parametresiz uygun metnin kopyalanması doğru sonuç odaktayken en fazla iki klavye eylemidir.
 - Görsel inceleme, dosya indirme ve hızlı kayıt eylemleri uygun sonuçlarda erişilebilir; parametre akışı şablon fazındadır.
 

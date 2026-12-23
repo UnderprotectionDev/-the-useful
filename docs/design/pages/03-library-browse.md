@@ -41,7 +41,7 @@ Collection yolu ve rehberlik, alt Collection'lar, doğrudan Active Item önizlem
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- Space de kök Collection olarak aynı görünümü kullanır; doğrudan Active Item’lar ve alt Collection’lar. Alt ağaç Item’ları yalnız kapsamlı aramada; Search, New Collection, Edit guidance, Rename, Move, Delete, Download package ilgili fazlarda erişilir. No preview için tür ve başlık fallback.
+- Space de kök Collection olarak aynı görünümü kullanır; doğrudan Active Item’lar ve alt Collection’lar. Alt ağaç Item’ları yalnız kapsamlı aramada; "Search in {Collection}" bu kapsamla [Command Palette](10-command-palette.md) açar; Search, New Collection, Edit guidance, Rename, Move, Delete, Download package ilgili fazlarda erişilir. No preview için tür ve başlık fallback.
 
 **Spec:** [02-organize](../../specs/02-organize/spec.md) · [03-collection-guidance](../../specs/03-collection-guidance/spec.md) · [13-browse](../../specs/13-browse/spec.md).
 

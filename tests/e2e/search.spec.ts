@@ -68,14 +68,32 @@ test("owner searches and opens Collection and Item results with the keyboard", a
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
-  const scopeTrigger = page.getByRole("link", { name: /^Search in /u });
-  const searchTrigger = page.getByRole("link", { name: "Search", exact: true });
+  const scopeTrigger = page.getByRole("button", { name: /^Search in /u });
+  const searchTrigger = page.getByRole("button", {
+    name: "Search",
+    exact: true,
+  });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const paletteInput = palette.getByRole("combobox", {
+    name: "Search Items and Collections",
+  });
+  const viewAll = palette.getByRole("option", { name: "View all results" });
   const resultsPage = page.getByRole("region", { name: "Search", exact: true });
   const input = resultsPage.getByRole("combobox", { name: "Search Library" });
   const scopeMenu = page.getByRole("button", { name: /^Search in:/u });
   const history = page.getByRole("button", { name: /^History:/u });
   await searchTrigger.press("Enter");
-  await expect(page).toHaveURL((url) => url.pathname === "/search");
+  await expect(paletteInput).toBeFocused();
+  await expect(page).toHaveURL(`/collections/${parent.id}`);
+  await paletteInput.fill(record.title);
+  await expect(viewAll).toBeVisible();
+  await paletteInput.press("End");
+  await paletteInput.press("Enter");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/search" &&
+      url.searchParams.get("query") === record.title
+  );
   await expect(
     resultsPage.getByRole("heading", { name: "Search", level: 1 })
   ).toBeFocused();
@@ -85,6 +103,14 @@ test("owner searches and opens Collection and Item results with the keyboard", a
     (url) => url.pathname === `/collections/${parent.id}`
   );
   await scopeTrigger.press("Enter");
+  await expect(
+    palette.getByRole("option", { name: new RegExp(record.title, "u") })
+  ).toHaveAttribute("aria-selected", "true");
+  await paletteInput.fill(record.title);
+  await expect(viewAll).toBeVisible();
+  await paletteInput.press("End");
+  await expect(viewAll).toHaveAttribute("aria-selected", "true");
+  await paletteInput.press("Enter");
   await expect(resultsPage).toBeVisible();
   await expect(scopeMenu).toContainText(parent.name);
   await expect(page).toHaveURL(

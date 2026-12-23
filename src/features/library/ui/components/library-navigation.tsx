@@ -17,9 +17,11 @@ import {
 import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
+import { paletteHandle, searchFieldId } from "@/components/layout/quick-search";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DialogTrigger } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -223,30 +225,43 @@ const SidebarInboxLink = ({
   </div>
 );
 
-const SidebarSearchLink = ({
+const SidebarSearchButton = ({
   className,
-  collectionId,
   pathname,
 }: {
   className: string;
-  collectionId?: string;
   pathname: string;
 }) => {
-  const searchPage = pathname === "/search";
+  const hydrated = useHydrated();
+  const icon = <SearchGlassIcon aria-hidden="true" className="size-4" />;
+  if (pathname === "/search") {
+    return (
+      <button
+        type="button"
+        className={cn(className, "mt-4 bg-selection text-foreground")}
+        aria-current="page"
+        aria-label="Search"
+        title="Search"
+        disabled={!hydrated}
+        onClick={() => {
+          document.querySelector<HTMLElement>(`#${searchFieldId}`)?.focus();
+        }}
+      >
+        {icon}
+      </button>
+    );
+  }
   return (
-    <Link
-      to="/search"
-      search={searchPage ? true : { returnCollectionId: collectionId }}
-      activeOptions={{ exact: true, includeSearch: false }}
-      className={cn(
-        className,
-        "mt-4 data-[status=active]:bg-selection data-[status=active]:text-foreground"
-      )}
+    <DialogTrigger
+      handle={paletteHandle}
+      payload={{}}
+      className={cn(className, "mt-4")}
       aria-label="Search"
       title="Search"
+      disabled={!hydrated}
     >
-      <SearchGlassIcon aria-hidden="true" className="size-4" />
-    </Link>
+      {icon}
+    </DialogTrigger>
   );
 };
 
@@ -315,11 +330,7 @@ export const LibraryTabs = ({
             alt=""
             className="size-9 shrink-0 object-contain"
           />
-          <SidebarSearchLink
-            className={linkClass}
-            collectionId={collectionId}
-            pathname={pathname}
-          />
+          <SidebarSearchButton className={linkClass} pathname={pathname} />
           <Link
             className={cn(linkClass, item && "bg-selection text-foreground")}
             to="/"
