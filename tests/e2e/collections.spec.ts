@@ -225,7 +225,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
   const guidanceAccessibility = await new AxeBuilder({ page }).analyze();
   expect(guidanceAccessibility.violations).toEqual([]);
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(
     guidance.getByText("Find reusable breadcrumb patterns")
@@ -251,7 +251,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByLabel("Purpose", { exact: true })
     .fill("Find accessible navigation patterns");
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(
     guidance.getByText("Find accessible navigation patterns")
@@ -282,17 +282,13 @@ test("owner organizes a collection tree with stable links and validated edits", 
     await page
       .getByLabel("Description", { exact: true })
       .fill("Latest navigation reference");
-    await expect(
-      guidance.getByRole("button", { name: "Cancel" })
-    ).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(guidance).toBeVisible();
     await expect(page).toHaveURL(breadcrumbURL);
+    await guidance.getByRole("button", { name: "Done", exact: true }).click();
   } finally {
     releaseAutosave.resolve(undefined);
   }
-  await expect(guidance.getByRole("status")).toContainText("Saved");
-  await guidance.getByRole("button", { name: "Cancel" }).click();
   await expect(guidance.getByText("Latest navigation reference")).toBeVisible();
   const stalePage = await context.newPage();
   await stalePage.goto(breadcrumbURL);
@@ -306,7 +302,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByRole("textbox", { name: "Notes", exact: true })
     .fill("Latest saved notes");
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(guidance.getByText("Latest saved notes")).toBeVisible();
   await stalePage.bringToFront();

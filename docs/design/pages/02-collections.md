@@ -55,7 +55,7 @@ Mevcut yol, Name, hedef Collection; döngü ve ad çakışması; hata olursa esk
 
 ### İçerik ve eylemler
 
-Purpose, Description, Notes; Collection ile görünür; Edit, Save.
+Purpose, Description ve Notes, Collection ile görünür. Düzenlemeler otomatik kaydedilir. Done bekleyen düzenlemeleri kaydedip okuma görünümüne döner.
 
 ### Durumlar
 

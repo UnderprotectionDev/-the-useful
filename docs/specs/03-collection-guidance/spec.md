@@ -19,6 +19,8 @@ Kullanıcı koleksiyonun amacını, açıklamasını ve notunu kaydedip koleksiy
 
 ## Implementation Decisions
 
+- Rehberlik otomatik kaydedilir. Done, bekleyen düzenlemeleri kaydeder ve okuma görünümüne döner.
+
 - Amaç, açıklama ve not Collection kimliğine bağlıdır.
 - Notes, metin biçimlendirmesini ve Library'deki Item bağlantılarını destekler. Item bağlantısı Membership eklemez. Düz metin kayıtları ve mevcut Agent okuma yüzeyi erişilebilir kalır.
 - Collection oluşturulma zamanı yeni kayıtlarda saklanır. Eski kayıtların bilinmeyen tarihi boş kalır.
