@@ -60,7 +60,10 @@ import {
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
-import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
+import {
+  copyItemLink,
+  DownloadButton,
+} from "@/features/items/ui/components/content/detail-actions";
 import {
   agentFileLabels,
   formatBytes,
@@ -925,16 +928,22 @@ const DetailsTab = ({
     {detail.lifecycle === "archived" && (
       <InspectorSection label="Available now" className="text-label">
         <div className="flex flex-col gap-3">
-          <Link
-            to="/items/$itemId"
-            params={{ itemId: detail.id }}
-            className="flex items-center gap-2 hover:underline"
+          <button
+            type="button"
+            className="flex items-center gap-2 self-start rounded-xs hover:underline focus-visible:focus-ring"
+            onClick={() => {
+              void copyItemLink(detail);
+            }}
           >
             <Link2 aria-hidden="true" className="size-3.5" /> Item link
-          </Link>
+          </button>
           <Link
             to="/search"
-            search={{ includeArchived: true }}
+            search={{
+              query: detail.title,
+              includeArchived: true,
+              includeDeprecated: detail.validity === "deprecated" || undefined,
+            }}
             className="flex items-center gap-2 hover:underline"
           >
             <Search aria-hidden="true" className="size-3.5" /> History search

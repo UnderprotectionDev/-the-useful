@@ -29,6 +29,8 @@ Kullanıcı başlık, koleksiyon adı, açıklama, etiket, saklanan metin ve kod
 - Sonuç kısa özet, tür, varsa önizleme, açıklama ve ilgili Collection'ları taşır; filtreler ve sayfalama/limit ortak davranış sağlar.
 - Web'de arama kontrolleri önce Command Palette'i açar; tam sayfa `/search` ikinci adımdır, sayfalamayı ve URL'de saklanan aramayı taşır.
 
+- Archived Item Inspector’da Item link kanonik adresi kopyalar. History search, Item başlığını sorguya yazar ve arşivi dahil eder.
+
 ## Testing Decisions
 
 - En yüksek test sınırı kullanıcının gerçek web route'u ve oRPC sözleşmesi olur. Testler sonuçları, kalıcı veriyi ve dışarıdan görülebilen hata davranışını doğrular.

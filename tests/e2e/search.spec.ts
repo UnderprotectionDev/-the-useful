@@ -11,7 +11,12 @@ import sharp from "sharp";
 import type { rpcRouter } from "@/server/orpc/router.server";
 
 import { test } from "./fixtures/browser";
-import { archiveItem, startMoveToTrash } from "./fixtures/item-page";
+import {
+  archiveItem,
+  openInspectorTab,
+  startMoveToTrash,
+} from "./fixtures/item-page";
+import { ownerClient } from "./fixtures/owner-client";
 
 test("owner searches and opens Collection and Item results with the keyboard", async ({
   page,
@@ -574,5 +579,54 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   await expect(deprecatedFilter).not.toBeChecked();
   await expect(
     page.getByText("Search your Library", { exact: true })
+  ).toBeVisible();
+});
+
+test("Archived Item shortcuts copy its canonical link and search for its title", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const title = `Archived shortcut ${crypto.randomUUID()}`;
+  const collection = await owner.collections.create({
+    name: `Shortcut origin ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const { id } = await owner.items.capture({
+    title,
+    content: { kind: "text", text: "Archived shortcut body" },
+    collectionIds: [collection.id],
+  });
+  await owner.items.setValidity({ id, revision: 0, validity: "deprecated" });
+  await owner.items.archive({ id });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`/items/${id}?from=${collection.id}`);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("from") === collection.id
+  );
+  await openInspectorTab(page, "Details");
+  await page.getByRole("button", { name: "Item link", exact: true }).click();
+  await expect(
+    page.getByText("Item link copied", { exact: true })
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async () => await navigator.clipboard.readText())
+  ).toBe(`${baseURL}/items/${id}`);
+  await page.getByRole("link", { name: "History search", exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Search Library" })
+  ).toHaveValue(title);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("includeArchived") === "true"
+  );
+  await expect(
+    page
+      .getByRole("list", { name: "Search results" })
+      .getByRole("link", { name: title, exact: true })
   ).toBeVisible();
 });

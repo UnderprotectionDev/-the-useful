@@ -27,6 +27,20 @@ export const copyText = async (
   }
 };
 
+export const copyItemLink = async ({
+  id,
+  title,
+}: {
+  id: string;
+  title: string;
+}) => {
+  await copyText(
+    new URL(`/items/${id}`, window.location.origin).href,
+    "Item link copied",
+    title
+  );
+};
+
 export const CopyContent = ({
   value,
   label,

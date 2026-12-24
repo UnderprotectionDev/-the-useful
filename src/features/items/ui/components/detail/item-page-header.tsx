@@ -60,6 +60,7 @@ import { stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import {
+  copyItemLink,
   copyText,
   DownloadButton,
 } from "@/features/items/ui/components/content/detail-actions";
@@ -386,11 +387,7 @@ export const CopyForAgent = ({
           <DropdownMenuItem
             className="items-start"
             onClick={() => {
-              void copyText(
-                new URL(`/items/${detail.id}`, window.location.origin).href,
-                "Item link copied",
-                detail.title
-              );
+              void copyItemLink(detail);
             }}
           >
             <MenuEntry
