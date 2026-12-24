@@ -19,8 +19,11 @@ import {
 import { useState } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { AgentMark } from "@/features/agent-access/public";
+import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import { unreviewedOptions } from "@/features/items/queries";
 import { originName, stanceLabels } from "@/features/items/schemas";
 import type {
@@ -45,6 +48,7 @@ import {
   useWorkbenchView,
 } from "@/features/items/ui/components/item-workbench";
 import type { WorkbenchRows } from "@/features/items/ui/components/item-workbench";
+import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { MaturityAction } from "@/features/items/ui/components/maturity-control";
 import {
   UnreviewedHeading,
@@ -79,7 +83,57 @@ const locationLabel = (entry: UnreviewedItem) => {
   return more > 0 ? `${first.path} +${more}` : first.path;
 };
 
-const ReceiptRow = ({ receipt }: { receipt: Receipt }) => (
+const UndoReview = ({
+  title,
+  item,
+}: {
+  title: string;
+  // Known once the reviewed Item is read again.
+  item: Pick<ItemDetail, "id" | "revision"> | undefined;
+}) => {
+  const { pending, update } = useItemUpdate(item ?? { id: "", revision: 0 });
+  return (
+    <Button
+      variant="secondary"
+      aria-label={`Undo review of ${title}`}
+      disabled={item === undefined || pending}
+      className="h-7 px-2.5 font-sans text-[12px] leading-4"
+      onClick={() => {
+        update(
+          { maturity: "raw" },
+          {
+            onSuccess: () => {
+              toast.add({
+                title: "Returned to Raw",
+                description: "Agent edits stay ended.",
+                type: "success",
+              });
+            },
+            onError: (error) => {
+              toast.add({
+                title: lifecycleErrorMessage(
+                  error,
+                  "Unable to undo the review. Try again."
+                ),
+                type: "error",
+              });
+            },
+          }
+        );
+      }}
+    >
+      Undo
+    </Button>
+  );
+};
+
+const ReceiptRow = ({
+  receipt,
+  reviewed,
+}: {
+  receipt: Receipt;
+  reviewed: ItemDetail | undefined;
+}) => (
   <output className="flex h-13 shrink-0 items-center gap-3.5 rounded-md border border-dashed border-border px-2">
     <span className="flex w-20 shrink-0 justify-center">
       <span className="grid size-6 place-items-center rounded-full bg-secondary">
@@ -107,6 +161,7 @@ const ReceiptRow = ({ receipt }: { receipt: Receipt }) => (
     >
       Open
     </Link>
+    <UndoReview title={receipt.title} item={reviewed} />
   </output>
 );
 
@@ -456,11 +511,13 @@ const ReviewWorkbench = ({
   setView,
   listed,
   receipt,
+  reviewed,
   onReviewed,
 }: ReturnType<typeof useWorkbenchView> & {
   rows: WorkbenchRows<UnreviewedItem>;
   query: UseSuspenseInfiniteQueryResult<InfiniteData<UnreviewedPage>>;
   receipt: Receipt | null;
+  reviewed: ItemDetail | undefined;
   onReviewed: (receipt: Receipt) => void;
 }) => {
   const navigate = useNavigate();
@@ -503,7 +560,7 @@ const ReviewWorkbench = ({
           </div>
         </div>
         <div className="flex flex-col gap-0.5">
-          {receipt && <ReceiptRow receipt={receipt} />}
+          {receipt && <ReceiptRow receipt={receipt} reviewed={reviewed} />}
           {outdated && (
             <output className="py-6 text-body-sm text-muted-foreground">
               Loading Items…
@@ -626,7 +683,7 @@ export const UnreviewedItemsView = () => {
         <>
           {shownReceipt && (
             <div className="w-full pb-3 lg:w-104">
-              <ReceiptRow receipt={shownReceipt} />
+              <ReceiptRow receipt={shownReceipt} reviewed={reviewed.data} />
             </div>
           )}
           <UnreviewedEmpty />
@@ -637,6 +694,7 @@ export const UnreviewedItemsView = () => {
           rows={rows}
           query={query}
           receipt={shownReceipt}
+          reviewed={reviewed.data}
           onReviewed={setReceipt}
         />
       )}

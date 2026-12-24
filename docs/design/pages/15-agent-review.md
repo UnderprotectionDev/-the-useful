@@ -15,7 +15,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Active Raw ajan kökenli Item, Collection bağlamı, Origin; Open Item, Mark as reviewed; üyelikten bağımsız tekil sonuç, Reviewed olunca çıkar.
+Active Raw ajan kökenli Item, Collection bağlamı, Origin; Open Item, Mark as reviewed, sonrasında Undo; üyelikten bağımsız tekil sonuç, Reviewed olunca çıkar.
 
 ### Durumlar
 

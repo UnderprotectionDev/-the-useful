@@ -2,7 +2,12 @@ import { allItems } from "./server/all-items.server";
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
 import { inbox, inboxEntry, inboxIds } from "./server/inbox.server";
-import { addTags, restoreMany, trashMany } from "./server/item-batch.server";
+import {
+  addTags,
+  restoreMany,
+  trashMany,
+  undoAddTags,
+} from "./server/item-batch.server";
 import {
   archive,
   archived,
@@ -50,6 +55,7 @@ export const items = {
   trashMany,
   restoreMany,
   addTags,
+  undoAddTags,
   trashed,
   trashedDetail,
   deletePermanently,

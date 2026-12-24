@@ -34,6 +34,7 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 
 - Tags alanına yapıştırılan virgülle ayrılmış metin, ayrı Tag değerlerine dönüşür.
 - Inbox ayrıntısındaki ve Item sayfasının Organize sekmesindeki her Tag yerinde kaldırılır; başarı bildirimindeki Undo aynı Tag'i listenin sonuna geri ekler.
+- Toplu Tag bildirimindeki Undo her Item'dan yalnız o işlemin yeni eklediği Tag'leri kaldırır.
 
 ## Testing Decisions
 

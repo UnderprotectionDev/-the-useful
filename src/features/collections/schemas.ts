@@ -72,6 +72,11 @@ export const membershipInput = z.object({
   collectionId,
 });
 
+export const membershipRemoval = membershipInput.extend({
+  // False when the Membership was already gone.
+  removed: z.boolean(),
+});
+
 export const membershipReference = z.object({
   collectionId,
   path: z.string(),
@@ -87,7 +92,7 @@ const itemSelection = z
   .min(1)
   .max(itemSelectionLimit)
   .refine((ids) => new Set(ids).size === ids.length, "Items must be unique.");
-export const addItemsInput = z.object({
+export const collectionItemsInput = z.object({
   itemIds: itemSelection,
   collectionId,
 });

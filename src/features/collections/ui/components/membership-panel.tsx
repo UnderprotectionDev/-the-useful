@@ -48,21 +48,48 @@ const MembershipPath = ({ path }: { path: string }) => {
 // Used by the Membership panel and Item action menu.
 export const useRemoveMembership = (memberships: MembershipReference[]) => {
   const invalidate = useInvalidateLibrary();
+  const restore = useMutation(
+    rpcQuery.collections.addMembership.mutationOptions({
+      onSuccess: async () => {
+        await invalidate();
+      },
+      onError: (error) => {
+        toast.add({
+          title: membershipError(
+            error,
+            "Unable to restore Membership. Try again."
+          ),
+          type: "error",
+        });
+      },
+    })
+  );
   return useMutation(
     rpcQuery.collections.removeMembership.mutationOptions({
-      onSuccess: async (_, { collectionId }) => {
+      onSuccess: async ({ removed: changed, ...membership }) => {
         await invalidate();
         const removed = memberships.find(
-          (entry) => entry.collectionId === collectionId
+          (entry) => entry.collectionId === membership.collectionId
         );
+        const name = removed?.path.split(" / ").at(-1) ?? "Collection";
         const left = memberships.length - 1;
-        toast.add({
-          title: `Removed from ${removed?.path.split(" / ").at(-1) ?? "Collection"}`,
+        const toastId = toast.add({
+          title: `Removed from ${name}`,
           description:
             left === 0
               ? "This Item is now in Inbox. Its Content and relationships are unchanged."
               : `Still in ${left} Collection${left === 1 ? "" : "s"}. Its Content is unchanged.`,
           type: "success",
+          ...(changed && {
+            actionProps: {
+              children: "Undo",
+              "aria-label": `Undo removal from ${name}`,
+              onClick: () => {
+                toast.close(toastId);
+                restore.mutate(membership);
+              },
+            },
+          }),
         });
       },
     })

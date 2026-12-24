@@ -740,3 +740,9 @@ export const itemBatchResult = z.object({ ids: z.uuid().array() });
 export const addTagsInput = itemBatchInput.extend({
   tags: tagList(captureTag).pipe(z.array(z.string()).min(1, "Enter a Tag.")),
 });
+// Only the Tags each Item did not have before, so Undo leaves the others.
+export const addedTags = z.object({
+  added: z
+    .array(z.object({ id: z.uuid(), tags: z.string().array() }))
+    .max(itemBatchLimit),
+});

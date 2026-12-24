@@ -44,9 +44,10 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     });
     return createdItem.parse(result.structuredContent);
   };
+  let filed: z.infer<typeof createdItem>;
   try {
     await createAgentItem("Unfiled");
-    await createAgentItem("Filed", [space.id, collection.id]);
+    filed = await createAgentItem("Filed", [space.id, collection.id]);
     const archived = await createAgentItem("Archived");
     await owner.items.archive({ id: archived.id });
     const trashed = await createAgentItem("Trashed");
@@ -113,9 +114,22 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await markReviewed("Filed");
   await expect(row("Filed")).toHaveCount(0);
   // The reviewed Item stays as a confirmation that still opens it.
+  const receipt = page.getByRole("status").filter({ hasText: title("Filed") });
+  await expect(receipt).toContainText("Reviewed");
   await expect(
-    page.getByRole("status").filter({ hasText: title("Filed") })
-  ).toContainText("Reviewed");
+    receipt.getByRole("link", { name: `Open ${title("Filed")}` })
+  ).toBeVisible();
+  // Undo returns it to the list; Agent edits stay ended.
+  await receipt
+    .getByRole("button", { name: `Undo review of ${title("Filed")}` })
+    .click();
+  await expect(row("Filed")).toHaveCount(1);
+  await expect(receipt).toHaveCount(0);
+  await expect(page.getByText("Agent edits stay ended.")).toBeVisible();
+  const returned = await owner.items.detail({ id: filed.id });
+  expect(returned).toMatchObject({ maturity: "raw", agentEditLocked: true });
+  await markReviewed("Filed");
+  await expect(row("Filed")).toHaveCount(0);
   const library = page.getByRole("link", { name: "Library", exact: true });
   await library.click();
   await page.getByRole("link", { name: space.name, exact: true }).click();

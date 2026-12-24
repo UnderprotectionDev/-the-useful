@@ -3245,9 +3245,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         collectionIds: [child.id],
       });
       const before = await reader.items.detail({ id: original.id });
-      await writer.collections.removeMembership({
-        itemId: original.id,
-        collectionId: child.id,
+      const selected = { itemId: original.id, collectionId: child.id };
+      expect(await writer.collections.removeMembership(selected)).toEqual({
+        ...selected,
+        removed: true,
+      });
+      expect(await writer.collections.removeMembership(selected)).toEqual({
+        ...selected,
+        removed: false,
       });
       const after = await reader.items.detail({ id: original.id });
       expect(after).toEqual({
@@ -4859,6 +4864,36 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         new Set(detail2.memberships.map(({ collectionId }) => collectionId))
       ).toEqual(new Set([source.id, target.id]));
 
+      const undoAdd = { itemIds: added.added, collectionId: target.id };
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.removeItems(undoAdd)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.collections.removeItems({
+            ...undoAdd,
+            itemIds: [kept.id, crypto.randomUUID()],
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(new Set(await itemIdsIn(target.id))).toEqual(
+        new Set([kept.id, shared.id])
+      );
+      expect(await writer.collections.removeItems(undoAdd)).toEqual({
+        removed: [kept.id],
+      });
+      expect(await writer.collections.removeItems(undoAdd)).toEqual({
+        removed: [],
+      });
+      expect(await itemIdsIn(target.id)).toEqual([shared.id]);
+      expect(new Set(await itemIdsIn(source.id))).toEqual(
+        new Set([moved.id, shared.id, kept.id])
+      );
+
       // Moving the last Membership out of an Active Item never sends it to
       // Inbox: the target Membership replaces it.
       const inbox = await everyPage(reader.items.inbox);
@@ -4913,14 +4948,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ids: [active.id, archived.id],
         tags: ["keep", " navigation ", ""],
       });
-      expect(new Set(tagged.ids)).toEqual(new Set([active.id, archived.id]));
+      // Each Item reports only the Tags it did not have.
+      expect(new Map(tagged.added.map(({ id, tags }) => [id, tags]))).toEqual(
+        new Map([
+          [active.id, ["navigation"]],
+          [archived.id, ["keep", "navigation"]],
+        ])
+      );
       const detail3 = await reader.items.detail({ id: active.id });
       expect(detail3.tags).toEqual(["keep", "navigation"]);
       const detail4 = await reader.items.detail({ id: archived.id });
       expect(detail4.tags).toEqual(["keep", "navigation"]);
       expect(
         await writer.items.addTags({ ids: [active.id], tags: ["navigation"] })
-      ).toEqual({ ids: [] });
+      ).toEqual({ added: [] });
       expect(
         await safe(
           writer.items.addTags({
@@ -4931,6 +4972,35 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ).toMatchObject({ error: { code: "BAD_REQUEST" } });
       const detail5 = await reader.items.detail({ id: active.id });
       expect(detail5.tags).toEqual(["keep", "navigation"]);
+
+      // Undo takes back those Tags alone, once, for the owner's Items only.
+      await writer.items.addTags({ ids: [active.id], tags: ["later"] });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.undoAddTags(tagged)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.items.undoAddTags({
+            added: [
+              ...tagged.added,
+              { id: crypto.randomUUID(), tags: ["navigation"] },
+            ],
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      const undone = await writer.items.undoAddTags(tagged);
+      expect(new Set(undone.ids)).toEqual(new Set([active.id, archived.id]));
+      const restoredTags = await reader.items.detail({ id: active.id });
+      expect(restoredTags.tags).toEqual(["keep", "later"]);
+      const clearedTags = await reader.items.detail({ id: archived.id });
+      expect(clearedTags.tags).toEqual([]);
+      expect(await writer.items.undoAddTags(tagged)).toEqual({ ids: [] });
+      const repeated = await reader.items.detail({ id: active.id });
+      expect(repeated.revision).toBe(restoredTags.revision);
 
       // A missing Item rejects the whole batch.
       expect(
