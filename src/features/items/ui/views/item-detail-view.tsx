@@ -35,7 +35,10 @@ import {
   RegionCommentItemContext,
 } from "@/features/items/ui/components/content/stored-image";
 import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
-import { AgentByline } from "@/features/items/ui/components/detail/agent-byline";
+import {
+  AgentByline,
+  FirstChangeNote,
+} from "@/features/items/ui/components/detail/agent-byline";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
 import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import {
@@ -153,7 +156,10 @@ const ItemRecordTitle = ({
     return <h1 className="sr-only">{detail.title}</h1>;
   }
   return filesOnly ? (
-    <FileRecordHeader detail={detail} />
+    <>
+      <FileRecordHeader detail={detail} />
+      <FirstChangeNote detail={detail} />
+    </>
   ) : (
     <RecordHeader
       detail={detail}

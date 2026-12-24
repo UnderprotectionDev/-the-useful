@@ -96,5 +96,6 @@ Keşif → seçim → tam okuma → proje uyumu; Stance, Origin, Maturity, Valid
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Yeni agent Item Active, Raw, Unspecified Stance ve Unspecified kullanıcı Validity’si; ajan teknik gözlemi ayrı Origin. Kullanıcı değişikliği sonrası Raw/Active veya restore kilidi açmaz; başarısız ajan düzeltmesi eski içeriği korur.
+- İlk owner değişikliğinden önce Inbox ön izlemesi ve Edit, bu değişikliğin ajan düzenlemesini kapatacağını tek satırla söyler.
 
 **Spec:** [20-agent-subcollection](../../specs/20-agent-subcollection/spec.md) · [21-agent-contribute](../../specs/21-agent-contribute/spec.md) · [22-agent-revise](../../specs/22-agent-revise/spec.md).

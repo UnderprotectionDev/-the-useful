@@ -7,6 +7,7 @@ export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 export { DetailContent } from "./ui/components/content/detail-content";
 export { HighlightedCode } from "./ui/components/content/highlighted-code";
 export { DetailProperties } from "./ui/components/detail-properties";
+export { FirstChangeNote } from "./ui/components/detail/agent-byline";
 export { HistoryTab } from "./ui/components/detail/item-inspector";
 export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
 export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";

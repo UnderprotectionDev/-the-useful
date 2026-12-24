@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
-import { openInspectorTab } from "./fixtures/item-page";
+import { editItem, openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
 
@@ -174,6 +174,69 @@ test("Review tracks Agent Items through review and return to Raw", async ({
       page.getByRole("heading", { name: "All reviewed", exact: true })
     ).toBeVisible();
   }
+});
+
+test("the first owner change warns that it ends agent edits and then says nothing", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const { credential } = await owner.agentAccess.create({
+    name: `First change ${suffix}`,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const createAgentItem = async (title: string) => {
+    const result = await agent.callTool({
+      name: "create_item",
+      arguments: { title, content: [{ kind: "text", text: "A recipe." }] },
+    });
+    return createdItem.parse(result.structuredContent);
+  };
+  const tagged = await createAgentItem(`Tagged ${suffix}`);
+  const edited = await createAgentItem(`Edited ${suffix}`);
+  await agent.close();
+  const own = await owner.items.capture({
+    title: `Own ${suffix}`,
+    content: [{ kind: "text", text: "Mine." }],
+    collectionIds: [],
+  });
+  const note = page.getByText(
+    "Your first change ends agent edits on this Item.",
+    { exact: true }
+  );
+
+  await page.goto(`/inbox?item=${own.id}`);
+  const pane = page.getByRole("article", { name: `Own ${suffix}` });
+  await expect(pane.getByText("None yet")).toHaveCount(2);
+  await expect(note).toHaveCount(0);
+
+  await page.goto(`/inbox?item=${tagged.id}`);
+  await expect(note).toBeVisible();
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByLabel("Add Tags").fill("first-change");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByLabel("Add Tags")).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+
+  await page.goto(`/items/${edited.id}`);
+  await expect(
+    page.getByText(/^Your first change, .+ permanently ends agent edits\.$/u)
+  ).toBeVisible();
+  await editItem(page);
+  await expect(note).toBeVisible();
+  await page
+    .getByLabel("Title", { exact: true })
+    .fill(`Edited by the owner ${suffix}`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(note).toHaveCount(0);
 });
 
 test("reopening Review shows Items added by an Agent during the Owner session", async ({

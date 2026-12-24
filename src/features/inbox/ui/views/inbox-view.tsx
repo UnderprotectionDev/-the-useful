@@ -54,6 +54,7 @@ import {
   InboxLoadError,
 } from "@/features/inbox/ui/components/inbox-states";
 import {
+  FirstChangeNote,
   GalleryPreview,
   ItemDialog,
   LinkedItemError,
@@ -472,6 +473,7 @@ const InboxPane = ({
           {itemAge(entry.createdAt, now)} ago
         </time>
       </div>
+      <FirstChangeNote detail={detail.data} />
       <div className="flex flex-col gap-9">
         <GalleryPreview
           key={entry.id}
