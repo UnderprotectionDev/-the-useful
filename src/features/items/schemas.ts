@@ -228,6 +228,8 @@ export const relationshipInput = z.object({
   type: z.enum(relationshipTypes),
 });
 export type RelationshipInput = z.infer<typeof relationshipInput>;
+// False when the Relationship was already gone.
+export const relationshipRemoval = z.object({ removed: z.boolean() });
 
 export const linkMetadata = z.object({
   title: z.string().optional(),

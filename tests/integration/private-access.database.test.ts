@@ -3189,6 +3189,37 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         "alternative to",
         "supersedes",
       ]);
+
+      // Removal takes the exact edge, needs the owner and visible endpoints,
+      // and, like adding, updates neither Item.
+      const removalFailures = await Promise.all([
+        safe(unauthorized.items.removeRelationship(edge)),
+        safe(forbidden.items.removeRelationship(edge)),
+        safe(
+          writer.items.removeRelationship({ ...edge, targetItemId: foreignId })
+        ),
+        safe(
+          writer.items.removeRelationship({ ...edge, targetItemId: trashed.id })
+        ),
+      ]);
+      expect(removalFailures).toMatchObject([
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+      ]);
+      expect(await reader.items.detail({ id: source.id })).toEqual(linked);
+      const removals = await Promise.all([
+        writer.items.removeRelationship(edge),
+        reader.items.removeRelationship(edge),
+      ]);
+      expect(removals.filter(({ removed }) => removed)).toHaveLength(1);
+      expect(await reader.items.detail({ id: source.id })).toEqual({
+        ...linked,
+        relationships: linked.relationships.filter(
+          ({ type }) => type !== "related to"
+        ),
+      });
     });
 
     test("removing a selected Membership preserves Content, files and other Memberships", async () => {

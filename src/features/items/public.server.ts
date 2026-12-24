@@ -21,6 +21,7 @@ import { saveRegionComment } from "./server/region-comments.server";
 import {
   addRelationship,
   relationshipTargets,
+  removeRelationship,
 } from "./server/relationships.server";
 import { review } from "./server/review.server";
 import { update } from "./server/update.server";
@@ -51,6 +52,7 @@ export const items = {
   pendingDeletionCleanup,
   retryDeletionCleanup,
   addRelationship,
+  removeRelationship,
   relationshipTargets,
   listOpen,
   listPinned,

@@ -51,6 +51,7 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
+import { useRemoveRelationship } from "@/features/items/hooks/use-remove-relationship";
 import { useTagUpdate } from "@/features/items/hooks/use-tag-update";
 import {
   captureTag,
@@ -1123,22 +1124,26 @@ const OrganizeTab = ({
 
 const RelationshipRow = ({
   detail,
+  refreshing,
   relationship,
 }: {
   detail: ItemDetail;
+  refreshing: boolean;
   relationship: ItemDetail["relationships"][number];
 }) => {
   const { otherItem } = relationship;
   const { location } = otherItem;
+  const { pending, remove } = useRemoveRelationship(relationship);
+  const label = relationshipLabel(detail.id, relationship);
   return (
-    <li>
+    <li className="relative">
       <Link
         to="/items/$itemId"
         params={{ itemId: otherItem.id }}
         className="group/relationship flex flex-col gap-[3px] rounded-sm p-2 hover:bg-highlight focus-visible:focus-ring"
       >
-        <span className="text-caption text-subtle-foreground">
-          {relationshipLabel(detail.id, relationship)}
+        <span className="pr-16 text-caption text-subtle-foreground">
+          {label}
         </span>
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-label font-medium">
@@ -1157,6 +1162,17 @@ const RelationshipRow = ({
           </span>
         )}
       </Link>
+      {detail.lifecycle !== "trashed" && (
+        <button
+          type="button"
+          aria-label={`Remove Relationship: ${label} ${otherItem.title}`}
+          disabled={refreshing || pending}
+          className="absolute top-2 right-2 rounded-xs text-caption text-subtle-foreground hover:text-foreground focus-visible:focus-ring disabled:opacity-(--opacity-disabled)"
+          onClick={remove}
+        >
+          Remove
+        </button>
+      )}
     </li>
   );
 };
@@ -1201,6 +1217,7 @@ const Relationships = ({
           <RelationshipRow
             key={`${relationship.sourceItemId}:${relationship.targetItemId}:${relationship.type}`}
             detail={detail}
+            refreshing={refreshing}
             relationship={relationship}
           />
         ))}

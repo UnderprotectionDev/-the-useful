@@ -34,7 +34,7 @@ Mevcut Collection yolları, Add to Collection, Remove from Collection; son üyel
 
 ### İçerik ve eylemler
 
-Hedef Item arama, related to, derived from, implements, alternative to, supersedes; hedefi açma.
+Hedef Item arama, related to, derived from, implements, alternative to, supersedes; hedefi açma; Item sayfasındaki satırdan Remove ve Undo.
 
 ### Durumlar
 

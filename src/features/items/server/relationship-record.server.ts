@@ -12,17 +12,12 @@ export interface AgentAttribution {
   origin: Extract<Origin, `agent:${string}`>;
 }
 
-// Accept the caller's transaction so a new Item and its Relationship can
-// be published together. Neither endpoint is updated by this operation.
-export const insertRelationship = async (
+// A Relationship is written only between two of the owner's Items outside Trash.
+const lockEndpoints = async (
   tx: DatabaseTransaction,
   ownerId: string,
-  input: RelationshipInput,
-  agent?: AgentAttribution
+  input: RelationshipInput
 ) => {
-  if (input.sourceItemId === input.targetItemId) {
-    throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });
-  }
   const endpoints = await tx
     .select({ id: item.id })
     .from(item)
@@ -38,6 +33,20 @@ export const insertRelationship = async (
   if (endpoints.length !== 2) {
     throw new ORPCError("NOT_FOUND", { message: "Item not found." });
   }
+};
+
+// Accept the caller's transaction so a new Item and its Relationship can
+// be published together. Neither endpoint is updated by this operation.
+export const insertRelationship = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: RelationshipInput,
+  agent?: AgentAttribution
+) => {
+  if (input.sourceItemId === input.targetItemId) {
+    throw new ORPCError("BAD_REQUEST", { message: "Select a different Item." });
+  }
+  await lockEndpoints(tx, ownerId, input);
   await tx
     .insert(relationship)
     .values({
@@ -46,6 +55,27 @@ export const insertRelationship = async (
       createdByConnectionId: agent?.connectionId,
     })
     .onConflictDoNothing();
+};
+
+// Reports whether this call removed the edge. As with adding, neither endpoint
+// is updated.
+export const deleteRelationship = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  input: RelationshipInput
+) => {
+  await lockEndpoints(tx, ownerId, input);
+  const removed = await tx
+    .delete(relationship)
+    .where(
+      and(
+        eq(relationship.sourceItemId, input.sourceItemId),
+        eq(relationship.targetItemId, input.targetItemId),
+        eq(relationship.type, input.type)
+      )
+    )
+    .returning({ type: relationship.type });
+  return removed.length > 0;
 };
 
 export const relationshipReferenceFields = {

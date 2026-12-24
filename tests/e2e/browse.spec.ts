@@ -750,6 +750,56 @@ test("a Tag is removed in place in the Inbox and on the Item page, and Undo retu
   expect(await tags()).toEqual(["keep", "later", "drop"]);
 });
 
+test("a Relationship is removed from either Item and Undo returns it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const source = await item("Implementation");
+  const target = await item("Approach");
+  const edge = {
+    sourceItemId: source.id,
+    targetItemId: target.id,
+    type: "implements" as const,
+  };
+  await client.items.addRelationship(edge);
+  await client.items.addRelationship({ ...edge, type: "related to" });
+  const stored = async () => {
+    const { relationships } = await client.items.detail({ id: source.id });
+    return relationships.map(({ sourceItemId, targetItemId, type }) => ({
+      sourceItemId,
+      targetItemId,
+      type,
+    }));
+  };
+  const related = { ...edge, type: "related to" };
+  await page.goto(`/items/${target.id}`);
+  const incoming = await openRelationships(page);
+  await incoming
+    .getByRole("button", {
+      name: `Remove Relationship: Implemented by ${source.title}`,
+    })
+    .click();
+  await expect(incoming.getByRole("listitem")).toHaveCount(1);
+  expect(await stored()).toEqual([related]);
+  await page
+    .getByRole("button", { name: "Undo removing Relationship" })
+    .click();
+  await expect(incoming.getByRole("listitem")).toHaveCount(2);
+  expect(await stored()).toEqual(expect.arrayContaining([edge, related]));
+
+  await visit(page, `/items/${source.id}`);
+  const outgoing = await openRelationships(page);
+  await outgoing
+    .getByRole("button", {
+      name: `Remove Relationship: Implements ${target.title}`,
+    })
+    .click();
+  await expect(outgoing.getByRole("listitem")).toHaveCount(1);
+  expect(await stored()).toEqual([related]);
+});
+
 test("a Lifecycle conflict refreshes the Item page", async ({
   page,
   context,

@@ -22,6 +22,7 @@ Kullanıcı farklı Space’lerdeki kayıtları ilişkili, türetildiği referan
 - Relationship kaynak ve hedef Item kimliğiyle ve türüyle saklanır: related to, derived from, implements, alternative to, supersedes.
 - Türetme yeni Item kimliği üretir, kaynak Item'ı değiştirmez.
 - Ajan ilişkileri yaratma yetkisi yeni Item katkısı fazında ele alınır.
+- Kullanıcı bir Relationship'i iki uçtan da kaldırabilir; Item'lar değişmez ve başarı bildirimindeki Undo aynı kaynak, hedef ve türü geri ekler. Ajanın eklediği Relationship de kaldırılır, ancak kökeni yanlış görünmesin diye Undo sunulmaz. Tür değişikliği kaldırıp yeniden eklemektir.
 
 ## Testing Decisions
 
