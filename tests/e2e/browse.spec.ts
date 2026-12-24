@@ -16,6 +16,8 @@ import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
 import {
   editItem,
+  inspector,
+  openInspectorTab,
   openMemberships,
   openRelationships,
   startArchive,
@@ -690,6 +692,62 @@ test("a Tag added in the Inbox is found by a search opened before", async ({
   await expect(
     page.getByRole("link", { name: entry.title }).first()
   ).toBeVisible();
+});
+
+test("a Tag is removed in place in the Inbox and on the Item page, and Undo returns it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const entry = await item("Tagged twice");
+  await client.items.addTags({ ids: [entry.id], tags: ["keep", "drop"] });
+  const tags = async () => {
+    const detail = await client.items.detail({ id: entry.id });
+    return detail.tags;
+  };
+  await page.goto(`/inbox?item=${entry.id}`);
+  const pane = page.getByRole("article", { name: entry.title });
+  const dropInPane = pane.getByRole("button", { name: "Remove Tag drop" });
+  await dropInPane.click();
+  await expect(dropInPane).toHaveCount(0);
+  await expect(
+    pane.getByRole("button", { name: "Remove Tag keep" })
+  ).toBeVisible();
+  expect(await tags()).toEqual(["keep"]);
+  await page.getByRole("button", { name: "Undo removing Tag drop" }).click();
+  await expect(dropInPane).toBeVisible();
+  expect(await tags()).toEqual(["keep", "drop"]);
+  // The last Tag takes its row's control with it; Undo is still offered.
+  await dropInPane.click();
+  await expect(dropInPane).toHaveCount(0);
+  await pane.getByRole("button", { name: "Remove Tag keep" }).click();
+  await expect(
+    page.getByRole("button", { name: "Undo removing Tag keep" })
+  ).toBeVisible();
+  expect(await tags()).toEqual([]);
+  await client.items.addTags({ ids: [entry.id], tags: ["keep", "drop"] });
+
+  await page.goto(`/items/${entry.id}`);
+  await openInspectorTab(page, "Organize");
+  const inspected = inspector(page);
+  const drop = inspected.getByRole("button", { name: "Remove Tag drop" });
+  await expect(drop).toBeVisible();
+  // Another session's write is not announced to this one.
+  await client.items.addTags({ ids: [entry.id], tags: ["later"] });
+  await drop.click();
+  await expect(inspected.getByRole("alert")).toContainText(
+    "Item changed in another session."
+  );
+  await expect(
+    inspected.getByRole("button", { name: "Remove Tag later" })
+  ).toBeVisible();
+  await drop.click();
+  await expect(drop).toHaveCount(0);
+  expect(await tags()).toEqual(["keep", "later"]);
+  await page.getByRole("button", { name: "Undo removing Tag drop" }).click();
+  await expect(drop).toBeVisible();
+  expect(await tags()).toEqual(["keep", "later", "drop"]);
 });
 
 test("a Lifecycle conflict refreshes the Item page", async ({

@@ -33,6 +33,7 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 - Dosya ekleme/değiştirme yalnız ortak private R2 storage sözleşmesiyle yapılır; başarısız aktarım mevcut Item'ı ve dosyalarını korur. Kalıcı silme yalnız başka Item tarafından kullanılmayan R2 nesnelerini kaldırır; Archive/Trash dosyaları saklar. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 - Tags alanına yapıştırılan virgülle ayrılmış metin, ayrı Tag değerlerine dönüşür.
+- Inbox ayrıntısındaki ve Item sayfasının Organize sekmesindeki her Tag yerinde kaldırılır; başarı bildirimindeki Undo aynı Tag'i listenin sonuna geri ekler.
 
 ## Testing Decisions
 

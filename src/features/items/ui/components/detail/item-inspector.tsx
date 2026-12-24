@@ -51,7 +51,7 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
-import { useItemUpdate } from "@/features/items/hooks/use-item-update";
+import { useTagUpdate } from "@/features/items/hooks/use-tag-update";
 import {
   captureTag,
   formatOrigin,
@@ -516,9 +516,11 @@ const Memberships = ({ detail }: { detail: ItemDetail }) => {
 
 const TagChips = ({
   tags,
+  disabled,
   onRemove,
 }: {
   tags: string[];
+  disabled?: boolean;
   onRemove?: (tag: string) => void;
 }) => (
   <ul className="flex flex-wrap gap-1.5">
@@ -532,6 +534,7 @@ const TagChips = ({
           <button
             type="button"
             aria-label={`Remove Tag ${tag}`}
+            disabled={disabled}
             className="-mr-1 rounded-xs text-subtle-foreground hover:text-foreground focus-visible:focus-ring"
             onClick={() => {
               onRemove(tag);
@@ -552,7 +555,7 @@ const Tags = ({
   detail: ItemDetail;
   editable: boolean;
 }) => {
-  const update = useItemUpdate(detail);
+  const update = useTagUpdate(detail);
   const [adding, setAdding] = useState(false);
   const errorId = useId();
   const form = useForm({
@@ -593,7 +596,11 @@ const Tags = ({
         )
       }
     >
-      <TagChips tags={detail.tags} />
+      <TagChips
+        tags={detail.tags}
+        disabled={update.pending}
+        onRemove={editable ? update.removeTag : undefined}
+      />
       {adding && (
         <form
           className="flex gap-2"

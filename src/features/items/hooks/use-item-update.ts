@@ -27,12 +27,23 @@ export const useItemUpdate = (detail: Pick<ItemDetail, "id" | "revision">) => {
       : undefined,
     update: (
       patch: Omit<UpdateItemInput, "id" | "revision">,
-      options?: { onSuccess?: () => void; onError?: () => void }
+      options?: { onSuccess?: () => void; onError?: (error: unknown) => void }
     ) => {
-      mutation.mutate(
-        { id: detail.id, revision: detail.revision, ...patch },
-        options
-      );
+      // Unlike mutate, reports back also after the control has left the page.
+      const save = async () => {
+        try {
+          await mutation.mutateAsync({
+            id: detail.id,
+            revision: detail.revision,
+            ...patch,
+          });
+        } catch (error) {
+          options?.onError?.(error);
+          return;
+        }
+        options?.onSuccess?.();
+      };
+      void save();
     },
   };
 };

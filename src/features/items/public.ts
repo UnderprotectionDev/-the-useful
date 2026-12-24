@@ -7,12 +7,16 @@ export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 export { DetailContent } from "./ui/components/content/detail-content";
 export { HighlightedCode } from "./ui/components/content/highlighted-code";
 export { DetailProperties } from "./ui/components/detail-properties";
-export { HistoryTab } from "./ui/components/detail/item-inspector";
+export { HistoryTab, TagChips } from "./ui/components/detail/item-inspector";
+export { useTagUpdate } from "./hooks/use-tag-update";
 export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
 export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 
 export type { LifecycleDialogControl } from "./ui/components/lifecycle-confirmation";
-export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
+export {
+  LifecycleConfirmation,
+  lifecycleErrorMessage,
+} from "./ui/components/lifecycle-confirmation";
 
 export { agentContext } from "./content/agent-context";
 export { quickCopyBlocks } from "./content/quick-copy";

@@ -60,12 +60,15 @@ import {
   OrderMenu,
   OriginFilter,
   PropertyRow,
+  TagChips,
   WorkbenchRow,
   itemAge,
   itemSourceLabel,
+  lifecycleErrorMessage,
   savedBy,
   useNewItem,
   useListEnd,
+  useTagUpdate,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/public";
@@ -76,7 +79,11 @@ import {
   stanceLabels,
   typedTags,
 } from "@/features/items/schemas";
-import type { InboxItem, InboxPage } from "@/features/items/schemas";
+import type {
+  InboxItem,
+  InboxPage,
+  ItemDetail,
+} from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
@@ -386,6 +393,26 @@ const AddTags = ({ itemId }: { itemId: string }) => {
   );
 };
 
+const InboxTags = ({ detail }: { detail: ItemDetail }) => {
+  const { pending, removeTag } = useTagUpdate(detail);
+  return (
+    <TagChips
+      tags={detail.tags}
+      disabled={pending}
+      onRemove={(tag) => {
+        removeTag(tag, {
+          onError: (error) => {
+            toast.add({
+              title: lifecycleErrorMessage(error, "Unable to remove the Tag."),
+              type: "error",
+            });
+          },
+        });
+      }}
+    />
+  );
+};
+
 const InboxPane = ({
   entry,
   pending,
@@ -512,14 +539,7 @@ const InboxPane = ({
           </PropertyRow>
           <PropertyRow label="Tags">
             {detail.data && detail.data.tags.length > 0 ? (
-              detail.data.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="flex h-6 items-center rounded-sm bg-secondary px-2 text-xs"
-                >
-                  {tag}
-                </span>
-              ))
+              <InboxTags detail={detail.data} />
             ) : (
               <span className="text-muted-foreground">
                 {detail.isPending ? "Loading…" : "None yet"}
