@@ -14,7 +14,7 @@ import { test } from "./fixtures/browser";
 import {
   archiveItem,
   openInspectorTab,
-  startMoveToTrash,
+  moveToTrash,
 } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
@@ -327,10 +327,7 @@ test("owner searches and opens Collection and Item results with the keyboard", a
   // Results open in the Item modal; "Open as page" replaces it with the page.
   await page.getByRole("link", { name: "Open as page" }).click();
   await expect(page).toHaveURL(`/items/${record.id}`);
-  const trash = await startMoveToTrash(page);
-  await trash
-    .getByRole("button", { name: "Move to Trash", exact: true })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/trash");
   await backWhileRefreshing();
   await history.press("Enter");
@@ -609,6 +606,10 @@ test("Archived Item shortcuts copy its canonical link and search for its title",
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("from") === collection.id
   );
+  // Enabled once the page has hydrated.
+  await expect(
+    page.getByRole("button", { name: "More Item actions" })
+  ).toBeEnabled();
   await openInspectorTab(page, "Details");
   await page.getByRole("button", { name: "Item link", exact: true }).click();
   await expect(

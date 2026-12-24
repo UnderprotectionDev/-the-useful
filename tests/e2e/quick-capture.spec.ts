@@ -25,7 +25,7 @@ import {
   openMemberships,
   openInspectorTab,
   openRelationships,
-  startMoveToTrash,
+  moveToTrash,
 } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
@@ -4028,10 +4028,7 @@ for (const previous of ["Active", "Archived"] as const) {
           .getByText("Archived", { exact: true })
       ).toBeVisible();
     }
-    const trashConfirmation = await startMoveToTrash(page);
-    await trashConfirmation
-      .getByRole("button", { name: "Move to Trash" })
-      .click();
+    await moveToTrash(page);
     await expect(page).toHaveURL(keepMembership ? "/trash" : "/all-items");
     if (!keepMembership) {
       await trash.click();
@@ -4156,7 +4153,7 @@ for (const previous of ["Active", "Archived"] as const) {
   });
 }
 
-test("owner moves an Archived Item to Trash with confirmation and can open it only there", async ({
+test("owner moves an Archived Item to Trash without a confirmation and can open it only there", async ({
   page,
 }) => {
   const title = `Trash note ${crypto.randomUUID()}`;
@@ -4174,25 +4171,7 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
       .getByRole("list", { name: "Item status" })
       .getByText("Archived", { exact: true })
   ).toBeVisible();
-  // Move to Trash is in the More menu; the confirmation returns focus to it.
-  const more = page.getByRole("button", { name: "More Item actions" });
-  const openMove = async () => {
-    await page.keyboard.press("Enter");
-    const item = page.getByRole("menuitem", { name: "Move to Trash…" });
-    await expect(item).toBeVisible();
-    await item.press("Enter");
-  };
-  await more.focus();
-  await openMove();
-  const dialog = page.getByRole("alertdialog", { name: "Move to Trash" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  const accessibility = await new AxeBuilder({ page }).analyze();
-  expect(accessibility.violations).toEqual([]);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(more).toBeFocused();
-  await openMove();
+  // Without a confirmation, a failed move leaves the Item page as it was.
   await page.route(
     "**/api/rpc/items/trash",
     async (route) => {
@@ -4200,11 +4179,12 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
     },
     { times: 1 }
   );
-  await dialog.getByRole("button", { name: "Move to Trash" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Unable to move Item to Trash. Try again."
-  );
-  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await moveToTrash(page);
+  await expect(
+    page.getByText("Unable to move Item to Trash. Try again.")
+  ).toBeVisible();
+  await expect(page).toHaveURL(detailURL);
+  await moveToTrash(page);
   await expect(
     page.getByRole("heading", { name: "Trash", exact: true })
   ).toBeVisible();
@@ -4237,10 +4217,12 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);
+  // The Item's old link leads to its place in Trash.
   await page.goto(detailURL);
+  await expect(page).toHaveURL(/\/trash\/[\w-]+$/u);
   await expect(
-    page.getByRole("heading", { name: title, exact: true })
-  ).toHaveCount(0);
+    page.getByRole("complementary", { name: "Trashed Item details" })
+  ).toBeVisible();
 });
 
 test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in Trash", async ({
@@ -4255,10 +4237,7 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
   const inbox = page.getByRole("link", { name: "Inbox", exact: true });
   await inbox.click();
   await openFromInbox(page, title);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await expect(
     page.getByRole("listitem").filter({ hasText: `${title} · moved to Trash` })
@@ -4292,10 +4271,7 @@ test("owner must separately confirm permanent deletion and can cancel without lo
   await expect(
     page.getByRole("button", { name: "Delete permanently" })
   ).toHaveCount(0);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });
@@ -4382,10 +4358,7 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
     .parse(new URL(src, page.url()).pathname.split("/").at(-1));
   const failure = new URL("/__test_fail_delete", process.env.S3_ENDPOINT);
   failure.searchParams.set("assetId", assetId);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });

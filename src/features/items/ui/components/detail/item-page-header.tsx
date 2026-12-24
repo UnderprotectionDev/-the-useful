@@ -45,6 +45,7 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
+import { useTrashItem } from "@/features/items/hooks/use-trash-item";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
 import {
@@ -57,7 +58,6 @@ import {
   ItemOrganizationMenus,
 } from "@/features/items/ui/components/item-actions-menu";
 import { useItemPin } from "@/features/items/ui/components/item-pin";
-import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { useUnarchiveItem } from "@/features/items/ui/components/unarchive-item-button";
 import { cn } from "@/lib/utils";
 
@@ -493,7 +493,8 @@ export const ItemMoreMenu = ({
   const pin = useItemPin(detail.id);
   const unarchive = useUnarchiveItem();
   const menuRef = useRef<HTMLButtonElement>(null);
-  const [dialog, setDialog] = useState<"archive" | "trash" | null>(null);
+  const trash = useTrashItem(detail);
+  const [archiving, setArchiving] = useState(false);
   const url = sourceUrl(detail);
   return (
     <>
@@ -561,7 +562,7 @@ export const ItemMoreMenu = ({
               <DropdownMenuItem
                 disabled={refreshing}
                 onClick={() => {
-                  setDialog("archive");
+                  setArchiving(true);
                 }}
               >
                 <ArchivedIcon aria-hidden="true" /> Archive…
@@ -589,12 +590,12 @@ export const ItemMoreMenu = ({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              disabled={refreshing}
+              disabled={refreshing || trash.isPending}
               onClick={() => {
-                setDialog("trash");
+                trash.mutate({ id: detail.id });
               }}
             >
-              <TrashIcon aria-hidden="true" /> Move to Trash…
+              <TrashIcon aria-hidden="true" /> Move to Trash
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -604,22 +605,8 @@ export const ItemMoreMenu = ({
         title={detail.title}
         refreshing={refreshing}
         control={{
-          open: dialog === "archive",
-          onOpenChange: (open) => {
-            setDialog(open ? "archive" : null);
-          },
-          trigger: menuRef,
-        }}
-      />
-      <TrashItemDialog
-        detail={detail}
-        lifecycle={detail.lifecycle === "archived" ? "archived" : "active"}
-        refreshing={refreshing}
-        control={{
-          open: dialog === "trash",
-          onOpenChange: (open) => {
-            setDialog(open ? "trash" : null);
-          },
+          open: archiving,
+          onOpenChange: setArchiving,
           trigger: menuRef,
         }}
       />
