@@ -62,7 +62,9 @@ import type { ItemOrigin } from "@/features/items/ui/components/detail/item-page
 import {
   InspectorSection,
   ItemPageLayout,
+  ResponsiveInspector,
 } from "@/features/items/ui/components/detail/item-page-layout";
+import type { useInspectorState } from "@/features/items/ui/components/detail/item-page-layout";
 import { originName } from "@/features/items/ui/components/detail/item-record-fields";
 import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
@@ -488,14 +490,14 @@ const EditTemplateVariables = ({
 export const EditItemForm = ({
   detail,
   origin,
-  inspectorOpen,
-  onInspectorChange,
+  inspectorState,
+  initialField,
   onClose,
 }: {
   detail: ItemDetail;
   origin?: ItemOrigin;
-  inspectorOpen: boolean;
-  onInspectorChange: (open: boolean) => void;
+  inspectorState: ReturnType<typeof useInspectorState>;
+  initialField: "title" | "notes";
   onClose: () => void;
 }) => {
   const {
@@ -516,6 +518,8 @@ export const EditItemForm = ({
     contentChanged,
     fileChanged,
   } = useEditItemForm(detail, onClose);
+  const { open: inspectorOpen, handleOpenChange: onInspectorChange } =
+    inspectorState;
   const [tab, setTab] = useState<InspectorTab>("details");
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
   const ready = activeEditor !== null;
@@ -527,6 +531,7 @@ export const EditItemForm = ({
   // Keep the file editors mounted once opened so their edits stay on screen.
   const [filesOpened, setFilesOpened] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const prefix = useId();
   const errors = useSelector(form.store, (state) => state.errors);
   const sourcesHeld = useSelector(
@@ -552,8 +557,12 @@ export const EditItemForm = ({
     setActiveSourceIds(new Set(sourceFiles.map(({ assetId }) => assetId)));
   }
   useEffect(() => {
-    titleRef.current?.focus();
-  }, []);
+    if (initialField === "notes") {
+      noteRef.current?.focus();
+    } else {
+      titleRef.current?.focus();
+    }
+  }, [initialField]);
   const file = sourceFiles.find(({ assetId }) => assetId === editingFile);
   const review = (field: string, sourceId?: string) => {
     flushSync(() => {
@@ -609,6 +618,7 @@ export const EditItemForm = ({
         />
         <HeaderDivider />
         <InspectorToggle
+          everywhere
           open={inspectorOpen}
           onOpenChange={onInspectorChange}
         />
@@ -854,6 +864,7 @@ export const EditItemForm = ({
             >
               <Textarea
                 id={`${prefix}-notes`}
+                ref={noteRef}
                 value={field.state.value}
                 onBlur={field.handleBlur}
                 onChange={(event) => {
@@ -992,18 +1003,24 @@ export const EditItemForm = ({
     </>
   );
   // The reading Inspector's tabs; Details holds the editable properties.
-  const inspector = inspectorOpen && (
-    <ItemInspector
+  const inspector = (
+    <ResponsiveInspector
       label="Edit properties"
-      detail={detail}
-      refreshing={busy}
-      tab={tab}
-      onTabChange={setTab}
-      onClose={() => {
-        onInspectorChange(false);
-      }}
-      details={details}
-    />
+      state={inspectorState}
+      initialFocus={initialField === "notes" ? noteRef : undefined}
+    >
+      <ItemInspector
+        label="Edit properties"
+        detail={detail}
+        refreshing={busy}
+        tab={tab}
+        onTabChange={setTab}
+        onClose={() => {
+          onInspectorChange(false);
+        }}
+        details={details}
+      />
+    </ResponsiveInspector>
   );
   return (
     <form

@@ -1415,3 +1415,22 @@ test("Edit adds comma-separated Tags from plain text paste", async ({
   const detail = await owner.items.detail({ id });
   expect(detail.tags).toEqual(["cc", "dd"]);
 });
+
+test("Add a note opens Edit with Your note focused", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const id = await openFreshEdit(page, context, baseURL);
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
+  await page.goto(`/items/${id}`);
+  await openInspectorTab(page, "Details");
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
+  await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
+
+  await page.setViewportSize({ width: 1000, height: 850 });
+  await page.goto(`/items/${id}`);
+  await page.getByRole("button", { name: "Inspector", exact: true }).click();
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
+  await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
+});

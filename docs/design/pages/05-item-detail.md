@@ -56,7 +56,7 @@ Tags, Membership, Relationships, Stance, Maturity, Validity, Lifecycle ayrı; or
 
 ### İçerik ve eylemler
 
-Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed. Doğrulama hatasında ilgili alanın mesajı görünür. Done ilk hatalı alanı açar ve alana odaklanır. Virgülle ayrılmış Tags yapıştırılabilir.
+Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed. Doğrulama hatasında ilgili alanın mesajı görünür. Done ilk hatalı alanı açar ve alana odaklanır. Virgülle ayrılmış Tags yapıştırılabilir. Add a note, Edit Item açılışında Your note alanına odaklanır.
 
 ### Durumlar
 

@@ -338,6 +338,9 @@ export const ItemDetailView = ({
   );
   const [mode, setMode] = useState<ItemMode | "pending-edit">("preview");
   const inspector = useInspectorState();
+  const [initialEditField, setInitialEditField] = useState<"title" | "notes">(
+    "title"
+  );
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [tab, setTab] = useState<InspectorTab>("details");
   const [viewing, setViewing] = useState<ViewedImage | null>(null);
@@ -350,8 +353,12 @@ export const ItemDetailView = ({
       setMode("edit");
     }
   }
-  const chooseMode = (next: ItemMode) => {
+  const chooseMode = (next: ItemMode, field: "title" | "notes" = "title") => {
     if (next === "edit") {
+      setInitialEditField(field);
+      if (field === "notes") {
+        inspector.handleOpenChange(true);
+      }
       void preloadEditItem();
     }
     setMode(next === "edit" ? "pending-edit" : next);
@@ -364,8 +371,11 @@ export const ItemDetailView = ({
             key={itemId}
             detail={detail}
             origin={origin}
-            inspectorOpen={inspector.dockedOpen}
-            onInspectorChange={inspector.handleDockedOpenChange}
+            inspectorState={{
+              ...inspector,
+              dockedOpen: inspector.docked && inspector.dockedOpen,
+            }}
+            initialField={initialEditField}
             onClose={() => {
               setMode("preview");
             }}
@@ -506,7 +516,7 @@ export const ItemDetailView = ({
                     }
                     onHistory={openHistory}
                     onAddNote={() => {
-                      chooseMode("edit");
+                      chooseMode("edit", "notes");
                     }}
                     onClose={() => {
                       inspector.handleOpenChange(false);
