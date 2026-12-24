@@ -1368,3 +1368,29 @@ test("Edit reports the Tag validation message", async ({
     page.getByText("Each Tag must be at most 100 characters.")
   ).toBeVisible();
 });
+
+test("Done reveals and focuses an invalid Source URL", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openFreshEdit(page, context, baseURL);
+  await page.getByRole("button", { name: "Add Source" }).click();
+  const url = page.getByLabel("URL 1", { exact: true });
+  await url.fill("invalid");
+  const organize = page
+    .getByRole("complementary", { name: "Edit properties" })
+    .getByRole("tab", { name: "Organize" });
+  await organize.click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(url).toBeFocused();
+  await expect(page.getByText(/Not a valid URL/u)).toBeVisible();
+
+  await url.fill("https://example.test/source");
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("x".repeat(101));
+  await tags.press("Enter");
+  await organize.click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(tags).toBeFocused();
+});

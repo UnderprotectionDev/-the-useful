@@ -30,7 +30,7 @@ import {
 } from "@/features/items/content/serialization";
 import {
   conflictFieldLabels,
-  invalidSourceUrl,
+  sourceIssue,
   sourcesValid,
   useEditItemForm,
 } from "@/features/items/hooks/use-edit-item-form";
@@ -555,27 +555,38 @@ export const EditItemForm = ({
     titleRef.current?.focus();
   }, []);
   const file = sourceFiles.find(({ assetId }) => assetId === editingFile);
-  const finish = () => {
-    if (!halted && ready) {
-      save(true);
-    }
-  };
-  // Review changes: show and focus the first conflicting field.
-  const review = (field: ConflictField) => {
+  const review = (field: string, sourceId?: string) => {
     flushSync(() => {
       setEditingFile(null);
-      onInspectorChange(true);
-      setTab("details");
+      if (field !== "content" && field !== "title" && field !== "description") {
+        onInspectorChange(true);
+        setTab("details");
+      }
     });
     if (field === "content") {
       editor.current?.focus();
     } else {
       focusField(
-        field === "sources"
-          ? `${form.state.values.sources[0]?.draftId}-url`
-          : `${prefix}-${field}`
+        sourceId ??
+          (field === "sources"
+            ? `${form.state.values.sources[0]?.draftId}-url`
+            : `${prefix}-${field}`)
       );
     }
+  };
+  const finish = () => {
+    if (halted || !ready) {
+      return;
+    }
+    for (const source of form.state.values.sources) {
+      const issue = sourceIssue(source);
+      if (issue !== null) {
+        review("sources", `${source.draftId}-${issue.field}`);
+        save(false);
+        return;
+      }
+    }
+    save(true, review);
   };
   const header = (
     <>
@@ -810,11 +821,7 @@ export const EditItemForm = ({
                     source={entry.state.value}
                     index={index}
                     disabled={false}
-                    urlError={
-                      invalidSourceUrl(entry.state.value)
-                        ? "Not a valid URL, so Source isn’t saved yet. Your other changes are."
-                        : undefined
-                    }
+                    error={sourceIssue(entry.state.value)}
                     onChange={(next) => {
                       entry.handleChange({
                         ...entry.state.value,

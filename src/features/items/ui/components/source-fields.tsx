@@ -1,4 +1,5 @@
 import { CircleAlert, Link2, X } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -88,7 +89,7 @@ export const CaptureSourceFields = ({
   onChange,
   onRemove,
   compact = false,
-  urlError,
+  error,
 }: {
   source: SourceDraft;
   index: number;
@@ -96,10 +97,14 @@ export const CaptureSourceFields = ({
   onChange: (next: SourceDraft) => void;
   onRemove: () => void;
   compact?: boolean;
-  // Shown under the URL in the compact layout.
-  urlError?: string;
-}) =>
-  compact ? (
+  error?: { field: (typeof sourceKeys)[number]; message: string } | null;
+}) => {
+  const [expanded, setExpanded] = useState(
+    source.project !== undefined ||
+      source.commit !== undefined ||
+      source.document !== undefined
+  );
+  return compact ? (
     <fieldset className="flex flex-col gap-2">
       <legend className="sr-only">Source {index + 1}</legend>
       <div className="flex items-start gap-1">
@@ -111,7 +116,7 @@ export const CaptureSourceFields = ({
             disabled={disabled}
             onChange={onChange}
             compact
-            error={urlError}
+            error={error?.field === "url" ? error.message : undefined}
           />
         </div>
         <Button
@@ -127,11 +132,11 @@ export const CaptureSourceFields = ({
         </Button>
       </div>
       <Collapsible
-        defaultOpen={
-          source.project !== undefined ||
-          source.commit !== undefined ||
-          source.document !== undefined
+        open={
+          expanded ||
+          (error !== undefined && error !== null && error.field !== "url")
         }
+        onOpenChange={setExpanded}
       >
         <CollapsibleTrigger className="rounded-xs text-caption text-subtle-foreground hover:text-foreground focus-visible:focus-ring">
           Project, commit and document
@@ -146,6 +151,7 @@ export const CaptureSourceFields = ({
               disabled={disabled}
               onChange={onChange}
               compact
+              error={error?.field === key ? error.message : undefined}
             />
           ))}
         </CollapsibleContent>
@@ -175,3 +181,4 @@ export const CaptureSourceFields = ({
       </Button>
     </fieldset>
   );
+};

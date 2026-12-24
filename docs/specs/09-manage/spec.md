@@ -23,7 +23,7 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 
 ## Implementation Decisions
 
-- Item düzenlemesindeki doğrulama hataları ilgili alanın mesajını gösterir.
+- Item düzenlemesindeki doğrulama hataları ilgili alanın mesajını gösterir. Done ilk hatalı alanı görünür kılar ve alana odaklanır.
 
 - ADR-0002 uyarınca Lifecycle, Maturity ve Validity ayrı tutulur.
 - Mevcut Item düzenlemesi [05A ortak Tiptap editörü ve Content sözleşmesini](../05a-shared-editor/spec.md) yeniden kullanır; güncel Revision üzerinde sıralı autosave ekler, hedeflenmeyen alanlar korunur. Özgün kaynak dosyası editörü (CodeMirror) bu fazda eklenir.
