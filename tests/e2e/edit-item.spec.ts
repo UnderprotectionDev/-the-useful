@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
 import { settleEditorFocus } from "./fixtures/editor-focus";
@@ -1333,5 +1333,38 @@ test("a Tag that could not be saved stays in the Inspector form", async ({
   await expect(tag).toHaveCount(0);
   await expect(
     page.getByRole("listitem").filter({ hasText: "kept-tag" })
+  ).toBeVisible();
+});
+
+const openFreshEdit = async (
+  page: Page,
+  context: BrowserContext,
+  baseURL: string | undefined
+) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Edit ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Body" },
+    collectionIds: [],
+  });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  await expect(
+    page.getByRole("button", { name: "Done", exact: true })
+  ).toBeEnabled();
+  return id;
+};
+
+test("Edit reports the Tag validation message", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openFreshEdit(page, context, baseURL);
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("x".repeat(101));
+  await tags.press("Enter");
+  await expect(
+    page.getByText("Each Tag must be at most 100 characters.")
   ).toBeVisible();
 });

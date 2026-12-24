@@ -5,6 +5,7 @@ import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { ZodError } from "zod";
 import type { z } from "zod";
 
 import type {
@@ -457,13 +458,16 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     defaultValues: initial,
     validators: {
       onSubmit: ({ value }) => {
-        let message: string | undefined;
         try {
           inputFor(value);
-        } catch {
-          message = "Check the title and Content before saving.";
+        } catch (error) {
+          const issue = error instanceof ZodError ? error.issues[0] : undefined;
+          return {
+            field: issue?.path[0],
+            message: issue?.message ?? "Unable to validate the Item.",
+          };
         }
-        return message;
+        return null;
       },
     },
     onSubmitMeta: { close: false },

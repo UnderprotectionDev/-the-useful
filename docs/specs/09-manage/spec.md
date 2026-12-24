@@ -23,6 +23,8 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 
 ## Implementation Decisions
 
+- Item düzenlemesindeki doğrulama hataları ilgili alanın mesajını gösterir.
+
 - ADR-0002 uyarınca Lifecycle, Maturity ve Validity ayrı tutulur.
 - Mevcut Item düzenlemesi [05A ortak Tiptap editörü ve Content sözleşmesini](../05a-shared-editor/spec.md) yeniden kullanır; güncel Revision üzerinde sıralı autosave ekler, hedeflenmeyen alanlar korunur. Özgün kaynak dosyası editörü (CodeMirror) bu fazda eklenir.
 - Archive ve Trash geçişleri kullanıcıya aittir; Trash önceki Lifecycle'i saklar.

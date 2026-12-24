@@ -56,7 +56,7 @@ Tags, Membership, Relationships, Stance, Maturity, Validity, Lifecycle ayrı; or
 
 ### İçerik ve eylemler
 
-Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed.
+Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed. Doğrulama hatasında ilgili alanın mesajı görünür.
 
 ### Durumlar
 

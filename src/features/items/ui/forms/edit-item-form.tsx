@@ -384,7 +384,7 @@ const EditBanners = ({
   failed,
   conflict,
   busy,
-  invalid,
+  validationMessage,
   blocker,
   onDiscard,
   decision,
@@ -392,7 +392,7 @@ const EditBanners = ({
   failed: boolean;
   conflict: boolean;
   busy: boolean;
-  invalid: boolean;
+  validationMessage?: string;
   blocker: ReturnType<typeof useEditItemForm>["blocker"];
   onDiscard: () => void;
   // A field-level conflict waiting for Keep mine or Use latest.
@@ -433,9 +433,9 @@ const EditBanners = ({
         </Button>
       </div>
     )}
-    {invalid && (
+    {validationMessage !== undefined && (
       <p role="alert" className="text-label">
-        Check the title and Content before saving.
+        {validationMessage}
       </p>
     )}
     {blocker.status === "blocked" && (
@@ -630,7 +630,7 @@ export const EditItemForm = ({
       failed={failed}
       conflict={staleConflict}
       busy={busy}
-      invalid={errors.length > 0}
+      validationMessage={errors[0]?.message}
       blocker={blocker}
       onDiscard={() => {
         void discard();
