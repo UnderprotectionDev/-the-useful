@@ -470,6 +470,7 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   await page
     .getByRole("button", { name: `Actions for ${third.title}` })
     .click();
+  await page.getByRole("menuitem", { name: "Manage memberships" }).click();
   await page.getByRole("menuitem", { name: "Add to Collection…" }).click();
   const current = page.getByRole("option", {
     name: new RegExp(`Selection ${suffix} › Source\\s*(?:here|Added)$`, "u"),

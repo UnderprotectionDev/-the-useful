@@ -69,7 +69,7 @@ export const CollectionPicker = ({
 }: {
   label: string;
   collections: CollectionSummary[];
-  currentId: string;
+  currentId?: string;
   memberships?: Set<string>;
   disabled?: boolean;
   onSelect: (entry: CollectionSummary) => void;

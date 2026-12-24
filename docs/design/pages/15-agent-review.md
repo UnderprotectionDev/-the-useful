@@ -21,6 +21,7 @@ Active Raw ajan kökenli Item, Collection bağlamı, Origin; Open Item, Mark as 
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Inbox ve Collection üyeliği olan ajan Item’lar birlikte; owner kökenli, Reviewed, Archived ve Trashed hariç. Raw’a dönüşte koşulları sağlıyorsa tekrar görünür.
+- Ön izleme başlığındaki … düğmesi ve satıra sağ tık [ortak Item menüsünü](design-system.md) açar; tek dolu eylem Mark as reviewed kalır.
 - Dar ekranda liste ve ön izleme sırayla görünür; Back to Review listeye döner, Mark as reviewed tam görünür.
 
 **Spec:** [23-review-agent-items](../../specs/23-review-agent-items/spec.md).

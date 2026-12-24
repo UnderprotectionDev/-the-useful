@@ -1,4 +1,5 @@
-import { Link } from "@tanstack/react-router";
+import { noop } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Circle,
   CircleDot,
@@ -8,12 +9,13 @@ import {
   Search,
   Square,
 } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HighlightedCode } from "@/features/items/public";
+import { HighlightedCode, ItemActionsMenu } from "@/features/items/public";
 import { stanceLabels, validityLabels } from "@/features/items/schemas";
 import type { GalleryItemPreview } from "@/features/items/schemas";
 import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
@@ -264,15 +266,28 @@ const ItemCard = ({
         ];
   const [first, ...remaining] = ordered;
   const description = entry.description ?? entry.summary;
+  const navigate = useNavigate();
+  const card = useRef<HTMLLIElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const open = {
+    to: "/search" as const,
+    search: (previous: Record<string, unknown>) => ({
+      ...previous,
+      searchItem: entry.id,
+    }),
+    state: { searchItemFromResults: true },
+    resetScroll: false,
+  };
   return (
-    <li className="group relative min-w-0">
+    <li ref={card} className="group relative min-w-0">
       <Link
-        to="/search"
-        search={(previous) => ({ ...previous, searchItem: entry.id })}
-        state={{ searchItemFromResults: true }}
-        resetScroll={false}
+        {...open}
         data-item-card={entry.id}
         className={cardLink}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenuOpen(true);
+        }}
       >
         <ItemPreview entry={entry} preview={preview} query={input.query} />
         <h2 className="mt-1.5 text-title font-semibold wrap-anywhere group-hover:underline">
@@ -313,6 +328,18 @@ const ItemCard = ({
         entry={entry}
         history={input.includeArchived || input.includeDeprecated}
       />
+      <div className="absolute top-2 right-2 z-10">
+        <ItemActionsMenu
+          item={entry}
+          anchor={card}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          overlay
+          onOpen={() => {
+            navigate(open).catch(noop);
+          }}
+        />
+      </div>
     </li>
   );
 };

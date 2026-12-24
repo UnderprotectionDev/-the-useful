@@ -1,5 +1,9 @@
 export { CaptureBoundary, useNewItem } from "./ui/components/capture-boundary";
 export { opensInPlace } from "./ui/components/item-summary-row";
+export {
+  ItemActionsMenu,
+  WorkbenchContextMenu,
+} from "./ui/components/item-actions-menu";
 export { ItemDialog } from "./ui/components/item-dialog";
 export { GalleryPreview } from "./ui/components/gallery-preview";
 export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
@@ -50,6 +54,7 @@ export {
   savedBy,
   useListEnd,
   useNarrowPreview,
+  useSuccessor,
   useWorkbenchRows,
   useWorkbenchView,
 } from "./ui/components/item-workbench";

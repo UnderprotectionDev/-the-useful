@@ -30,11 +30,14 @@ import type {
   ItemDetail,
   UnreviewedItem,
   UnreviewedPage,
-  WorkbenchFilter,
 } from "@/features/items/schemas";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { ItemPath } from "@/features/items/ui/components/detail/item-path";
 import { GalleryPreview } from "@/features/items/ui/components/gallery-preview";
+import {
+  ItemActionsMenu,
+  WorkbenchContextMenu,
+} from "@/features/items/ui/components/item-actions-menu";
 import { itemAge } from "@/features/items/ui/components/item-thumbnail";
 import {
   LinkedItemError,
@@ -46,6 +49,7 @@ import {
   savedBy,
   useListEnd,
   useNarrowPreview,
+  useSuccessor,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/ui/components/item-workbench";
@@ -404,6 +408,7 @@ const ReviewPane = ({
               className="h-8 gap-1.5 px-3 font-sans font-semibold"
               onChanged={onReviewed}
             />
+            <ItemActionsMenu item={entry} />
           </div>
           <p className="flex flex-col items-end text-right font-sans text-[12px] leading-4">
             <span className="text-muted-foreground">
@@ -472,9 +477,11 @@ const loadedNeighbour = (
 const useReviewSelection = (
   items: UnreviewedItem[],
   selectedId: string | undefined,
-  { origin, order }: WorkbenchFilter,
+  listed: ReturnType<typeof useWorkbenchView>["listed"],
   hasNextPage: boolean
 ) => {
+  const { origin, order } = listed;
+  const successor = useSuccessor(items, selectedId, listed);
   const index = items.findIndex((entry) => entry.id === selectedId);
   // The loaded pages miss the linked Item, or the one that follows it.
   const beyondPages =
@@ -495,7 +502,7 @@ const useReviewSelection = (
   // Null data means the Item left the list; without data it is not known yet.
   const waiting = beyondPages && linked.data === undefined;
   const selected =
-    items[index] ?? outside?.item ?? (waiting ? null : (items.at(0) ?? null));
+    items[index] ?? outside?.item ?? (waiting ? null : successor);
   // The Item that opens once this one leaves the list.
   const next =
     outside?.item.id === selected?.id
@@ -578,46 +585,48 @@ const ReviewWorkbench = ({
               Loading Items…
             </output>
           )}
-          <Listbox
-            aria-label={unreviewedTitle}
-            value={selected?.id ?? null}
-            // The last loaded row is not the end of the list.
-            loop={!hasNextPage}
-            onHighlight={end.handleHighlight}
-            onValueChange={(value: string | null) => {
-              if (value !== null) {
-                select(value);
-              }
-            }}
-            className="flex flex-col gap-0.5 outline-none"
-          >
-            {items.map((entry) => (
-              <WorkbenchRow
-                key={entry.id}
-                entry={entry}
-                now={now}
-                descriptionLines={1}
-                onOpen={() => {
-                  select(entry.id);
-                  narrow.setOpened(true);
-                }}
-                meta={
-                  <>
-                    {entry.itemType !== null && (
-                      <span className="shrink-0">{entry.itemType} · </span>
-                    )}
-                    <span className="min-w-0 truncate font-mono">
-                      {locationLabel(entry)}
-                    </span>
-                    <span className="shrink-0">
-                      {" "}
-                      · {originName(entry.origin)}
-                    </span>
-                  </>
+          <WorkbenchContextMenu items={items} onSelect={select}>
+            <Listbox
+              aria-label={unreviewedTitle}
+              value={selected?.id ?? null}
+              // The last loaded row is not the end of the list.
+              loop={!hasNextPage}
+              onHighlight={end.handleHighlight}
+              onValueChange={(value: string | null) => {
+                if (value !== null) {
+                  select(value);
                 }
-              />
-            ))}
-          </Listbox>
+              }}
+              className="flex flex-col gap-0.5 outline-none"
+            >
+              {items.map((entry) => (
+                <WorkbenchRow
+                  key={entry.id}
+                  entry={entry}
+                  now={now}
+                  descriptionLines={1}
+                  onOpen={() => {
+                    select(entry.id);
+                    narrow.setOpened(true);
+                  }}
+                  meta={
+                    <>
+                      {entry.itemType !== null && (
+                        <span className="shrink-0">{entry.itemType} · </span>
+                      )}
+                      <span className="min-w-0 truncate font-mono">
+                        {locationLabel(entry)}
+                      </span>
+                      <span className="shrink-0">
+                        {" "}
+                        · {originName(entry.origin)}
+                      </span>
+                    </>
+                  }
+                />
+              ))}
+            </Listbox>
+          </WorkbenchContextMenu>
           {failed && <LinkedItemError query={failed} />}
           {!outdated && (
             <LoadMore

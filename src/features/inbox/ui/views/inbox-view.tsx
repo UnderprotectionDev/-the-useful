@@ -56,12 +56,14 @@ import {
 import {
   FirstChangeNote,
   GalleryPreview,
+  ItemActionsMenu,
   ItemDialog,
   LinkedItemError,
   OrderMenu,
   OriginFilter,
   PropertyRow,
   TagChips,
+  WorkbenchContextMenu,
   WorkbenchPane,
   WorkbenchRow,
   itemAge,
@@ -72,6 +74,7 @@ import {
   useListEnd,
   useTagUpdate,
   useNarrowPreview,
+  useSuccessor,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/public";
@@ -420,6 +423,7 @@ const InboxPane = ({
   entry,
   pending,
   onAdd,
+  onOpen,
   onEdit,
   now,
   narrow,
@@ -428,6 +432,7 @@ const InboxPane = ({
   pending: boolean;
   narrow: ReturnType<typeof useNarrowPreview>;
   onAdd: (request: AddRequest) => Promise<boolean>;
+  onOpen: () => void;
   onEdit: () => void;
   now: number;
 }) => {
@@ -472,6 +477,7 @@ const InboxPane = ({
             pending={pending}
             onAdd={onAdd}
           />
+          <ItemActionsMenu item={entry} onOpen={onOpen} />
         </div>
       </div>
       <div className="-mt-3 flex flex-wrap items-center gap-2 font-sans text-body-sm">
@@ -618,16 +624,17 @@ const ReceiptRow = ({
 const useSelectedItem = (
   items: InboxItem[],
   selectedId: string | undefined,
-  origin: string | undefined,
+  listed: ReturnType<typeof useWorkbenchView>["listed"],
   hasNextPage: boolean
 ) => {
+  const successor = useSuccessor(items, selectedId, listed);
   const loaded = items.find((entry) => entry.id === selectedId);
   // The link can name an Item the loaded pages do not hold.
   const beyondPages =
     selectedId !== undefined && loaded === undefined && hasNextPage;
   const linked = useQuery({
     ...rpcQuery.items.inboxEntry.queryOptions({
-      input: { id: selectedId ?? "", origin },
+      input: { id: selectedId ?? "", origin: listed.origin },
     }),
     enabled: beyondPages,
   });
@@ -637,7 +644,7 @@ const useSelectedItem = (
     selected:
       loaded ??
       (beyondPages ? linked.data : undefined) ??
-      (waiting ? null : (items.at(0) ?? null)),
+      (waiting ? null : successor),
     failed: waiting && linked.isError ? linked : null,
   };
 };
@@ -677,7 +684,7 @@ const InboxWorkbench = ({
   const { selected, failed } = useSelectedItem(
     items,
     selectedId,
-    listed.origin,
+    listed,
     hasNextPage
   );
   const narrow = useNarrowPreview(selectedId, selected?.id);
@@ -832,32 +839,40 @@ const InboxWorkbench = ({
             ))}
           </Listbox>
         ) : (
-          <Listbox
-            key="browse"
-            aria-label="Inbox Items"
-            value={selected?.id ?? null}
-            // The last loaded row is not the end of the list.
-            loop={!hasNextPage}
-            onHighlight={end.handleHighlight}
-            onValueChange={(value: string | null) => {
-              if (value !== null) {
-                select(value);
-              }
+          <WorkbenchContextMenu
+            items={items}
+            onSelect={select}
+            onOpen={(id) => {
+              select(id, true);
             }}
-            className="flex flex-col gap-0.5 outline-none"
           >
-            {items.map((entry) => (
-              <InboxRow
-                key={entry.id}
-                entry={entry}
-                now={now}
-                onOpen={() => {
-                  select(entry.id);
-                  narrow.setOpened(true);
-                }}
-              />
-            ))}
-          </Listbox>
+            <Listbox
+              key="browse"
+              aria-label="Inbox Items"
+              value={selected?.id ?? null}
+              // The last loaded row is not the end of the list.
+              loop={!hasNextPage}
+              onHighlight={end.handleHighlight}
+              onValueChange={(value: string | null) => {
+                if (value !== null) {
+                  select(value);
+                }
+              }}
+              className="flex flex-col gap-0.5 outline-none"
+            >
+              {items.map((entry) => (
+                <InboxRow
+                  key={entry.id}
+                  entry={entry}
+                  now={now}
+                  onOpen={() => {
+                    select(entry.id);
+                    narrow.setOpened(true);
+                  }}
+                />
+              ))}
+            </Listbox>
+          </WorkbenchContextMenu>
         )}
         {failed && <LinkedItemError query={failed} />}
         {!outdated && (
@@ -877,6 +892,9 @@ const InboxWorkbench = ({
           narrow={narrow}
           now={now}
           onAdd={add}
+          onOpen={() => {
+            select(selected.id, true);
+          }}
           onEdit={() => {
             edit(selected.id).catch(noop);
           }}

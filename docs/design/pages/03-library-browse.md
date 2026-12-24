@@ -20,6 +20,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 All Items, New Item; başlık, tür, kısa açıklama ve Collection bağlamı; normal keşifte Archived ve Trashed yok; Deprecated kayıtlar güncel kayıtlarla karıştırılmaz.
 
 - Copy for agent, Item Detail ile aynı Agent bağlamını kopyalar.
+- Satırdaki … düğmesi ve sağ tık [ortak Item menüsünü](design-system.md) açar; Collection kartları, Inbox, Review ve Search sonuçları da aynı menüyü kullanır. Inbox ve Review'da düğme ön izleme başlığındadır. Collection'da ek olarak Move to… vardır.
 
 ### Durumlar
 

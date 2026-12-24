@@ -122,6 +122,23 @@ export const useListEnd = (items: { id: string }[]) => {
   };
 };
 
+// The row now at the selected Item's place: its neighbour, once a write takes
+// the Item off the list. Another filter or order starts from the top.
+export const useSuccessor = <Row extends { id: string }>(
+  items: Row[],
+  selectedId: string | undefined,
+  listed: WorkbenchView
+) => {
+  const index = items.findIndex(({ id }) => id === selectedId);
+  const [place, setPlace] = useState({ listed, index: 0 });
+  const next =
+    index === -1 && place.listed === listed ? place.index : Math.max(index, 0);
+  if (place.listed !== listed || place.index !== next) {
+    setPlace({ listed, index: next });
+  }
+  return items.at(Math.min(next, items.length - 1)) ?? null;
+};
+
 // Below `lg` the list and the preview take turns instead of standing side by
 // side. Moving through the list only selects; a press or Enter opens the Item.
 export const useNarrowPreview = (
@@ -299,7 +316,7 @@ export const WorkbenchRow = ({
   <ListboxItem
     value={entry.id}
     label={entry.title}
-    data-workbench-row=""
+    data-workbench-row={entry.id}
     onClick={onOpen}
     onKeyDown={(event) => {
       if (event.key === "Enter") {
