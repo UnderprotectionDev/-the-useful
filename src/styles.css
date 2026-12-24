@@ -115,6 +115,7 @@
 }
 .content-editor th {
   background: var(--muted);
+  text-align: start;
 }
 .content-editor a {
   text-decoration: underline;

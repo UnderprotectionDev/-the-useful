@@ -211,6 +211,103 @@ test("code is editable before highlighting and decorations follow the typed text
   );
 });
 
+const tableCell = (type: "tableHeader" | "tableCell", text: string) => ({
+  type,
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+test("a click in the blank space below the Content starts a new line", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Closing table ${crypto.randomUUID()}`,
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "table",
+              content: [
+                {
+                  type: "tableRow",
+                  content: [
+                    tableCell("tableHeader", "App type"),
+                    tableCell("tableHeader", "Dismiss"),
+                  ],
+                },
+                {
+                  type: "tableRow",
+                  content: [
+                    tableCell("tableCell", "Notes"),
+                    tableCell("tableCell", "Button"),
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      files: [],
+    },
+    collectionIds: [],
+  });
+  const { revision } = await owner.items.detail({ id });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toBeEditable();
+  const lines = editor.locator(":scope > p");
+  await expect(lines).toHaveCount(0);
+  // Below the table, `offset` pixels past the end of the Content.
+  const clickBelow = async (offset: number) => {
+    await page
+      .getByText("Some browsers paste only one file.")
+      .scrollIntoViewIfNeeded();
+    const box = await editor.boundingBox();
+    if (box === null) {
+      throw new Error("Missing editor");
+    }
+    await page.mouse.click(box.x + 100, box.y + box.height + offset);
+  };
+
+  // Right under the table, where the document has no line yet.
+  await clickBelow(10);
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("Below the table");
+  await expect(lines).toHaveText(["Below the table"]);
+  // Further down, after text: a new line, reused while it is empty.
+  await clickBelow(120);
+  await expect(lines).toHaveCount(2);
+  await editor.locator("td").first().click();
+  await clickBelow(60);
+  await page.keyboard.type("Next line");
+  await expect(lines).toHaveText(["Below the table", "Next line"]);
+
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(content).toContainText("Next line");
+  const saved = await owner.items.detail({ id });
+  expect(saved.revision).not.toBe(revision);
+  expect(saved.content.doc.content.map(({ type }) => type)).toEqual([
+    "table",
+    "paragraph",
+    "paragraph",
+  ]);
+
+  // Opening Edit without a change saves nothing.
+  await editItem(page);
+  await expect(editor).toBeEditable();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(content).toBeVisible();
+  const reopened = await owner.items.detail({ id });
+  expect(reopened.revision).toBe(saved.revision);
+});
+
 const codeTokens = async (locator: Locator) =>
   await locator.evaluateAll((spans) =>
     spans.map((span) => [span.textContent, span.getAttribute("style")])
