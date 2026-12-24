@@ -1,7 +1,12 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { noop, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  Link,
+  useHydrated,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Archive } from "lucide-react";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -330,9 +335,11 @@ const ItemFileInspector = ({
 // Inspector beside the reading column, and the image viewer.
 export const ItemDetailView = ({
   itemId,
+  startInEdit = false,
   origin,
 }: {
   itemId: string;
+  startInEdit?: boolean;
   // The Collection the page was opened from: it leads the path and pages
   // through that Collection's Items.
   origin?: ItemOrigin;
@@ -345,7 +352,23 @@ export const ItemDetailView = ({
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
-  const [mode, setMode] = useState<ItemMode | "pending-edit">("preview");
+  const [mode, setMode] = useState<ItemMode | "pending-edit">(
+    startInEdit ? "pending-edit" : "preview"
+  );
+  const hydrated = useHydrated();
+  const navigate = useNavigate();
+  // Dropped as soon as it is read, so neither a refresh nor Back reopens Edit.
+  useEffect(() => {
+    if (startInEdit) {
+      void preloadEditItem();
+      navigate({
+        to: ".",
+        search: (previous) => ({ ...previous, edit: undefined }),
+        replace: true,
+        resetScroll: false,
+      }).catch(noop);
+    }
+  }, [navigate, startInEdit]);
   const inspector = useInspectorState();
   const [initialEditField, setInitialEditField] = useState<"title" | "notes">(
     "title"
@@ -358,7 +381,7 @@ export const ItemDetailView = ({
   if (mode === "pending-edit") {
     if (isRefetchError || !editable) {
       setMode("preview");
-    } else if (!isFetching) {
+    } else if (hydrated && !isFetching) {
       setMode("edit");
     }
   }

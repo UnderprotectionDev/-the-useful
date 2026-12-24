@@ -420,7 +420,7 @@ const InboxPane = ({
   entry,
   pending,
   onAdd,
-  onOpen,
+  onEdit,
   now,
   narrow,
 }: {
@@ -428,7 +428,7 @@ const InboxPane = ({
   pending: boolean;
   narrow: ReturnType<typeof useNarrowPreview>;
   onAdd: (request: AddRequest) => Promise<boolean>;
-  onOpen: () => void;
+  onEdit: () => void;
   now: number;
 }) => {
   const detail = useQuery(
@@ -454,7 +454,7 @@ const InboxPane = ({
           <Button
             variant="ghost"
             className="h-8 px-2.5 font-sans"
-            onClick={onOpen}
+            onClick={onEdit}
           >
             Edit Item
           </Button>
@@ -689,6 +689,20 @@ const InboxWorkbench = ({
       resetScroll: false,
     }).catch(noop);
   };
+  const edit = async (id: string) => {
+    // Back must find this Item even when it was only selected by default.
+    await navigate({
+      to: "/inbox",
+      search: { item: id },
+      replace: true,
+      resetScroll: false,
+    });
+    await navigate({
+      to: "/items/$itemId",
+      params: { itemId: id },
+      search: { edit: true },
+    });
+  };
   // Covers the whole list, not only the loaded pages; again clears it.
   const toggleAll = async () => {
     if (checked.length >= Math.min(total, itemSelectionLimit)) {
@@ -863,8 +877,8 @@ const InboxWorkbench = ({
           narrow={narrow}
           now={now}
           onAdd={add}
-          onOpen={() => {
-            select(selected.id, true);
+          onEdit={() => {
+            edit(selected.id).catch(noop);
           }}
         />
       )}

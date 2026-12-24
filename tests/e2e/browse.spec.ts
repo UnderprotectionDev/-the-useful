@@ -644,6 +644,44 @@ test("an Inbox link opens the Item it names, also after it was filed", async ({
   await expect(dialog).toContainText("No Collections");
 });
 
+test("Edit Item in the Inbox opens the page ready to edit, and Back returns to that Item", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, item } = libraryFixture(await ownerSession(context, baseURL));
+  await item("Edited before");
+  const entry = await item("Edited from Inbox");
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: "Oldest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
+  const pane = page.getByRole("article", { name: entry.title });
+  await expect(pane).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Chosen by default, so the address does not name it yet.
+  await expect(page).toHaveURL(/\/inbox$/u);
+  await pane.getByRole("button", { name: "Edit Item" }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}`, "u"));
+  const renamed = `Renamed from Inbox ${suffix}`;
+  await title.fill(renamed);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: renamed })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}$`, "u"));
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Preview" })).toBeChecked();
+  await expect(title).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByRole("article", { name: renamed })).toBeVisible();
+
+  await page.goto(`/items/${entry.id}?edit=true`);
+  await expect(title).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}$`, "u"));
+});
+
 test("on a narrow screen a tapped Inbox Item takes the list's place", async ({
   page,
   context,

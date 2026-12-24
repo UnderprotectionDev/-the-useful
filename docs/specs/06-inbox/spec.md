@@ -21,6 +21,7 @@ Kullanıcı hiçbir koleksiyon üyeliği olmayan aktif kayıtlarını Inbox’ta
 - Inbox, Lifecycle=Active ve sıfır Membership koşulundan türetilir.
 - Inbox'a yönelik ayrı durum veya onay akışı bulunmaz.
 - Dar ekranda seçilen Item listenin yerini alır; Tags ve Add to Collection orada da erişilebilir.
+- Edit Item, Item sayfasını doğrudan Edit modunda açar. Edit isteği adreste kalmaz; yenileme ve Back düzenlemeyi yeniden açmaz.
 
 ## Testing Decisions
 
