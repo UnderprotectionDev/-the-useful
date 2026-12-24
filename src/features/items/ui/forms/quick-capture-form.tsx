@@ -56,6 +56,7 @@ import {
   DeriveInsertRow,
   DeriveSource,
 } from "@/features/items/ui/components/derive-workspace";
+import { DiscardDraftDialog } from "@/features/items/ui/components/discard-draft-dialog";
 import {
   DuplicateAlreadyIn,
   DuplicateDecision,
@@ -612,6 +613,23 @@ const ModeAside = ({
   );
 };
 
+// Whether closing the form would lose anything the owner entered.
+const isStarted = (
+  { summary, invalid }: { summary: CaptureSummary; invalid: boolean },
+  source: FileImportSource | undefined,
+  values: CaptureDraft,
+  initial: CaptureDraft
+) =>
+  invalid ||
+  summary.kind !== "empty" ||
+  source !== undefined ||
+  values.title.trim() !== "" ||
+  Boolean(values.notes?.trim()) ||
+  values.sources.length > 0 ||
+  Boolean(values.tags?.length) ||
+  values.stance !== initial.stance ||
+  values.itemType !== initial.itemType;
+
 // Files pasted anywhere in the dialog go to the editor.
 const pasteFiles = (
   event: ClipboardEvent<HTMLFormElement>,
@@ -734,14 +752,20 @@ export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
   fileImport,
+  open,
   onClose,
+  onKeep,
   onSaved,
 }: {
   defaults: CaptureDefaults;
   // Derive Item (Paper 06.3): the source beside the editor.
   derivedFrom?: ItemDetail;
   fileImport?: { source?: FileImportSource };
+  open: boolean;
   onClose: () => void;
+  // Escape, an outside click and X keep a started draft for later. Without
+  // it they ask before discarding one. Cancel always discards.
+  onKeep?: () => void;
   onSaved: (item: SavedItem) => void;
 }) => {
   const { data: collections } = useSuspenseQuery(
@@ -808,6 +832,22 @@ export const QuickCaptureForm = ({
     editorReady,
   });
   const { ready, disabled, submitReady } = state;
+  const [confirming, setConfirming] = useState(false);
+  const dismiss = () => {
+    const started = isStarted(
+      { summary: state.summary, invalid },
+      fileImportState.source,
+      values,
+      defaults.metadata
+    );
+    if (!started) {
+      onClose();
+    } else if (onKeep) {
+      onKeep();
+    } else {
+      setConfirming(true);
+    }
+  };
   const { summary, linkProblem, unnamed, error, blocked, failed, status } =
     checkedDraft(state, {
       messages: submissionMessages(submissionErrors),
@@ -893,15 +933,16 @@ export const QuickCaptureForm = ({
   };
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !isSubmitting) {
-          onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !isSubmitting) {
+          dismiss();
         }
       }}
     >
       <DialogContent
-        data-primary-dialog=""
+        keptOpen={open}
+        data-primary-dialog={open ? "" : undefined}
         className={cn(
           "flex h-[calc(100dvh-2rem)] max-w-none",
           derivedFrom
@@ -909,7 +950,13 @@ export const QuickCaptureForm = ({
             : "w-[min(1120px,calc(100%-2rem))]",
           "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
         )}
-        initialFocus={prefilled ? saveRef : undefined}
+        initialFocus={() => {
+          if (prefilled || !editorReady) {
+            return saveRef.current;
+          }
+          editorRef.current?.focus();
+          return false;
+        }}
         showCloseButton={false}
       >
         <ModeHeader
@@ -917,7 +964,7 @@ export const QuickCaptureForm = ({
           title={mode.title}
           status={status}
           disabled={isSubmitting}
-          onClose={onClose}
+          onClose={dismiss}
         />
         <form
           className="flex min-h-0 flex-1 flex-col"
@@ -1017,6 +1064,11 @@ export const QuickCaptureForm = ({
             }}
           />
         </form>
+        <DiscardDraftDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          onDiscard={onClose}
+        />
       </DialogContent>
     </Dialog>
   );

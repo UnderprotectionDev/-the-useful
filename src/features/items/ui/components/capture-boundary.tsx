@@ -36,6 +36,16 @@ import {
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
+type Draft = CaptureDefaults & {
+  key: string;
+  fileImport?: { source?: FileImportSource };
+};
+
+const newDraft = (defaults: CaptureDefaults): Draft => ({
+  ...defaults,
+  key: crypto.randomUUID(),
+});
+
 type NewItemProps = typeof captureIntent & { onClick: () => void };
 
 // Pages open New Item for the current destination through the boundary by
@@ -55,7 +65,7 @@ export const CaptureBoundary = ({
   libraryShell: boolean;
   renderToolbar: (captureActions: ReactNode) => ReactNode;
   renderActions: (actions: {
-    destination: string;
+    hint: string;
     openNewItem: () => void;
   }) => ReactNode;
   children: ReactNode;
@@ -73,32 +83,51 @@ export const CaptureBoundary = ({
     currentCollection === undefined
       ? "Inbox"
       : collectionPath(collections, currentCollection);
-  const [draft, setDraft] = useState<
-    (CaptureDefaults & { fileImport?: { source?: FileImportSource } }) | null
-  >(null);
+  // Every draft keeps its form mounted; only the last one can be open.
+  const [capture, setCapture] = useState<{
+    drafts: Draft[];
+    open: boolean;
+  }>({ drafts: [], open: false });
+  const { drafts, open } = capture;
+  const hint =
+    drafts.length > 0 && !open
+      ? "Continues your draft"
+      : `Saves to ${destination}`;
   const openNewItem = useCallback(() => {
-    const next = captureDefaults("", collectionId);
-    // A pasted draft can still be waiting for the form to load.
-    setDraft((current) => current ?? next);
+    const next = newDraft(captureDefaults("", collectionId));
+    setCapture((current) => ({
+      drafts: current.drafts.length > 0 ? current.drafts : [next],
+      open: true,
+    }));
   }, [collectionId]);
+  const openCapture = useCallback((next: Draft) => {
+    // A pasted draft can still be waiting for the form to load.
+    setCapture((current) =>
+      current.open ? current : { drafts: [...current.drafts, next], open: true }
+    );
+  }, []);
+  const closeDraft = (key: string) => {
+    setCapture((current) => ({
+      drafts: current.drafts.filter((draft) => draft.key !== key),
+      open: false,
+    }));
+  };
   const openFileImport = (source?: FileImportSource) => {
-    const next = {
-      ...captureDefaults("", collectionId),
+    openCapture({
+      ...newDraft(captureDefaults("", collectionId)),
       fileImport: { source },
-    };
-    setDraft((current) => current ?? next);
+    });
   };
   const dropzone = useDropzone({
     ...captureDropzoneOptions,
     noPaste: true,
-    disabled: Boolean(draft),
+    disabled: open,
     onDrop: (files, rejections, event) => {
       if (isEditing(event.target) || isEditing(document.activeElement)) {
         return;
       }
       if (files.length > 0 && !rejections.length) {
-        const next = captureDefaults(files, collectionId);
-        setDraft((current) => current ?? next);
+        openCapture(newDraft(captureDefaults(files, collectionId)));
       } else if (rejections.length > 0) {
         toast.add({
           title: "Unable to capture files",
@@ -117,7 +146,7 @@ export const CaptureBoundary = ({
   useEffect(() => {
     const paste = (event: ClipboardEvent) => {
       if (
-        draft ||
+        open ||
         event.defaultPrevented ||
         isEditing(event.target) ||
         isEditing(document.activeElement) ||
@@ -133,18 +162,18 @@ export const CaptureBoundary = ({
       const text = clipboard.getData("text/plain");
       if (files.length > 0 || text.trim()) {
         event.preventDefault();
-        const next = captureDefaults(
-          files.length > 0 ? files : text,
-          collectionId
+        openCapture(
+          newDraft(
+            captureDefaults(files.length > 0 ? files : text, collectionId)
+          )
         );
-        setDraft((current) => current ?? next);
       }
     };
     document.addEventListener("paste", paste);
     return () => {
       document.removeEventListener("paste", paste);
     };
-  }, [collectionId, draft]);
+  }, [collectionId, open, openCapture]);
   const compact = libraryShell;
   const captureActions = (
     <>
@@ -158,7 +187,7 @@ export const CaptureBoundary = ({
               )}
               size={compact ? "icon-lg" : "lg"}
               data-new-item=""
-              aria-description={`Saves to ${destination}`}
+              aria-description={hint}
               disabled={!hydrated}
               {...captureIntent}
               onClick={openNewItem}
@@ -171,7 +200,7 @@ export const CaptureBoundary = ({
           />
           <span className={compact ? "sr-only" : undefined}>New Item</span>
         </TooltipTrigger>
-        <TooltipContent role="tooltip">Saves to {destination}</TooltipContent>
+        <TooltipContent role="tooltip">{hint}</TooltipContent>
       </Tooltip>
       {/* The rail shows New Item alone until it is hovered or focused. */}
       <div
@@ -251,16 +280,21 @@ export const CaptureBoundary = ({
           )}
         </div>
       </NewItemContext>
-      {renderActions({ destination, openNewItem })}
-      {draft && (
+      {renderActions({ hint, openNewItem })}
+      {drafts.map((draft, index) => (
         <QuickCaptureForm
+          key={draft.key}
+          open={open && index === drafts.length - 1}
           defaults={draft}
           fileImport={draft.fileImport}
           onClose={() => {
-            setDraft(null);
+            closeDraft(draft.key);
+          }}
+          onKeep={() => {
+            setCapture((current) => ({ ...current, open: false }));
           }}
           onSaved={({ id: itemId, title }) => {
-            setDraft(null);
+            closeDraft(draft.key);
             toast.add({
               title: "Item saved",
               description: title,
@@ -275,7 +309,7 @@ export const CaptureBoundary = ({
             });
           }}
         />
-      )}
+      ))}
     </Toaster>
   );
 };

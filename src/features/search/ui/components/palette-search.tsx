@@ -100,11 +100,11 @@ type PaletteEntries = ReturnType<typeof usePaletteEntries>;
 
 const NewItemAction = ({
   initial,
-  destination,
+  newItemHint,
   onNewItem,
 }: {
   initial: boolean;
-  destination: string;
+  newItemHint: string;
   onNewItem: () => void;
 }) => (
   <div
@@ -118,7 +118,7 @@ const NewItemAction = ({
       <Button
         variant="ghost"
         className="h-8 justify-start px-1.5"
-        aria-description={`Saves to ${destination}`}
+        aria-description={newItemHint}
         onClick={onNewItem}
       >
         <Plus aria-hidden="true" className="size-3.5 text-subtle-foreground" />
@@ -128,7 +128,7 @@ const NewItemAction = ({
         aria-hidden="true"
         className="truncate text-label text-muted-foreground"
       >
-        Saves to {destination}
+        {newItemHint}
       </span>
     </div>
   </div>
@@ -262,7 +262,7 @@ export const PaletteSearch = ({
   onClose,
   onOpenImage,
   onNewItem,
-  destination,
+  newItemHint,
 }: {
   // Includes text typed while this view was loading.
   initialQuery: string;
@@ -271,7 +271,7 @@ export const PaletteSearch = ({
   onClose: () => void;
   onOpenImage: (image: ImageTarget) => void;
   onNewItem: () => void;
-  destination: string;
+  newItemHint: string;
 }) => {
   const navigate = useNavigate();
   const current = useParams({ strict: false });
@@ -346,7 +346,7 @@ export const PaletteSearch = ({
   const createAction = templateOpen ? null : (
     <NewItemAction
       initial={initial}
-      destination={destination}
+      newItemHint={newItemHint}
       onNewItem={onNewItem}
     />
   );

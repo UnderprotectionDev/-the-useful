@@ -43,6 +43,7 @@ export const DeriveItemDialog = ({
       </Button>
       {open && (
         <QuickCaptureForm
+          open
           defaults={deriveDefaults()}
           derivedFrom={source}
           onClose={() => {
