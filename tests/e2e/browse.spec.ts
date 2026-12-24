@@ -395,6 +395,39 @@ const pinnedLink = (page: Page, id: string) =>
     .getByRole("navigation", { name: "Pinned" })
     .locator(`a[href="/items/${id}"]`);
 
+test("a Collection total says how many of its Items are archived", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const parent = await collection("Counted");
+  await item("Listed", [parent.id]);
+  const archived = await item("Put away", [parent.id]);
+  await page.goto(`/collections/${parent.id}`);
+  const total = page
+    .getByRole("paragraph")
+    .filter({ hasText: /^Total Items: /u });
+  await expect(total).toHaveText("Total Items: 2");
+  await client.items.archive({ id: archived.id });
+  await page.reload();
+  await expect(total).toHaveText("Total Items: 2, including 1 archived");
+  await expect(
+    page.getByRole("heading", { name: "Items", exact: false, level: 2 })
+  ).toContainText("1");
+  const child = await client.collections.create({
+    name: "Nested count",
+    parentId: parent.id,
+  });
+  await item("Deeper", [child.id]);
+  await page.reload();
+  await expect(total).toHaveText(
+    "Total Items: 3 with child Collections, including 1 archived"
+  );
+});
+
 test("an edited title reaches the Collection guidance that links the Item", async ({
   page,
   context,
@@ -609,6 +642,65 @@ test("an Inbox link opens the Item it names, also after it was filed", async ({
     dialog.getByRole("heading", { name: waiting.title })
   ).toBeVisible();
   await expect(dialog).toContainText("No Collections");
+});
+
+test("on a narrow screen a tapped Inbox Item takes the list's place", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const library = libraryFixture(await ownerSession(context, baseURL));
+  const { suffix, item, collection } = library;
+  await collection("Narrow target");
+  const names = ["First", "Second"].map((name) => `${name} narrow`);
+  for (const name of names) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Saved in list order.
+    await item(name);
+  }
+  await page.goto("/inbox");
+  const list = page.getByRole("listbox", { name: "Inbox Items" });
+  const options = list.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  await page.getByRole("button", { name: "Oldest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
+  await page.keyboard.press("Escape");
+  await expect(options.first()).toContainText(`Second narrow ${suffix}`);
+
+  // The first row is already the selected one.
+  await options.first().click();
+  const pane = page.getByRole("article", { name: `Second narrow ${suffix}` });
+  await expect(pane).toBeInViewport();
+  await expect(list).toBeHidden();
+  await pane.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByLabel("Add Tags").fill("narrow-tag");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(pane.getByText("narrow-tag", { exact: true })).toBeVisible();
+  await pane.getByRole("button", { name: "Back to Inbox" }).click();
+  await expect(options.first()).toBeFocused();
+  await expect(pane).toBeHidden();
+
+  // Moving by keyboard selects; Enter opens.
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Enter");
+  const second = page.getByRole("article", { name: `First narrow ${suffix}` });
+  await expect(second).toBeInViewport();
+  await second.getByRole("button", { name: "Add to Collection" }).click();
+  await page.getByPlaceholder("Find a Collection").fill("Narrow target");
+  await page
+    .getByRole("option", { name: `Narrow target ${suffix}` })
+    .first()
+    .click();
+  await page
+    .getByRole("button", { name: `Add to Narrow target ${suffix}` })
+    .click();
+  // The filed Item left the Inbox, so the list returns with its receipt.
+  await expect(
+    page.getByRole("status").filter({ hasText: "added to Narrow target" })
+  ).toBeVisible();
+  await expect(list).toBeVisible();
 });
 
 test("a partly failed Inbox add keeps what succeeded and offers Undo for it", async ({

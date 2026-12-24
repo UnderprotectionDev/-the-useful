@@ -45,6 +45,7 @@ import {
   stances,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import { FirstChangeNote } from "@/features/items/ui/components/detail/agent-byline";
 import {
   ItemInspector,
   StoredFiles,
@@ -690,6 +691,7 @@ export const EditItemForm = ({
           </FieldBlock>
         )}
       </form.Field>
+      <FirstChangeNote detail={detail} />
       <form.Field name="description">
         {(field) => (
           <FieldBlock

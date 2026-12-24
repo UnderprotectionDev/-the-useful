@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
-import { openInspectorTab } from "./fixtures/item-page";
+import { editItem, openInspectorTab } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
 
@@ -29,8 +29,9 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     name: `Recipes ${suffix}`,
     parentId: space.id,
   });
+  const agentName = `Review Agent ${suffix}`;
   const { credential } = await owner.agentAccess.create({
-    name: "Review Agent",
+    name: agentName,
     create: true,
     read: false,
   });
@@ -84,7 +85,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     row("Unfiled").getByText("Inbox", { exact: true })
   ).toBeVisible();
   await expect(row("Filed")).toHaveCount(1);
-  await expect(row("Filed")).toContainText("Review Agent");
+  await expect(row("Filed")).toContainText(agentName);
   // Rows select once the page is interactive.
   await expect(
     page.getByRole("button", { name: "Mark as reviewed" })
@@ -100,7 +101,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await expect(
     pane("Filed").getByRole("link", { name: space.name, exact: true })
   ).toBeVisible();
-  await expect(pane("Filed").getByText("Saved by Review Agent")).toBeVisible();
+  await expect(pane("Filed").getByText(`Saved by ${agentName}`)).toBeVisible();
   await Promise.all(
     ["Archived", "Trashed", "Reviewed", "Owner"].map(async (name) => {
       await expect(row(name)).toHaveCount(0);
@@ -190,6 +191,109 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   }
 });
 
+test("the first owner change warns that it ends agent edits and then says nothing", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const { credential } = await owner.agentAccess.create({
+    name: `First change ${suffix}`,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const createAgentItem = async (title: string) => {
+    const result = await agent.callTool({
+      name: "create_item",
+      arguments: { title, content: [{ kind: "text", text: "A recipe." }] },
+    });
+    return createdItem.parse(result.structuredContent);
+  };
+  const tagged = await createAgentItem(`Tagged ${suffix}`);
+  const edited = await createAgentItem(`Edited ${suffix}`);
+  await agent.close();
+  const own = await owner.items.capture({
+    title: `Own ${suffix}`,
+    content: [{ kind: "text", text: "Mine." }],
+    collectionIds: [],
+  });
+  const note = page.getByText(
+    "Your first change ends agent edits on this Item.",
+    { exact: true }
+  );
+
+  await page.goto(`/inbox?item=${own.id}`);
+  const pane = page.getByRole("article", { name: `Own ${suffix}` });
+  await expect(pane.getByText("None yet")).toHaveCount(2);
+  await expect(note).toHaveCount(0);
+
+  await page.goto(`/inbox?item=${tagged.id}`);
+  await expect(note).toBeVisible();
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByLabel("Add Tags").fill("first-change");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByLabel("Add Tags")).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+
+  await page.goto(`/items/${edited.id}`);
+  await expect(
+    page.getByText(/^Your first change, .+ permanently ends agent edits\.$/u)
+  ).toBeVisible();
+  await editItem(page);
+  await expect(note).toBeVisible();
+  await page
+    .getByLabel("Title", { exact: true })
+    .fill(`Edited by the owner ${suffix}`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(note).toHaveCount(0);
+});
+
+test("on a narrow screen Review opens a tapped Item with its whole action in view", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const { credential } = await owner.agentAccess.create({
+    name: `Narrow ${suffix}`,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const title = `Narrow review ${suffix}`;
+  await agent.callTool({
+    name: "create_item",
+    arguments: { title, content: [{ kind: "text", text: "A recipe." }] },
+  });
+  await agent.close();
+  await page.goto("/unreviewed-agent-items");
+  const list = page.getByRole("listbox", { name: "Unreviewed agent items" });
+  const row = list.getByRole("option").filter({ hasText: title });
+  await revealRow(row);
+  await row.click();
+  const pane = page.getByRole("article", { name: title, exact: true });
+  await expect(list).toBeHidden();
+  const mark = pane.getByRole("button", { name: "Mark as reviewed" });
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  await pane.getByRole("button", { name: "Back to Review" }).click();
+  await expect(row).toBeFocused();
+  await row.click();
+  await mark.click();
+  await expect(pane).toHaveCount(0);
+});
+
 test("reopening Review shows Items added by an Agent during the Owner session", async ({
   page,
   baseURL,
@@ -201,7 +305,7 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
   );
   const owner = await ownerClient(context, baseURL);
   const { credential } = await owner.agentAccess.create({
-    name: "New Contribution Agent",
+    name: `New Contribution Agent ${crypto.randomUUID().slice(0, 8)}`,
     create: true,
     read: false,
   });

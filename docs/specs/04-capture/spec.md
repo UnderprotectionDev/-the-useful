@@ -30,6 +30,7 @@ Kullanıcı URL, metin, kod, görsel ve dosyayı tek kayıtta birleştirebilir, 
 - Link metadata best-effort alınır; kullanıcının alanları üzerine yazılmaz.
 - Normalize Source URL karşılaştırması Active ve Archived Item'ları kapsar; bilinçli tekrar kabul edilir.
 - Odaklanmış editör ve dialog kendi paste/drop işlemini alır; başarısız işlem başarı göstermez.
+- İçerik girilmiş New Item taslağı Escape, dış tıklama veya X ile kapanınca yalnız bu tarayıcı sekmesinin belleğinde kalır ve sonraki New Item onu aynı hâliyle açar; Cancel taslağı atar, Save tamamlar. Taslak beklerken yeni paste/drop ayrı bir taslak açar, bekleyen taslak korunur.
 - Web paste/drop ve dosya seçimiyle yüklenen bütün görsel/dosya baytları yalnız private Cloudflare R2'ye yazılır; yerel disk staging veya fallback kullanılmaz. R2 hazırlama/yazma hatasında kayıt yayımlanmaz ve taslak yeniden denemeye açık kalır. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
 ## Testing Decisions

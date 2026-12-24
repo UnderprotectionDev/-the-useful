@@ -16,8 +16,9 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
     "Requires the isolated owner fixture"
   );
   const owner = await ownerClient(context, baseURL);
+  const agentName = `Web Revision Agent ${crypto.randomUUID().slice(0, 8)}`;
   const { credential } = await owner.agentAccess.create({
-    name: "Web Revision Agent",
+    name: agentName,
     create: true,
     read: true,
   });
@@ -79,7 +80,7 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
     await expect(page.getByText("Agent summary of the recipe")).toBeVisible();
     await expect(
       page.getByRole("region", { name: "How this Item got here" })
-    ).toContainText(`Web Revision Agent added ${filename}`);
+    ).toContainText(`${agentName} added ${filename}`);
     const content = page.getByRole("region", { name: "Content", exact: true });
     // Every block is the Agent's, so the stored text file previews inline and names its origin.
     await expect(
@@ -93,7 +94,7 @@ test("reviewing an Agent Item in the web app permanently closes Agent edits", as
           has: page.getByRole("button", { name: `Copy ${filename}` }),
         })
         .last()
-    ).toContainText("Web Revision Agent");
+    ).toContainText(agentName);
     // Reviewing in the web app protects the Item from further Agent edits.
     const origin = inspector(page).getByRole("region", {
       name: "Origin",

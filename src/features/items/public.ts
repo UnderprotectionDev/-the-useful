@@ -9,6 +9,7 @@ export { HighlightedCode } from "./ui/components/content/highlighted-code";
 export { DetailProperties } from "./ui/components/detail-properties";
 export { HistoryTab, TagChips } from "./ui/components/detail/item-inspector";
 export { useTagUpdate } from "./hooks/use-tag-update";
+export { FirstChangeNote } from "./ui/components/detail/agent-byline";
 export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
 export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 
@@ -44,9 +45,11 @@ export {
   OrderMenu,
   OriginFilter,
   PropertyRow,
+  WorkbenchPane,
   WorkbenchRow,
   savedBy,
   useListEnd,
+  useNarrowPreview,
   useWorkbenchRows,
   useWorkbenchView,
 } from "./ui/components/item-workbench";

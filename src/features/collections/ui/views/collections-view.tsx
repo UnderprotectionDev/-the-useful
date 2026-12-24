@@ -253,6 +253,27 @@ const CollectionActionSheet = ({
   }
 };
 
+// Counts the whole subtree, Archived Items included; the Items section below
+// lists only the direct Active ones.
+const CollectionTotal = ({
+  overview: { totalItems, archivedItems },
+  nested,
+}: {
+  overview: { totalItems: number; archivedItems: number };
+  nested: boolean;
+}) => (
+  <p className="text-body leading-5 text-muted-foreground">
+    <span className="sr-only">Total Items: </span>
+    {totalItems}
+    {archivedItems > 0 && (
+      <span className="text-body-sm">
+        {nested && " with child Collections"}, including {archivedItems}{" "}
+        archived
+      </span>
+    )}
+  </p>
+);
+
 const CollectionPage = ({
   current,
   collections,
@@ -324,10 +345,10 @@ const CollectionPage = ({
               {current.name}
             </h1>
             {overview && (
-              <p className="text-body leading-5 text-muted-foreground">
-                <span className="sr-only">Total Items: </span>
-                {overview.totalItems}
-              </p>
+              <CollectionTotal
+                overview={overview}
+                nested={children.length > 0}
+              />
             )}
             <CollectionPin id={current.id} />
           </div>

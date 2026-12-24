@@ -25,6 +25,7 @@ Kullanıcı Reference örneğini Reusable Part şablonundan ayırır, prompt, br
 - Özgün şablon ve değişken tanımları saklanır; doldurma transient sonuç üretir ve Item Revision'ı değiştirmez.
 - Detail ve Palette aynı doldurma sözleşmesini kullanır, MCP özgün metni ve tanımları döndürür.
 - Reference örnek ile Reusable Part şablon Item type üzerinden ayrılır.
+- Doldurulabilir değişken içeren başka türdeki Item'ın sayfası, doldurmak için Item type'ın Reusable Part olması gerektiğini tek satırla söyler.
 
 ## Testing Decisions
 

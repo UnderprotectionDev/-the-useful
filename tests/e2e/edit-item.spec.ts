@@ -585,6 +585,22 @@ test("owner records and reviews technical Validity evidence", async ({
   const dialog = page.getByRole("dialog", { name: "Verify Item" });
   await dialog.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(dialog.getByText("Enter the verification scope.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await choose("Verify…");
+  const scope = dialog.getByLabel("Where did you check it?", { exact: true });
+  await scope.fill("Typed scope");
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", {
+    name: "Discard this draft?",
+  });
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(scope).toHaveValue("Typed scope");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await choose("Verify…");
+  await expect(scope).toHaveValue("");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await choose("Needs reverification");

@@ -38,8 +38,10 @@ const copy = async (value: string, fallback: string) => {
   try {
     await navigator.clipboard.writeText(value);
     toast.add({ title: "Copied", type: "success" });
+    return true;
   } catch {
     toast.add({ title: "Copy failed", description: fallback, type: "error" });
+    return false;
   }
 };
 
@@ -102,6 +104,7 @@ export const ConnectionSetup = ({
   name,
   selectedClient,
   onClientChange,
+  onCredentialCopied,
 }: {
   connectionId: string;
   credential: string;
@@ -109,6 +112,7 @@ export const ConnectionSetup = ({
   name: string;
   selectedClient: SetupClient | undefined;
   onClientChange: (client: SetupClient) => void;
+  onCredentialCopied: () => void;
 }) => {
   const credentialId = useId();
   const [visible, setVisible] = useState(false);
@@ -178,7 +182,15 @@ export const ConnectionSetup = ({
             type="button"
             variant="outline"
             onClick={() => {
-              void copy(credential, "Show the credential to copy it manually.");
+              void copy(
+                credential,
+                "Show the credential to copy it manually."
+              ).then((copied) => {
+                if (copied) {
+                  onCredentialCopied();
+                }
+                return copied;
+              });
             }}
           >
             <Copy aria-hidden="true" /> Copy credential

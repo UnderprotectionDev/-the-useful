@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
@@ -5,6 +6,16 @@ import { Plus, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -126,17 +137,52 @@ interface CreatedConnection {
   connection: AgentConnection;
   credential: string;
   endpoint: string;
+  copied: boolean;
 }
+
+// The credential cannot be shown again, so closing without it asks once.
+const LoseCredentialDialog = ({
+  open,
+  onOpenChange,
+  onClose,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
+}) => (
+  <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialogContent forceBackdrop>
+      <AlertDialogHeader>
+        <AlertDialogTitle>
+          Close without copying the credential?
+        </AlertDialogTitle>
+        <AlertDialogDescription>
+          It is shown only once. To get another, create a new connection.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Back to setup</AlertDialogCancel>
+        <AlertDialogAction variant="destructive-solid" onClick={onClose}>
+          Close anyway
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+);
 
 // Paper 14.2 Setup instructions: shown once, right after creation.
 const SetupStep = ({
   setup,
   selectedClient,
   onClientChange,
+  onCredentialCopied,
+  onDone,
 }: {
   setup: CreatedConnection;
   selectedClient: SetupClient | undefined;
   onClientChange: (client: SetupClient) => void;
+  onCredentialCopied: () => void;
+  onDone: () => void;
 }) => (
   <>
     <DialogHeading
@@ -161,6 +207,7 @@ const SetupStep = ({
         name={setup.connection.name}
         selectedClient={selectedClient}
         onClientChange={onClientChange}
+        onCredentialCopied={onCredentialCopied}
       />
     </div>
     <div className="flex items-center justify-between gap-2 px-5 pb-5">
@@ -170,9 +217,9 @@ const SetupStep = ({
       >
         Agent usage guide
       </Link>
-      <DialogClose render={<Button type="button" size="lg" />}>
+      <Button type="button" size="lg" onClick={onDone}>
         Done
-      </DialogClose>
+      </Button>
     </div>
   </>
 );
@@ -232,6 +279,12 @@ const FormFooter = ({
   );
 };
 
+// The server refuses a name another active connection already has.
+const takenNameMessage = (error: unknown) =>
+  error instanceof ORPCError && error.code === "CONFLICT"
+    ? error.message
+    : undefined;
+
 const noConnections: AgentConnection[] = [];
 
 export const NewConnectionTrigger = ({
@@ -281,6 +334,13 @@ export const ConnectionDialog = ({
   // The route layout keeps one-time setup in memory while the guide is open.
   const [setup, setSetup] = useState<CreatedConnection>();
   const [selectedClient, setSelectedClient] = useState<SetupClient>();
+  const [confirming, setConfirming] = useState(false);
+  const close = () => {
+    setSetup(undefined);
+    setSelectedClient(undefined);
+    setConfirming(false);
+    setOpen(false);
+  };
   const defaultValues = {
     name: connection?.name ?? "",
     read: connection?.read ?? false,
@@ -295,7 +355,8 @@ export const ConnectionDialog = ({
           create: values.create,
         });
       } else {
-        setSetup(await rpc.agentAccess.create(values));
+        const created = await rpc.agentAccess.create(values);
+        setSetup({ ...created, copied: false });
       }
     },
     onSuccess: async () => {
@@ -314,6 +375,7 @@ export const ConnectionDialog = ({
       await mutation.mutateAsync(value);
     },
   });
+  const nameTaken = takenNameMessage(mutation.error);
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
   const values = useSelector(form.store, (state) => state.values);
   // Save stays disabled until Read or Create differs from the saved pair.
@@ -336,11 +398,13 @@ export const ConnectionDialog = ({
         if (next) {
           form.reset(defaultValues);
           mutation.reset();
+          setOpen(true);
+        } else if (setup?.copied === false) {
+          details.cancel();
+          setConfirming(true);
         } else {
-          setSetup(undefined);
-          setSelectedClient(undefined);
+          close();
         }
-        setOpen(next);
       }}
     >
       {connection !== undefined && (
@@ -356,11 +420,22 @@ export const ConnectionDialog = ({
           className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 shadow-[inset_0_0_0_1px_var(--color-border-raised),0_16px_40px_rgb(0_0_0/0.4)] sm:max-w-[512px]"
         >
           {setup ? (
-            <SetupStep
-              setup={setup}
-              selectedClient={selectedClient}
-              onClientChange={setSelectedClient}
-            />
+            <>
+              <SetupStep
+                setup={setup}
+                selectedClient={selectedClient}
+                onClientChange={setSelectedClient}
+                onCredentialCopied={() => {
+                  setSetup({ ...setup, copied: true });
+                }}
+                onDone={close}
+              />
+              <LoseCredentialDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                onClose={close}
+              />
+            </>
           ) : (
             <>
               <DialogHeading>
@@ -390,7 +465,8 @@ export const ConnectionDialog = ({
                   {!connection && (
                     <form.Field name="name">
                       {(field) => {
-                        const error = field.state.meta.errors[0]?.message;
+                        const error =
+                          field.state.meta.errors[0]?.message ?? nameTaken;
                         return (
                           <div className="flex flex-col gap-2">
                             <label
@@ -404,6 +480,7 @@ export const ConnectionDialog = ({
                               value={field.state.value}
                               onChange={(event) => {
                                 field.handleChange(event.target.value);
+                                mutation.reset();
                               }}
                               onBlur={field.handleBlur}
                               placeholder="Codex or Claude Code"
@@ -481,7 +558,7 @@ export const ConnectionDialog = ({
                   <p className={`${helper} border-t border-divider pt-4`}>
                     {permissionCopy.exclusions}
                   </p>
-                  {mutation.isError && (
+                  {mutation.isError && nameTaken === undefined && (
                     <p role="alert" className="text-body-sm">
                       Unable to save the connection. Try again.
                     </p>

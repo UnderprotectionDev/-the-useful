@@ -54,6 +54,7 @@ import {
   InboxLoadError,
 } from "@/features/inbox/ui/components/inbox-states";
 import {
+  FirstChangeNote,
   GalleryPreview,
   ItemDialog,
   LinkedItemError,
@@ -61,6 +62,7 @@ import {
   OriginFilter,
   PropertyRow,
   TagChips,
+  WorkbenchPane,
   WorkbenchRow,
   itemAge,
   itemSourceLabel,
@@ -69,6 +71,7 @@ import {
   useNewItem,
   useListEnd,
   useTagUpdate,
+  useNarrowPreview,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/public";
@@ -419,9 +422,11 @@ const InboxPane = ({
   onAdd,
   onOpen,
   now,
+  narrow,
 }: {
   entry: InboxItem;
   pending: boolean;
+  narrow: ReturnType<typeof useNarrowPreview>;
   onAdd: (request: AddRequest) => Promise<boolean>;
   onOpen: () => void;
   now: number;
@@ -435,9 +440,10 @@ const InboxPane = ({
   );
   const notes = detail.data?.notes.trim() ?? "";
   return (
-    <article
-      aria-label={entry.title}
-      className="flex min-w-0 flex-1 flex-col gap-5 border-t border-divider pt-5 lg:border-t-0 lg:pl-8"
+    <WorkbenchPane
+      title={entry.title}
+      backLabel="Back to Inbox"
+      narrow={narrow}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="min-w-0 font-sans text-2xl leading-8 font-semibold tracking-h2 wrap-anywhere">
@@ -499,6 +505,7 @@ const InboxPane = ({
           {itemAge(entry.createdAt, now)} ago
         </time>
       </div>
+      <FirstChangeNote detail={detail.data} />
       <div className="flex flex-col gap-9">
         <GalleryPreview
           key={entry.id}
@@ -517,7 +524,7 @@ const InboxPane = ({
             </p>
           </div>
           {notes !== "" && (
-            <aside className="flex w-85 shrink-0 flex-col gap-2 rounded-md bg-card px-4 pt-3.5 pb-4">
+            <aside className="flex w-85 max-w-full shrink-0 flex-col gap-2 rounded-md bg-card px-4 pt-3.5 pb-4">
               <h3 className="flex items-center gap-2 text-body-sm font-medium">
                 <span
                   aria-hidden="true"
@@ -553,7 +560,7 @@ const InboxPane = ({
           </PropertyRow>
         </div>
       </div>
-    </article>
+    </WorkbenchPane>
   );
 };
 
@@ -673,6 +680,7 @@ const InboxWorkbench = ({
     listed.origin,
     hasNextPage
   );
+  const narrow = useNarrowPreview(selectedId, selected?.id);
   const select = (id: string | undefined, openDialog = false) => {
     navigate({
       to: "/inbox",
@@ -712,12 +720,18 @@ const InboxWorkbench = ({
     if (added) {
       choose([]);
       setSelecting(false);
+      narrow.setOpened(false);
     }
     return added;
   };
   return (
     <div className="flex min-h-[640px] flex-col border-t border-divider lg:flex-row">
-      <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
+      <div
+        className={cn(
+          "flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4",
+          narrow.open && "max-lg:hidden"
+        )}
+      >
         <div className="flex flex-col gap-2">
           <OriginFilter
             counts={counts}
@@ -819,7 +833,15 @@ const InboxWorkbench = ({
             className="flex flex-col gap-0.5 outline-none"
           >
             {items.map((entry) => (
-              <InboxRow key={entry.id} entry={entry} now={now} />
+              <InboxRow
+                key={entry.id}
+                entry={entry}
+                now={now}
+                onOpen={() => {
+                  select(entry.id);
+                  narrow.setOpened(true);
+                }}
+              />
             ))}
           </Listbox>
         )}
@@ -838,6 +860,7 @@ const InboxWorkbench = ({
           key={selected.id}
           entry={selected}
           pending={actions.pending}
+          narrow={narrow}
           now={now}
           onAdd={add}
           onOpen={() => {
@@ -885,12 +908,15 @@ const InboxRow = ({
   entry,
   now,
   checkbox = false,
+  onOpen,
 }: {
   entry: InboxItem;
   now: number;
   checkbox?: boolean;
+  onOpen?: () => void;
 }) => (
   <WorkbenchRow
+    onOpen={onOpen}
     entry={entry}
     now={now}
     checkbox={checkbox}

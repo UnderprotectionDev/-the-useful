@@ -78,10 +78,10 @@ type PaletteHandoff =
   | { kind: "image"; target: ImageTarget };
 
 const PaletteDialog = ({
-  destination,
+  newItemHint,
   onNewItem,
 }: {
-  destination: string;
+  newItemHint: string;
   onNewItem: () => void;
 }) => {
   const [open, setOpen] = useState(false);
@@ -151,7 +151,7 @@ const PaletteDialog = ({
                 key={`${payload?.collectionId}:${payload?.query}`}
                 query={payload?.query ?? ""}
                 initialCollectionId={payload?.collectionId}
-                destination={destination}
+                newItemHint={newItemHint}
                 onNewItem={() => {
                   handoff({ kind: "newItem" });
                 }}

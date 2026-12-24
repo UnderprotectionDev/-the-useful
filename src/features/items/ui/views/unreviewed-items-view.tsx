@@ -41,9 +41,11 @@ import {
   OrderMenu,
   OriginFilter,
   PropertyRow,
+  WorkbenchPane,
   WorkbenchRow,
   savedBy,
   useListEnd,
+  useNarrowPreview,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/ui/components/item-workbench";
@@ -56,6 +58,7 @@ import {
   unreviewedTitle,
 } from "@/features/items/ui/components/unreviewed-states";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
 const reviewRoute = getRouteApi("/_owner/unreviewed-agent-items");
 
@@ -307,9 +310,11 @@ const ReviewPane = ({
   next,
   refreshing,
   now,
+  narrow,
   onReviewed,
 }: {
   entry: UnreviewedItem;
+  narrow: ReturnType<typeof useNarrowPreview>;
   next: Pick<UnreviewedItem, "id" | "title"> | null;
   refreshing: boolean;
   now: number;
@@ -330,9 +335,10 @@ const ReviewPane = ({
   const note = detail?.agentDescription?.trim() ?? "";
   const noteBy = detail?.agentDescriptionOrigin ?? entry.origin;
   return (
-    <article
-      aria-label={entry.title}
-      className="flex min-w-0 flex-1 flex-col gap-5 border-t border-divider pt-5 lg:border-t-0 lg:pl-8"
+    <WorkbenchPane
+      title={entry.title}
+      backLabel="Back to Review"
+      narrow={narrow}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -380,7 +386,7 @@ const ReviewPane = ({
             </time>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex flex-col items-end gap-1.5 max-sm:w-full sm:shrink-0">
           <div className="flex flex-wrap items-center justify-end gap-1">
             <Link
               to="/items/$itemId"
@@ -424,7 +430,7 @@ const ReviewPane = ({
               </p>
             </div>
             {note !== "" && (
-              <aside className="flex w-85 shrink-0 flex-col gap-2.5 rounded-md bg-card px-4 pt-3.5 pb-4">
+              <aside className="flex w-85 max-w-full shrink-0 flex-col gap-2.5 rounded-md bg-card px-4 pt-3.5 pb-4">
                 <h3 className="flex items-center gap-2 text-[12px] leading-4 font-medium text-muted-foreground">
                   <span className="grid size-5 shrink-0 place-items-center">
                     <AgentMark name={originName(noteBy)} className="size-4.5" />
@@ -440,7 +446,7 @@ const ReviewPane = ({
           <PaneProperties entry={entry} detail={detail} />
         </div>
       </div>
-    </article>
+    </WorkbenchPane>
   );
 };
 
@@ -530,6 +536,7 @@ const ReviewWorkbench = ({
     listed,
     hasNextPage
   );
+  const narrow = useNarrowPreview(selectedId, selected?.id);
   const refreshing = isListRefreshing(query, nextPending);
   const select = (id: string | undefined) => {
     navigate({
@@ -541,7 +548,12 @@ const ReviewWorkbench = ({
   };
   return (
     <div className="flex min-h-[640px] flex-col border-t border-divider lg:flex-row">
-      <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
+      <div
+        className={cn(
+          "flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4",
+          narrow.open && "max-lg:hidden"
+        )}
+      >
         <div className="flex flex-col gap-2">
           <OriginFilter
             counts={counts}
@@ -585,6 +597,10 @@ const ReviewWorkbench = ({
                 entry={entry}
                 now={now}
                 descriptionLines={1}
+                onOpen={() => {
+                  select(entry.id);
+                  narrow.setOpened(true);
+                }}
                 meta={
                   <>
                     {entry.itemType !== null && (
@@ -620,6 +636,7 @@ const ReviewWorkbench = ({
           next={next}
           refreshing={refreshing}
           now={now}
+          narrow={narrow}
           onReviewed={() => {
             onReviewed({
               id: selected.id,
