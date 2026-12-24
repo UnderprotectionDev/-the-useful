@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactNode, Ref } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { captureFileSizeLimit } from "@/features/assets/schemas";
@@ -66,7 +66,8 @@ export interface CaptureLayout {
   bodyClassName: string;
   placeholder: string;
   // Dock the toolbar inside the body after `before`, sticky while scrolling
-  // (Item page edit mode); otherwise it sits above the body.
+  // (Item page edit mode); otherwise it sits above the body. The Content then
+  // ends in blank space that starts a new line when pressed.
   toolbarInBody?: boolean;
   // Quick drafts and Derive Item (Paper 04.1 and 06.3) show no paste note.
   pasteNote?: boolean;
@@ -118,6 +119,49 @@ const LinkStateContext = ({
     </LinkStatusContext>
   </LinkProblemContext>
 );
+
+const appendBlock = (editor: Editor, type: "paragraph" | "codeBlock") => {
+  const last = editor.state.doc.lastChild;
+  // Reuse a trailing empty paragraph instead of stacking blank lines.
+  if (
+    type === "paragraph" &&
+    last?.type.name === "paragraph" &&
+    last.content.size === 0
+  ) {
+    editor.chain().focus("end").run();
+    return;
+  }
+  const end = editor.state.doc.content.size;
+  editor
+    .chain()
+    .insertContentAt(end, { type })
+    .focus(end + 1)
+    .run();
+};
+
+// A press in the blank space below the Content starts a new line there. The
+// line is not added on open: that would autosave an Item nobody edited.
+const continueBelow = (editor: Editor, event: MouseEvent<HTMLDivElement>) => {
+  const { target, currentTarget: body, clientX, clientY } = event;
+  const onScrollbar =
+    clientX >= body.getBoundingClientRect().left + body.clientWidth;
+  if (
+    event.button !== 0 ||
+    onScrollbar ||
+    !editor.isEditable ||
+    // Menus opened over the blank space, such as "/", keep their own presses.
+    !(
+      target === body ||
+      (target instanceof Element && target.matches("[data-writing-space]"))
+    ) ||
+    clientY <= editor.view.dom.getBoundingClientRect().bottom
+  ) {
+    return;
+  }
+  // Keep the browser from moving focus away again.
+  event.preventDefault();
+  appendBlock(editor, "paragraph");
+};
 
 const SharedEditor = ({
   initial,
@@ -369,22 +413,7 @@ const SharedEditor = ({
       if (editor?.isEditable !== true) {
         return;
       }
-      const end = editor.state.doc.content.size;
-      const last = editor.state.doc.lastChild;
-      // Reuse a trailing empty paragraph instead of stacking blank lines.
-      if (
-        type === "paragraph" &&
-        last?.type.name === "paragraph" &&
-        last.content.size === 0
-      ) {
-        editor.chain().focus("end").run();
-        return;
-      }
-      editor
-        .chain()
-        .insertContentAt(end, { type })
-        .focus(end + 1)
-        .run();
+      appendBlock(editor, type);
     },
     chooseFiles: () => {
       appendChosen.current = true;
@@ -465,7 +494,15 @@ const SharedEditor = ({
               {toolbar}
             </div>
           )}
-        <div className={layout.bodyClassName}>
+        <div
+          role="presentation"
+          className={layout.bodyClassName}
+          onMouseDown={(event) => {
+            if (editor && layout.toolbarInBody === true) {
+              continueBelow(editor, event);
+            }
+          }}
+        >
           {layout.before}
           {toolbar !== null &&
             toolbar !== false &&
@@ -478,7 +515,8 @@ const SharedEditor = ({
               </div>
             )}
           <div
-            className="relative data-[template-editor]:mt-5 data-[template-editor]:[&_[data-editor-variable]]:rounded-sm data-[template-editor]:[&_[data-editor-variable]]:bg-primary/10 data-[template-editor]:[&_[data-editor-variable]]:text-link"
+            data-writing-space={layout.toolbarInBody === true ? "" : undefined}
+            className="relative data-[template-editor]:mt-5 data-[writing-space]:shrink-0 data-[writing-space]:grow data-[writing-space]:cursor-text data-[writing-space]:pb-40 data-[template-editor]:[&_[data-editor-variable]]:rounded-sm data-[template-editor]:[&_[data-editor-variable]]:bg-primary/10 data-[template-editor]:[&_[data-editor-variable]]:text-link"
             data-template-editor={editorTemplateAttribute(layout)}
             style={{ zoom: zoom === 100 ? undefined : zoom / 100 }}
           >

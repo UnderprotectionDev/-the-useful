@@ -546,7 +546,7 @@ export const EditorToolbar = ({
         </div>
         {state.table && (
           <fieldset
-            className="flex min-h-10 flex-wrap items-center gap-0.5 border-t border-divider"
+            className="flex flex-wrap items-center gap-0.5 border-t border-divider py-1.5"
             aria-label="Table tools"
           >
             <span className="mr-1 px-2 text-caption text-subtle-foreground">

@@ -52,6 +52,10 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
   ],
   server: {
+    // Vite turns this on when an AI agent starts it. That changes the plugin
+    // list, so agent and terminal servers would discard each other's
+    // dependency cache and break open pages.
+    forwardConsole: false,
     warmup: {
       clientFiles: [
         "./src/features/items/ui/forms/edit-item-form.tsx",
