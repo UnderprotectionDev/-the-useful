@@ -528,6 +528,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(stored?.hash === digest).toBe(true);
       expect(stored?.start).toBeNull();
     });
+    test("an Agent connection name belongs to one active connection", async () => {
+      const { first } = await fixture.sessions();
+      const { agentAccess } = fixture.libraryClient(first.headers);
+      const input = { name: "Single name", read: true, create: false };
+      const { connection } = await agentAccess.create(input);
+      expect(
+        await safe(agentAccess.create({ ...input, name: " Single name " }))
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      const entries = await agentAccess.list();
+      expect(entries.filter(({ name }) => name === input.name)).toHaveLength(1);
+      await agentAccess.revoke({ id: connection.id });
+      const reused = await agentAccess.create(input);
+      expect(reused.connection.name).toBe(input.name);
+    });
     test("owner can manage active Agent connections after more than 100 retained revocations", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers).agentAccess;

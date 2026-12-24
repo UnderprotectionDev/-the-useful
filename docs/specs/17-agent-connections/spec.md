@@ -24,6 +24,8 @@ Kullanıcı bağlantıları ayrı ayrı oluşturur, okuma ve yazma izinlerini ba
 - Better Auth API key ile bağlantıya özgü hash'lenmiş, iptal edilebilir credential ve bağımsız read/create izinleri kullanılır.
 - Her MCP ve asset isteğinde güncel bağlantı izni kontrol edilir.
 - Create yetkisi ADR-0003 ile sınırlıdır; ikinci web onayı gerektirmez.
+- Yeni bağlantı, iptal edilmemiş bir bağlantının adını alamaz; form hatayı ad alanında gösterir.
+- Credential kopyalanmadan Escape, dış tıklama veya X kurulumu kapatmadan önce bir kez sorar; Done sormadan kapatır.
 - Bağlantı talimatı açık kullanıcı isteğiyle kullanım beklentisini belirtir.
 
 ## Testing Decisions

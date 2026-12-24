@@ -42,7 +42,7 @@ Name, Read, Create, Create connection, bağlantı talimatı, Copy; gerçek crede
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- Bağlantı credential’ı yalnız oluşturma/kurulum bağlamında örnek placeholder ile gösterilir; gerçek credential yok. İzinli create için ikinci web onayı yok.
+- Bağlantı credential’ı yalnız oluşturma/kurulum bağlamında örnek placeholder ile gösterilir; gerçek credential yok. İzinli create için ikinci web onayı yok. Kopyalanmadan kapatmak “Close without copying the credential?” sorar.
 
 **Spec:** [17-agent-connections](../../specs/17-agent-connections/spec.md).
 

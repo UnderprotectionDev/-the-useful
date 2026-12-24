@@ -319,14 +319,15 @@ test("a child Collection shows its original Agent connection in the web Library"
   if (!parent) {
     throw new Error("Missing Engineering Space");
   }
-  const name = `Drizzle ${crypto.randomUUID()}`;
+  const suffix = crypto.randomUUID();
+  const name = `Drizzle ${suffix}`;
   const creator = await owner.agentAccess.create({
-    name: "Drizzle Agent",
+    name: `Drizzle Agent ${suffix}`,
     read: false,
     create: true,
   });
   const second = await owner.agentAccess.create({
-    name: creator.connection.name,
+    name: `Drizzle retry ${suffix}`,
     read: false,
     create: true,
   });

@@ -29,8 +29,9 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     name: `Recipes ${suffix}`,
     parentId: space.id,
   });
+  const agentName = `Review Agent ${suffix}`;
   const { credential } = await owner.agentAccess.create({
-    name: "Review Agent",
+    name: agentName,
     create: true,
     read: false,
   });
@@ -83,7 +84,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     row("Unfiled").getByText("Inbox", { exact: true })
   ).toBeVisible();
   await expect(row("Filed")).toHaveCount(1);
-  await expect(row("Filed")).toContainText("Review Agent");
+  await expect(row("Filed")).toContainText(agentName);
   // Rows select once the page is interactive.
   await expect(
     page.getByRole("button", { name: "Mark as reviewed" })
@@ -99,7 +100,7 @@ test("Review tracks Agent Items through review and return to Raw", async ({
   await expect(
     pane("Filed").getByRole("link", { name: space.name, exact: true })
   ).toBeVisible();
-  await expect(pane("Filed").getByText("Saved by Review Agent")).toBeVisible();
+  await expect(pane("Filed").getByText(`Saved by ${agentName}`)).toBeVisible();
   await Promise.all(
     ["Archived", "Trashed", "Reviewed", "Owner"].map(async (name) => {
       await expect(row(name)).toHaveCount(0);
@@ -290,7 +291,7 @@ test("reopening Review shows Items added by an Agent during the Owner session", 
   );
   const owner = await ownerClient(context, baseURL);
   const { credential } = await owner.agentAccess.create({
-    name: "New Contribution Agent",
+    name: `New Contribution Agent ${crypto.randomUUID().slice(0, 8)}`,
     create: true,
     read: false,
   });
