@@ -6,6 +6,7 @@ import { useRef } from "react";
 import type { RefObject } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -106,6 +107,8 @@ export const DeleteCollectionDialog = ({
           );
         }
         await invalidate();
+        // The deleted Collection took its folder and menu along.
+        keepPageFocus();
       },
     })
   );

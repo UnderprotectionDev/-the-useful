@@ -60,17 +60,19 @@ const Answer = ({
   block: boolean;
   disabled: boolean;
   places: number;
-  onApply: (value: string) => void;
+  onApply: (value: string, trigger: HTMLElement | null) => void;
 }) => {
   const id = useId();
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const provided = value.trim() !== "";
   const required = !provided && defaultValue === undefined;
   const label = provided ? value : (defaultValue ?? name);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        ref={trigger}
         type="button"
         disabled={disabled}
         aria-label={`Edit answer for ${name}`}
@@ -123,7 +125,7 @@ const Answer = ({
             event.preventDefault();
             const answer = input.current?.value ?? "";
             setOpen(false);
-            onApply(answer);
+            onApply(answer, trigger.current);
           }}
         >
           <div className="flex flex-col gap-1.5">
@@ -306,10 +308,13 @@ export const TemplatePreview = ({
       occurrences.set(name, (occurrences.get(name) ?? 0) + 1);
     }
   }
-  const jumpToAnswer = (name: string) => {
-    const trigger = region.current?.querySelector<HTMLButtonElement>(
+  const answerTriggers = (name: string) => [
+    ...(region.current?.querySelectorAll<HTMLElement>(
       `[data-template-answer="${CSS.escape(name)}"]`
-    );
+    ) ?? []),
+  ];
+  const jumpToAnswer = (name: string) => {
+    const [trigger] = answerTriggers(name);
     trigger?.focus();
     trigger?.click();
   };
@@ -327,7 +332,9 @@ export const TemplatePreview = ({
             places={occurrences.get(name) ?? 0}
             disabled={!hydrated}
             block={block}
-            onApply={(value) => {
+            onApply={(value, trigger) => {
+              const place =
+                trigger === null ? -1 : answerTriggers(name).indexOf(trigger);
               form.setFieldValue(`answers[${index}]`, value);
               if (
                 !complete &&
@@ -337,6 +344,12 @@ export const TemplatePreview = ({
               ) {
                 setView("output");
                 requestAnimationFrame(() => statusButton.current?.focus());
+              } else {
+                // The new value renders a new button, so the popover has
+                // none to return the focus to.
+                requestAnimationFrame(() =>
+                  answerTriggers(name)[place]?.focus()
+                );
               }
             }}
           />

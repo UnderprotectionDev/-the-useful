@@ -1,5 +1,6 @@
 import { titleMessage } from "@/features/items/schemas";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
+import { signInAgain } from "@/lib/orpc/errors";
 
 // Header status, footer counts and title origin for the New Item workspace,
 // derived from the draft and the save state.
@@ -12,6 +13,7 @@ export interface CaptureState {
   replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
+  signedOut: boolean;
   pending: boolean;
   editorReady: boolean;
   fileCount: number;
@@ -53,7 +55,7 @@ export const submissionMessages = (
 
 const footerError = (
   messages: string[],
-  state: Pick<CaptureState, "failed" | "duplicate">
+  state: Pick<CaptureState, "failed" | "signedOut" | "duplicate">
 ): FooterError | undefined => {
   if (messages.length > 0) {
     return { title: "Can’t save yet", messages };
@@ -61,7 +63,10 @@ const footerError = (
   if (state.failed && !state.duplicate) {
     return {
       title: "Couldn’t save Item",
-      messages: ["Your draft is still here."],
+      messages: [
+        "Your draft is still here.",
+        ...(state.signedOut ? [signInAgain] : []),
+      ],
     };
   }
   return undefined;
@@ -85,7 +90,10 @@ const draftStatus = (state: CaptureState, error: boolean) => {
   if (state.importing) {
     return state.pending ? "reading files" : `${state.importKind} import`;
   }
-  return state.editorReady ? "ready to save" : "loading editor";
+  if (!state.editorReady) {
+    return "loading editor";
+  }
+  return state.summary.blocks === 0 ? null : "ready to save";
 };
 
 export const footerCounts = (state: CaptureState) => {

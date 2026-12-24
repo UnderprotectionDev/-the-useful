@@ -15,6 +15,8 @@ import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
+import { LeaveQuestion } from "@/components/layout/leave-question";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -69,6 +71,7 @@ import type { useInspectorState } from "@/features/items/ui/components/detail/it
 import { originName } from "@/features/items/ui/components/detail/item-record-fields";
 import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
+import { isNotFound, isSignedOut, signInAgain } from "@/lib/orpc/errors";
 import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 
@@ -381,19 +384,54 @@ const SaveStatus = ({
   );
 };
 
+interface SaveProblem {
+  title: string;
+  text: string;
+  discard: string;
+}
+
+const saveProblem = (
+  failed: boolean,
+  error: unknown,
+  conflict: boolean
+): SaveProblem | null => {
+  if (!failed) {
+    return null;
+  }
+  if (conflict) {
+    return {
+      title: "Revision conflict · a newer version was saved",
+      text: "This Item changed in another session. Your latest edits are not saved.",
+      discard: "Use latest",
+    };
+  }
+  if (isNotFound(error)) {
+    return {
+      title: "This Item was moved to Trash or deleted",
+      text: "It changed in another session, so your latest edits are not saved. Restore it from Trash and retry, or discard them.",
+      discard: "Discard edits and leave",
+    };
+  }
+  return {
+    title: isSignedOut(error) ? "You’re signed out" : "Unable to save Item",
+    text: isSignedOut(error)
+      ? `Your edits are still here. ${signInAgain}`
+      : "Your edits are still here. Retry, or discard them.",
+    discard: "Discard edits and reload",
+  };
+};
+
 // Save problems above the title: a failed save or revision conflict, invalid
 // fields, and a blocked navigation.
 const EditBanners = ({
-  failed,
-  conflict,
+  problem,
   busy,
   validationMessage,
   blocker,
   onDiscard,
   decision,
 }: {
-  failed: boolean;
-  conflict: boolean;
+  problem: SaveProblem | null;
   busy: boolean;
   validationMessage?: string;
   blocker: ReturnType<typeof useEditItemForm>["blocker"];
@@ -403,7 +441,7 @@ const EditBanners = ({
 }) => (
   <>
     {decision}
-    {failed && (
+    {problem && (
       <div
         role="alert"
         className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-divider bg-card px-4 py-3"
@@ -412,17 +450,9 @@ const EditBanners = ({
           aria-hidden="true"
           className="size-4 shrink-0 text-warning"
         />
-        <div className="min-w-0 flex-1">
-          <p className="text-label font-semibold">
-            {conflict
-              ? "Revision conflict · a newer version was saved"
-              : "Unable to save Item"}
-          </p>
-          <p className="text-label text-muted-foreground">
-            {conflict
-              ? "This Item changed in another session. Your latest edits are not saved."
-              : "Your edits are still here. Retry, or discard them."}
-          </p>
+        <div className="min-w-0 flex-1 basis-52">
+          <p className="text-label font-semibold">{problem.title}</p>
+          <p className="text-label text-muted-foreground">{problem.text}</p>
         </div>
         <Button
           variant="outline"
@@ -432,7 +462,7 @@ const EditBanners = ({
             onDiscard();
           }}
         >
-          {conflict ? "Use latest" : "Discard edits and reload"}
+          {problem.discard}
         </Button>
       </div>
     )}
@@ -441,32 +471,11 @@ const EditBanners = ({
         {validationMessage}
       </p>
     )}
-    {blocker.status === "blocked" && (
-      <div className="flex flex-wrap items-center gap-3 rounded-md border border-divider bg-card px-4 py-3">
-        <p role="alert" className="min-w-0 flex-1 text-label">
-          Item has unsaved changes. Stay to finish saving or leave and discard
-          unpublished edits.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            blocker.reset();
-          }}
-        >
-          Stay here
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            blocker.proceed();
-          }}
-        >
-          Leave page
-        </Button>
-      </div>
+    {blocker.blocked && (
+      <LeaveQuestion
+        message="Item has unsaved changes. Stay to finish saving or leave and discard unpublished edits."
+        blocker={blocker}
+      />
     )}
   </>
 );
@@ -510,6 +519,7 @@ export const EditItemForm = ({
     conflict,
     staleConflict,
     failed,
+    error,
     preservableVerification,
     save,
     keepMine,
@@ -626,7 +636,7 @@ export const EditItemForm = ({
         <Button
           type="submit"
           form={`${prefix}-form`}
-          disabled={!ready || halted || blocker.status === "blocked"}
+          disabled={!ready || halted || blocker.blocked}
         >
           {failed && !staleConflict ? "Retry and finish" : "Done"}
         </Button>
@@ -644,13 +654,18 @@ export const EditItemForm = ({
             onReview={() => {
               review(conflict.fields[0] ?? "content");
             }}
-            onKeepMine={keepMine}
-            onUseLatest={takeLatest}
+            onKeepMine={() => {
+              keepMine();
+              keepPageFocus();
+            }}
+            onUseLatest={() => {
+              takeLatest();
+              keepPageFocus();
+            }}
           />
         )
       }
-      failed={failed}
-      conflict={staleConflict}
+      problem={saveProblem(failed, error, staleConflict)}
       busy={busy}
       validationMessage={errors[0]?.message}
       blocker={blocker}
@@ -662,7 +677,9 @@ export const EditItemForm = ({
   const recordFields = (
     <div className="flex w-full flex-col gap-6">
       {/* The title field stands in for the page heading while editing. */}
-      <h1 className="sr-only">Edit Item</h1>
+      <h1 tabIndex={-1} className="sr-only">
+        Edit Item
+      </h1>
       {banners}
       <form.Field name="title">
         {(field) => (
@@ -677,11 +694,12 @@ export const EditItemForm = ({
               id={`${prefix}-title`}
               rows={1}
               value={field.state.value}
-              className="field-sizing-content min-h-0 resize-none overflow-hidden rounded-sm border-0 bg-transparent px-0 py-0 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
-              onBlur={field.handleBlur}
+              className="-my-2 field-sizing-content min-h-0 resize-none overflow-hidden rounded-sm border-0 bg-transparent px-0 py-2 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                // Enter during IME composition only confirms the text.
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
+                  focusField(`${prefix}-description`);
                 }
               }}
               onChange={(event) => {
@@ -705,7 +723,6 @@ export const EditItemForm = ({
               value={field.state.value}
               placeholder="What this Item is, in a sentence or two"
               className="min-h-0 resize-none rounded-sm border-0 bg-transparent px-0 py-0 text-title/[26px] text-muted-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-title dark:bg-transparent"
-              onBlur={field.handleBlur}
               onChange={(event) => {
                 field.handleChange(event.target.value);
               }}
@@ -868,7 +885,6 @@ export const EditItemForm = ({
                 id={`${prefix}-notes`}
                 ref={noteRef}
                 value={field.state.value}
-                onBlur={field.handleBlur}
                 onChange={(event) => {
                   field.handleChange(event.target.value);
                 }}
@@ -917,7 +933,6 @@ export const EditItemForm = ({
                   rows={1}
                   value={field.state.value}
                   className="field-sizing-content min-h-8 resize-none py-1.5"
-                  onBlur={field.handleBlur}
                   onChange={(event) => {
                     field.handleChange(event.target.value);
                   }}

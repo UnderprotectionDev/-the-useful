@@ -63,6 +63,33 @@ const countRows = (
   return jsonRows(query, countFields);
 };
 
+// The date groups the list shows, read in UTC like every other date.
+const today = sql`date_trunc('day', now(), 'UTC')`;
+const dateFields = {
+  key: sql<string>`CASE
+    WHEN ${item.createdAt} >= ${today} THEN 'today'
+    WHEN ${item.createdAt} >= ${today} - interval '24 hours' THEN 'yesterday'
+    ELSE to_char(${item.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM')
+  END`,
+  count: count(),
+};
+
+const dateRows = (
+  db: Pick<DatabaseTransaction, "select">,
+  ownerId: string,
+  matching: SQL | undefined
+) => {
+  const query = db
+    .select(dateFields)
+    .from(item)
+    .where(
+      and(eq(item.ownerId, ownerId), eq(item.lifecycle, "active"), matching)
+    )
+    .groupBy(sql`1`);
+
+  return jsonRows(query, dateFields);
+};
+
 const readCounts = (
   rows: ReturnType<typeof countRows>["_"]["type"]
 ): AllItemCounts => {
@@ -117,6 +144,7 @@ export const allItems = ownerProcedure
       {
         entries: page.entries,
         counts: countRows(db, ownerId, matching),
+        dates: dateRows(db, ownerId, and(scope(), matching)),
         gallery: galleryPreviewSnapshot(db, ownerId, page.ids, true),
         ...membershipReferenceSnapshot(db, ownerId, page.ids),
       },
@@ -131,6 +159,9 @@ export const allItems = ownerProcedure
       ...result,
       gallery: snapshot.gallery,
       counts: readCounts(snapshot.counts),
+      dates: Object.fromEntries(
+        snapshot.dates.map((row) => [row.key, row.count])
+      ),
       items: result.items.map((entry) => ({
         ...entry,
         memberships: references.get(entry.id) ?? [],

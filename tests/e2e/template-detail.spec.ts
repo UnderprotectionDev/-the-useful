@@ -213,6 +213,9 @@ test("the owner fills a Reusable Part document and copies it without editing its
 
   await page.getByRole("button", { name: "Change answers" }).click();
   await enterAnswer(page, "audience", "researchers");
+  await expect(
+    content.getByRole("button", { name: "Edit answer for audience" })
+  ).toBeFocused();
   await page.getByRole("button", { name: "Show filled output" }).click();
   await copy.click();
   await expect

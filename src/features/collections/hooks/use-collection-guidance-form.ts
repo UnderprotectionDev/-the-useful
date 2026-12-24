@@ -3,12 +3,13 @@ import { useForm } from "@tanstack/react-form";
 import { useAsyncQueuer } from "@tanstack/react-pacer/async-queuer";
 import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
 import type { EditableCollectionGuidance } from "@/features/collections/guidance-schemas";
 import { guidanceFields } from "@/features/collections/schemas";
 import { contentDocumentShape } from "@/features/items/schemas";
+import { useSaveBeforeLeaving } from "@/hooks/use-save-before-leaving";
+import { isSignedOut } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
   libraryWrites,
@@ -124,10 +125,12 @@ export const useCollectionGuidanceForm = ({
           revision: acknowledged.current.revision,
         });
       }
-      if (
-        meta.close &&
-        sameGuidance(formApi.state.values, acknowledged.current)
-      ) {
+      if (!sameGuidance(formApi.state.values, acknowledged.current)) {
+        return;
+      }
+      // Nothing is left to lose, so the question about leaving is moot.
+      blocker.stay();
+      if (meta.close) {
         onClose();
       }
     },
@@ -140,21 +143,23 @@ export const useCollectionGuidanceForm = ({
   const busy = queue.state.hasWork || debounce.state.isPending;
   const hasUnsavedChanges = () =>
     !sameGuidance(form.state.values, acknowledged.current);
-  const blocker = useBlocker({
-    withResolver: true,
-    shouldBlockFn: () => hasUnsavedChanges() || queue.state.hasWork,
-    enableBeforeUnload: () => hasUnsavedChanges() || queue.state.hasWork,
-  });
-  const conflict =
-    mutation.error instanceof ORPCError && mutation.error.code === "CONFLICT";
-  const save = () => {
+  const save = (close = true) => {
     debounce.cancel();
     queue.clear();
     queue.addItem(async () => {
-      await form.handleSubmit({ close: true });
+      await form.handleSubmit({ close });
     });
     queue.start();
   };
+  const blocker = useSaveBeforeLeaving({
+    unsaved: hasUnsavedChanges,
+    queue,
+    save: () => {
+      save(false);
+    },
+  });
+  const conflict =
+    mutation.error instanceof ORPCError && mutation.error.code === "CONFLICT";
   const discard = async () => {
     await client.invalidateQueries({ queryKey });
     onClose();
@@ -165,6 +170,7 @@ export const useCollectionGuidanceForm = ({
     busy,
     conflict,
     failed: mutation.isError,
+    signedOut: isSignedOut(mutation.error),
     save,
     discard,
     blocker,

@@ -527,6 +527,9 @@ export const allItemPage = browseItemPage.extend({
   items: allItemSummary.array(),
   gallery: galleryItemPreview.array(),
   counts: allItemCounts,
+  // Matching Items per date group: "today", "yesterday" or a UTC month such
+  // as "2026-12", which leaves out the two days counted apart.
+  dates: z.record(z.string(), count),
 });
 export type AllItemSummary = z.infer<typeof allItemSummary>;
 
@@ -668,6 +671,11 @@ export const editDocument = z
       )
       .max(captureFileCountLimit),
   })
+  .refine(
+    ({ document }) =>
+      document.doc.content.some((node) => originalText(node).trim().length > 0),
+    "Content can’t be empty."
+  )
   .refine(({ document, files }) => {
     const refs = new Set(
       assetReferences(document).map(({ assetId }) => assetId)
@@ -677,8 +685,7 @@ export const editDocument = z
       files.length === new Set(files.map(({ assetId }) => assetId)).size &&
       files.every(({ assetId }) => refs.has(assetId)) &&
       files.reduce((total, { file }) => total + file.size, 0) <=
-        captureTotalFileSizeLimit &&
-      document.doc.content.some((node) => originalText(node).trim().length > 0)
+        captureTotalFileSizeLimit
     );
   }, "Invalid Content or attachments.");
 

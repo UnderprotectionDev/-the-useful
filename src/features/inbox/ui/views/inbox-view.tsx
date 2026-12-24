@@ -24,6 +24,7 @@ import { useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -742,6 +743,9 @@ const InboxWorkbench = ({
       choose([]);
       setSelecting(false);
       narrow.setOpened(false);
+      keepPageFocus(() =>
+        document.querySelector("[data-workbench-row][aria-selected=true]")
+      );
     }
     return added;
   };

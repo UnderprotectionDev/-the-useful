@@ -3,7 +3,7 @@ import { useForm } from "@tanstack/react-form";
 import { useAsyncQueuer } from "@tanstack/react-pacer/async-queuer";
 import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ZodError } from "zod";
 import type { z } from "zod";
@@ -27,6 +27,8 @@ import {
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
+import { useSaveBeforeLeaving } from "@/hooks/use-save-before-leaving";
+import { isNotFound } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
   libraryWrites,
@@ -207,6 +209,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   const [conflict, setConflict] = useState<RevisionConflict | null>(null);
   const held = useRef<ReadonlySet<ConflictField>>(new Set());
   const client = useQueryClient();
+  const router = useRouter();
   const invalidate = useInvalidateLibrary();
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
@@ -509,7 +512,12 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     },
     onSubmit: async ({ meta }) => {
       await submit(true);
-      if (meta.close && !unsaved()) {
+      if (unsaved()) {
+        return;
+      }
+      // Nothing is left to lose, so the question about leaving is moot.
+      blocker.stay();
+      if (meta.close) {
         onClose();
       }
     },
@@ -534,11 +542,6 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     metadataChanged(form.state.values, acknowledged.current.metadata) ||
     generation.current !== acknowledged.current.generation ||
     evidenceToReinstate(form.state.values) !== undefined;
-  const blocker = useBlocker({
-    withResolver: true,
-    shouldBlockFn: () => unsaved() || queue.state.hasWork,
-    enableBeforeUnload: () => unsaved() || queue.state.hasWork,
-  });
   const save = (close: boolean, onInvalid?: (field: string) => void) => {
     debounce.cancel();
     queue.clear();
@@ -547,6 +550,13 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     });
     queue.start();
   };
+  const blocker = useSaveBeforeLeaving({
+    unsaved,
+    queue,
+    save: () => {
+      save(false);
+    },
+  });
   const resolve = (choice: "mine" | "latest") => {
     if (conflict === null) {
       return;
@@ -569,9 +579,20 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     save(false);
   };
   const discard = async () => {
-    await client.invalidateQueries({
-      queryKey: rpcQuery.items.detail.key({ input: { id: detail.id } }),
+    const { queryKey } = rpcQuery.items.detail.queryOptions({
+      input: { id: detail.id },
     });
+    if (isNotFound(mutation.error)) {
+      // The page's loader reads the Item again and knows where it went: its
+      // place in Trash, or nowhere once it is deleted.
+      await client.invalidateQueries({ queryKey, refetchType: "none" });
+      await router.invalidate();
+      if (isNotFound(client.getQueryState(queryKey)?.error)) {
+        return;
+      }
+    } else {
+      await client.invalidateQueries({ queryKey });
+    }
     onClose();
   };
   return {
@@ -583,6 +604,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     conflict,
     staleConflict: conflict === null && isConflict(mutation.error),
     failed: mutation.isError,
+    error: mutation.error,
     preservableVerification:
       verified !== null &&
       (detail.validity === "verified" ||

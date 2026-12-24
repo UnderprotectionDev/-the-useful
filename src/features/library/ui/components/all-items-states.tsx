@@ -256,7 +256,7 @@ const DisplayMenu = ({ type, order = "newest", query }: ListParams) => {
           }}
         >
           {(["newest", "oldest"] as const).map((value) => (
-            <DropdownMenuRadioItem key={value} value={value}>
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
               {orderLabels[value]}
             </DropdownMenuRadioItem>
           ))}

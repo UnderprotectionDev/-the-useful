@@ -173,10 +173,9 @@ const TrashRows = ({
                     )}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
-                      <TrashThumbnail
-                        entry={entry}
-                        className="hidden h-15 w-28 md:flex"
-                      />
+                      <div className="hidden shrink-0 md:block">
+                        <TrashThumbnail entry={entry} className="h-15 w-28" />
+                      </div>
                       <div className="flex min-w-0 flex-col gap-[3px]">
                         <span className="block text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
                           {entry.title}

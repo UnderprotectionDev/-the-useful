@@ -55,7 +55,7 @@ Mevcut yol, Name, hedef Collection; döngü ve ad çakışması; hata olursa esk
 
 ### İçerik ve eylemler
 
-Purpose, Description ve Notes, Collection ile görünür. Düzenlemeler otomatik kaydedilir. Done bekleyen düzenlemeleri kaydedip okuma görünümüne döner.
+Purpose, Description ve Notes, Collection ile görünür. Düzenlemeler otomatik kaydedilir. Done, X ve Escape bekleyen düzenlemeleri kaydedip okuma görünümüne döner; sayfadan ayrılmak da önce kaydeder.
 
 ### Durumlar
 
