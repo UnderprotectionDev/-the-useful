@@ -34,13 +34,13 @@ import {
 } from "@/components/ui/tooltip";
 import { spaceColor } from "@/features/collections/public";
 import {
-  copyOriginal,
+  agentContext,
+  copyText,
   ItemDialog,
   ItemThumbnail,
   itemAge,
   itemSourceLabel,
   opensInPlace,
-  quickCopyBlocks,
 } from "@/features/items/public";
 import { validityLabels } from "@/features/items/schemas";
 import type {
@@ -163,8 +163,6 @@ const copyLink = async (id: string) => {
   }
 };
 
-// Copies the Item's Content the way Copy does in its detail: every quick-copy
-// block, joined, so an agent receives the whole Item.
 const CopyForAgent = ({ id, title }: { id: string; title: string }) => {
   const client = useQueryClient();
   const copy = async () => {
@@ -172,13 +170,7 @@ const CopyForAgent = ({ id, title }: { id: string; title: string }) => {
       const data = await client.query(
         rpcQuery.items.detail.queryOptions({ input: { id } })
       );
-      const text = quickCopyBlocks(
-        data.content,
-        data.itemType === "Reusable Part"
-      )
-        .map((block) => block.text)
-        .join("\n\n");
-      await copyOriginal(text === "" ? data.title : text);
+      await copyText(agentContext(data), "Copied for agent");
     } catch {
       toast.add({ title: "Unable to copy", type: "error" });
     }

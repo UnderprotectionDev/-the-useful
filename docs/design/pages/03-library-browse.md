@@ -19,6 +19,8 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 All Items, New Item; başlık, tür, kısa açıklama ve Collection bağlamı; normal keşifte Archived ve Trashed yok; Deprecated kayıtlar güncel kayıtlarla karıştırılmaz.
 
+- Copy for agent, Item Detail ile aynı Agent bağlamını kopyalar.
+
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.

@@ -59,7 +59,10 @@ import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import { stanceLabels, stances } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
-import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
+import {
+  copyText,
+  DownloadButton,
+} from "@/features/items/ui/components/content/detail-actions";
 import { useItemPin } from "@/features/items/ui/components/item-pin";
 import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { useUnarchiveItem } from "@/features/items/ui/components/unarchive-item-button";
@@ -293,19 +296,6 @@ export const ModeSwitch = ({
       </SegmentedControlItem>
     </SegmentedControl>
   );
-};
-
-const copyText = async (value: string, title: string, description?: string) => {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.add({ title, description, type: "success" });
-  } catch {
-    toast.add({
-      title: "Copy failed",
-      description: "Select the original text to copy it manually.",
-      type: "error",
-    });
-  }
 };
 
 const MenuEntry = ({

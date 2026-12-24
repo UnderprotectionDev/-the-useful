@@ -1009,3 +1009,38 @@ test("Add Relationship searches the whole Library and pages its targets", async 
     relationships.getByRole("link", { name: oldest.title })
   ).toBeVisible();
 });
+
+test("All Items copies the same agent context as Item detail", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { item } = libraryFixture(await ownerSession(context, baseURL));
+  const record = await item("Agent context", []);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`/items/${record.id}`);
+  await page.getByRole("button", { name: "More Item actions" }).click();
+  await page
+    .getByRole("menuitem", { name: "Copy for agent", exact: true })
+    .click();
+  await expect(
+    page.getByText("Copied for agent", { exact: true })
+  ).toBeVisible();
+  const clipboard = async () =>
+    await page.evaluate(async () => await navigator.clipboard.readText());
+  const detailCopy = await clipboard();
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("");
+  });
+  await page.goto("/all-items");
+  const copy = page.getByRole("button", {
+    name: `Copy ${record.title} for agent`,
+  });
+  const row = page.getByRole("link", { name: record.title, exact: true });
+  await row.hover();
+  await copy.click();
+  await expect.poll(clipboard).toBe(detailCopy);
+  await expect(
+    page.getByText("Copied for agent", { exact: true })
+  ).toBeVisible();
+});

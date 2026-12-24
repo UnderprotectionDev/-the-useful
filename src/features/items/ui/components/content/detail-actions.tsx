@@ -10,6 +10,23 @@ export const copyOriginal = async (value: string) => {
   toast.add({ title: "Copied", type: "success" });
 };
 
+export const copyText = async (
+  value: string,
+  title: string,
+  description?: string
+) => {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.add({ title, description, type: "success" });
+  } catch {
+    toast.add({
+      title: "Copy failed",
+      description: "Select the original text to copy it manually.",
+      type: "error",
+    });
+  }
+};
+
 export const CopyContent = ({
   value,
   label,

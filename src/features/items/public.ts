@@ -14,11 +14,13 @@ export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 export type { LifecycleDialogControl } from "./ui/components/lifecycle-confirmation";
 export { LifecycleConfirmation } from "./ui/components/lifecycle-confirmation";
 
+export { agentContext } from "./content/agent-context";
 export { quickCopyBlocks } from "./content/quick-copy";
 export { templateTitle } from "./content/templates";
 export { originalText, assetNodes, assetPath } from "./content/serialization";
 export {
   copyOriginal,
+  copyText,
   DownloadContent,
 } from "./ui/components/content/detail-actions";
 export { codeBlockFiles } from "./ui/components/content/detail-files";
