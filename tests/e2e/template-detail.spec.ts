@@ -66,6 +66,41 @@ test("the owner can fill a pasted prompt with code-like words and punctuation", 
     .toBe("import settings for Notes;");
 });
 
+test("variables outside a Reusable Part say how to fill them", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const client = await ownerClient(context, baseURL);
+  const capture = async (text: string) =>
+    await client.items.capture({
+      title: `Hint ${crypto.randomUUID()}`,
+      content: { kind: "text", text },
+      collectionIds: [],
+    });
+  const templated = await capture("Fix {{bug}} in {{file}}.");
+  const plain = await capture("Nothing to fill.");
+  const hint = page.getByText(
+    "Set the Item type to Reusable Part to fill in the {{variables}}.",
+    { exact: true }
+  );
+  await page.goto(`/items/${templated.id}`);
+  await expect(hint).toBeVisible();
+  await client.items.update({
+    id: templated.id,
+    revision: 0,
+    itemType: "Reusable Part",
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Edit answer for bug" })
+  ).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await page.goto(`/items/${plain.id}`);
+  await expect(page.getByText("Nothing to fill.").first()).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
 test("the owner fills a Reusable Part document and copies it without editing its source", async ({
   page,
   context,

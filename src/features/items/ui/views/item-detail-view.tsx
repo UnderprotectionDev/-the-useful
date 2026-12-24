@@ -80,7 +80,10 @@ import {
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
 import { isFilePage } from "@/features/items/ui/components/detail/item-record-fields";
-import { TemplatePreview } from "@/features/items/ui/components/detail/template-preview";
+import {
+  TemplatePreview,
+  TemplateTypeHint,
+} from "@/features/items/ui/components/detail/template-preview";
 import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
@@ -547,6 +550,7 @@ export const ItemDetailView = ({
                   />
                 </div>
                 <AssessmentNotices detail={detail} />
+                <TemplateTypeHint detail={detail} />
                 {!inline &&
                   detail.templates?.map((target) => {
                     const title = templateTitle(target.blockIndex);
