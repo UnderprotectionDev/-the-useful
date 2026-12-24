@@ -20,6 +20,8 @@ Kullanıcı bir kaydı kopyalamadan farklı Space ve koleksiyonlara ekler, üyel
 
 ## Implementation Decisions
 
+- Item kartındaki Add to Collection seçicisinde mevcut Membership satırları Added olarak görünür ve seçilemez.
+
 - Membership benzersiz Item–Collection bağıdır; Item kimliği, Content ve diğer Membership'ler korunur.
 - Silme etkilenen alt koleksiyon ve kayıt sayısını gösterir ve ayrı kullanıcı onayıyla ağaç ve Membership'leri kaldırır.
 - Inbox koşulu üyelik değişikliği sonrası yeniden değerlendirilir; Archived Item arşivde kalır.

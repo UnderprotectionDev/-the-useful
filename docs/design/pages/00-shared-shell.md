@@ -53,7 +53,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Archive, Trash ve hesap; üs
 - [x] `00.2 · Collection tree · Collection menu · 1440`: Open in new tab, New Collection inside, Rename, Move to, Delete Collection
 - [x] `00.2 · Collection tree · Multi-select · 1440`: Move to, Add to Collection, Tag, Move to Trash
 - [x] `00.2 · Collection tree · Drag to move · 1440`: yol, alt Collection ve pin'ler bırakma hedefi
-- [x] `00.2 · Collection tree · Item menu · 1440`: Move to ve Add to Collection üyelik seçicisi
+- [x] `00.2 · Collection tree · Item menu · 1440`: Move to ve Add to Collection üyelik seçicisi. Mevcut Membership satırları Added olarak görünür ve seçilemez.
 
 ### İçerik ve eylemler
 

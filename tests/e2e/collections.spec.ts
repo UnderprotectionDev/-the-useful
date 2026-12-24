@@ -475,13 +475,17 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
     .click();
   await page.getByRole("menuitem", { name: "Add to Collection…" }).click();
   const current = page.getByRole("option", {
-    name: new RegExp(`Selection ${suffix} › Source\\s*here$`, "u"),
+    name: new RegExp(`Selection ${suffix} › Source\\s*(?:here|Added)$`, "u"),
   });
-  await expect(current).toHaveAttribute("aria-checked", "true");
+  await expect(current).toBeDisabled();
+  await expect(current).toContainText("Added");
   await page.getByRole("option", { name: targetOption }).click();
   await expect(
-    page.getByRole("option", { name: targetOption })
-  ).toHaveAttribute("aria-checked", "true");
+    page.getByRole("option", {
+      name: `Selection ${suffix} › Target Added`,
+      exact: true,
+    })
+  ).toBeDisabled();
   const detail = await owner.items.detail({ id: third.id });
   expect(
     new Set(detail.memberships.map(({ collectionId }) => collectionId))

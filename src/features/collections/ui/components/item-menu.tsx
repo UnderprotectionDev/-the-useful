@@ -52,18 +52,15 @@ const membershipError = (error: unknown) => {
   });
 };
 
-// Add to Collection for one Item: checked rows are its current Memberships;
-// choosing a row adds or removes that Membership.
+// Current Memberships stay visible as unavailable destinations.
 const MembershipPicker = ({
   itemId,
   collections,
   currentId,
-  onLeave,
 }: {
   itemId: string;
   collections: CollectionSummary[];
   currentId: string;
-  onLeave: () => void;
 }) => {
   const invalidate = useInvalidateLibrary();
   const detail = useQuery(
@@ -72,17 +69,6 @@ const MembershipPicker = ({
   const add = useMutation(
     rpcQuery.collections.addMembership.mutationOptions({
       onSuccess: async () => {
-        await invalidate();
-      },
-      onError: membershipError,
-    })
-  );
-  const remove = useMutation(
-    rpcQuery.collections.removeMembership.mutationOptions({
-      onSuccess: async (_, { collectionId }) => {
-        if (collectionId === currentId) {
-          onLeave();
-        }
         await invalidate();
       },
       onError: membershipError,
@@ -111,14 +97,9 @@ const MembershipPicker = ({
       collections={collections}
       currentId={currentId}
       memberships={memberships}
-      disabled={add.isPending || remove.isPending || detail.isFetching}
+      disabled={add.isPending || detail.isFetching}
       onSelect={(target) => {
-        const input = { itemId, collectionId: target.id };
-        if (memberships.has(target.id)) {
-          remove.mutate(input);
-        } else {
-          add.mutate(input);
-        }
+        add.mutate({ itemId, collectionId: target.id });
       }}
     />
   );
@@ -283,7 +264,6 @@ export const ItemMenu = ({
               itemId={item.id}
               collections={collections}
               currentId={current.id}
-              onLeave={onLeave}
             />
           )}
         </PopoverContent>

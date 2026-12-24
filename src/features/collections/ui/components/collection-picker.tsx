@@ -58,7 +58,7 @@ const Box = ({ checked }: { checked: boolean }) =>
   );
 
 // Finds a Collection anywhere in the Library by its full path. With
-// `memberships`, rows show and toggle the Item's current Memberships.
+// `memberships`, rows show the Item's current Memberships as Added.
 export const CollectionPicker = ({
   label,
   collections,
@@ -92,7 +92,7 @@ export const CollectionPicker = ({
         key={entry.id}
         value={entry.id}
         // Moving to the Collection being viewed changes nothing.
-        disabled={disabled || (here && memberships === undefined)}
+        disabled={disabled || checked || (here && memberships === undefined)}
         aria-checked={memberships === undefined ? undefined : checked}
         onSelect={() => {
           onSelect(entry);
@@ -102,7 +102,10 @@ export const CollectionPicker = ({
       >
         {memberships !== undefined && <Box checked={checked} />}
         <InkedPath collections={collections} entry={entry} />
-        {here && <span className="shrink-0 text-caption space-text">here</span>}
+        {here && !checked && (
+          <span className="shrink-0 text-caption space-text">here</span>
+        )}
+        {checked && <span className="shrink-0 text-caption">Added</span>}
       </CommandItem>
     );
   };
