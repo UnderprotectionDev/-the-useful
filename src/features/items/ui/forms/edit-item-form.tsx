@@ -102,9 +102,9 @@ const TagsField = ({
   const [draft, setDraft] = useState("");
   const tags = splitTags(value);
   const add = () => {
-    const tag = draft.trim().replaceAll(",", " ");
-    if (tag !== "" && !tags.includes(tag)) {
-      onChange([...tags, tag].join(", "));
+    const added = splitTags(draft).filter((tag) => !tags.includes(tag));
+    if (added.length > 0) {
+      onChange([...tags, ...new Set(added)].join(", "));
     }
     setDraft("");
   };

@@ -32,6 +32,8 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 - Kalıcı silme Item referanslarını temizler, başka Item'ın kullandığı dosyayı korur; kayıp işlemler ayrı onay ister.
 - Dosya ekleme/değiştirme yalnız ortak private R2 storage sözleşmesiyle yapılır; başarısız aktarım mevcut Item'ı ve dosyalarını korur. Kalıcı silme yalnız başka Item tarafından kullanılmayan R2 nesnelerini kaldırır; Archive/Trash dosyaları saklar. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
+- Tags alanına yapıştırılan virgülle ayrılmış metin, ayrı Tag değerlerine dönüşür.
+
 ## Testing Decisions
 
 - En yüksek test sınırı kullanıcının gerçek web route'u ve oRPC sözleşmesi olur. Testler sonuçları, kalıcı veriyi ve dışarıdan görülebilen hata davranışını doğrular.

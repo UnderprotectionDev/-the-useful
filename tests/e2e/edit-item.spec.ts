@@ -1394,3 +1394,24 @@ test("Done reveals and focuses an invalid Source URL", async ({
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(tags).toBeFocused();
 });
+
+test("Edit adds comma-separated Tags from plain text paste", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const id = await openFreshEdit(page, context, baseURL);
+  const tags = page.getByLabel("Tags", { exact: true });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("cc, dd");
+  });
+  await tags.press("ControlOrMeta+v");
+  await expect(tags).toHaveValue("cc, dd");
+  await tags.press("Enter");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit Item" })).toHaveCount(0);
+  const owner = await ownerClient(context, baseURL);
+  const detail = await owner.items.detail({ id });
+  expect(detail.tags).toEqual(["cc", "dd"]);
+});
