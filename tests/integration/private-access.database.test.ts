@@ -4553,6 +4553,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(firstPage.hasNext).toBe(true);
       expect(firstPage.overview).toMatchObject({
         totalItems: 27,
+        archivedItems: 1,
         directItems: 25,
         children: [{ id: child.id, itemCount: 2 }],
       });

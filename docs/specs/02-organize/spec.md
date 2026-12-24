@@ -25,7 +25,7 @@ Kullanıcı dört başlangıç Space’iyle işe başlar, kendi Space ve koleksi
 - Kardeş ad benzersizliği kökler dahil korunur, aynı ad farklı üstlerde kullanılabilir.
 - Taşıma döngü ve kardeş adı çakışmasını denetleyip alt ağaçla atomik uygulanır. Move panelinde ad da değiştirilebilir. Yeni ad, hedefte denetlenir ve iki alan aynı transaction içinde kaydedilir.
 - Owner Collection'ları sabitleyebilir. Pin, Collection kimliğine bağlı kalıcı bir tercihtir. Açık ve son kapatılan Collection sayfaları tarayıcı oturumunda tutulur.
-- Collection ve taşıma özetleri alt ağaçtaki benzersiz Active ve Archived Item'ları sayar. Gallery ve List doğrudan üye Active Item'ları gösterir.
+- Collection ve taşıma özetleri alt ağaçtaki benzersiz Active ve Archived Item'ları sayar. Gallery ve List doğrudan üye Active Item'ları gösterir. Toplamda Archived Item varsa Collection başlığı kaçının arşivde olduğunu ve alt Collection'ların sayıldığını söyler.
 
 ## Testing Decisions
 

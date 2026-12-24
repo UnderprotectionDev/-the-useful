@@ -393,6 +393,39 @@ const pinnedLink = (page: Page, id: string) =>
     .getByRole("navigation", { name: "Pinned" })
     .locator(`a[href="/items/${id}"]`);
 
+test("a Collection total says how many of its Items are archived", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const parent = await collection("Counted");
+  await item("Listed", [parent.id]);
+  const archived = await item("Put away", [parent.id]);
+  await page.goto(`/collections/${parent.id}`);
+  const total = page
+    .getByRole("paragraph")
+    .filter({ hasText: /^Total Items: /u });
+  await expect(total).toHaveText("Total Items: 2");
+  await client.items.archive({ id: archived.id });
+  await page.reload();
+  await expect(total).toHaveText("Total Items: 2, including 1 archived");
+  await expect(
+    page.getByRole("heading", { name: "Items", exact: false, level: 2 })
+  ).toContainText("1");
+  const child = await client.collections.create({
+    name: "Nested count",
+    parentId: parent.id,
+  });
+  await item("Deeper", [child.id]);
+  await page.reload();
+  await expect(total).toHaveText(
+    "Total Items: 3 with child Collections, including 1 archived"
+  );
+});
+
 test("an edited title reaches the Collection guidance that links the Item", async ({
   page,
   context,
