@@ -12,6 +12,7 @@ import {
 } from "@/features/collections/public.server";
 import {
   relationshipInput,
+  relationshipRemoval,
   relationshipTargetPage,
   relationshipTargetsInput,
 } from "@/features/items/schemas";
@@ -24,7 +25,10 @@ import {
   resolveItemSummaries,
   summaryScope,
 } from "./item-summary.server";
-import { insertRelationship } from "./relationship-record.server";
+import {
+  deleteRelationship,
+  insertRelationship,
+} from "./relationship-record.server";
 
 export const addRelationship = ownerProcedure
   .input(relationshipInput)
@@ -36,6 +40,20 @@ export const addRelationship = ownerProcedure
     await db.transaction(async (tx) => {
       await insertRelationship(tx, context.owner.id, input);
     });
+  });
+
+export const removeRelationship = ownerProcedure
+  .input(relationshipInput)
+  .output(relationshipRemoval)
+  .handler(async ({ input, context }) => {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const removed = await db.transaction(
+      async (tx) => await deleteRelationship(tx, context.owner.id, input)
+    );
+    return { removed };
   });
 
 // What Add Relationship searches: Title, Item type and Membership path. The

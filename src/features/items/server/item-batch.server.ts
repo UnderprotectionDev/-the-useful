@@ -3,10 +3,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { getDatabase } from "@/db/client.server";
+import type { DatabaseTransaction } from "@/db/client.server";
 import { item } from "@/db/schema/items";
 import { trashedMembershipRemoval } from "@/db/schema/memberships";
 import {
   addTagsInput,
+  addedTags,
   itemBatchInput,
   itemBatchResult,
   itemTagLimit,
@@ -63,40 +65,90 @@ export const restoreMany = batchLifecycleTransition("trash", {
   previousLifecycle: null,
 });
 
+interface ItemTags {
+  id: string;
+  tags: string[];
+}
+
+const readTags = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  ids: string[]
+): Promise<ItemTags[]> => {
+  await lockItems(tx, ownerId, ids, "library");
+  return await tx
+    .select({ id: item.id, tags: item.tags })
+    .from(item)
+    .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
+};
+
+const writeTags = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  changed: ItemTags[]
+) => {
+  await Promise.all(
+    changed.map(
+      async ({ id, tags }) =>
+        await tx
+          .update(item)
+          .set({ tags })
+          .where(and(eq(item.ownerId, ownerId), eq(item.id, id)))
+    )
+  );
+  await recordOwnerItemChanges(
+    tx,
+    ownerId,
+    changed.map(({ id }) => id)
+  );
+};
+
 // Adds Tags to every selected Item; existing Tags and their order stay.
 export const addTags = ownerProcedure
   .input(addTagsInput)
-  .output(itemBatchResult)
+  .output(addedTags)
   .handler(async ({ input: { ids, tags }, context }) => {
     const ownerId = context.owner.id;
     return await database().transaction(async (tx) => {
-      await lockItems(tx, ownerId, ids, "library");
-      const current = await tx
-        .select({ id: item.id, tags: item.tags })
-        .from(item)
-        .where(and(eq(item.ownerId, ownerId), inArray(item.id, ids)));
-      const changed = current.flatMap((entry) => {
-        const merged = [...new Set([...entry.tags, ...tags])];
-        return merged.length === entry.tags.length
+      const current = await readTags(tx, ownerId, ids);
+      const changes = current.flatMap((entry) => {
+        const added = [...new Set(tags)].filter(
+          (tag) => !entry.tags.includes(tag)
+        );
+        return added.length === 0
           ? []
-          : [{ id: entry.id, merged }];
+          : [{ id: entry.id, added, merged: [...entry.tags, ...added] }];
       });
-      if (changed.some(({ merged }) => merged.length > itemTagLimit)) {
+      if (changes.some(({ merged }) => merged.length > itemTagLimit)) {
         throw new ORPCError("BAD_REQUEST", {
           message: `An Item can have at most ${itemTagLimit} Tags.`,
         });
       }
-      await Promise.all(
-        changed.map(
-          async ({ id, merged }) =>
-            await tx
-              .update(item)
-              .set({ tags: merged })
-              .where(and(eq(item.ownerId, ownerId), eq(item.id, id)))
-        )
+      await writeTags(
+        tx,
+        ownerId,
+        changes.map(({ id, merged }) => ({ id, tags: merged }))
       );
-      const changedIds = changed.map(({ id }) => id);
-      await recordOwnerItemChanges(tx, ownerId, changedIds);
-      return { ids: changedIds };
+      return { added: changes.map(({ id, added }) => ({ id, tags: added })) };
+    });
+  });
+
+// Takes back exactly the Tags an addTags call reported as added.
+export const undoAddTags = ownerProcedure
+  .input(addedTags)
+  .output(itemBatchResult)
+  .handler(async ({ input: { added }, context }) => {
+    const ownerId = context.owner.id;
+    const addedById = new Map(added.map(({ id, tags }) => [id, tags]));
+    return await database().transaction(async (tx) => {
+      const current = await readTags(tx, ownerId, [...addedById.keys()]);
+      const changed = current.flatMap(({ id, tags }) => {
+        const left = tags.filter(
+          (tag) => addedById.get(id)?.includes(tag) !== true
+        );
+        return left.length === tags.length ? [] : [{ id, tags: left }];
+      });
+      await writeTags(tx, ownerId, changed);
+      return { ids: changed.map(({ id }) => id) };
     });
   });

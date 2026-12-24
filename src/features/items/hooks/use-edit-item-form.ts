@@ -5,6 +5,7 @@ import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { ZodError } from "zod";
 import type { z } from "zod";
 
 import type {
@@ -23,7 +24,6 @@ import {
   editDocument,
   sourceInput,
   updateItemInput,
-  webUrl,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
@@ -88,8 +88,24 @@ const sameField = (a: Draft, b: Draft, field: MetadataField) =>
 // draft without holding back the other fields.
 export const sourcesValid = (sources: SourceDraft[]) =>
   sources.every((source) => sourceInput.safeParse(sourceValue(source)).success);
-export const invalidSourceUrl = (source: SourceDraft) =>
-  source.url !== undefined && !webUrl.safeParse(source.url).success;
+export const sourceIssue = (source: SourceDraft) => {
+  const result = sourceInput.safeParse(sourceValue(source));
+  const issue = result.error?.issues[0];
+  if (issue === undefined) {
+    return null;
+  }
+  const [field] = issue.path;
+  return {
+    field:
+      field === "project" || field === "commit" || field === "document"
+        ? field
+        : "url",
+    message:
+      field === "url"
+        ? "Not a valid URL, so Source isn’t saved yet. Your other changes are."
+        : issue.message,
+  } as const;
+};
 
 const changed = <T>(next: T, previous: T) =>
   next === previous ? undefined : next;
@@ -152,6 +168,10 @@ export interface RevisionConflict {
   latest: ItemDetail;
   latestDraft: Draft;
 }
+
+const autosaveMeta: { close: boolean; onInvalid?: (field: string) => void } = {
+  close: false,
+};
 
 export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   // Refetches must not reset the form or editor. Only resolving a revision
@@ -457,22 +477,35 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     defaultValues: initial,
     validators: {
       onSubmit: ({ value }) => {
-        let message: string | undefined;
         try {
           inputFor(value);
-        } catch {
-          message = "Check the title and Content before saving.";
+        } catch (error) {
+          const issue = error instanceof ZodError ? error.issues[0] : undefined;
+          return {
+            field: issue?.path[0],
+            message: issue?.message ?? "Unable to validate the Item.",
+          };
         }
-        return message;
+        return null;
       },
     },
-    onSubmitMeta: { close: false },
+    onSubmitMeta: autosaveMeta,
     listeners: {
       onChange: ({ formApi }) => {
         autosave(async () => {
           await formApi.handleSubmit({ close: false });
         });
       },
+    },
+    onSubmitInvalid: ({ formApi, meta }) => {
+      if (meta.close) {
+        const field = formApi.state.errors[0]?.field;
+        meta.onInvalid?.(
+          typeof field === "string" && Object.hasOwn(conflictFieldLabels, field)
+            ? field
+            : "content"
+        );
+      }
     },
     onSubmit: async ({ meta }) => {
       await submit(true);
@@ -506,11 +539,11 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
     shouldBlockFn: () => unsaved() || queue.state.hasWork,
     enableBeforeUnload: () => unsaved() || queue.state.hasWork,
   });
-  const save = (close: boolean) => {
+  const save = (close: boolean, onInvalid?: (field: string) => void) => {
     debounce.cancel();
     queue.clear();
     queue.addItem(async () => {
-      await form.handleSubmit({ close });
+      await form.handleSubmit({ close, onInvalid });
     });
     queue.start();
   };

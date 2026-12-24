@@ -19,6 +19,9 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 All Items, New Item; başlık, tür, kısa açıklama ve Collection bağlamı; normal keşifte Archived ve Trashed yok; Deprecated kayıtlar güncel kayıtlarla karıştırılmaz.
 
+- Copy for agent, Item Detail ile aynı Agent bağlamını kopyalar.
+- Satırdaki … düğmesi ve sağ tık [ortak Item menüsünü](design-system.md) açar; Collection kartları, Inbox, Review ve Search sonuçları da aynı menüyü kullanır. Inbox ve Review'da düğme ön izleme başlığındadır. Collection'da ek olarak Move to… vardır.
+
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
@@ -76,6 +79,7 @@ Active ve sıfır Membership; New Item, Add to Collection, Open; ayrı onay kuyr
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- Edit Item ve Tags erişilebilir; üyelik eklenince Item Inbox’tan çıkar; boş Inbox için New Item.
+- Edit Item, Item sayfasını doğrudan Edit modunda açar; Back aynı Item seçili olarak Inbox'a döner. Tags erişilebilir; üyelik eklenince Item Inbox’tan çıkar; boş Inbox için New Item.
+- Dar ekranda liste ve ön izleme sırayla görünür: satıra dokunmak Item'ı listenin yerinde açar, Back to Inbox listeye döner.
 
 **Spec:** [06-inbox](../../specs/06-inbox/spec.md) · [07-membership](../../specs/07-membership/spec.md).

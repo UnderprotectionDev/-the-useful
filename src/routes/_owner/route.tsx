@@ -29,8 +29,8 @@ const OwnerLayout = () => {
             libraryShell
           />
         )}
-        renderActions={({ destination, openNewItem }) => (
-          <CommandPalette destination={destination} onNewItem={openNewItem} />
+        renderActions={({ hint, openNewItem }) => (
+          <CommandPalette newItemHint={hint} onNewItem={openNewItem} />
         )}
       >
         <Outlet />

@@ -25,7 +25,7 @@ import {
   openMemberships,
   openInspectorTab,
   openRelationships,
-  startMoveToTrash,
+  moveToTrash,
 } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 import { loadEveryRow, revealRow } from "./fixtures/workbench-list";
@@ -531,6 +531,20 @@ test("owner derives a Recipe from a Reference and can open both Items", async ({
     .getByRole("button", { name: "Derive Item", exact: true })
     .press("Enter");
   const derive = page.getByRole("dialog", { name: "Derive Item" });
+  await derive.getByLabel("Title", { exact: true }).fill("Unsaved recipe");
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", {
+    name: "Discard this draft?",
+  });
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(derive.getByLabel("Title", { exact: true })).toHaveValue(
+    "Unsaved recipe"
+  );
+  await derive.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(derive).toHaveCount(0);
+  await relationships
+    .getByRole("button", { name: "Derive Item", exact: true })
+    .press("Enter");
   const sourceItem = derive.getByRole("region", { name: "Source Item" });
   await expect(sourceItem.getByText(reference, { exact: true })).toBeVisible();
   await expect(derive).toHaveAccessibleDescription(
@@ -1135,6 +1149,116 @@ test("the grow line stays after the first block so more links can follow", async
   await expect(urls.nth(1)).toHaveValue(links[1]);
   await expect(urls.nth(2)).toHaveValue(links[2]);
   await expect(grow).toBeVisible();
+});
+
+test("a dismissed New Item draft waits for the next New Item until Save or Cancel", async ({
+  page,
+}) => {
+  const newItem = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true });
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const content = dialog.getByLabel("Content", { exact: true });
+  const title = dialog.getByLabel("Title", { exact: true });
+  const suffix = crypto.randomUUID();
+
+  await newItem.click();
+  await expect(content).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(newItem).toHaveAccessibleDescription("Saves to Inbox");
+
+  await newItem.click();
+  await expect(content).toBeFocused();
+  await content.fill(`Typed draft ${suffix}`);
+  await fillTitleAfterEditor(page, dialog, `Named ${suffix}`);
+  await chooseOption(dialog, "Item type", "Note");
+  await chooseDestination(dialog, "Design");
+  await showToolbar(dialog);
+  const chooser = page.waitForEvent("filechooser");
+  await toolbarMenu(dialog, "Insert", "Choose files");
+  const fileChooser = await chooser;
+  await fileChooser.setFiles({
+    name: "kept.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("kept bytes"),
+  });
+  await expect(content.getByText(fileLabel("kept.txt"))).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // The kept draft follows the owner to another page of this tab.
+  await page.getByRole("link", { name: "Inbox", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Inbox", exact: true })
+  ).toBeVisible();
+  await expect(newItem).toHaveAccessibleDescription("Continues your draft");
+  // A closed draft leaves the app's keyboard shortcuts working.
+  await page.keyboard.press("ControlOrMeta+K");
+  const palette = page.getByRole("dialog").filter({ hasText: "New Item" });
+  await expect(palette).toContainText("Continues your draft");
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+
+  // A paste opens its own draft; the kept one is next again after Cancel.
+  await paste(page, `Pasted draft ${suffix}`);
+  await expect(title).toHaveValue(`Pasted draft ${suffix}`);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await newItem.click();
+  await expect(content).toBeFocused();
+  await expect(content).toContainText(`Typed draft ${suffix}`);
+  await expect(title).toHaveValue(`Named ${suffix}`);
+  await expect(
+    dialog.getByRole("combobox", { name: "Item type", exact: true })
+  ).toContainText("Note");
+  await expectDestination(dialog, "Design");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await newItem.click();
+  await expect(content.getByText(fileLabel("kept.txt"))).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("button", { name: `Open Item: Named ${suffix}` })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Content" }).getByText("kept.txt").first()
+  ).toBeVisible();
+
+  await newItem.click();
+  await expect(content).toBeFocused();
+  await expect(content).toHaveText("");
+  await content.fill("Discarded draft");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await newItem.click();
+  await expect(content).toBeFocused();
+  await expect(content).toHaveText("");
+});
+
+test("a dismissed draft reopens at its duplicate Source decision", async ({
+  page,
+}) => {
+  const url = `http://localhost/kept-duplicate-${crypto.randomUUID()}`;
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await paste(page, url);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await paste(page, url);
+  await save.click();
+  await expect(duplicateDecision(dialog)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
+  await expect(duplicateDecision(dialog)).toBeVisible();
+  await dialog.getByRole("button", { name: "Create separate Item" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("a lost capture response keeps a changed retry available as a separate Item", async ({
@@ -3904,10 +4028,7 @@ for (const previous of ["Active", "Archived"] as const) {
           .getByText("Archived", { exact: true })
       ).toBeVisible();
     }
-    const trashConfirmation = await startMoveToTrash(page);
-    await trashConfirmation
-      .getByRole("button", { name: "Move to Trash" })
-      .click();
+    await moveToTrash(page);
     await expect(page).toHaveURL(keepMembership ? "/trash" : "/all-items");
     if (!keepMembership) {
       await trash.click();
@@ -4032,7 +4153,7 @@ for (const previous of ["Active", "Archived"] as const) {
   });
 }
 
-test("owner moves an Archived Item to Trash with confirmation and can open it only there", async ({
+test("owner moves an Archived Item to Trash without a confirmation and can open it only there", async ({
   page,
 }) => {
   const title = `Trash note ${crypto.randomUUID()}`;
@@ -4050,25 +4171,7 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
       .getByRole("list", { name: "Item status" })
       .getByText("Archived", { exact: true })
   ).toBeVisible();
-  // Move to Trash is in the More menu; the confirmation returns focus to it.
-  const more = page.getByRole("button", { name: "More Item actions" });
-  const openMove = async () => {
-    await page.keyboard.press("Enter");
-    const item = page.getByRole("menuitem", { name: "Move to Trash…" });
-    await expect(item).toBeVisible();
-    await item.press("Enter");
-  };
-  await more.focus();
-  await openMove();
-  const dialog = page.getByRole("alertdialog", { name: "Move to Trash" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  const accessibility = await new AxeBuilder({ page }).analyze();
-  expect(accessibility.violations).toEqual([]);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(more).toBeFocused();
-  await openMove();
+  // Without a confirmation, a failed move leaves the Item page as it was.
   await page.route(
     "**/api/rpc/items/trash",
     async (route) => {
@@ -4076,11 +4179,12 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
     },
     { times: 1 }
   );
-  await dialog.getByRole("button", { name: "Move to Trash" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Unable to move Item to Trash. Try again."
-  );
-  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await moveToTrash(page);
+  await expect(
+    page.getByText("Unable to move Item to Trash. Try again.")
+  ).toBeVisible();
+  await expect(page).toHaveURL(detailURL);
+  await moveToTrash(page);
   await expect(
     page.getByRole("heading", { name: "Trash", exact: true })
   ).toBeVisible();
@@ -4113,10 +4217,12 @@ test("owner moves an Archived Item to Trash with confirmation and can open it on
   await expect(
     page.getByRole("link", { name: title, exact: true })
   ).toHaveCount(0);
+  // The Item's old link leads to its place in Trash.
   await page.goto(detailURL);
+  await expect(page).toHaveURL(/\/trash\/[\w-]+$/u);
   await expect(
-    page.getByRole("heading", { name: title, exact: true })
-  ).toHaveCount(0);
+    page.getByRole("complementary", { name: "Trashed Item details" })
+  ).toBeVisible();
 });
 
 test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in Trash", async ({
@@ -4131,10 +4237,7 @@ test("owner moves an Active Item out of Inbox and sees its previous Lifecycle in
   const inbox = page.getByRole("link", { name: "Inbox", exact: true });
   await inbox.click();
   await openFromInbox(page, title);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await expect(
     page.getByRole("listitem").filter({ hasText: `${title} · moved to Trash` })
@@ -4168,10 +4271,7 @@ test("owner must separately confirm permanent deletion and can cancel without lo
   await expect(
     page.getByRole("button", { name: "Delete permanently" })
   ).toHaveCount(0);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });
@@ -4258,10 +4358,7 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
     .parse(new URL(src, page.url()).pathname.split("/").at(-1));
   const failure = new URL("/__test_fail_delete", process.env.S3_ENDPOINT);
   failure.searchParams.set("assetId", assetId);
-  const trashConfirmation = await startMoveToTrash(page);
-  await trashConfirmation
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await moveToTrash(page);
   await expect(page).toHaveURL("/all-items");
   await page.getByRole("link", { name: "Trash", exact: true }).click();
   const entry = page.getByRole("link", { name: title, exact: true });

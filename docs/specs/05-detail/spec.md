@@ -27,6 +27,8 @@ Kullanıcı asıl görselleri, kodu, dosyaları, kişisel notu, kaynakları, kol
 - İlişki ve durum özellikleri sonraki fazlarda ortak detail sözleşmesine eklenir.
 - Saklanan görsel ve dosyaların asıl baytları private Cloudflare R2'den yetkili asset endpoint'iyle sunulur; yerel kopya veya herkese açık bucket kullanılmaz. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
 
+- Add a note, Edit Item görünümünü açar ve Your note alanına odaklanır.
+
 ## Testing Decisions
 
 - En yüksek test sınırı kullanıcının gerçek web route'u ve oRPC sözleşmesi olur. Testler sonuçları, kalıcı veriyi ve dışarıdan görülebilen hata davranışını doğrular.

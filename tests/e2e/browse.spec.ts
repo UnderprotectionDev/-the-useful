@@ -16,6 +16,8 @@ import { connectAgent } from "./fixtures/agent-client";
 import { test } from "./fixtures/browser";
 import {
   editItem,
+  inspector,
+  openInspectorTab,
   openMemberships,
   openRelationships,
   startArchive,
@@ -375,14 +377,18 @@ const libraryFixture = (client: RouterClient<typeof rpcRouter>) => {
   };
 };
 
-// Moves through the app's own router, so cached reads stay in place.
-const visit = async (page: Page, href: string) => {
-  // New Item is enabled once hydration ends; navigating earlier breaks it.
+const waitForHydration = async (page: Page) => {
+  // New Item is enabled once hydration ends.
   await expect(
     page
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
+};
+
+// Moves through the app's own router, so cached reads stay in place.
+const visit = async (page: Page, href: string) => {
+  await waitForHydration(page);
   await page.evaluate(async (to) => {
     await window.__TSR_ROUTER__?.navigate({ href: to });
   }, href);
@@ -392,6 +398,39 @@ const pinnedLink = (page: Page, id: string) =>
   page
     .getByRole("navigation", { name: "Pinned" })
     .locator(`a[href="/items/${id}"]`);
+
+test("a Collection total says how many of its Items are archived", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, collection, item } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const parent = await collection("Counted");
+  await item("Listed", [parent.id]);
+  const archived = await item("Put away", [parent.id]);
+  await page.goto(`/collections/${parent.id}`);
+  const total = page
+    .getByRole("paragraph")
+    .filter({ hasText: /^Total Items: /u });
+  await expect(total).toHaveText("Total Items: 2");
+  await client.items.archive({ id: archived.id });
+  await page.reload();
+  await expect(total).toHaveText("Total Items: 2, including 1 archived");
+  await expect(
+    page.getByRole("heading", { name: "Items", exact: false, level: 2 })
+  ).toContainText("1");
+  const child = await client.collections.create({
+    name: "Nested count",
+    parentId: parent.id,
+  });
+  await item("Deeper", [child.id]);
+  await page.reload();
+  await expect(total).toHaveText(
+    "Total Items: 3 with child Collections, including 1 archived"
+  );
+});
 
 test("an edited title reaches the Collection guidance that links the Item", async ({
   page,
@@ -609,6 +648,105 @@ test("an Inbox link opens the Item it names, also after it was filed", async ({
   await expect(dialog).toContainText("No Collections");
 });
 
+test("Edit Item in the Inbox opens the page ready to edit, and Back returns to that Item", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, item } = libraryFixture(await ownerSession(context, baseURL));
+  await item("Edited before");
+  const entry = await item("Edited from Inbox");
+  await page.goto("/inbox");
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "Oldest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
+  const pane = page.getByRole("article", { name: entry.title });
+  await expect(pane).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Chosen by default, so the address does not name it yet.
+  await expect(page).toHaveURL(/\/inbox$/u);
+  await pane.getByRole("button", { name: "Edit Item" }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}`, "u"));
+  const renamed = `Renamed from Inbox ${suffix}`;
+  await title.fill(renamed);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: renamed })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}$`, "u"));
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Preview" })).toBeChecked();
+  await expect(title).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page.getByRole("article", { name: renamed })).toBeVisible();
+
+  await page.goto(`/items/${entry.id}?edit=true`);
+  await expect(title).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/items/${entry.id}$`, "u"));
+});
+
+test("on a narrow screen a tapped Inbox Item takes the list's place", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const library = libraryFixture(await ownerSession(context, baseURL));
+  const { suffix, item, collection } = library;
+  await collection("Narrow target");
+  const names = ["First", "Second"].map((name) => `${name} narrow`);
+  for (const name of names) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Saved in list order.
+    await item(name);
+  }
+  await page.goto("/inbox");
+  const list = page.getByRole("listbox", { name: "Inbox Items" });
+  const options = list.getByRole("option");
+  await expect(options.first()).toBeVisible();
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "Oldest first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
+  await page.keyboard.press("Escape");
+  await expect(options.first()).toContainText(`Second narrow ${suffix}`);
+
+  // The first row is already the selected one.
+  await options.first().click();
+  const pane = page.getByRole("article", { name: `Second narrow ${suffix}` });
+  await expect(pane).toBeInViewport();
+  await expect(list).toBeHidden();
+  await pane.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByLabel("Add Tags").fill("narrow-tag");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(pane.getByText("narrow-tag", { exact: true })).toBeVisible();
+  await pane.getByRole("button", { name: "Back to Inbox" }).click();
+  await expect(options.first()).toBeFocused();
+  await expect(pane).toBeHidden();
+
+  // Moving by keyboard selects; Enter opens.
+  await page.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Enter");
+  const second = page.getByRole("article", { name: `First narrow ${suffix}` });
+  await expect(second).toBeInViewport();
+  await second.getByRole("button", { name: "Add to Collection" }).click();
+  await page.getByPlaceholder("Find a Collection").fill("Narrow target");
+  await page
+    .getByRole("option", { name: `Narrow target ${suffix}` })
+    .first()
+    .click();
+  await page
+    .getByRole("button", { name: `Add to Narrow target ${suffix}` })
+    .click();
+  // The filed Item left the Inbox, so the list returns with its receipt.
+  await expect(
+    page.getByRole("status").filter({ hasText: "added to Narrow target" })
+  ).toBeVisible();
+  await expect(list).toBeVisible();
+});
+
 test("a partly failed Inbox add keeps what succeeded and offers Undo for it", async ({
   page,
   context,
@@ -690,6 +828,112 @@ test("a Tag added in the Inbox is found by a search opened before", async ({
   await expect(
     page.getByRole("link", { name: entry.title }).first()
   ).toBeVisible();
+});
+
+test("a Tag is removed in place in the Inbox and on the Item page, and Undo returns it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const entry = await item("Tagged twice");
+  await client.items.addTags({ ids: [entry.id], tags: ["keep", "drop"] });
+  const tags = async () => {
+    const detail = await client.items.detail({ id: entry.id });
+    return detail.tags;
+  };
+  await page.goto(`/inbox?item=${entry.id}`);
+  const pane = page.getByRole("article", { name: entry.title });
+  const dropInPane = pane.getByRole("button", { name: "Remove Tag drop" });
+  await dropInPane.click();
+  await expect(dropInPane).toHaveCount(0);
+  await expect(
+    pane.getByRole("button", { name: "Remove Tag keep" })
+  ).toBeVisible();
+  expect(await tags()).toEqual(["keep"]);
+  await page.getByRole("button", { name: "Undo removing Tag drop" }).click();
+  await expect(dropInPane).toBeVisible();
+  expect(await tags()).toEqual(["keep", "drop"]);
+  // The last Tag takes its row's control with it; Undo is still offered.
+  await dropInPane.click();
+  await expect(dropInPane).toHaveCount(0);
+  await pane.getByRole("button", { name: "Remove Tag keep" }).click();
+  await expect(
+    page.getByRole("button", { name: "Undo removing Tag keep" })
+  ).toBeVisible();
+  expect(await tags()).toEqual([]);
+  await client.items.addTags({ ids: [entry.id], tags: ["keep", "drop"] });
+
+  await page.goto(`/items/${entry.id}`);
+  await openInspectorTab(page, "Organize");
+  const inspected = inspector(page);
+  const drop = inspected.getByRole("button", { name: "Remove Tag drop" });
+  await expect(drop).toBeVisible();
+  // Another session's write is not announced to this one.
+  await client.items.addTags({ ids: [entry.id], tags: ["later"] });
+  await drop.click();
+  await expect(inspected.getByRole("alert")).toContainText(
+    "Item changed in another session."
+  );
+  await expect(
+    inspected.getByRole("button", { name: "Remove Tag later" })
+  ).toBeVisible();
+  await drop.click();
+  await expect(drop).toHaveCount(0);
+  expect(await tags()).toEqual(["keep", "later"]);
+  await page.getByRole("button", { name: "Undo removing Tag drop" }).click();
+  await expect(drop).toBeVisible();
+  expect(await tags()).toEqual(["keep", "later", "drop"]);
+});
+
+test("a Relationship is removed from either Item and Undo returns it", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const source = await item("Implementation");
+  const target = await item("Approach");
+  const edge = {
+    sourceItemId: source.id,
+    targetItemId: target.id,
+    type: "implements" as const,
+  };
+  await client.items.addRelationship(edge);
+  await client.items.addRelationship({ ...edge, type: "related to" });
+  const stored = async () => {
+    const { relationships } = await client.items.detail({ id: source.id });
+    return relationships.map(({ sourceItemId, targetItemId, type }) => ({
+      sourceItemId,
+      targetItemId,
+      type,
+    }));
+  };
+  const related = { ...edge, type: "related to" };
+  await page.goto(`/items/${target.id}`);
+  const incoming = await openRelationships(page);
+  await incoming
+    .getByRole("button", {
+      name: `Remove Relationship: Implemented by ${source.title}`,
+    })
+    .click();
+  await expect(incoming.getByRole("listitem")).toHaveCount(1);
+  expect(await stored()).toEqual([related]);
+  await page
+    .getByRole("button", { name: "Undo removing Relationship" })
+    .click();
+  await expect(incoming.getByRole("listitem")).toHaveCount(2);
+  expect(await stored()).toEqual(expect.arrayContaining([edge, related]));
+
+  await visit(page, `/items/${source.id}`);
+  const outgoing = await openRelationships(page);
+  await outgoing
+    .getByRole("button", {
+      name: `Remove Relationship: Implements ${target.title}`,
+    })
+    .click();
+  await expect(outgoing.getByRole("listitem")).toHaveCount(1);
+  expect(await stored()).toEqual([related]);
 });
 
 test("a Lifecycle conflict refreshes the Item page", async ({
@@ -1007,5 +1251,40 @@ test("Add Relationship searches the whole Library and pages its targets", async 
   await expect(dialog).toHaveCount(0);
   await expect(
     relationships.getByRole("link", { name: oldest.title })
+  ).toBeVisible();
+});
+
+test("All Items copies the same agent context as Item detail", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { item } = libraryFixture(await ownerSession(context, baseURL));
+  const record = await item("Agent context", []);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`/items/${record.id}`);
+  await page.getByRole("button", { name: "More Item actions" }).click();
+  await page
+    .getByRole("menuitem", { name: "Copy for agent", exact: true })
+    .click();
+  await expect(
+    page.getByText("Copied for agent", { exact: true })
+  ).toBeVisible();
+  const clipboard = async () =>
+    await page.evaluate(async () => await navigator.clipboard.readText());
+  const detailCopy = await clipboard();
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("");
+  });
+  await page.goto("/all-items");
+  const copy = page.getByRole("button", {
+    name: `Copy ${record.title} for agent`,
+  });
+  const row = page.getByRole("link", { name: record.title, exact: true });
+  await row.hover();
+  await copy.click();
+  await expect.poll(clipboard).toBe(detailCopy);
+  await expect(
+    page.getByText("Copied for agent", { exact: true })
   ).toBeVisible();
 });

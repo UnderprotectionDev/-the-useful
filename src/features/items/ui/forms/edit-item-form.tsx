@@ -30,7 +30,7 @@ import {
 } from "@/features/items/content/serialization";
 import {
   conflictFieldLabels,
-  invalidSourceUrl,
+  sourceIssue,
   sourcesValid,
   useEditItemForm,
 } from "@/features/items/hooks/use-edit-item-form";
@@ -45,6 +45,7 @@ import {
   stances,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import { FirstChangeNote } from "@/features/items/ui/components/detail/agent-byline";
 import {
   ItemInspector,
   StoredFiles,
@@ -62,7 +63,9 @@ import type { ItemOrigin } from "@/features/items/ui/components/detail/item-page
 import {
   InspectorSection,
   ItemPageLayout,
+  ResponsiveInspector,
 } from "@/features/items/ui/components/detail/item-page-layout";
+import type { useInspectorState } from "@/features/items/ui/components/detail/item-page-layout";
 import { originName } from "@/features/items/ui/components/detail/item-record-fields";
 import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
@@ -102,9 +105,9 @@ const TagsField = ({
   const [draft, setDraft] = useState("");
   const tags = splitTags(value);
   const add = () => {
-    const tag = draft.trim().replaceAll(",", " ");
-    if (tag !== "" && !tags.includes(tag)) {
-      onChange([...tags, tag].join(", "));
+    const added = splitTags(draft).filter((tag) => !tags.includes(tag));
+    if (added.length > 0) {
+      onChange([...tags, ...new Set(added)].join(", "));
     }
     setDraft("");
   };
@@ -384,7 +387,7 @@ const EditBanners = ({
   failed,
   conflict,
   busy,
-  invalid,
+  validationMessage,
   blocker,
   onDiscard,
   decision,
@@ -392,7 +395,7 @@ const EditBanners = ({
   failed: boolean;
   conflict: boolean;
   busy: boolean;
-  invalid: boolean;
+  validationMessage?: string;
   blocker: ReturnType<typeof useEditItemForm>["blocker"];
   onDiscard: () => void;
   // A field-level conflict waiting for Keep mine or Use latest.
@@ -433,9 +436,9 @@ const EditBanners = ({
         </Button>
       </div>
     )}
-    {invalid && (
+    {validationMessage !== undefined && (
       <p role="alert" className="text-label">
-        Check the title and Content before saving.
+        {validationMessage}
       </p>
     )}
     {blocker.status === "blocked" && (
@@ -488,14 +491,14 @@ const EditTemplateVariables = ({
 export const EditItemForm = ({
   detail,
   origin,
-  inspectorOpen,
-  onInspectorChange,
+  inspectorState,
+  initialField,
   onClose,
 }: {
   detail: ItemDetail;
   origin?: ItemOrigin;
-  inspectorOpen: boolean;
-  onInspectorChange: (open: boolean) => void;
+  inspectorState: ReturnType<typeof useInspectorState>;
+  initialField: "title" | "notes";
   onClose: () => void;
 }) => {
   const {
@@ -516,6 +519,8 @@ export const EditItemForm = ({
     contentChanged,
     fileChanged,
   } = useEditItemForm(detail, onClose);
+  const { open: inspectorOpen, handleOpenChange: onInspectorChange } =
+    inspectorState;
   const [tab, setTab] = useState<InspectorTab>("details");
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
   const ready = activeEditor !== null;
@@ -527,6 +532,7 @@ export const EditItemForm = ({
   // Keep the file editors mounted once opened so their edits stay on screen.
   const [filesOpened, setFilesOpened] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const prefix = useId();
   const errors = useSelector(form.store, (state) => state.errors);
   const sourcesHeld = useSelector(
@@ -552,30 +558,45 @@ export const EditItemForm = ({
     setActiveSourceIds(new Set(sourceFiles.map(({ assetId }) => assetId)));
   }
   useEffect(() => {
-    titleRef.current?.focus();
-  }, []);
-  const file = sourceFiles.find(({ assetId }) => assetId === editingFile);
-  const finish = () => {
-    if (!halted && ready) {
-      save(true);
+    if (initialField === "notes") {
+      noteRef.current?.focus();
+    } else {
+      titleRef.current?.focus();
     }
-  };
-  // Review changes: show and focus the first conflicting field.
-  const review = (field: ConflictField) => {
+  }, [initialField]);
+  const file = sourceFiles.find(({ assetId }) => assetId === editingFile);
+  const review = (field: string, sourceId?: string) => {
     flushSync(() => {
       setEditingFile(null);
-      onInspectorChange(true);
-      setTab("details");
+      if (field !== "content" && field !== "title" && field !== "description") {
+        onInspectorChange(true);
+        setTab("details");
+      }
     });
     if (field === "content") {
       editor.current?.focus();
     } else {
       focusField(
-        field === "sources"
-          ? `${form.state.values.sources[0]?.draftId}-url`
-          : `${prefix}-${field}`
+        sourceId ??
+          (field === "sources"
+            ? `${form.state.values.sources[0]?.draftId}-url`
+            : `${prefix}-${field}`)
       );
     }
+  };
+  const finish = () => {
+    if (halted || !ready) {
+      return;
+    }
+    for (const source of form.state.values.sources) {
+      const issue = sourceIssue(source);
+      if (issue !== null) {
+        review("sources", `${source.draftId}-${issue.field}`);
+        save(false);
+        return;
+      }
+    }
+    save(true, review);
   };
   const header = (
     <>
@@ -598,6 +619,7 @@ export const EditItemForm = ({
         />
         <HeaderDivider />
         <InspectorToggle
+          everywhere
           open={inspectorOpen}
           onOpenChange={onInspectorChange}
         />
@@ -630,7 +652,7 @@ export const EditItemForm = ({
       failed={failed}
       conflict={staleConflict}
       busy={busy}
-      invalid={errors.length > 0}
+      validationMessage={errors[0]?.message}
       blocker={blocker}
       onDiscard={() => {
         void discard();
@@ -669,6 +691,7 @@ export const EditItemForm = ({
           </FieldBlock>
         )}
       </form.Field>
+      <FirstChangeNote detail={detail} />
       <form.Field name="description">
         {(field) => (
           <FieldBlock
@@ -810,11 +833,7 @@ export const EditItemForm = ({
                     source={entry.state.value}
                     index={index}
                     disabled={false}
-                    urlError={
-                      invalidSourceUrl(entry.state.value)
-                        ? "Not a valid URL, so Source isn’t saved yet. Your other changes are."
-                        : undefined
-                    }
+                    error={sourceIssue(entry.state.value)}
                     onChange={(next) => {
                       entry.handleChange({
                         ...entry.state.value,
@@ -847,6 +866,7 @@ export const EditItemForm = ({
             >
               <Textarea
                 id={`${prefix}-notes`}
+                ref={noteRef}
                 value={field.state.value}
                 onBlur={field.handleBlur}
                 onChange={(event) => {
@@ -985,18 +1005,24 @@ export const EditItemForm = ({
     </>
   );
   // The reading Inspector's tabs; Details holds the editable properties.
-  const inspector = inspectorOpen && (
-    <ItemInspector
+  const inspector = (
+    <ResponsiveInspector
       label="Edit properties"
-      detail={detail}
-      refreshing={busy}
-      tab={tab}
-      onTabChange={setTab}
-      onClose={() => {
-        onInspectorChange(false);
-      }}
-      details={details}
-    />
+      state={inspectorState}
+      initialFocus={initialField === "notes" ? noteRef : undefined}
+    >
+      <ItemInspector
+        label="Edit properties"
+        detail={detail}
+        refreshing={busy}
+        tab={tab}
+        onTabChange={setTab}
+        onClose={() => {
+          onInspectorChange(false);
+        }}
+        details={details}
+      />
+    </ResponsiveInspector>
   );
   return (
     <form

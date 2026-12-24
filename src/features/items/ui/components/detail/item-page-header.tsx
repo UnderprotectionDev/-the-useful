@@ -5,9 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Code,
-  Download,
   Ellipsis,
-  Folder,
   Link2,
   Pin,
   SquareArrowOutUpRight,
@@ -23,11 +21,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -43,10 +36,7 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { toast } from "@/components/ui/toast";
-import {
-  useCollectionItemSequence,
-  useRemoveMembership,
-} from "@/features/collections/public";
+import { useCollectionItemSequence } from "@/features/collections/public";
 import {
   agentContext,
   codeBlocks,
@@ -55,15 +45,20 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
-import { useItemUpdate } from "@/features/items/hooks/use-item-update";
-import { stanceLabels, stances } from "@/features/items/schemas";
+import { useTrashItem } from "@/features/items/hooks/use-trash-item";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
-import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
+import {
+  copyItemLink,
+  copyText,
+  DownloadButton,
+} from "@/features/items/ui/components/content/detail-actions";
+import {
+  ItemCopyEntries,
+  ItemOrganizationMenus,
+} from "@/features/items/ui/components/item-actions-menu";
 import { useItemPin } from "@/features/items/ui/components/item-pin";
-import { TrashItemDialog } from "@/features/items/ui/components/trash-item-dialog";
 import { useUnarchiveItem } from "@/features/items/ui/components/unarchive-item-button";
-import { downloadFile } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 import { ItemPath, SpaceSwatch } from "./item-path";
@@ -295,19 +290,6 @@ export const ModeSwitch = ({
   );
 };
 
-const copyText = async (value: string, title: string, description?: string) => {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.add({ title, description, type: "success" });
-  } catch {
-    toast.add({
-      title: "Copy failed",
-      description: "Select the original text to copy it manually.",
-      type: "error",
-    });
-  }
-};
-
 const MenuEntry = ({
   icon,
   title,
@@ -396,11 +378,7 @@ export const CopyForAgent = ({
           <DropdownMenuItem
             className="items-start"
             onClick={() => {
-              void copyText(
-                new URL(`/items/${detail.id}`, window.location.origin).href,
-                "Item link copied",
-                detail.title
-              );
+              void copyItemLink(detail);
             }}
           >
             <MenuEntry
@@ -501,95 +479,6 @@ export const HeaderDivider = () => (
   <span aria-hidden="true" className="h-5 w-px shrink-0 bg-divider" />
 );
 
-const ItemOrganizationMenus = ({
-  detail,
-  refreshing,
-  onOrganize,
-}: {
-  detail: ItemDetail;
-  refreshing: boolean;
-  onOrganize: () => void;
-}) => {
-  const hydrated = useHydrated();
-  const stance = useItemUpdate(detail);
-  const remove = useRemoveMembership(detail.memberships);
-  return (
-    <>
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger
-          disabled={!hydrated || refreshing || remove.isPending}
-        >
-          <Folder aria-hidden="true" /> Manage memberships
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="max-w-72">
-          <DropdownMenuItem onClick={onOrganize}>
-            Manage Collections…
-          </DropdownMenuItem>
-          {detail.memberships.map(({ collectionId, path }) => (
-            <DropdownMenuItem
-              key={collectionId}
-              className="whitespace-normal"
-              onClick={() => {
-                remove.mutate(
-                  { itemId: detail.id, collectionId },
-                  {
-                    onError: () => {
-                      toast.add({
-                        title: "Unable to remove Membership. Try again.",
-                        type: "error",
-                      });
-                    },
-                  }
-                );
-              }}
-            >
-              Remove from {path}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger
-          disabled={!hydrated || refreshing || stance.pending}
-        >
-          <EditIcon aria-hidden="true" /> Edit Stance
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent>
-          <DropdownMenuRadioGroup
-            value={detail.stance}
-            onValueChange={(value) => {
-              const next = stances.find((entry) => entry === value);
-              if (next !== undefined && next !== detail.stance) {
-                stance.update(
-                  { stance: next },
-                  {
-                    onError: () => {
-                      toast.add({
-                        title: "Unable to update Stance. Try again.",
-                        type: "error",
-                      });
-                    },
-                  }
-                );
-              }
-            }}
-          >
-            {stances.map((value) => (
-              <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                {stanceLabels[value]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onOrganize}>
-            Stance &amp; state…
-          </DropdownMenuItem>
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-    </>
-  );
-};
-
 // Item actions share the same implementations as their header and Inspector controls.
 export const ItemMoreMenu = ({
   detail,
@@ -604,9 +493,9 @@ export const ItemMoreMenu = ({
   const pin = useItemPin(detail.id);
   const unarchive = useUnarchiveItem();
   const menuRef = useRef<HTMLButtonElement>(null);
-  const [dialog, setDialog] = useState<"archive" | "trash" | null>(null);
+  const trash = useTrashItem(detail);
+  const [archiving, setArchiving] = useState(false);
   const url = sourceUrl(detail);
-  const files = assetReferences(detail.content);
   return (
     <>
       <DropdownMenu>
@@ -641,46 +530,24 @@ export const ItemMoreMenu = ({
                 <PreviewIcon aria-hidden="true" /> Open source
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
-              onClick={() => {
-                void copyText(agentContext(detail), "Copied for agent");
-              }}
-            >
-              <CopyPagesIcon aria-hidden="true" /> Copy for agent
-            </DropdownMenuItem>
-            {files.length > 0 && (
-              <DropdownMenuItem
-                onClick={() => {
-                  void downloadFile(
-                    `/api/items/${detail.id}/package`,
-                    `${detail.title}.zip`
-                  ).catch(() => {
-                    toast.add({
-                      title: "Unable to download files. Try again.",
-                      type: "error",
-                    });
-                  });
-                }}
-              >
-                <Download aria-hidden="true" /> Download files
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              onClick={() => {
-                void copyText(
-                  window.location.href,
-                  "Item link copied",
-                  detail.title
-                );
-              }}
-            >
-              <Link2 aria-hidden="true" /> Copy link
-            </DropdownMenuItem>
+            <ItemCopyEntries item={detail} detail={detail} />
             {onOrganize !== undefined && (
               <ItemOrganizationMenus
                 detail={detail}
                 refreshing={refreshing}
-                onOrganize={onOrganize}
+                membership={
+                  <DropdownMenuItem onClick={onOrganize}>
+                    Manage Collections…
+                  </DropdownMenuItem>
+                }
+                stance={
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={onOrganize}>
+                      Stance &amp; state…
+                    </DropdownMenuItem>
+                  </>
+                }
               />
             )}
             <DropdownMenuItem
@@ -695,7 +562,7 @@ export const ItemMoreMenu = ({
               <DropdownMenuItem
                 disabled={refreshing}
                 onClick={() => {
-                  setDialog("archive");
+                  setArchiving(true);
                 }}
               >
                 <ArchivedIcon aria-hidden="true" /> Archive…
@@ -723,12 +590,12 @@ export const ItemMoreMenu = ({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              disabled={refreshing}
+              disabled={refreshing || trash.isPending}
               onClick={() => {
-                setDialog("trash");
+                trash.mutate({ id: detail.id });
               }}
             >
-              <TrashIcon aria-hidden="true" /> Move to Trash…
+              <TrashIcon aria-hidden="true" /> Move to Trash
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -738,22 +605,8 @@ export const ItemMoreMenu = ({
         title={detail.title}
         refreshing={refreshing}
         control={{
-          open: dialog === "archive",
-          onOpenChange: (open) => {
-            setDialog(open ? "archive" : null);
-          },
-          trigger: menuRef,
-        }}
-      />
-      <TrashItemDialog
-        detail={detail}
-        lifecycle={detail.lifecycle === "archived" ? "archived" : "active"}
-        refreshing={refreshing}
-        control={{
-          open: dialog === "trash",
-          onOpenChange: (open) => {
-            setDialog(open ? "trash" : null);
-          },
+          open: archiving,
+          onOpenChange: setArchiving,
           trigger: menuRef,
         }}
       />

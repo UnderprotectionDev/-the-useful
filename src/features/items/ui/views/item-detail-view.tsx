@@ -1,7 +1,12 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { noop, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  Link,
+  useHydrated,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Archive } from "lucide-react";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -35,7 +40,10 @@ import {
   RegionCommentItemContext,
 } from "@/features/items/ui/components/content/stored-image";
 import type { ViewedImage } from "@/features/items/ui/components/content/stored-image";
-import { AgentByline } from "@/features/items/ui/components/detail/agent-byline";
+import {
+  AgentByline,
+  FirstChangeNote,
+} from "@/features/items/ui/components/detail/agent-byline";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
 import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import {
@@ -77,7 +85,10 @@ import {
   RelatedItems,
 } from "@/features/items/ui/components/detail/item-record";
 import { isFilePage } from "@/features/items/ui/components/detail/item-record-fields";
-import { TemplatePreview } from "@/features/items/ui/components/detail/template-preview";
+import {
+  TemplatePreview,
+  TemplateTypeHint,
+} from "@/features/items/ui/components/detail/template-preview";
 import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
@@ -153,7 +164,10 @@ const ItemRecordTitle = ({
     return <h1 className="sr-only">{detail.title}</h1>;
   }
   return filesOnly ? (
-    <FileRecordHeader detail={detail} />
+    <>
+      <FileRecordHeader detail={detail} />
+      <FirstChangeNote detail={detail} />
+    </>
   ) : (
     <RecordHeader
       detail={detail}
@@ -321,9 +335,11 @@ const ItemFileInspector = ({
 // Inspector beside the reading column, and the image viewer.
 export const ItemDetailView = ({
   itemId,
+  startInEdit = false,
   origin,
 }: {
   itemId: string;
+  startInEdit?: boolean;
   // The Collection the page was opened from: it leads the path and pages
   // through that Collection's Items.
   origin?: ItemOrigin;
@@ -336,8 +352,27 @@ export const ItemDetailView = ({
   } = useSuspenseQuery(
     rpcQuery.items.detail.queryOptions({ input: { id: itemId } })
   );
-  const [mode, setMode] = useState<ItemMode | "pending-edit">("preview");
+  const [mode, setMode] = useState<ItemMode | "pending-edit">(
+    startInEdit ? "pending-edit" : "preview"
+  );
+  const hydrated = useHydrated();
+  const navigate = useNavigate();
+  // Dropped as soon as it is read, so neither a refresh nor Back reopens Edit.
+  useEffect(() => {
+    if (startInEdit) {
+      void preloadEditItem();
+      navigate({
+        to: ".",
+        search: (previous) => ({ ...previous, edit: undefined }),
+        replace: true,
+        resetScroll: false,
+      }).catch(noop);
+    }
+  }, [navigate, startInEdit]);
   const inspector = useInspectorState();
+  const [initialEditField, setInitialEditField] = useState<"title" | "notes">(
+    "title"
+  );
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [tab, setTab] = useState<InspectorTab>("details");
   const [viewing, setViewing] = useState<ViewedImage | null>(null);
@@ -346,12 +381,16 @@ export const ItemDetailView = ({
   if (mode === "pending-edit") {
     if (isRefetchError || !editable) {
       setMode("preview");
-    } else if (!isFetching) {
+    } else if (hydrated && !isFetching) {
       setMode("edit");
     }
   }
-  const chooseMode = (next: ItemMode) => {
+  const chooseMode = (next: ItemMode, field: "title" | "notes" = "title") => {
     if (next === "edit") {
+      setInitialEditField(field);
+      if (field === "notes") {
+        inspector.handleOpenChange(true);
+      }
       void preloadEditItem();
     }
     setMode(next === "edit" ? "pending-edit" : next);
@@ -364,8 +403,11 @@ export const ItemDetailView = ({
             key={itemId}
             detail={detail}
             origin={origin}
-            inspectorOpen={inspector.dockedOpen}
-            onInspectorChange={inspector.handleDockedOpenChange}
+            inspectorState={{
+              ...inspector,
+              dockedOpen: inspector.docked && inspector.dockedOpen,
+            }}
+            initialField={initialEditField}
             onClose={() => {
               setMode("preview");
             }}
@@ -506,7 +548,7 @@ export const ItemDetailView = ({
                     }
                     onHistory={openHistory}
                     onAddNote={() => {
-                      chooseMode("edit");
+                      chooseMode("edit", "notes");
                     }}
                     onClose={() => {
                       inspector.handleOpenChange(false);
@@ -541,6 +583,7 @@ export const ItemDetailView = ({
                   />
                 </div>
                 <AssessmentNotices detail={detail} />
+                <TemplateTypeHint detail={detail} />
                 {!inline &&
                   detail.templates?.map((target) => {
                     const title = templateTitle(target.blockIndex);

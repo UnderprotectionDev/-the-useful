@@ -19,32 +19,42 @@ import {
 import { useState } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { AgentMark } from "@/features/agent-access/public";
+import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import { unreviewedOptions } from "@/features/items/queries";
 import { originName, stanceLabels } from "@/features/items/schemas";
 import type {
   ItemDetail,
   UnreviewedItem,
   UnreviewedPage,
-  WorkbenchFilter,
 } from "@/features/items/schemas";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { ItemPath } from "@/features/items/ui/components/detail/item-path";
 import { GalleryPreview } from "@/features/items/ui/components/gallery-preview";
+import {
+  ItemActionsMenu,
+  WorkbenchContextMenu,
+} from "@/features/items/ui/components/item-actions-menu";
 import { itemAge } from "@/features/items/ui/components/item-thumbnail";
 import {
   LinkedItemError,
   OrderMenu,
   OriginFilter,
   PropertyRow,
+  WorkbenchPane,
   WorkbenchRow,
   savedBy,
   useListEnd,
+  useNarrowPreview,
+  useSuccessor,
   useWorkbenchRows,
   useWorkbenchView,
 } from "@/features/items/ui/components/item-workbench";
 import type { WorkbenchRows } from "@/features/items/ui/components/item-workbench";
+import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { MaturityAction } from "@/features/items/ui/components/maturity-control";
 import {
   UnreviewedHeading,
@@ -52,6 +62,7 @@ import {
   unreviewedTitle,
 } from "@/features/items/ui/components/unreviewed-states";
 import { rpcQuery } from "@/lib/orpc/query";
+import { cn } from "@/lib/utils";
 
 const reviewRoute = getRouteApi("/_owner/unreviewed-agent-items");
 
@@ -79,7 +90,57 @@ const locationLabel = (entry: UnreviewedItem) => {
   return more > 0 ? `${first.path} +${more}` : first.path;
 };
 
-const ReceiptRow = ({ receipt }: { receipt: Receipt }) => (
+const UndoReview = ({
+  title,
+  item,
+}: {
+  title: string;
+  // Known once the reviewed Item is read again.
+  item: Pick<ItemDetail, "id" | "revision"> | undefined;
+}) => {
+  const { pending, update } = useItemUpdate(item ?? { id: "", revision: 0 });
+  return (
+    <Button
+      variant="secondary"
+      aria-label={`Undo review of ${title}`}
+      disabled={item === undefined || pending}
+      className="h-7 px-2.5 font-sans text-[12px] leading-4"
+      onClick={() => {
+        update(
+          { maturity: "raw" },
+          {
+            onSuccess: () => {
+              toast.add({
+                title: "Returned to Raw",
+                description: "Agent edits stay ended.",
+                type: "success",
+              });
+            },
+            onError: (error) => {
+              toast.add({
+                title: lifecycleErrorMessage(
+                  error,
+                  "Unable to undo the review. Try again."
+                ),
+                type: "error",
+              });
+            },
+          }
+        );
+      }}
+    >
+      Undo
+    </Button>
+  );
+};
+
+const ReceiptRow = ({
+  receipt,
+  reviewed,
+}: {
+  receipt: Receipt;
+  reviewed: ItemDetail | undefined;
+}) => (
   <output className="flex h-13 shrink-0 items-center gap-3.5 rounded-md border border-dashed border-border px-2">
     <span className="flex w-20 shrink-0 justify-center">
       <span className="grid size-6 place-items-center rounded-full bg-secondary">
@@ -107,6 +168,7 @@ const ReceiptRow = ({ receipt }: { receipt: Receipt }) => (
     >
       Open
     </Link>
+    <UndoReview title={receipt.title} item={reviewed} />
   </output>
 );
 
@@ -252,9 +314,11 @@ const ReviewPane = ({
   next,
   refreshing,
   now,
+  narrow,
   onReviewed,
 }: {
   entry: UnreviewedItem;
+  narrow: ReturnType<typeof useNarrowPreview>;
   next: Pick<UnreviewedItem, "id" | "title"> | null;
   refreshing: boolean;
   now: number;
@@ -275,9 +339,10 @@ const ReviewPane = ({
   const note = detail?.agentDescription?.trim() ?? "";
   const noteBy = detail?.agentDescriptionOrigin ?? entry.origin;
   return (
-    <article
-      aria-label={entry.title}
-      className="flex min-w-0 flex-1 flex-col gap-5 border-t border-divider pt-5 lg:border-t-0 lg:pl-8"
+    <WorkbenchPane
+      title={entry.title}
+      backLabel="Back to Review"
+      narrow={narrow}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -325,7 +390,7 @@ const ReviewPane = ({
             </time>
           </div>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex flex-col items-end gap-1.5 max-sm:w-full sm:shrink-0">
           <div className="flex flex-wrap items-center justify-end gap-1">
             <Link
               to="/items/$itemId"
@@ -343,6 +408,7 @@ const ReviewPane = ({
               className="h-8 gap-1.5 px-3 font-sans font-semibold"
               onChanged={onReviewed}
             />
+            <ItemActionsMenu item={entry} />
           </div>
           <p className="flex flex-col items-end text-right font-sans text-[12px] leading-4">
             <span className="text-muted-foreground">
@@ -369,7 +435,7 @@ const ReviewPane = ({
               </p>
             </div>
             {note !== "" && (
-              <aside className="flex w-85 shrink-0 flex-col gap-2.5 rounded-md bg-card px-4 pt-3.5 pb-4">
+              <aside className="flex w-85 max-w-full shrink-0 flex-col gap-2.5 rounded-md bg-card px-4 pt-3.5 pb-4">
                 <h3 className="flex items-center gap-2 text-[12px] leading-4 font-medium text-muted-foreground">
                   <span className="grid size-5 shrink-0 place-items-center">
                     <AgentMark name={originName(noteBy)} className="size-4.5" />
@@ -385,7 +451,7 @@ const ReviewPane = ({
           <PaneProperties entry={entry} detail={detail} />
         </div>
       </div>
-    </article>
+    </WorkbenchPane>
   );
 };
 
@@ -411,9 +477,11 @@ const loadedNeighbour = (
 const useReviewSelection = (
   items: UnreviewedItem[],
   selectedId: string | undefined,
-  { origin, order }: WorkbenchFilter,
+  listed: ReturnType<typeof useWorkbenchView>["listed"],
   hasNextPage: boolean
 ) => {
+  const { origin, order } = listed;
+  const successor = useSuccessor(items, selectedId, listed);
   const index = items.findIndex((entry) => entry.id === selectedId);
   // The loaded pages miss the linked Item, or the one that follows it.
   const beyondPages =
@@ -434,7 +502,7 @@ const useReviewSelection = (
   // Null data means the Item left the list; without data it is not known yet.
   const waiting = beyondPages && linked.data === undefined;
   const selected =
-    items[index] ?? outside?.item ?? (waiting ? null : (items.at(0) ?? null));
+    items[index] ?? outside?.item ?? (waiting ? null : successor);
   // The Item that opens once this one leaves the list.
   const next =
     outside?.item.id === selected?.id
@@ -456,11 +524,13 @@ const ReviewWorkbench = ({
   setView,
   listed,
   receipt,
+  reviewed,
   onReviewed,
 }: ReturnType<typeof useWorkbenchView> & {
   rows: WorkbenchRows<UnreviewedItem>;
   query: UseSuspenseInfiniteQueryResult<InfiniteData<UnreviewedPage>>;
   receipt: Receipt | null;
+  reviewed: ItemDetail | undefined;
   onReviewed: (receipt: Receipt) => void;
 }) => {
   const navigate = useNavigate();
@@ -473,6 +543,7 @@ const ReviewWorkbench = ({
     listed,
     hasNextPage
   );
+  const narrow = useNarrowPreview(selectedId, selected?.id);
   const refreshing = isListRefreshing(query, nextPending);
   const select = (id: string | undefined) => {
     navigate({
@@ -484,7 +555,12 @@ const ReviewWorkbench = ({
   };
   return (
     <div className="flex min-h-[640px] flex-col border-t border-divider lg:flex-row">
-      <div className="flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4">
+      <div
+        className={cn(
+          "flex w-full shrink-0 flex-col gap-3 border-divider pt-4 pb-8 lg:w-104 lg:border-r lg:pr-4",
+          narrow.open && "max-lg:hidden"
+        )}
+      >
         <div className="flex flex-col gap-2">
           <OriginFilter
             counts={counts}
@@ -503,48 +579,54 @@ const ReviewWorkbench = ({
           </div>
         </div>
         <div className="flex flex-col gap-0.5">
-          {receipt && <ReceiptRow receipt={receipt} />}
+          {receipt && <ReceiptRow receipt={receipt} reviewed={reviewed} />}
           {outdated && (
             <output className="py-6 text-body-sm text-muted-foreground">
               Loading Items…
             </output>
           )}
-          <Listbox
-            aria-label={unreviewedTitle}
-            value={selected?.id ?? null}
-            // The last loaded row is not the end of the list.
-            loop={!hasNextPage}
-            onHighlight={end.handleHighlight}
-            onValueChange={(value: string | null) => {
-              if (value !== null) {
-                select(value);
-              }
-            }}
-            className="flex flex-col gap-0.5 outline-none"
-          >
-            {items.map((entry) => (
-              <WorkbenchRow
-                key={entry.id}
-                entry={entry}
-                now={now}
-                descriptionLines={1}
-                meta={
-                  <>
-                    {entry.itemType !== null && (
-                      <span className="shrink-0">{entry.itemType} · </span>
-                    )}
-                    <span className="min-w-0 truncate font-mono">
-                      {locationLabel(entry)}
-                    </span>
-                    <span className="shrink-0">
-                      {" "}
-                      · {originName(entry.origin)}
-                    </span>
-                  </>
+          <WorkbenchContextMenu items={items} onSelect={select}>
+            <Listbox
+              aria-label={unreviewedTitle}
+              value={selected?.id ?? null}
+              // The last loaded row is not the end of the list.
+              loop={!hasNextPage}
+              onHighlight={end.handleHighlight}
+              onValueChange={(value: string | null) => {
+                if (value !== null) {
+                  select(value);
                 }
-              />
-            ))}
-          </Listbox>
+              }}
+              className="flex flex-col gap-0.5 outline-none"
+            >
+              {items.map((entry) => (
+                <WorkbenchRow
+                  key={entry.id}
+                  entry={entry}
+                  now={now}
+                  descriptionLines={1}
+                  onOpen={() => {
+                    select(entry.id);
+                    narrow.setOpened(true);
+                  }}
+                  meta={
+                    <>
+                      {entry.itemType !== null && (
+                        <span className="shrink-0">{entry.itemType} · </span>
+                      )}
+                      <span className="min-w-0 truncate font-mono">
+                        {locationLabel(entry)}
+                      </span>
+                      <span className="shrink-0">
+                        {" "}
+                        · {originName(entry.origin)}
+                      </span>
+                    </>
+                  }
+                />
+              ))}
+            </Listbox>
+          </WorkbenchContextMenu>
           {failed && <LinkedItemError query={failed} />}
           {!outdated && (
             <LoadMore
@@ -563,6 +645,7 @@ const ReviewWorkbench = ({
           next={next}
           refreshing={refreshing}
           now={now}
+          narrow={narrow}
           onReviewed={() => {
             onReviewed({
               id: selected.id,
@@ -626,7 +709,7 @@ export const UnreviewedItemsView = () => {
         <>
           {shownReceipt && (
             <div className="w-full pb-3 lg:w-104">
-              <ReceiptRow receipt={shownReceipt} />
+              <ReceiptRow receipt={shownReceipt} reviewed={reviewed.data} />
             </div>
           )}
           <UnreviewedEmpty />
@@ -637,6 +720,7 @@ export const UnreviewedItemsView = () => {
           rows={rows}
           query={query}
           receipt={shownReceipt}
+          reviewed={reviewed.data}
           onReviewed={setReceipt}
         />
       )}

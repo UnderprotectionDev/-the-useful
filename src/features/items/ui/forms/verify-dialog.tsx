@@ -28,6 +28,7 @@ import type {
   ItemDetail,
   VerificationEvidence,
 } from "@/features/items/schemas";
+import { DiscardDraftDialog } from "@/features/items/ui/components/discard-draft-dialog";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
@@ -226,6 +227,8 @@ export const VerifyDialog = ({
     },
   });
   const isSubmitting = useSelector(form.store, (state) => state.isSubmitting);
+  const untouched = useSelector(form.store, (state) => state.isDefaultValue);
+  const [confirming, setConfirming] = useState(false);
   // "Last time: …" under each field when reverifying.
   const lastTime = (name: keyof VerificationEvidence): string | undefined => {
     if (last === null || action === "Verify" || last[name] === "") {
@@ -329,6 +332,11 @@ export const VerifyDialog = ({
       onOpenChange={(next, changes) => {
         if (isSubmitting) {
           changes.cancel();
+          return;
+        }
+        if (!next && !untouched) {
+          changes.cancel();
+          setConfirming(true);
           return;
         }
         onOpenChange(next);
@@ -454,18 +462,18 @@ export const VerifyDialog = ({
                   )} basis stays in history.`}
             </p>
             <div className="flex shrink-0 justify-end gap-4">
-              <DialogClose
-                render={
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="border-border font-semibold"
-                    disabled={isSubmitting}
-                  />
-                }
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="border-border font-semibold"
+                disabled={isSubmitting}
+                onClick={() => {
+                  onOpenChange(false);
+                }}
               >
                 Cancel
-              </DialogClose>
+              </Button>
               <Button
                 type="submit"
                 size="lg"
@@ -477,6 +485,13 @@ export const VerifyDialog = ({
             </div>
           </div>
         </form>
+        <DiscardDraftDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          onDiscard={() => {
+            onOpenChange(false);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

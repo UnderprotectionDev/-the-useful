@@ -51,7 +51,8 @@ import {
   assetReferences,
   originalText,
 } from "@/features/items/content/serialization";
-import { useItemUpdate } from "@/features/items/hooks/use-item-update";
+import { useRemoveRelationship } from "@/features/items/hooks/use-remove-relationship";
+import { useTagUpdate } from "@/features/items/hooks/use-tag-update";
 import {
   captureTag,
   formatOrigin,
@@ -60,7 +61,10 @@ import {
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
-import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
+import {
+  copyItemLink,
+  DownloadButton,
+} from "@/features/items/ui/components/content/detail-actions";
 import {
   agentFileLabels,
   formatBytes,
@@ -513,9 +517,11 @@ const Memberships = ({ detail }: { detail: ItemDetail }) => {
 
 const TagChips = ({
   tags,
+  disabled,
   onRemove,
 }: {
   tags: string[];
+  disabled?: boolean;
   onRemove?: (tag: string) => void;
 }) => (
   <ul className="flex flex-wrap gap-1.5">
@@ -529,6 +535,7 @@ const TagChips = ({
           <button
             type="button"
             aria-label={`Remove Tag ${tag}`}
+            disabled={disabled}
             className="-mr-1 rounded-xs text-subtle-foreground hover:text-foreground focus-visible:focus-ring"
             onClick={() => {
               onRemove(tag);
@@ -549,7 +556,7 @@ const Tags = ({
   detail: ItemDetail;
   editable: boolean;
 }) => {
-  const update = useItemUpdate(detail);
+  const update = useTagUpdate(detail);
   const [adding, setAdding] = useState(false);
   const errorId = useId();
   const form = useForm({
@@ -590,7 +597,11 @@ const Tags = ({
         )
       }
     >
-      <TagChips tags={detail.tags} />
+      <TagChips
+        tags={detail.tags}
+        disabled={update.pending}
+        onRemove={editable ? update.removeTag : undefined}
+      />
       {adding && (
         <form
           className="flex gap-2"
@@ -925,16 +936,22 @@ const DetailsTab = ({
     {detail.lifecycle === "archived" && (
       <InspectorSection label="Available now" className="text-label">
         <div className="flex flex-col gap-3">
-          <Link
-            to="/items/$itemId"
-            params={{ itemId: detail.id }}
-            className="flex items-center gap-2 hover:underline"
+          <button
+            type="button"
+            className="flex items-center gap-2 self-start rounded-xs hover:underline focus-visible:focus-ring"
+            onClick={() => {
+              void copyItemLink(detail);
+            }}
           >
             <Link2 aria-hidden="true" className="size-3.5" /> Item link
-          </Link>
+          </button>
           <Link
             to="/search"
-            search={{ includeArchived: true }}
+            search={{
+              query: detail.title,
+              includeArchived: true,
+              includeDeprecated: detail.validity === "deprecated" || undefined,
+            }}
             className="flex items-center gap-2 hover:underline"
           >
             <Search aria-hidden="true" className="size-3.5" /> History search
@@ -1107,22 +1124,26 @@ const OrganizeTab = ({
 
 const RelationshipRow = ({
   detail,
+  refreshing,
   relationship,
 }: {
   detail: ItemDetail;
+  refreshing: boolean;
   relationship: ItemDetail["relationships"][number];
 }) => {
   const { otherItem } = relationship;
   const { location } = otherItem;
+  const { pending, remove } = useRemoveRelationship(relationship);
+  const label = relationshipLabel(detail.id, relationship);
   return (
-    <li>
+    <li className="relative">
       <Link
         to="/items/$itemId"
         params={{ itemId: otherItem.id }}
         className="group/relationship flex flex-col gap-[3px] rounded-sm p-2 hover:bg-highlight focus-visible:focus-ring"
       >
-        <span className="text-caption text-subtle-foreground">
-          {relationshipLabel(detail.id, relationship)}
+        <span className="pr-16 text-caption text-subtle-foreground">
+          {label}
         </span>
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-label font-medium">
@@ -1141,6 +1162,17 @@ const RelationshipRow = ({
           </span>
         )}
       </Link>
+      {detail.lifecycle !== "trashed" && (
+        <button
+          type="button"
+          aria-label={`Remove Relationship: ${label} ${otherItem.title}`}
+          disabled={refreshing || pending}
+          className="absolute top-2 right-2 rounded-xs text-caption text-subtle-foreground hover:text-foreground focus-visible:focus-ring disabled:opacity-(--opacity-disabled)"
+          onClick={remove}
+        >
+          Remove
+        </button>
+      )}
     </li>
   );
 };
@@ -1185,6 +1217,7 @@ const Relationships = ({
           <RelationshipRow
             key={`${relationship.sourceItemId}:${relationship.targetItemId}:${relationship.type}`}
             detail={detail}
+            refreshing={refreshing}
             relationship={relationship}
           />
         ))}

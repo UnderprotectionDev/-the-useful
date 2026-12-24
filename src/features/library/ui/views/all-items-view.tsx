@@ -4,28 +4,13 @@ import {
   useSuspenseInfiniteQuery,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  Copy,
-  Ellipsis,
-  Eye,
-  LayoutGrid,
-  Link2,
-  SearchX,
-  Trash2,
-  SquareArrowOutUpRight,
-} from "lucide-react";
-import { useDeferredValue, useRef } from "react";
+import { Copy, LayoutGrid, SearchX, Trash2 } from "lucide-react";
+import { useDeferredValue, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { ContentState } from "@/components/layout/content-state";
 import { LoadMore } from "@/components/layout/load-more";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { toast, useToastManager } from "@/components/ui/toast";
 import {
   Tooltip,
@@ -34,13 +19,14 @@ import {
 } from "@/components/ui/tooltip";
 import { spaceColor } from "@/features/collections/public";
 import {
-  copyOriginal,
+  agentContext,
+  copyText,
+  ItemActionsMenu,
   ItemDialog,
   ItemThumbnail,
   itemAge,
   itemSourceLabel,
   opensInPlace,
-  quickCopyBlocks,
 } from "@/features/items/public";
 import { validityLabels } from "@/features/items/schemas";
 import type {
@@ -152,19 +138,6 @@ const groupByDate = (items: DateGroup["items"], now: number) => {
   return groups;
 };
 
-const copyLink = async (id: string) => {
-  try {
-    await navigator.clipboard.writeText(
-      new URL(`/items/${id}`, window.location.origin).href
-    );
-    toast.add({ title: "Link copied", type: "success" });
-  } catch {
-    toast.add({ title: "Unable to copy link", type: "error" });
-  }
-};
-
-// Copies the Item's Content the way Copy does in its detail: every quick-copy
-// block, joined, so an agent receives the whole Item.
 const CopyForAgent = ({ id, title }: { id: string; title: string }) => {
   const client = useQueryClient();
   const copy = async () => {
@@ -172,13 +145,7 @@ const CopyForAgent = ({ id, title }: { id: string; title: string }) => {
       const data = await client.query(
         rpcQuery.items.detail.queryOptions({ input: { id } })
       );
-      const text = quickCopyBlocks(
-        data.content,
-        data.itemType === "Reusable Part"
-      )
-        .map((block) => block.text)
-        .join("\n\n");
-      await copyOriginal(text === "" ? data.title : text);
+      await copyText(agentContext(data), "Copied for agent");
     } catch {
       toast.add({ title: "Unable to copy", type: "error" });
     }
@@ -202,53 +169,6 @@ const CopyForAgent = ({ id, title }: { id: string; title: string }) => {
       </TooltipTrigger>
       <TooltipContent side="top">Copy for agent</TooltipContent>
     </Tooltip>
-  );
-};
-
-const RowMenu = ({ id, title }: { id: string; title: string }) => {
-  const navigate = useNavigate();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Actions for ${title}`}
-          />
-        }
-      >
-        <Ellipsis aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuItem
-          onClick={() => {
-            navigate({
-              to: ".",
-              search: (previous) => ({ ...previous, item: id }),
-              resetScroll: false,
-            }).catch(noop);
-          }}
-        >
-          <Eye aria-hidden="true" />
-          Open
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          render={<Link to="/items/$itemId" params={{ itemId: id }} />}
-        >
-          <SquareArrowOutUpRight aria-hidden="true" />
-          Open as page
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            void copyLink(id);
-          }}
-        >
-          <Link2 aria-hidden="true" />
-          Copy link
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 };
 
@@ -307,6 +227,7 @@ const ItemRow = ({
 }) => {
   const source = itemSourceLabel(preview);
   const deprecated = entry.validity === "deprecated";
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <li
       className={cn(
@@ -332,6 +253,10 @@ const ItemRow = ({
               "truncate font-sans text-base leading-5.5 font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring",
               deprecated && "text-muted-foreground"
             )}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenuOpen(true);
+            }}
             onClick={(event) => {
               if (opensInPlace(event)) {
                 event.preventDefault();
@@ -367,13 +292,20 @@ const ItemRow = ({
       <div className="relative z-10 flex h-7 w-18 shrink-0 items-center justify-end gap-1">
         <time
           dateTime={entry.createdAt}
-          className="font-mono text-xs leading-4 text-subtle-foreground group-focus-within:hidden group-hover:hidden"
+          className="font-mono text-xs leading-4 text-subtle-foreground group-focus-within:hidden group-hover:hidden pointer-coarse:hidden"
         >
           {itemAge(entry.createdAt, now)}
         </time>
-        <div className="hidden items-center gap-1 group-focus-within:flex group-hover:flex has-data-popup-open:flex">
+        <div className="hidden items-center gap-1 group-focus-within:flex group-hover:flex has-data-popup-open:flex pointer-coarse:flex">
           <CopyForAgent id={entry.id} title={entry.title} />
-          <RowMenu id={entry.id} title={entry.title} />
+          <ItemActionsMenu
+            item={entry}
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            onOpen={() => {
+              onOpen(entry.id);
+            }}
+          />
         </div>
       </div>
     </li>

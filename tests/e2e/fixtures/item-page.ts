@@ -53,13 +53,16 @@ export const archiveItem = async (page: Page) => {
   const dialog = await startArchive(page);
   await dialog.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  // Focus returning to the menu's button would close a menu opened before it.
+  await expect(
+    page.getByRole("button", { name: "More Item actions" })
+  ).toBeFocused();
 };
 
-// Opens the Move to Trash confirmation from the More menu.
-export const startMoveToTrash = async (page: Page) => {
+export const moveToTrash = async (page: Page) => {
   await openItemMenu(page);
-  await page.getByRole("menuitem", { name: "Move to Trash…" }).click();
-  return page.getByRole("alertdialog", { name: "Move to Trash" });
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
 };
 
 // The Organize tab's Membership panel: Collection paths with Remove, and

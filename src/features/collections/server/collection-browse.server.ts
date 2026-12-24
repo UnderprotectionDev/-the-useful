@@ -60,6 +60,8 @@ const collectionPreview = z.object({
 
 export const collectionOverview = z.object({
   totalItems: z.int().nonnegative(),
+  // The Archived part of totalItems.
+  archivedItems: z.int().nonnegative(),
   directItems: z.int().nonnegative(),
   children: collectionPreview.array(),
 });
@@ -103,6 +105,7 @@ const collectionOverviewRows = (
     )
     SELECT
       (SELECT count(DISTINCT item_id)::int FROM library_membership) AS "totalItems",
+      (SELECT count(DISTINCT item_id)::int FROM library_membership WHERE lifecycle = 'archived') AS "archivedItems",
       (SELECT count(*)::int FROM library_membership WHERE collection_id = ${id} AND lifecycle = 'active') AS "directItems",
       coalesce((SELECT jsonb_agg(jsonb_build_object(
         'id', s.root_id, 'itemCount', s.item_count, 'childCount', coalesce(d.child_count, 0),

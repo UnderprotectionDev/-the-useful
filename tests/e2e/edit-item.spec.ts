@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
 import { settleEditorFocus } from "./fixtures/editor-focus";
@@ -585,6 +585,22 @@ test("owner records and reviews technical Validity evidence", async ({
   const dialog = page.getByRole("dialog", { name: "Verify Item" });
   await dialog.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(dialog.getByText("Enter the verification scope.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await choose("Verify…");
+  const scope = dialog.getByLabel("Where did you check it?", { exact: true });
+  await scope.fill("Typed scope");
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", {
+    name: "Discard this draft?",
+  });
+  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await expect(scope).toHaveValue("Typed scope");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await choose("Verify…");
+  await expect(scope).toHaveValue("");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await choose("Needs reverification");
@@ -1334,4 +1350,103 @@ test("a Tag that could not be saved stays in the Inspector form", async ({
   await expect(
     page.getByRole("listitem").filter({ hasText: "kept-tag" })
   ).toBeVisible();
+});
+
+const openFreshEdit = async (
+  page: Page,
+  context: BrowserContext,
+  baseURL: string | undefined
+) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Edit ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Body" },
+    collectionIds: [],
+  });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  await expect(
+    page.getByRole("button", { name: "Done", exact: true })
+  ).toBeEnabled();
+  return id;
+};
+
+test("Edit reports the Tag validation message", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openFreshEdit(page, context, baseURL);
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("x".repeat(101));
+  await tags.press("Enter");
+  await expect(
+    page.getByText("Each Tag must be at most 100 characters.")
+  ).toBeVisible();
+});
+
+test("Done reveals and focuses an invalid Source URL", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await openFreshEdit(page, context, baseURL);
+  await page.getByRole("button", { name: "Add Source" }).click();
+  const url = page.getByLabel("URL 1", { exact: true });
+  await url.fill("invalid");
+  const organize = page
+    .getByRole("complementary", { name: "Edit properties" })
+    .getByRole("tab", { name: "Organize" });
+  await organize.click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(url).toBeFocused();
+  await expect(page.getByText(/Not a valid URL/u)).toBeVisible();
+
+  await url.fill("https://example.test/source");
+  const tags = page.getByLabel("Tags", { exact: true });
+  await tags.fill("x".repeat(101));
+  await tags.press("Enter");
+  await organize.click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(tags).toBeFocused();
+});
+
+test("Edit adds comma-separated Tags from plain text paste", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const id = await openFreshEdit(page, context, baseURL);
+  const tags = page.getByLabel("Tags", { exact: true });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("cc, dd");
+  });
+  await tags.press("ControlOrMeta+v");
+  await expect(tags).toHaveValue("cc, dd");
+  await tags.press("Enter");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Edit Item" })).toHaveCount(0);
+  const owner = await ownerClient(context, baseURL);
+  const detail = await owner.items.detail({ id });
+  expect(detail.tags).toEqual(["cc", "dd"]);
+});
+
+test("Add a note opens Edit with Your note focused", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const id = await openFreshEdit(page, context, baseURL);
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
+  await page.goto(`/items/${id}`);
+  await openInspectorTab(page, "Details");
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
+  await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
+
+  await page.setViewportSize({ width: 1000, height: 850 });
+  await page.goto(`/items/${id}`);
+  await page.getByRole("button", { name: "Inspector", exact: true }).click();
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
+  await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
 });

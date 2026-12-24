@@ -190,3 +190,83 @@ test("the owner can add and edit two regions across an original dashboard image"
   );
   expect(regionBounds.width / imageBounds.width).toBeCloseTo(0.25, 2);
 });
+
+test("the owner deletes a region comment and Undo returns it in its place", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const filename = "dashboard.png";
+  const { id } = await owner.items.capture({
+    title: "Dashboard comment deletion",
+    collectionIds: [],
+    content: {
+      kind: "image",
+      file: new File([new Uint8Array(await dashboard())], filename, {
+        type: "image/png",
+      }),
+    },
+  });
+  const comments = async () => {
+    const { regionComments } = await owner.items.detail({ id });
+    return regionComments.map(({ text, region }) => ({ text, region }));
+  };
+  const { content, revision } = await owner.items.detail({ id });
+  const [image] = content.doc.content;
+  if (image?.type !== "image") {
+    throw new Error("Missing original image");
+  }
+  const { assetId } = image.attrs;
+  const [first, second] = [
+    {
+      text: "Group the totals",
+      region: { x: 0.125, y: 0.25, width: 0.375, height: 0.25 },
+    },
+    {
+      text: "Keep the trend visible",
+      region: { x: 0.625, y: 0.5, width: 0.25, height: 0.5 },
+    },
+  ];
+  await owner.items.saveRegionComment({
+    itemId: id,
+    assetId,
+    revision,
+    ...first,
+  });
+  await owner.items.saveRegionComment({
+    itemId: id,
+    assetId,
+    revision: revision + 1,
+    ...second,
+  });
+
+  await page.goto(`/items/${id}`);
+  const details = page.getByRole("complementary", { name: "Image details" });
+  await expect(async () => {
+    await page
+      .getByRole("button", { name: `Inspect image: ${filename}` })
+      .click();
+    await expect(details).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const rows = details
+    .getByRole("list", { name: "Region comments" })
+    .getByRole("listitem");
+  await rows
+    .filter({ hasText: first.text })
+    .getByRole("button", { name: "Delete comment" })
+    .press("Enter");
+  await expect(rows).toHaveCount(1);
+  await expect(
+    details.getByRole("button", { name: "Add comment" })
+  ).toBeFocused();
+  expect(await comments()).toEqual([second]);
+  await page.getByRole("button", { name: "Undo deleting comment" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(first.text);
+  expect(await comments()).toEqual([first, second]);
+});

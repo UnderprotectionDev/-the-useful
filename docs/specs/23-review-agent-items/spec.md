@@ -21,6 +21,7 @@ Kullanıcı gezinmeden sabit İncelenmemiş ajan kayıtları filtresini açar ve
 - Sabit filtre Origin=Agent connection, Lifecycle=Active ve Maturity=Raw koşullarını kullanır.
 - Membership bağımsızdır; aynı Item tekil görünür.
 - Gezinmeden erişilir; Reviewed işareti filtreyi günceller.
+- Mark as reviewed sonrası satırdaki Undo yalnız Maturity'yi Raw'a döndürür ve Item yeniden listelenir; sona eren ajan düzenlemesi geri açılmaz.
 
 ## Testing Decisions
 

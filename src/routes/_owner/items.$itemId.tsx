@@ -1,19 +1,25 @@
 import { ORPCError } from "@orpc/client";
-import { createFileRoute, getRouteApi, notFound } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  notFound,
+  redirect,
+} from "@tanstack/react-router";
 import { z } from "zod";
 
-import { collectionItemOriginSearch } from "@/features/collections/params";
+import { itemPageSearch } from "@/features/items/params";
 import { ItemDetailError, ItemDetailView } from "@/features/items/public";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/items/$itemId");
 const ItemPage = () => {
   const { itemId } = route.useParams();
-  const { from, fromPage = 0 } = route.useSearch();
+  const { from, fromPage = 0, edit = false } = route.useSearch();
   return (
     <ItemDetailView
       key={itemId}
       itemId={itemId}
+      startInEdit={edit}
       origin={
         from === undefined ? undefined : { collectionId: from, page: fromPage }
       }
@@ -21,21 +27,41 @@ const ItemPage = () => {
   );
 };
 
+const isNotFound = (error: unknown) =>
+  error instanceof ORPCError && error.code === "NOT_FOUND";
+
 export const Route = createFileRoute("/_owner/items/$itemId")({
-  validateSearch: collectionItemOriginSearch,
+  validateSearch: itemPageSearch,
   loader: async ({ params, context }) => {
     if (!z.uuid().safeParse(params.itemId).success) {
       notFound({ throw: true });
     }
+    const input = { id: params.itemId };
     try {
       await context.queryClient.query(
-        rpcQuery.items.detail.queryOptions({ input: { id: params.itemId } })
+        rpcQuery.items.detail.queryOptions({ input })
       );
     } catch (error) {
-      if (error instanceof ORPCError && error.code === "NOT_FOUND") {
-        notFound({ throw: true });
+      if (!isNotFound(error)) {
+        throw error;
       }
-      throw error;
+      // An old link to a Trashed Item leads to its place in Trash.
+      try {
+        await context.queryClient.query(
+          rpcQuery.items.trashedDetail.queryOptions({ input })
+        );
+      } catch (trashError) {
+        if (isNotFound(trashError)) {
+          notFound({ throw: true });
+        }
+        throw trashError;
+      }
+      redirect({
+        to: "/trash/$itemId",
+        params,
+        replace: true,
+        throw: true,
+      });
     }
   },
   pendingComponent: () => <output>Loading Item…</output>,

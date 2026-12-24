@@ -4,7 +4,7 @@ import { z } from "zod";
 import { item } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import {
-  addItemsInput,
+  collectionItemsInput,
   collectionId,
   itemMoveResult,
   itemSelectionLimit,
@@ -92,7 +92,7 @@ export const collectionItems = {
       });
     }),
   addItems: ownerProcedure
-    .input(addItemsInput)
+    .input(collectionItemsInput)
     .output(z.object({ added: z.uuid().array() }))
     .handler(async ({ context, input }) => {
       const { added } = await withHierarchyLock(
@@ -100,6 +100,18 @@ export const collectionItems = {
         async (hierarchy) => await changeMemberships(hierarchy, { add: input })
       );
       return { added };
+    }),
+  // Undo of addItems: takes the Items it reported out of that Collection.
+  removeItems: ownerProcedure
+    .input(collectionItemsInput)
+    .output(z.object({ removed: z.uuid().array() }))
+    .handler(async ({ context, input }) => {
+      const { removed } = await withHierarchyLock(
+        context.owner.id,
+        async (hierarchy) =>
+          await changeMemberships(hierarchy, { remove: input })
+      );
+      return { removed };
     }),
   // Move = add the target Membership and remove the one being viewed; other
   // Memberships stay.

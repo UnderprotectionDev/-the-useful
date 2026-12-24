@@ -16,7 +16,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Asıl görsel, dikdörtgen bölgeler ve bağlı kişisel yorumlar; Add comment, Edit comment; zoom'da eşleşme korunur.
+Asıl görsel, dikdörtgen bölgeler ve bağlı kişisel yorumlar; Add comment, Edit comment, Delete comment (Undo ile); zoom'da eşleşme korunur.
 
 ### Durumlar
 

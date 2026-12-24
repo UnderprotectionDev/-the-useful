@@ -21,6 +21,8 @@ Koleksiyon açılışında alt koleksiyonlar ve doğrudan üye aktif kayıtlar g
 
 ## Implementation Decisions
 
+- All Items satırındaki Copy for agent, Item Detail ile aynı Agent bağlamını kopyalar.
+
 - Collection açılışı yalnız doğrudan üye Active Item'ları ve alt Collection'ları döndürür.
 - Deprecated Active Item etiketiyle görünür; alt ağaç Item'ları arama kapsamına aittir.
 - Galeri ve liste ortak veri sorgusu/kimliklerini kullanır; varsayılan görünüm Collection'a bağlıdır.

@@ -15,6 +15,7 @@ import {
   deleteCollectionInput,
   moveCollectionInput,
   membershipInput,
+  membershipRemoval,
   renameCollectionInput,
 } from "@/features/collections/schemas";
 import {
@@ -202,7 +203,7 @@ export const collections = {
     ),
   removeMembership: ownerProcedure
     .input(membershipInput)
-    .output(membershipInput)
+    .output(membershipRemoval)
     .handler(
       async ({ context, input }) =>
         await withInitializedHierarchy(context.owner.id, async (hierarchy) => {
@@ -217,7 +218,7 @@ export const collections = {
           if (removed) {
             await recordOwnerItemChange(tx, ownerId, input.itemId);
           }
-          return input;
+          return { ...input, removed };
         })
     ),
   setDefaultView: ownerProcedure

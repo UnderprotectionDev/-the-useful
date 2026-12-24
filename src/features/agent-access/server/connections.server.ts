@@ -54,29 +54,33 @@ const connectionError = (error: unknown) => {
   return new ORPCError("INTERNAL_SERVER_ERROR");
 };
 
+// API key 1.7.28 applies pagination after the adapter's default 100-row
+// fetch. Read only active metadata here; Better Auth still owns all writes
+// and credential verification.
+const activeKeys = async (ownerId: string) => {
+  const db = getDatabase();
+  if (!db) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR");
+  }
+  return await db
+    .select({
+      id: apikey.id,
+      name: apikey.name,
+      permissions: apikey.permissions,
+    })
+    .from(apikey)
+    .where(
+      and(
+        eq(apikey.referenceId, ownerId),
+        eq(apikey.configId, agentKeyConfigId),
+        eq(apikey.enabled, true)
+      )
+    );
+};
+
 export const agentAccess = {
   list: ownerProcedure.handler(async ({ context }) => {
-    const db = getDatabase();
-    if (!db) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR");
-    }
-    // API key 1.7.28 applies pagination after the adapter's default 100-row
-    // fetch. Read only active metadata here; Better Auth still owns all writes
-    // and credential verification.
-    const keys = await db
-      .select({
-        id: apikey.id,
-        name: apikey.name,
-        permissions: apikey.permissions,
-      })
-      .from(apikey)
-      .where(
-        and(
-          eq(apikey.referenceId, context.owner.id),
-          eq(apikey.configId, agentKeyConfigId),
-          eq(apikey.enabled, true)
-        )
-      );
+    const keys = await activeKeys(context.owner.id);
     return keys.map((key) =>
       summary({ ...key, permissions: readStoredPermissions(key.permissions) })
     );
@@ -87,6 +91,12 @@ export const agentAccess = {
       const configuration = getAuthConfig();
       if (!configuration) {
         throw new ORPCError("UNAUTHORIZED");
+      }
+      const existing = await activeKeys(context.owner.id);
+      if (existing.some(({ name }) => name === input.name)) {
+        throw new ORPCError("CONFLICT", {
+          message: `${input.name} already exists. Choose another name.`,
+        });
       }
       await ensureInitialSpaces(context.owner.id);
       const key = await requireAuth().createApiKey({

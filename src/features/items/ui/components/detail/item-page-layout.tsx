@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -115,10 +115,12 @@ export const ResponsiveInspector = ({
   state,
   label,
   children,
+  initialFocus,
 }: {
   state: InspectorState;
   label: string;
   children: ReactElement;
+  initialFocus?: ComponentProps<typeof SheetContent>["initialFocus"];
 }) => (
   <>
     {state.dockedOpen && children}
@@ -126,6 +128,7 @@ export const ResponsiveInspector = ({
       <Sheet open={state.open} onOpenChange={state.handleOpenChange}>
         <SheetContent
           side="right"
+          initialFocus={initialFocus}
           showCloseButton={false}
           className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:max-w-[388px] data-[side=right]:sm:max-w-[388px]"
         >

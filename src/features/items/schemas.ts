@@ -228,6 +228,8 @@ export const relationshipInput = z.object({
   type: z.enum(relationshipTypes),
 });
 export type RelationshipInput = z.infer<typeof relationshipInput>;
+// False when the Relationship was already gone.
+export const relationshipRemoval = z.object({ removed: z.boolean() });
 
 export const linkMetadata = z.object({
   title: z.string().optional(),
@@ -336,6 +338,10 @@ export const regionComment = z.object({
   text: regionCommentText,
 });
 export type RegionComment = z.infer<typeof regionComment>;
+// The Revision that added a comment keeps its place among the others.
+export const deletedRegionComment = regionComment.extend({
+  createdRevision: z.int().nonnegative(),
+});
 
 const recordedVerification = verificationEvidence
   .extend({
@@ -733,4 +739,10 @@ export const itemBatchInput = z.object({
 export const itemBatchResult = z.object({ ids: z.uuid().array() });
 export const addTagsInput = itemBatchInput.extend({
   tags: tagList(captureTag).pipe(z.array(z.string()).min(1, "Enter a Tag.")),
+});
+// Only the Tags each Item did not have before, so Undo leaves the others.
+export const addedTags = z.object({
+  added: z
+    .array(z.object({ id: z.uuid(), tags: z.string().array() }))
+    .max(itemBatchLimit),
 });

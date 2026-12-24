@@ -90,11 +90,11 @@ Seçili Item, geri alınamaz etki, Cancel, Delete permanently; diğer Item'ları
 
 ### İçerik ve eylemler
 
-Seçili Item, Move to Trash, Cancel; kalıcı silme değildir. Önceki Lifecycle, dosyalar, Membership ve Relationship geri yükleme için korunur.
+Move to Trash, Item menüsünden onay sormadan çalışır ve 8 sn'lik Undo toast'u sunar; kalıcı silme değildir. Önceki Lifecycle, dosyalar, Membership ve Relationship geri yükleme için korunur.
 
 ### Durumlar
 
-- Başarı: Item olağan liste/Inbox’tan çıkar; yalnız Trash üzerinden erişilir.
+- Başarı: Item olağan liste/Inbox’tan çıkar; yalnız Trash üzerinden erişilir. Eski Item linki Trash'teki ayrıntıya yönlenir.
 - Hata: Item önceki Lifecycle ile kalır; Retry.
 
 **Spec:** [09-manage](../../specs/09-manage/spec.md).

@@ -26,6 +26,7 @@ import type {
 import { originalText } from "@/features/items/content/serialization";
 import {
   fillTemplate,
+  readTemplateTargets,
   templateTokens,
 } from "@/features/items/content/templates";
 import type { TemplateTarget } from "@/features/items/content/templates";
@@ -33,6 +34,15 @@ import type { ItemDetail } from "@/features/items/schemas";
 import { copyOriginal } from "@/features/items/ui/components/content/detail-actions";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { cn } from "@/lib/utils";
+
+// Only a Reusable Part is filled; says so where the same variables would be.
+export const TemplateTypeHint = ({ detail }: { detail: ItemDetail }) =>
+  detail.itemType !== "Reusable Part" &&
+  readTemplateTargets(detail.content).length > 0 && (
+    <p className="text-body-sm text-muted-foreground">
+      Set the Item type to Reusable Part to fill in the {"{{variables}}"}.
+    </p>
+  );
 
 type Variable = TemplateTarget["variables"][number];
 type TextNode = Extract<ContentNode, { type: "text" }>;

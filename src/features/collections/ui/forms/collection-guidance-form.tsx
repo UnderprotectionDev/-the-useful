@@ -222,15 +222,6 @@ export const CollectionGuidanceForm = ({
           </output>
         }
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          disabled={busy || failed || blocker.status === "blocked"}
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
         {failed && (
           <Button
             type="button"
@@ -249,7 +240,7 @@ export const CollectionGuidanceForm = ({
           size="lg"
           disabled={conflict || blocker.status === "blocked"}
         >
-          {failed ? "Retry" : "Save guidance"}
+          {failed ? "Retry" : "Done"}
         </Button>
       </CollectionSheetFooter>
     </form>

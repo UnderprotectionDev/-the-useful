@@ -528,6 +528,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(stored?.hash === digest).toBe(true);
       expect(stored?.start).toBeNull();
     });
+    test("an Agent connection name belongs to one active connection", async () => {
+      const { first } = await fixture.sessions();
+      const { agentAccess } = fixture.libraryClient(first.headers);
+      const input = { name: "Single name", read: true, create: false };
+      const { connection } = await agentAccess.create(input);
+      expect(
+        await safe(agentAccess.create({ ...input, name: " Single name " }))
+      ).toMatchObject({ error: { code: "CONFLICT" } });
+      const entries = await agentAccess.list();
+      expect(entries.filter(({ name }) => name === input.name)).toHaveLength(1);
+      await agentAccess.revoke({ id: connection.id });
+      const reused = await agentAccess.create(input);
+      expect(reused.connection.name).toBe(input.name);
+    });
     test("owner can manage active Agent connections after more than 100 retained revocations", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers).agentAccess;
@@ -3189,6 +3203,37 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         "alternative to",
         "supersedes",
       ]);
+
+      // Removal takes the exact edge, needs the owner and visible endpoints,
+      // and, like adding, updates neither Item.
+      const removalFailures = await Promise.all([
+        safe(unauthorized.items.removeRelationship(edge)),
+        safe(forbidden.items.removeRelationship(edge)),
+        safe(
+          writer.items.removeRelationship({ ...edge, targetItemId: foreignId })
+        ),
+        safe(
+          writer.items.removeRelationship({ ...edge, targetItemId: trashed.id })
+        ),
+      ]);
+      expect(removalFailures).toMatchObject([
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+      ]);
+      expect(await reader.items.detail({ id: source.id })).toEqual(linked);
+      const removals = await Promise.all([
+        writer.items.removeRelationship(edge),
+        reader.items.removeRelationship(edge),
+      ]);
+      expect(removals.filter(({ removed }) => removed)).toHaveLength(1);
+      expect(await reader.items.detail({ id: source.id })).toEqual({
+        ...linked,
+        relationships: linked.relationships.filter(
+          ({ type }) => type !== "related to"
+        ),
+      });
     });
 
     test("removing a selected Membership preserves Content, files and other Memberships", async () => {
@@ -3214,9 +3259,14 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         collectionIds: [child.id],
       });
       const before = await reader.items.detail({ id: original.id });
-      await writer.collections.removeMembership({
-        itemId: original.id,
-        collectionId: child.id,
+      const selected = { itemId: original.id, collectionId: child.id };
+      expect(await writer.collections.removeMembership(selected)).toEqual({
+        ...selected,
+        removed: true,
+      });
+      expect(await writer.collections.removeMembership(selected)).toEqual({
+        ...selected,
+        removed: false,
       });
       const after = await reader.items.detail({ id: original.id });
       expect(after).toEqual({
@@ -4553,6 +4603,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(firstPage.hasNext).toBe(true);
       expect(firstPage.overview).toMatchObject({
         totalItems: 27,
+        archivedItems: 1,
         directItems: 25,
         children: [{ id: child.id, itemCount: 2 }],
       });
@@ -4828,6 +4879,36 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         new Set(detail2.memberships.map(({ collectionId }) => collectionId))
       ).toEqual(new Set([source.id, target.id]));
 
+      const undoAdd = { itemIds: added.added, collectionId: target.id };
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .collections.removeItems(undoAdd)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.collections.removeItems({
+            ...undoAdd,
+            itemIds: [kept.id, crypto.randomUUID()],
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      expect(new Set(await itemIdsIn(target.id))).toEqual(
+        new Set([kept.id, shared.id])
+      );
+      expect(await writer.collections.removeItems(undoAdd)).toEqual({
+        removed: [kept.id],
+      });
+      expect(await writer.collections.removeItems(undoAdd)).toEqual({
+        removed: [],
+      });
+      expect(await itemIdsIn(target.id)).toEqual([shared.id]);
+      expect(new Set(await itemIdsIn(source.id))).toEqual(
+        new Set([moved.id, shared.id, kept.id])
+      );
+
       // Moving the last Membership out of an Active Item never sends it to
       // Inbox: the target Membership replaces it.
       const inbox = await everyPage(reader.items.inbox);
@@ -4882,14 +4963,20 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ids: [active.id, archived.id],
         tags: ["keep", " navigation ", ""],
       });
-      expect(new Set(tagged.ids)).toEqual(new Set([active.id, archived.id]));
+      // Each Item reports only the Tags it did not have.
+      expect(new Map(tagged.added.map(({ id, tags }) => [id, tags]))).toEqual(
+        new Map([
+          [active.id, ["navigation"]],
+          [archived.id, ["keep", "navigation"]],
+        ])
+      );
       const detail3 = await reader.items.detail({ id: active.id });
       expect(detail3.tags).toEqual(["keep", "navigation"]);
       const detail4 = await reader.items.detail({ id: archived.id });
       expect(detail4.tags).toEqual(["keep", "navigation"]);
       expect(
         await writer.items.addTags({ ids: [active.id], tags: ["navigation"] })
-      ).toEqual({ ids: [] });
+      ).toEqual({ added: [] });
       expect(
         await safe(
           writer.items.addTags({
@@ -4900,6 +4987,35 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       ).toMatchObject({ error: { code: "BAD_REQUEST" } });
       const detail5 = await reader.items.detail({ id: active.id });
       expect(detail5.tags).toEqual(["keep", "navigation"]);
+
+      // Undo takes back those Tags alone, once, for the owner's Items only.
+      await writer.items.addTags({ ids: [active.id], tags: ["later"] });
+      expect(
+        await safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.undoAddTags(tagged)
+        )
+      ).toMatchObject({ error: { code: "FORBIDDEN" } });
+      expect(
+        await safe(
+          writer.items.undoAddTags({
+            added: [
+              ...tagged.added,
+              { id: crypto.randomUUID(), tags: ["navigation"] },
+            ],
+          })
+        )
+      ).toMatchObject({ error: { code: "NOT_FOUND" } });
+      const undone = await writer.items.undoAddTags(tagged);
+      expect(new Set(undone.ids)).toEqual(new Set([active.id, archived.id]));
+      const restoredTags = await reader.items.detail({ id: active.id });
+      expect(restoredTags.tags).toEqual(["keep", "later"]);
+      const clearedTags = await reader.items.detail({ id: archived.id });
+      expect(clearedTags.tags).toEqual([]);
+      expect(await writer.items.undoAddTags(tagged)).toEqual({ ids: [] });
+      const repeated = await reader.items.detail({ id: active.id });
+      expect(repeated.revision).toBe(restoredTags.revision);
 
       // A missing Item rejects the whole batch.
       expect(
@@ -8323,6 +8439,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(tools.map(({ name }) => name)).not.toContain(
           "save_region_comment"
         );
+        expect(tools.map(({ name }) => name)).not.toContain(
+          "delete_region_comment"
+        );
 
         const png = await sharp({
           create: { width: 32, height: 24, channels: 3, background: "#346598" },
@@ -8547,6 +8666,120 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ).toHaveLength(2);
       });
     });
+
+    test("the owner deletes one Region Comment and can put it back in its place", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const png = await sharp({
+        create: { width: 32, height: 24, channels: 3, background: "#346598" },
+      })
+        .png()
+        .toBuffer();
+      const { id, content } = await owner.items.capture({
+        title: "Commented image",
+        collectionIds: [],
+        content: {
+          kind: "image",
+          file: new File([new Uint8Array(png)], "dashboard.png", {
+            type: "image/png",
+          }),
+        },
+      });
+      const [image] = assetReferences(content);
+      if (!image) {
+        throw new Error("Missing image");
+      }
+      const { assetId } = image;
+      const region = { x: 0.125, y: 0.25, width: 0.375, height: 0.25 };
+      const on = { itemId: id, assetId };
+      const { revision } = await owner.items.detail({ id });
+      const removed = await owner.items.saveRegionComment({
+        ...on,
+        revision,
+        region,
+        text: "Delete me",
+      });
+      const kept = await owner.items.saveRegionComment({
+        ...on,
+        revision: revision + 1,
+        region,
+        text: "Keep me",
+      });
+      const before = await owner.items.detail({ id });
+      const input = {
+        ...on,
+        commentId: removed.id,
+        revision: before.revision,
+      };
+      const failures = await Promise.all([
+        safe(
+          fixture.libraryClient(new Headers()).items.deleteRegionComment(input)
+        ),
+        safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.deleteRegionComment(input)
+        ),
+        safe(
+          owner.items.deleteRegionComment({ ...input, revision: revision + 1 })
+        ),
+        safe(
+          owner.items.deleteRegionComment({
+            ...input,
+            assetId: crypto.randomUUID(),
+          })
+        ),
+        safe(
+          owner.items.deleteRegionComment({
+            ...input,
+            commentId: crypto.randomUUID(),
+          })
+        ),
+      ]);
+      expect(failures).toMatchObject([
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "CONFLICT" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+      ]);
+      expect(await owner.items.detail({ id })).toEqual(before);
+
+      const deleted = await owner.items.deleteRegionComment(input);
+      expect(deleted).toMatchObject(removed);
+      const after = await owner.items.detail({ id });
+      expect(after).toEqual({
+        ...before,
+        regionComments: [kept],
+        revision: before.revision + 1,
+        updatedAt: after.updatedAt,
+        agentEditLocked: true,
+      });
+      const original = await downloadAsset(
+        fixture.fileRequest(first.headers),
+        assetId
+      );
+      expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
+
+      await owner.items.saveRegionComment({
+        ...on,
+        revision: after.revision,
+        region: deleted.region,
+        text: deleted.text,
+        createdRevision: deleted.createdRevision,
+      });
+      const restored = await owner.items.detail({ id });
+      expect(
+        restored.regionComments.map(({ text, region: saved }) => ({
+          text,
+          region: saved,
+        }))
+      ).toEqual([
+        { text: "Delete me", region },
+        { text: "Keep me", region },
+      ]);
+    });
+
     test("authorized MCP reads the original Reusable Part template and its variable definitions", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);

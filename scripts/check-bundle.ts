@@ -74,7 +74,9 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // Includes the Paper 17 shared states: All Items search with its loading, empty
 // and error states, the Trash dialogs, the file card without a preview, the
 // opening lines of row thumbnails and the page preview of a pasted link.
-const limit = 1495 * 1024;
+// Includes the shared Item actions menu on every Item list, kept New Item drafts
+// and removal with Undo for Tags, Relationships, Region comments and Memberships.
+const limit = 1504 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

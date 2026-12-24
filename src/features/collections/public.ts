@@ -12,3 +12,5 @@ export {
   useCollectionDropTarget,
 } from "./ui/components/item-drag";
 export { CollectionDestinationTree } from "./ui/components/collection-destination-tree";
+export { useItemActions } from "./hooks/use-item-actions";
+export { ItemMembershipPopover } from "./ui/components/item-membership-popover";

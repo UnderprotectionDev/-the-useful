@@ -23,12 +23,19 @@ Kullanıcı bir kaynağı aynı kayıt üzerinde geliştirebilir, olağan keşif
 
 ## Implementation Decisions
 
+- Item düzenlemesindeki doğrulama hataları ilgili alanın mesajını gösterir. Done ilk hatalı alanı görünür kılar ve alana odaklanır.
+
 - ADR-0002 uyarınca Lifecycle, Maturity ve Validity ayrı tutulur.
 - Mevcut Item düzenlemesi [05A ortak Tiptap editörü ve Content sözleşmesini](../05a-shared-editor/spec.md) yeniden kullanır; güncel Revision üzerinde sıralı autosave ekler, hedeflenmeyen alanlar korunur. Özgün kaynak dosyası editörü (CodeMirror) bu fazda eklenir.
 - Archive ve Trash geçişleri kullanıcıya aittir; Trash önceki Lifecycle'i saklar.
 - Restore yalnız hâlen var olan Membership ve Relationship hedeflerini döndürür.
 - Kalıcı silme Item referanslarını temizler, başka Item'ın kullandığı dosyayı korur; kayıp işlemler ayrı onay ister.
 - Dosya ekleme/değiştirme yalnız ortak private R2 storage sözleşmesiyle yapılır; başarısız aktarım mevcut Item'ı ve dosyalarını korur. Kalıcı silme yalnız başka Item tarafından kullanılmayan R2 nesnelerini kaldırır; Archive/Trash dosyaları saklar. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).
+
+- Tags alanına yapıştırılan virgülle ayrılmış metin, ayrı Tag değerlerine dönüşür.
+- Inbox ayrıntısındaki ve Item sayfasının Organize sekmesindeki her Tag yerinde kaldırılır; başarı bildirimindeki Undo aynı Tag'i listenin sonuna geri ekler.
+- Move to Trash hiçbir ekranda onay sormaz, Undo sunar. Trashed Item'ın eski linki Trash'teki ayrıntısını açar. Item listeden çıkınca Inbox ve Review'da seçim sıradaki Item'a geçer.
+- Toplu Tag bildirimindeki Undo her Item'dan yalnız o işlemin yeni eklediği Tag'leri kaldırır.
 
 ## Testing Decisions
 

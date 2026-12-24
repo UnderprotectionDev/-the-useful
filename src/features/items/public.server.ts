@@ -2,7 +2,12 @@ import { allItems } from "./server/all-items.server";
 import { items as captureProcedures } from "./server/capture.server";
 import { detail, trashedDetail } from "./server/detail.server";
 import { inbox, inboxEntry, inboxIds } from "./server/inbox.server";
-import { addTags, restoreMany, trashMany } from "./server/item-batch.server";
+import {
+  addTags,
+  restoreMany,
+  trashMany,
+  undoAddTags,
+} from "./server/item-batch.server";
 import {
   archive,
   archived,
@@ -17,10 +22,14 @@ import {
   retryDeletionCleanup,
 } from "./server/permanent-delete.server";
 import { listOpen, listPinned, setPinned } from "./server/pins.server";
-import { saveRegionComment } from "./server/region-comments.server";
+import {
+  deleteRegionComment,
+  saveRegionComment,
+} from "./server/region-comments.server";
 import {
   addRelationship,
   relationshipTargets,
+  removeRelationship,
 } from "./server/relationships.server";
 import { review } from "./server/review.server";
 import { update } from "./server/update.server";
@@ -29,6 +38,7 @@ import { setValidity } from "./server/verification.server";
 export const items = {
   update,
   saveRegionComment,
+  deleteRegionComment,
   setValidity,
   ...captureProcedures,
   detail,
@@ -45,12 +55,14 @@ export const items = {
   trashMany,
   restoreMany,
   addTags,
+  undoAddTags,
   trashed,
   trashedDetail,
   deletePermanently,
   pendingDeletionCleanup,
   retryDeletionCleanup,
   addRelationship,
+  removeRelationship,
   relationshipTargets,
   listOpen,
   listPinned,

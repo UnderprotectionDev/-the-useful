@@ -23,6 +23,7 @@ Ajan aynı bağlantının oluşturduğu el değmemiş Aktif ve Ham kaydı tek i�
 
 - Agent-editable koşulları aynı connection Origin, Active, Raw, kalıcı owner müdahalesi yok ve güncel Revision'dır.
 - Owner Content, Membership, metadata, Maturity veya durum ilk değişikliğinde geri alınamaz yazma kilidi kaydedilir; gizli bir durum ekseni yerine erişim koşuludur.
+- Item ajan düzeltmesine açıkken Inbox ön izlemesi ve Item sayfası (görünüm ve Edit) “Your first change ends agent edits on this Item.” notunu gösterir; onay istenmez, ilk değişiklikte not kalkar.
 - Güncelleme izinli alanlarla sınırlı ve atomiktir; eşzamanlı Revision kontrolü yazma işlemi içinde yapılır.
 - Dosya hatası eski durumu korur; başka bağlantı, kalıcı kilit ve stale Revision ayrı sonuçlar verir.
 - Yeni/değişen dosyalar private R2'de hazırlanır; yerel disk staging/fallback yoktur. Başarısız Revision güncellemesinde önceki nesneler korunur ve yeni hazırlanan nesneler temizlenir. [Ortak depolama kuralı](../../PRD.md#65-içerik-ve-medya).

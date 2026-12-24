@@ -18,7 +18,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata. Tam sayfa Search, derin aramanın ikinci adımıdır ve kendi sekmesinde açılır. Rail'deki Search, "Search in {Collection}" ve breadcrumb araması önce [Command Palette](10-command-palette.md) açar; oradaki View all results sorgu, kapsam ve filtreleri bu sayfaya taşır. All Items Filter, Item inspector History search ve kayıtlı /search bağlantıları doğrudan bu sayfayı açar. Bu sayfadayken rail'deki Search, arama alanına odaklanır. Sonuç açma hedef ekrana geçer. Sorgu, filtreler ve sayfa URL'de saklanır.
+Search, Library/Collection scope, kısa özet, tür, önizleme, Collection yolları; tekil Item; metin, kod, dosya adı ve metadata. Tam sayfa Search, derin aramanın ikinci adımıdır ve kendi sekmesinde açılır. Rail'deki Search, "Search in {Collection}" ve breadcrumb araması önce [Command Palette](10-command-palette.md) açar; oradaki View all results sorgu, kapsam ve filtreleri bu sayfaya taşır. All Items Filter, Item inspector History search ve kayıtlı /search bağlantıları doğrudan bu sayfayı açar. Archived Item Inspector’daki History search, Item başlığını ve Include archived filtresini taşır. Bu sayfadayken rail'deki Search, arama alanına odaklanır. Sonuç açma hedef ekrana geçer. Sorgu, filtreler ve sayfa URL'de saklanır. Item sonucundaki … düğmesi ve sağ tık [ortak Item menüsünü](design-system.md) açar.
 
 ### Durumlar
 

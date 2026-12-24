@@ -43,6 +43,7 @@ Validation, Saving…, Saved, Save failed, Retry; değerler korunur; autosave ve
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
+- Derive Item ve Verify/Reverify: bir şey girilmişse Escape, dış tıklama ve X “Discard this draft?” (Keep editing, Discard) sorar; Cancel sormadan kapatır.
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md) · [09-manage](../../specs/09-manage/spec.md).
 

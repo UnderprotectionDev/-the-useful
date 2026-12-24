@@ -1,7 +1,7 @@
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { ListboxItem } from "@ui-sdk/react/listbox";
-import { ArrowDownUp, Check, ChevronDown } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { ArrowDownUp, Check, ChevronDown, ChevronLeft } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -122,6 +122,91 @@ export const useListEnd = (items: { id: string }[]) => {
   };
 };
 
+// The row now at the selected Item's place: its neighbour, once a write takes
+// the Item off the list. Another filter or order starts from the top.
+export const useSuccessor = <Row extends { id: string }>(
+  items: Row[],
+  selectedId: string | undefined,
+  listed: WorkbenchView
+) => {
+  const index = items.findIndex(({ id }) => id === selectedId);
+  const [place, setPlace] = useState({ listed, index: 0 });
+  const next =
+    index === -1 && place.listed === listed ? place.index : Math.max(index, 0);
+  if (place.listed !== listed || place.index !== next) {
+    setPlace({ listed, index: next });
+  }
+  return items.at(Math.min(next, items.length - 1)) ?? null;
+};
+
+// Below `lg` the list and the preview take turns instead of standing side by
+// side. Moving through the list only selects; a press or Enter opens the Item.
+export const useNarrowPreview = (
+  linkedId: string | undefined,
+  shownId: string | undefined
+) => {
+  const [opened, setOpened] = useState(linkedId !== undefined);
+  const returning = useRef(false);
+  const open = opened && shownId !== undefined && shownId === linkedId;
+  useEffect(() => {
+    if (!open && returning.current) {
+      returning.current = false;
+      document
+        .querySelector<HTMLElement>("[data-workbench-row][aria-selected=true]")
+        ?.focus();
+    }
+  }, [open]);
+  return {
+    open,
+    setOpened,
+    handleBack: () => {
+      returning.current = true;
+      setOpened(false);
+    },
+  };
+};
+
+// The previewed Item, with a way back to the list where the list is hidden.
+export const WorkbenchPane = ({
+  title,
+  backLabel,
+  narrow: { open, handleBack },
+  children,
+}: {
+  title: string;
+  backLabel: string;
+  narrow: ReturnType<typeof useNarrowPreview>;
+  children: ReactNode;
+}) => {
+  const back = useRef<HTMLButtonElement>(null);
+  // Hidden from `lg` up, where focusing it does nothing.
+  useEffect(() => {
+    if (open) {
+      back.current?.focus();
+    }
+  }, [open]);
+  return (
+    <article
+      aria-label={title}
+      className={cn(
+        "flex min-w-0 flex-1 flex-col gap-5 pt-5 lg:pl-8",
+        !open && "max-lg:hidden"
+      )}
+    >
+      <Button
+        ref={back}
+        variant="ghost"
+        className="-ml-2.5 self-start text-muted-foreground lg:hidden"
+        onClick={handleBack}
+      >
+        <ChevronLeft aria-hidden="true" />
+        {backLabel}
+      </Button>
+      {children}
+    </article>
+  );
+};
+
 export const OriginFilter = ({
   counts,
   value,
@@ -214,6 +299,7 @@ export const WorkbenchRow = ({
   meta,
   checkbox = false,
   descriptionLines = 2,
+  onOpen,
 }: {
   entry: Pick<
     InboxItem,
@@ -224,10 +310,19 @@ export const WorkbenchRow = ({
   meta: ReactNode;
   checkbox?: boolean;
   descriptionLines?: 1 | 2;
+  // A press or Enter, also on the row that is already selected.
+  onOpen?: () => void;
 }) => (
   <ListboxItem
     value={entry.id}
     label={entry.title}
+    data-workbench-row={entry.id}
+    onClick={onOpen}
+    onKeyDown={(event) => {
+      if (event.key === "Enter") {
+        onOpen?.();
+      }
+    }}
     className="group/row flex h-21 cursor-default items-center gap-3.5 rounded-md p-2 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:bg-selection data-selected:inset-ring-1 data-selected:inset-ring-selected-ring"
   >
     {checkbox && (

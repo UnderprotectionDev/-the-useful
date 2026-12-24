@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Pencil, Plus } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { z } from "zod";
@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import {
   imageRegion,
   regionCommentText,
@@ -33,6 +34,7 @@ import type {
   ItemDetail,
   RegionComment,
 } from "@/features/items/schemas";
+import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
   useInvalidateLibrary,
@@ -74,6 +76,71 @@ const regionError = "Select an area on the image.";
 
 type CommentItem = Pick<ItemDetail, "id" | "revision" | "regionComments">;
 
+// Deletes a comment; Undo puts the same text and region back in its place.
+const useDeleteRegionComment = (onDeleted: () => void) => {
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
+  const report = (error: unknown, title: string) => {
+    toast.add({ title, type: "error" });
+    void refreshOutdated(error);
+  };
+  const restore = useMutation(
+    rpcQuery.items.saveRegionComment.mutationOptions({
+      onSuccess: async () => {
+        await invalidate();
+      },
+      onError: (error) => {
+        report(
+          error,
+          error instanceof ORPCError && error.code === "CONFLICT"
+            ? "Unable to undo. The Item changed after the comment was deleted."
+            : "Unable to restore the comment. Try again."
+        );
+      },
+    })
+  );
+  return useMutation(
+    rpcQuery.items.deleteRegionComment.mutationOptions({
+      onSuccess: async (
+        { region, text, createdRevision },
+        { itemId, assetId, revision }
+      ) => {
+        const toastId = toast.add({
+          title: "Comment deleted",
+          type: "success",
+          actionProps: {
+            children: "Undo",
+            "aria-label": "Undo deleting comment",
+            onClick: () => {
+              toast.close(toastId);
+              restore.mutate({
+                itemId,
+                assetId,
+                // The deletion advanced the Item by one Revision.
+                revision: revision + 1,
+                region,
+                text,
+                createdRevision,
+              });
+            },
+          },
+        });
+        await invalidate();
+        onDeleted();
+      },
+      onError: (error) => {
+        report(
+          error,
+          lifecycleErrorMessage(
+            error,
+            "Unable to delete the comment. Try again."
+          )
+        );
+      },
+    })
+  );
+};
+
 // One draft at a time: the canvas draws its region, the panel edits its text.
 export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
   const comments = item.regionComments.filter(
@@ -104,6 +171,18 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
       onError: refreshOutdated,
     })
   );
+  const deletion = useDeleteRegionComment(() => {
+    returning.current = "add";
+  });
+  const remove = (event: MouseEvent<HTMLButtonElement>, commentId: string) => {
+    trigger.current = { edit: false, pointer: event.detail !== 0 };
+    deletion.mutate({
+      itemId: item.id,
+      assetId,
+      revision: item.revision,
+      commentId,
+    });
+  };
   const close = () => {
     returning.current = trigger.current?.edit === true ? "edit" : "add";
     setDraft(null);
@@ -166,6 +245,8 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
     mutation,
     trigger,
     open,
+    remove,
+    removing: deletion.isPending,
     close,
     focusOnReturn,
   };
@@ -235,7 +316,7 @@ export const RegionComments = ({
             ref={draft.focusOnReturn("add")}
             variant="outline"
             size="sm"
-            disabled={!ready}
+            disabled={!ready || draft.removing}
             onClick={(event) => {
               draft.open(event);
             }}
@@ -286,7 +367,7 @@ export const RegionComments = ({
                       variant="ghost"
                       aria-pressed={active}
                       disabled={current !== null}
-                      className="h-auto w-full items-start justify-start gap-5 px-2 py-3 pr-10 text-left text-body font-normal wrap-anywhere whitespace-pre-wrap hover:bg-transparent disabled:opacity-100!"
+                      className="h-auto w-full items-start justify-start gap-5 px-2 py-3 pr-17 text-left text-body font-normal wrap-anywhere whitespace-pre-wrap hover:bg-transparent disabled:opacity-100!"
                       onClick={() => {
                         draft.setSelectedId(active ? null : comment.id);
                       }}
@@ -298,22 +379,37 @@ export const RegionComments = ({
                       <span className="min-w-0 flex-1">{comment.text}</span>
                     </Button>
                     {current === null && (
-                      <Button
-                        ref={active ? draft.focusOnReturn("edit") : undefined}
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Edit comment"
+                      <div
                         className={cn(
-                          "absolute top-2 right-1 text-muted-foreground group-hover/comment:opacity-100 focus-visible:opacity-100",
+                          "absolute top-2 right-1 flex text-muted-foreground group-focus-within/comment:opacity-100 group-hover/comment:opacity-100",
                           !active && "opacity-0"
                         )}
-                        onClick={(event) => {
-                          draft.setSelectedId(comment.id);
-                          draft.open(event, comment);
-                        }}
                       >
-                        <Pencil aria-hidden="true" />
-                      </Button>
+                        <Button
+                          ref={active ? draft.focusOnReturn("edit") : undefined}
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Edit comment"
+                          disabled={draft.removing}
+                          onClick={(event) => {
+                            draft.setSelectedId(comment.id);
+                            draft.open(event, comment);
+                          }}
+                        >
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Delete comment"
+                          disabled={draft.removing}
+                          onClick={(event) => {
+                            draft.remove(event, comment.id);
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </div>
                     )}
                   </div>
                 )}
@@ -328,8 +424,8 @@ export const RegionComments = ({
         </ol>
       </ScrollArea>
       <p className="shrink-0 border-t border-divider px-5 py-4 text-label text-subtle-foreground">
-        Only you can add or edit comments. Agents with read access see each
-        comment and its region.
+        Only you can add, edit or delete comments. Agents with read access see
+        each comment and its region.
       </p>
     </div>
   );

@@ -314,6 +314,63 @@ test("owner creates separate connections from navigation and changes live permis
   }
 });
 
+test("leaving setup without the credential asks once, and a connection name is used once", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await ownerClient(context, baseURL);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/agent-access");
+  const name = `Once ${crypto.randomUUID()}`;
+  const form = page.getByRole("dialog", { name: "New connection" });
+  const setup = (connection: string) =>
+    page.getByRole("dialog", { name: `Set up ${connection}` });
+  const submit = async (connection: string) => {
+    await form.getByLabel("Name", { exact: true }).fill(connection);
+    await form.getByRole("button", { name: "Create connection" }).click();
+  };
+  const newConnection = page
+    .getByRole("button", { name: "New connection" })
+    .first();
+  const ask = page.getByRole("alertdialog", {
+    name: "Close without copying the credential?",
+  });
+  await newConnection.click();
+  await submit(name);
+  await expect(setup(name)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await ask.getByRole("button", { name: "Back to setup" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(setup(name).getByLabel("Connection credential")).toBeVisible();
+  await page.mouse.click(5, 5);
+  await ask.getByRole("button", { name: "Close anyway" }).click();
+  await expect(setup(name)).toHaveCount(0);
+
+  await newConnection.click();
+  await submit(name);
+  const field = form.getByLabel("Name", { exact: true });
+  await expect(form.getByRole("alert")).toHaveText(
+    `${name} already exists. Choose another name.`
+  );
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await submit(`${name} b`);
+  await setup(`${name} b`)
+    .getByRole("button", { name: "Copy credential" })
+    .click();
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.clipboard.writeText("");
+  });
+  await page.keyboard.press("Escape");
+  await expect(setup(`${name} b`)).toHaveCount(0);
+  await expect(ask).toHaveCount(0);
+});
+
 test("owner confirms revocation of only the selected Agent connection and can retry a failed request", async ({
   page,
   context,

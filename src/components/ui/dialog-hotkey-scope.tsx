@@ -7,13 +7,16 @@ import type { ReactNode } from "react";
 export const DialogHotkeyScope = ({
   children,
   allow,
+  enabled,
 }: {
   children: ReactNode;
   allow?: string[];
+  enabled?: boolean;
 }) => (
   <HotkeysProvider
     scope={`dialog-${useId()}`}
     exclusive={allow ? { allow } : true}
+    enabled={enabled}
   >
     {children}
   </HotkeysProvider>

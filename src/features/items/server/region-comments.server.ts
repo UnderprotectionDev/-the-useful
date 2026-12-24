@@ -9,7 +9,11 @@ import { jsonRows } from "@/db/json-rows.server";
 import { item, itemAsset, itemRegionComment } from "@/db/schema/items";
 import { hasValidatedImageMetadata } from "@/features/assets/public.server";
 import { assetNodes } from "@/features/items/content/serialization";
-import { itemDetail, regionComment } from "@/features/items/schemas";
+import {
+  deletedRegionComment,
+  itemDetail,
+  regionComment,
+} from "@/features/items/schemas";
 import type { ContentDocument } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -67,13 +71,46 @@ export const regionCommentSnapshot = (
     commentFields
   );
 
+const commentTarget = z.strictObject({
+  itemId: z.uuid(),
+  assetId: regionComment.shape.assetId,
+  revision: itemDetail.shape.revision,
+});
+
+// Comments change only at the current Revision and on a current image.
+const lockCommentedImage = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  { itemId, assetId, revision }: z.infer<typeof commentTarget>
+) => {
+  const [entry] = await tx
+    .select({
+      revision: item.revision,
+      lifecycle: item.lifecycle,
+      content: item.content,
+    })
+    .from(item)
+    .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)))
+    .for("update");
+  const current = checkRevision(entry, revision);
+  const image = await findCurrentItemAsset(ownerId, itemId, assetId, tx);
+  if (
+    !image ||
+    !hasValidatedImageMetadata(image) ||
+    !currentImageIds(current.content).includes(assetId)
+  ) {
+    throw new ORPCError("NOT_FOUND", {
+      message: "Image not found on this Item.",
+    });
+  }
+};
+
 export const saveRegionComment = ownerProcedure
   .input(
-    z.strictObject({
-      itemId: z.uuid(),
-      assetId: regionComment.shape.assetId,
-      revision: itemDetail.shape.revision,
+    commentTarget.extend({
       commentId: regionComment.shape.id.optional(),
+      // Sent by Undo to put a deleted comment back in its place.
+      createdRevision: deletedRegionComment.shape.createdRevision.optional(),
       region: regionComment.shape.region,
       text: regionComment.shape.text,
     })
@@ -87,26 +124,7 @@ export const saveRegionComment = ownerProcedure
     const ownerId = context.owner.id;
     const { itemId, assetId, revision, commentId, region, text } = input;
     return await db.transaction(async (tx) => {
-      const [entry] = await tx
-        .select({
-          revision: item.revision,
-          lifecycle: item.lifecycle,
-          content: item.content,
-        })
-        .from(item)
-        .where(and(eq(item.id, itemId), eq(item.ownerId, ownerId)))
-        .for("update");
-      const current = checkRevision(entry, revision);
-      const image = await findCurrentItemAsset(ownerId, itemId, assetId, tx);
-      if (
-        !image ||
-        !hasValidatedImageMetadata(image) ||
-        !currentImageIds(current.content).includes(assetId)
-      ) {
-        throw new ORPCError("NOT_FOUND", {
-          message: "Image not found on this Item.",
-        });
-      }
+      await lockCommentedImage(tx, ownerId, input);
       const values = { ...region, text };
       const [saved] =
         commentId === undefined
@@ -117,7 +135,7 @@ export const saveRegionComment = ownerProcedure
                 itemId,
                 assetId,
                 id: crypto.randomUUID(),
-                createdRevision: revision + 1,
+                createdRevision: input.createdRevision ?? revision + 1,
               })
               .returning(commentFields)
           : await tx
@@ -138,5 +156,41 @@ export const saveRegionComment = ownerProcedure
       }
       await recordOwnerItemChange(tx, ownerId, itemId);
       return asRegionComment(saved);
+    });
+  });
+
+export const deleteRegionComment = ownerProcedure
+  .input(commentTarget.extend({ commentId: regionComment.shape.id }))
+  .output(deletedRegionComment)
+  .handler(async ({ input, context }) => {
+    const db = getDatabase();
+    if (!db) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR");
+    }
+    const ownerId = context.owner.id;
+    const { itemId, assetId, commentId } = input;
+    return await db.transaction(async (tx) => {
+      await lockCommentedImage(tx, ownerId, input);
+      const [deleted] = await tx
+        .delete(itemRegionComment)
+        .where(
+          and(
+            eq(itemRegionComment.id, commentId),
+            eq(itemRegionComment.itemId, itemId),
+            eq(itemRegionComment.assetId, assetId)
+          )
+        )
+        .returning({
+          ...commentFields,
+          createdRevision: itemRegionComment.createdRevision,
+        });
+      if (!deleted) {
+        throw new ORPCError("NOT_FOUND", {
+          message: "Comment not found on this image.",
+        });
+      }
+      await recordOwnerItemChange(tx, ownerId, itemId);
+      const { createdRevision, ...comment } = deleted;
+      return { ...asRegionComment(comment), createdRevision };
     });
   });

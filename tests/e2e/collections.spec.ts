@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { test } from "./fixtures/browser";
+import { openMemberships } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
 const openAction = async (page: Page, name: string) => {
@@ -225,7 +226,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
   const guidanceAccessibility = await new AxeBuilder({ page }).analyze();
   expect(guidanceAccessibility.violations).toEqual([]);
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(
     guidance.getByText("Find reusable breadcrumb patterns")
@@ -251,7 +252,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByLabel("Purpose", { exact: true })
     .fill("Find accessible navigation patterns");
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(
     guidance.getByText("Find accessible navigation patterns")
@@ -282,17 +283,15 @@ test("owner organizes a collection tree with stable links and validated edits", 
     await page
       .getByLabel("Description", { exact: true })
       .fill("Latest navigation reference");
-    await expect(
-      guidance.getByRole("button", { name: "Cancel" })
-    ).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(guidance).toBeVisible();
     await expect(page).toHaveURL(breadcrumbURL);
+    await guidance
+      .getByRole("button", { name: "Done", exact: true })
+      .press("Enter");
   } finally {
     releaseAutosave.resolve(undefined);
   }
-  await expect(guidance.getByRole("status")).toContainText("Saved");
-  await guidance.getByRole("button", { name: "Cancel" }).click();
   await expect(guidance.getByText("Latest navigation reference")).toBeVisible();
   const stalePage = await context.newPage();
   await stalePage.goto(breadcrumbURL);
@@ -306,7 +305,7 @@ test("owner organizes a collection tree with stable links and validated edits", 
     .getByRole("textbox", { name: "Notes", exact: true })
     .fill("Latest saved notes");
   await guidance
-    .getByRole("button", { name: "Save guidance", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
     .press("Enter");
   await expect(guidance.getByText("Latest saved notes")).toBeVisible();
   await stalePage.bringToFront();
@@ -473,15 +472,20 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   await page
     .getByRole("button", { name: `Actions for ${third.title}` })
     .click();
+  await page.getByRole("menuitem", { name: "Manage memberships" }).click();
   await page.getByRole("menuitem", { name: "Add to Collection…" }).click();
   const current = page.getByRole("option", {
-    name: new RegExp(`Selection ${suffix} › Source\\s*here$`, "u"),
+    name: new RegExp(`Selection ${suffix} › Source\\s*(?:here|Added)$`, "u"),
   });
-  await expect(current).toHaveAttribute("aria-checked", "true");
+  await expect(current).toBeDisabled();
+  await expect(current).toContainText("Added");
   await page.getByRole("option", { name: targetOption }).click();
   await expect(
-    page.getByRole("option", { name: targetOption })
-  ).toHaveAttribute("aria-checked", "true");
+    page.getByRole("option", {
+      name: `Selection ${suffix} › Target Added`,
+      exact: true,
+    })
+  ).toBeDisabled();
   const detail = await owner.items.detail({ id: third.id });
   expect(
     new Set(detail.memberships.map(({ collectionId }) => collectionId))
@@ -499,4 +503,106 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   await expect(items.getByRole("link", { name: third.title })).toBeVisible();
   const restored = await owner.items.detail({ id: third.id });
   expect(restored.lifecycle).toBe("active");
+});
+
+test("Undo takes back only the Tags and Memberships the action added or removed", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture from the PostgreSQL integration test"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const space = await owner.collections.create({
+    name: `Undo ${suffix}`,
+    parentId: null,
+  });
+  const [source, target] = await Promise.all(
+    ["Source", "Target"].map(
+      async (name) =>
+        await owner.collections.create({ name, parentId: space.id })
+    )
+  );
+  if (!source || !target) {
+    throw new Error("Missing test Collections.");
+  }
+  const capture = async (
+    title: string,
+    collectionIds: string[],
+    tags: string[]
+  ) =>
+    await owner.items.capture({
+      title: `${title} ${suffix}`,
+      content: { kind: "text", text: `${title} Content` },
+      collectionIds,
+      tags,
+    });
+  const tagged = await capture("Tagged", [source.id, target.id], ["old"]);
+  const plain = await capture("Plain", [source.id], []);
+  const state = async ({ id }: { id: string }) => {
+    const { tags, memberships } = await owner.items.detail({ id });
+    return {
+      tags,
+      collections: memberships.map(({ collectionId }) => collectionId),
+    };
+  };
+  const taggedBefore = await state(tagged);
+  const plainBefore = await state(plain);
+  const bar = page.getByRole("toolbar", { name: "Selected Items" });
+  const selectBoth = async () => {
+    await page
+      .getByRole("checkbox", { name: `Select ${tagged.title}` })
+      .click();
+    await page
+      .getByRole("list", { name: "Collection Items" })
+      .getByRole("link", { name: plain.title })
+      .click();
+    await expect(bar.getByText("2 selected")).toBeVisible();
+  };
+  await page.goto(`/collections/${source.id}`);
+
+  await selectBoth();
+  await bar.getByRole("button", { name: "Tag", exact: true }).click();
+  const tags = page.getByLabel("Add Tags");
+  await tags.fill("old, new");
+  await tags.press("Enter");
+  await expect(page.getByText("Tagged 2 Items")).toBeVisible();
+  const taggedAfter = await state(tagged);
+  expect(taggedAfter.tags).toEqual(["old", "new"]);
+  await page.getByRole("button", { name: "Undo Tags on 2 Items" }).click();
+  await expect(page.getByText("Tags removed from 2 Items")).toBeVisible();
+  expect(await state(tagged)).toEqual(taggedBefore);
+  expect(await state(plain)).toEqual(plainBefore);
+
+  await selectBoth();
+  await bar.getByRole("button", { name: "Add to Collection" }).click();
+  await page
+    .getByRole("combobox", { name: "Add to Collection" })
+    .fill(`Undo ${suffix} / Target`);
+  await page
+    .getByRole("option", { name: new RegExp(`Undo ${suffix} › Target$`, "u") })
+    .click();
+  await expect(page.getByText("Added 2 Items to Target")).toBeVisible();
+  const plainAfter = await state(plain);
+  expect(new Set(plainAfter.collections)).toEqual(
+    new Set([source.id, target.id])
+  );
+  await page.getByRole("button", { name: "Undo add to Target" }).click();
+  await expect(page.getByText("Removed 1 Item from Target")).toBeVisible();
+  expect(await state(tagged)).toEqual(taggedBefore);
+  expect(await state(plain)).toEqual(plainBefore);
+
+  await page.goto(`/items/${tagged.id}`);
+  const memberships = await openMemberships(page);
+  const removeTarget = memberships.getByRole("button", {
+    name: `Remove from Collection: ${space.name} / Target`,
+  });
+  await removeTarget.click();
+  await expect(removeTarget).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo removal from Target" }).click();
+  await expect(removeTarget).toBeVisible();
+  expect(await state(tagged)).toEqual(taggedBefore);
 });
