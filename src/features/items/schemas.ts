@@ -338,6 +338,10 @@ export const regionComment = z.object({
   text: regionCommentText,
 });
 export type RegionComment = z.infer<typeof regionComment>;
+// The Revision that added a comment keeps its place among the others.
+export const deletedRegionComment = regionComment.extend({
+  createdRevision: z.int().nonnegative(),
+});
 
 const recordedVerification = verificationEvidence
   .extend({

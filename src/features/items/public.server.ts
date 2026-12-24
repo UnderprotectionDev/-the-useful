@@ -17,7 +17,10 @@ import {
   retryDeletionCleanup,
 } from "./server/permanent-delete.server";
 import { listOpen, listPinned, setPinned } from "./server/pins.server";
-import { saveRegionComment } from "./server/region-comments.server";
+import {
+  deleteRegionComment,
+  saveRegionComment,
+} from "./server/region-comments.server";
 import {
   addRelationship,
   relationshipTargets,
@@ -30,6 +33,7 @@ import { setValidity } from "./server/verification.server";
 export const items = {
   update,
   saveRegionComment,
+  deleteRegionComment,
   setValidity,
   ...captureProcedures,
   detail,

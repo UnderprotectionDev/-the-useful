@@ -22,6 +22,7 @@ Yalnız kullanıcı asıl görsel üzerindeki ayrı dikdörtgenlere kişisel yor
 - Region comment ilgili asıl görsel kimliği, dikdörtgen bölge ve kişisel metne bağlıdır; asıl görüntü baytları değiştirilmez.
 - Web ve MCP aynı görsel/bölge eşlemesini taşır; bu alan kullanıcıya aittir.
 - Region comment işlemi Stance atamaz ve kullanıcı müdahalesi olarak ajan yazma kilidiyle birlikte ele alınır.
+- Yalnız kullanıcı bir region comment'i silebilir; asıl görsel ve diğer yorumlar değişmez. Başarı bildirimindeki Undo aynı metin ve bölgeyi eski sırasına geri koyar.
 
 ## Testing Decisions
 

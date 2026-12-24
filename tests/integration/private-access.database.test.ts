@@ -8354,6 +8354,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(tools.map(({ name }) => name)).not.toContain(
           "save_region_comment"
         );
+        expect(tools.map(({ name }) => name)).not.toContain(
+          "delete_region_comment"
+        );
 
         const png = await sharp({
           create: { width: 32, height: 24, channels: 3, background: "#346598" },
@@ -8578,6 +8581,120 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         ).toHaveLength(2);
       });
     });
+
+    test("the owner deletes one Region Comment and can put it back in its place", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const png = await sharp({
+        create: { width: 32, height: 24, channels: 3, background: "#346598" },
+      })
+        .png()
+        .toBuffer();
+      const { id, content } = await owner.items.capture({
+        title: "Commented image",
+        collectionIds: [],
+        content: {
+          kind: "image",
+          file: new File([new Uint8Array(png)], "dashboard.png", {
+            type: "image/png",
+          }),
+        },
+      });
+      const [image] = assetReferences(content);
+      if (!image) {
+        throw new Error("Missing image");
+      }
+      const { assetId } = image;
+      const region = { x: 0.125, y: 0.25, width: 0.375, height: 0.25 };
+      const on = { itemId: id, assetId };
+      const { revision } = await owner.items.detail({ id });
+      const removed = await owner.items.saveRegionComment({
+        ...on,
+        revision,
+        region,
+        text: "Delete me",
+      });
+      const kept = await owner.items.saveRegionComment({
+        ...on,
+        revision: revision + 1,
+        region,
+        text: "Keep me",
+      });
+      const before = await owner.items.detail({ id });
+      const input = {
+        ...on,
+        commentId: removed.id,
+        revision: before.revision,
+      };
+      const failures = await Promise.all([
+        safe(
+          fixture.libraryClient(new Headers()).items.deleteRegionComment(input)
+        ),
+        safe(
+          fixture
+            .libraryClient(fixture.otherSession.headers)
+            .items.deleteRegionComment(input)
+        ),
+        safe(
+          owner.items.deleteRegionComment({ ...input, revision: revision + 1 })
+        ),
+        safe(
+          owner.items.deleteRegionComment({
+            ...input,
+            assetId: crypto.randomUUID(),
+          })
+        ),
+        safe(
+          owner.items.deleteRegionComment({
+            ...input,
+            commentId: crypto.randomUUID(),
+          })
+        ),
+      ]);
+      expect(failures).toMatchObject([
+        { error: { code: "UNAUTHORIZED" } },
+        { error: { code: "FORBIDDEN" } },
+        { error: { code: "CONFLICT" } },
+        { error: { code: "NOT_FOUND" } },
+        { error: { code: "NOT_FOUND" } },
+      ]);
+      expect(await owner.items.detail({ id })).toEqual(before);
+
+      const deleted = await owner.items.deleteRegionComment(input);
+      expect(deleted).toMatchObject(removed);
+      const after = await owner.items.detail({ id });
+      expect(after).toEqual({
+        ...before,
+        regionComments: [kept],
+        revision: before.revision + 1,
+        updatedAt: after.updatedAt,
+        agentEditLocked: true,
+      });
+      const original = await downloadAsset(
+        fixture.fileRequest(first.headers),
+        assetId
+      );
+      expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
+
+      await owner.items.saveRegionComment({
+        ...on,
+        revision: after.revision,
+        region: deleted.region,
+        text: deleted.text,
+        createdRevision: deleted.createdRevision,
+      });
+      const restored = await owner.items.detail({ id });
+      expect(
+        restored.regionComments.map(({ text, region: saved }) => ({
+          text,
+          region: saved,
+        }))
+      ).toEqual([
+        { text: "Delete me", region },
+        { text: "Keep me", region },
+      ]);
+    });
+
     test("authorized MCP reads the original Reusable Part template and its variable definitions", async () => {
       const { first } = await fixture.sessions();
       const owner = fixture.libraryClient(first.headers);
