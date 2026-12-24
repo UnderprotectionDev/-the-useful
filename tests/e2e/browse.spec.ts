@@ -377,14 +377,18 @@ const libraryFixture = (client: RouterClient<typeof rpcRouter>) => {
   };
 };
 
-// Moves through the app's own router, so cached reads stay in place.
-const visit = async (page: Page, href: string) => {
-  // New Item is enabled once hydration ends; navigating earlier breaks it.
+const waitForHydration = async (page: Page) => {
+  // New Item is enabled once hydration ends.
   await expect(
     page
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
+};
+
+// Moves through the app's own router, so cached reads stay in place.
+const visit = async (page: Page, href: string) => {
+  await waitForHydration(page);
   await page.evaluate(async (to) => {
     await window.__TSR_ROUTER__?.navigate({ href: to });
   }, href);
@@ -653,6 +657,7 @@ test("Edit Item in the Inbox opens the page ready to edit, and Back returns to t
   await item("Edited before");
   const entry = await item("Edited from Inbox");
   await page.goto("/inbox");
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Oldest first" }).click();
   await page.getByRole("menuitemradio", { name: "Newest first" }).click();
   const pane = page.getByRole("article", { name: entry.title });
@@ -700,6 +705,7 @@ test("on a narrow screen a tapped Inbox Item takes the list's place", async ({
   const list = page.getByRole("listbox", { name: "Inbox Items" });
   const options = list.getByRole("option");
   await expect(options.first()).toBeVisible();
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Oldest first" }).click();
   await page.getByRole("menuitemradio", { name: "Newest first" }).click();
   await page.keyboard.press("Escape");

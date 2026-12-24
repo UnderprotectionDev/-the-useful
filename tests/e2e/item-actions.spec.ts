@@ -20,6 +20,12 @@ const openActions = async (page: Page, title: string) => {
 };
 
 const showNewestFirst = async (page: Page) => {
+  // New Item is enabled once hydration ends.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
   await page.getByRole("button", { name: "Oldest first" }).click();
   await page.getByRole("menuitemradio", { name: "Newest first" }).click();
   await page.keyboard.press("Escape");
@@ -196,7 +202,7 @@ test("Inbox and Review act on an Item from its pane or a right click, then selec
   await page.goto(`/inbox?item=${second.id}`);
   await showNewestFirst(page);
   const selected = page
-    .getByRole("listbox")
+    .getByRole("listbox", { name: / items$/iu })
     .getByRole("option", { selected: true });
   const row = page.getByRole("option").filter({ hasText: second.title });
   await expect(selected).toContainText(second.title);

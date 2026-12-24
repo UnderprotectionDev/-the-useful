@@ -400,7 +400,9 @@ test("a child Collection shows its original Agent connection in the web Library"
       .getByRole("button", { name: "Edit guidance", exact: true })
       .click();
     await guidance.getByLabel("Description").fill("Updated guidance.");
-    await guidance.getByRole("button", { name: "Done", exact: true }).click();
+    await guidance
+      .getByRole("button", { name: "Done", exact: true })
+      .press("Enter");
     await expect(guidance.getByText("Updated guidance.")).toBeVisible();
     await expect(
       guidance.getByText(creator.connection.name, { exact: true })

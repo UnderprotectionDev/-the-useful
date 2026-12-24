@@ -286,7 +286,9 @@ test("owner organizes a collection tree with stable links and validated edits", 
     await page.keyboard.press("Escape");
     await expect(guidance).toBeVisible();
     await expect(page).toHaveURL(breadcrumbURL);
-    await guidance.getByRole("button", { name: "Done", exact: true }).click();
+    await guidance
+      .getByRole("button", { name: "Done", exact: true })
+      .press("Enter");
   } finally {
     releaseAutosave.resolve(undefined);
   }
