@@ -239,6 +239,46 @@ test("the first owner change warns that it ends agent edits and then says nothin
   await expect(note).toHaveCount(0);
 });
 
+test("on a narrow screen Review opens a tapped Item with its whole action in view", async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const { credential } = await owner.agentAccess.create({
+    name: `Narrow ${suffix}`,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const title = `Narrow review ${suffix}`;
+  await agent.callTool({
+    name: "create_item",
+    arguments: { title, content: [{ kind: "text", text: "A recipe." }] },
+  });
+  await agent.close();
+  await page.goto("/unreviewed-agent-items");
+  const list = page.getByRole("listbox", { name: "Unreviewed agent items" });
+  const row = list.getByRole("option").filter({ hasText: title });
+  await revealRow(row);
+  await row.click();
+  const pane = page.getByRole("article", { name: title, exact: true });
+  await expect(list).toBeHidden();
+  const mark = pane.getByRole("button", { name: "Mark as reviewed" });
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  await pane.getByRole("button", { name: "Back to Review" }).click();
+  await expect(row).toBeFocused();
+  await row.click();
+  await mark.click();
+  await expect(pane).toHaveCount(0);
+});
+
 test("reopening Review shows Items added by an Agent during the Owner session", async ({
   page,
   baseURL,

@@ -39,9 +39,11 @@ export {
   OrderMenu,
   OriginFilter,
   PropertyRow,
+  WorkbenchPane,
   WorkbenchRow,
   savedBy,
   useListEnd,
+  useNarrowPreview,
   useWorkbenchRows,
   useWorkbenchView,
 } from "./ui/components/item-workbench";

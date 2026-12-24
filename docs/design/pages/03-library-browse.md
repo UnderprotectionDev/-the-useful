@@ -77,5 +77,6 @@ Active ve sıfır Membership; New Item, Add to Collection, Open; ayrı onay kuyr
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Edit Item ve Tags erişilebilir; üyelik eklenince Item Inbox’tan çıkar; boş Inbox için New Item.
+- Dar ekranda liste ve ön izleme sırayla görünür: satıra dokunmak Item'ı listenin yerinde açar, Back to Inbox listeye döner.
 
 **Spec:** [06-inbox](../../specs/06-inbox/spec.md) · [07-membership](../../specs/07-membership/spec.md).
