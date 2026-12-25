@@ -1,9 +1,14 @@
 export { SpacesView } from "./ui/views/spaces-view";
-export { collectionLineage, collectionPath } from "./hierarchy";
+export {
+  collectionLineage,
+  collectionPath,
+  matchCollections,
+} from "./hierarchy";
 export {
   MembershipPanel,
   useRemoveMembership,
 } from "./ui/components/membership-panel";
+export { CollectionPicker } from "./ui/components/collection-picker";
 export { MembershipPicker } from "./ui/components/membership-picker";
 export { spaceColor } from "./space-color";
 export { useCollectionItemSequence } from "./hooks/use-collection-item-sequence";

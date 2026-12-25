@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { ReactRenderer } from "@tiptap/react";
 import { Suggestion, exitSuggestion } from "@tiptap/suggestion";
 import type { SuggestionProps } from "@tiptap/suggestion";
@@ -26,10 +27,33 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { webUrl } from "@/features/items/content/schema";
 import { cn } from "@/lib/utils";
 
+// Text typed or pasted, or a block inserted, while a whole block is selected
+// goes to a new line after it. ProseMirror would replace the block, and autosave would then drop a
+// stored image or file for good. Delete and Backspace still remove it.
+export const leaveSelectedBlock = (view: EditorView) => {
+  const { selection, schema, tr } = view.state;
+  const paragraph = schema.nodes.paragraph?.create();
+  if (
+    !(selection instanceof NodeSelection) ||
+    !selection.node.isBlock ||
+    paragraph === undefined
+  ) {
+    return false;
+  }
+  tr.insert(selection.to, paragraph);
+  view.dispatch(
+    tr
+      .setSelection(TextSelection.create(tr.doc, selection.to + 1))
+      .scrollIntoView()
+  );
+  return true;
+};
+
 // Link blocks are atoms, so Tiptap's textblock commands cannot convert them.
-const convertLink = (editor: Editor, type: "paragraph" | "codeBlock") => {
+const linkToText = (editor: Editor) => {
   const { selection } = editor.state;
   if (
     !(selection instanceof NodeSelection) ||
@@ -43,37 +67,29 @@ const convertLink = (editor: Editor, type: "paragraph" | "codeBlock") => {
     .focus()
     .insertContentAt(
       { from: selection.from, to: selection.to },
-      { type, ...(url ? { content: [{ type: "text", text: url }] } : {}) }
+      {
+        type: "paragraph",
+        ...(url ? { content: [{ type: "text", text: url }] } : {}),
+      }
     )
     .run();
 };
 
 const toLinkBlock = (editor: Editor) => {
-  const { selection } = editor.state;
-  if (
-    selection instanceof NodeSelection &&
-    selection.node.type.name === "linkBlock"
-  ) {
-    return true;
-  }
-  const { $from, $to } = selection;
+  leaveSelectedBlock(editor.view);
+  const { $from, $to } = editor.state.selection;
   if ($from.sameParent($to) && $from.parent.isTextblock) {
+    // An address becomes the link; other text stays, with the link after it.
+    const text = $from.parent.textContent.trim();
+    const isAddress = webUrl.safeParse(text).success;
     return editor
       .chain()
       .focus()
       .insertContentAt(
-        { from: $from.before(), to: $from.after() },
-        {
-          type: "linkBlock",
-          attrs: {
-            url: $from.parent.textBetween(
-              0,
-              $from.parent.content.size,
-              "\n",
-              "\n"
-            ),
-          },
-        }
+        text === "" || isAddress
+          ? { from: $from.before(), to: $from.after() }
+          : $from.after(),
+        { type: "linkBlock", attrs: { url: isAddress ? text : "" } }
       )
       .run();
   }
@@ -83,6 +99,14 @@ const toLinkBlock = (editor: Editor) => {
     .insertContent({ type: "linkBlock", attrs: { url: "" } })
     .run();
 };
+
+// Runs a block command on a new line when a whole block is selected: it would
+// replace an image or do nothing there.
+export const besideBlock =
+  (run: (editor: Editor) => boolean) => (editor: Editor) => {
+    leaveSelectedBlock(editor.view);
+    return run(editor);
+  };
 
 interface BlockAction {
   label: string;
@@ -97,57 +121,69 @@ export const blockActions: BlockAction[] = [
     icon: PilcrowIcon,
     node: "paragraph",
     run: (editor: Editor) =>
-      convertLink(editor, "paragraph") ||
-      editor.chain().focus().setParagraph().run(),
+      linkToText(editor) ||
+      besideBlock((active) => active.chain().focus().setParagraph().run())(
+        editor
+      ),
   },
   {
     label: "Heading 2",
     icon: Heading2Icon,
     node: "heading",
-    run: (editor: Editor) =>
-      editor.chain().focus().toggleHeading({ level: 2 }).run(),
+    run: besideBlock((editor) =>
+      editor.chain().focus().toggleHeading({ level: 2 }).run()
+    ),
   },
   {
     label: "Bullet list",
     icon: ListIcon,
     node: "bulletList",
-    run: (editor: Editor) => editor.chain().focus().toggleBulletList().run(),
+    run: besideBlock((editor) =>
+      editor.chain().focus().toggleBulletList().run()
+    ),
   },
   {
     label: "Ordered list",
     icon: ListOrderedIcon,
     node: "orderedList",
-    run: (editor: Editor) => editor.chain().focus().toggleOrderedList().run(),
+    run: besideBlock((editor) =>
+      editor.chain().focus().toggleOrderedList().run()
+    ),
   },
   {
     label: "Task list",
     icon: ListTodoIcon,
     node: "taskList",
-    run: (editor: Editor) => editor.chain().focus().toggleTaskList().run(),
+    run: besideBlock((editor) => editor.chain().focus().toggleTaskList().run()),
   },
   {
     label: "Quote",
     icon: QuoteIcon,
     node: "blockquote",
-    run: (editor: Editor) => editor.chain().focus().toggleBlockquote().run(),
+    run: besideBlock((editor) =>
+      editor.chain().focus().toggleBlockquote().run()
+    ),
   },
   {
     label: "Code block",
     icon: CodeXmlIcon,
     node: "codeBlock",
-    run: (editor: Editor) =>
-      convertLink(editor, "codeBlock") ||
-      editor.chain().focus().toggleCodeBlock().run(),
+    run: besideBlock((editor) =>
+      editor.chain().focus().toggleCodeBlock().run()
+    ),
   },
   {
     label: "Table",
     icon: TableIcon,
-    run: (editor: Editor) =>
+    run: besideBlock((editor) =>
       editor
         .chain()
         .focus()
+        // At a caret inside a line, the table would split the sentence.
+        .setTextSelection(editor.state.selection.$to.end())
         .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-        .run(),
+        .run()
+    ),
   },
   {
     label: "Link block",

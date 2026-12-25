@@ -7,6 +7,7 @@ import {
   AllItemsLoading,
 } from "@/features/library/ui/components/all-items-states";
 import { AllItemsView } from "@/features/library/ui/views/all-items-view";
+import { pageHead } from "@/lib/page-title";
 
 const route = getRouteApi("/_owner/all-items");
 
@@ -28,5 +29,6 @@ export const Route = createFileRoute("/_owner/all-items")({
   },
   pendingComponent: AllItemsLoading,
   errorComponent: AllItemsError,
+  head: () => pageHead("All Items"),
   component: AllItemsPage,
 });

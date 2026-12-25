@@ -5,6 +5,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -207,6 +208,13 @@ export const WorkbenchPane = ({
   );
 };
 
+// Once an Item leaves the list, keep the focus on the row that replaced it.
+export const focusSelectedRow = () => {
+  keepPageFocus(() =>
+    document.querySelector("[data-workbench-row][aria-selected=true]")
+  );
+};
+
 export const OriginFilter = ({
   counts,
   value,
@@ -323,7 +331,7 @@ export const WorkbenchRow = ({
         onOpen?.();
       }
     }}
-    className="group/row flex h-21 cursor-default items-center gap-3.5 rounded-md p-2 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:bg-selection data-selected:inset-ring-1 data-selected:inset-ring-selected-ring"
+    className="group/row flex min-h-21 cursor-default items-center gap-3.5 rounded-md p-2 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:bg-selection data-selected:inset-ring-1 data-selected:inset-ring-selected-ring"
   >
     {checkbox && (
       <span
@@ -339,13 +347,13 @@ export const WorkbenchRow = ({
       className="h-16 w-20"
     />
     <span className="flex min-w-0 flex-1 flex-col gap-0.75 font-sans">
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-body-sm font-medium">
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="line-clamp-2 min-w-0 flex-1 text-body-sm font-medium wrap-anywhere">
           {entry.title}
         </span>
         <time
           dateTime={entry.createdAt}
-          className="w-7 shrink-0 text-right font-mono text-caption text-subtle-foreground group-data-selected/row:text-muted-foreground"
+          className="w-7 shrink-0 text-right font-mono text-caption text-subtle-foreground group-data-selected/row:text-muted-foreground max-lg:hidden"
         >
           {itemAge(entry.createdAt, now)}
         </time>
@@ -362,6 +370,11 @@ export const WorkbenchRow = ({
       )}
       <span className="flex min-w-0 text-caption whitespace-pre text-subtle-foreground group-data-selected/row:text-muted-foreground">
         {meta}
+        {/* On a phone the title takes the full width. */}
+        <time dateTime={entry.createdAt} className="shrink-0 lg:hidden">
+          {" · "}
+          {itemAge(entry.createdAt, now)}
+        </time>
       </span>
     </span>
   </ListboxItem>

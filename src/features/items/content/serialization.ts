@@ -1,6 +1,6 @@
 import type { AssetAttributes, ContentDocument, ContentNode } from "./schema";
 
-type AssetNode = Extract<ContentNode, { type: "image" | "file" }>;
+export type AssetNode = Extract<ContentNode, { type: "image" | "file" }>;
 export const assetNodeTypes = ["image", "file"] as const;
 export const isAssetNode = (node: ContentNode): node is AssetNode =>
   node.type === "image" || node.type === "file";

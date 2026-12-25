@@ -56,7 +56,8 @@ export const ItemPin = ({ id }: { id: string }) => {
       {!isError && (
         <Pin aria-hidden="true" className={cn(pinned && "fill-current")} />
       )}
-      {label}
+      {/* The Item dialog keeps one header row on a phone. */}
+      <span className={cn(!isError && "max-sm:sr-only")}>{label}</span>
     </Button>
   );
 };

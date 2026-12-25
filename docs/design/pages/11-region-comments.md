@@ -40,5 +40,7 @@ Bölge ve yorum metni, Save, Cancel; yalnız owner; asıl görsel değişmez ve 
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
+- Dar ekranda yorum paneli bölge çizilirken kapanır, çizim bitince seçilen bölgenin küçük görüntüsü ve yorum alanıyla yeniden açılır.
+- Yorum yazılmışken Escape veya görselden ayrılmak (Back, başka görsel, başka sayfa) “Discard this draft?” (Keep editing, Discard) sorar; Cancel sormadan kapatır.
 
 **Spec:** [28-region-comments](../../specs/28-region-comments/spec.md).

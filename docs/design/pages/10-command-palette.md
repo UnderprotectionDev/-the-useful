@@ -23,6 +23,7 @@ Mod+K, rail'deki Search, "Search in {Collection}" ve breadcrumb araması aynı P
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
+- Birden çok kelime başlık, içerik, Tag ve Collection yolunda birlikte aranır; adı sorguyla aynı olan Collection önce, sonra başlığı eşleşen Item'lar gelir. Sonuç yoksa yakın bir yazım önerilir. Sonuç beklenirken Enter ilk sonucu geldiğinde açar; yazmaya devam etmek bunu iptal eder.
 - 640px altında yalnız sonuç listesi görünür; önizleme ve Content eylemleri gizlenir, sonuca dokunmak onu açar. Searching…, hata ve Retry, geçersiz sorgu ve No results listenin yerinde gösterilir.
 
 **Spec:** [16-palette](../../specs/16-palette/spec.md).

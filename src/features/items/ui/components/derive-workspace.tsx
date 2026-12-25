@@ -59,12 +59,14 @@ export const DeriveHeader = ({
         <DialogTitle className="text-body font-bold">Derive Item</DialogTitle>
         <DialogDescription className="flex min-w-0 items-center gap-1.5 text-body-sm/[18px] text-subtle-foreground">
           <Lock aria-hidden="true" className="size-3 shrink-0" />
-          Derived from
+          <span className="shrink-0">Derived from</span>
           {path !== undefined && <SpaceSwatch path={path} />}
           <span className="truncate font-medium text-foreground underline decoration-1 underline-offset-[3px]">
             {source.title}
           </span>
-          <span className="shrink-0">· Source stays unchanged.</span>
+          <span className="shrink-0 max-sm:sr-only">
+            · Source stays unchanged.
+          </span>
         </DialogDescription>
       </div>
       <Button
@@ -225,9 +227,11 @@ export const DeriveSource = ({
           )}
         </p>
       </div>
-      <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden rounded-md border border-divider bg-code">
-        <PreviewFigure preview={preview} title={source.title} fit="cover" />
-      </div>
+      {(preview.imageId !== null || preview.code !== null) && (
+        <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden rounded-md border border-divider bg-code">
+          <PreviewFigure preview={preview} title={source.title} fit="cover" />
+        </div>
+      )}
       {preview.excerpt.trim() !== "" && (
         <QuotableText text={preview.excerpt} onQuote={onQuote} />
       )}

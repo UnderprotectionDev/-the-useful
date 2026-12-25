@@ -28,7 +28,10 @@ import {
 } from "./memberships.server";
 
 interface MembershipChange {
-  add?: { collectionId: string; itemIds: string[] };
+  add?: {
+    collectionId: string;
+    items: { itemId: string; addedAt?: Date }[];
+  };
   remove?: { collectionId: string; itemIds: string[] };
 }
 
@@ -50,17 +53,22 @@ const changeMemberships = async (
   await lockItems(
     tx,
     ownerId,
-    [...new Set([...(add?.itemIds ?? []), ...(remove?.itemIds ?? [])])],
+    [
+      ...new Set([
+        ...(add?.items ?? []).map(({ itemId }) => itemId),
+        ...(remove?.itemIds ?? []),
+      ]),
+    ],
     "library"
   );
   const added = add
-    ? await addCollectionMemberships(tx, add.collectionId, add.itemIds)
+    ? await addCollectionMemberships(tx, add.collectionId, add.items)
     : [];
   const removed = remove
     ? await removeCollectionMemberships(tx, remove.collectionId, remove.itemIds)
     : [];
   await recordOwnerItemChanges(tx, ownerId, [
-    ...new Set([...added, ...removed]),
+    ...new Set([...added, ...removed.map(({ itemId }) => itemId)]),
   ]);
   return { added, removed };
 };
@@ -97,7 +105,13 @@ export const collectionItems = {
     .handler(async ({ context, input }) => {
       const { added } = await withHierarchyLock(
         context.owner.id,
-        async (hierarchy) => await changeMemberships(hierarchy, { add: input })
+        async (hierarchy) =>
+          await changeMemberships(hierarchy, {
+            add: {
+              collectionId: input.collectionId,
+              items: input.itemIds.map((itemId) => ({ itemId })),
+            },
+          })
       );
       return { added };
     }),
@@ -111,7 +125,7 @@ export const collectionItems = {
         async (hierarchy) =>
           await changeMemberships(hierarchy, { remove: input })
       );
-      return { removed };
+      return { removed: removed.map(({ itemId }) => itemId) };
     }),
   // Move = add the target Membership and remove the one being viewed; other
   // Memberships stay.
@@ -127,7 +141,10 @@ export const collectionItems = {
           context.owner.id,
           async (hierarchy) =>
             await changeMemberships(hierarchy, {
-              add: { collectionId: toCollectionId, itemIds },
+              add: {
+                collectionId: toCollectionId,
+                items: itemIds.map((itemId) => ({ itemId })),
+              },
               remove: { collectionId: fromCollectionId, itemIds },
             })
         );
@@ -137,19 +154,19 @@ export const collectionItems = {
   // Reverts exactly the Memberships a move changed.
   undoMoveItems: ownerProcedure
     .input(itemMoveResult)
-    .output(z.object({ added: z.uuid().array(), removed: z.uuid().array() }))
     .handler(
       async ({
         context,
         input: { fromCollectionId, toCollectionId, added, removed },
-      }) =>
+      }) => {
         await withHierarchyLock(
           context.owner.id,
           async (hierarchy) =>
             await changeMemberships(hierarchy, {
-              add: { collectionId: fromCollectionId, itemIds: removed },
+              add: { collectionId: fromCollectionId, items: removed },
               remove: { collectionId: toCollectionId, itemIds: added },
             })
-        )
+        );
+      }
     ),
 };

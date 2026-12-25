@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { focusFirstInvalid } from "@/lib/focus-invalid";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
 const formError = (error: unknown) => {
@@ -41,6 +42,7 @@ export const useCollectionWriteForm = <TInput extends object, TError>({
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: schema },
+    onSubmitInvalid: focusFirstInvalid,
     listeners: {
       onChange: () => {
         if (mutation.isError) {

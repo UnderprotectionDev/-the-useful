@@ -181,6 +181,16 @@
   color: var(--muted-foreground);
 }
 
+/* iOS Safari zooms the page into any field whose text is under 16px. */
+@media (pointer: coarse) {
+  input,
+  textarea:not([class*="text-h1"], [class*="text-title"]),
+  [data-template-editor] .content-editor[contenteditable="true"],
+  .content-editor[contenteditable="true"] {
+    font-size: 16px;
+  }
+}
+
 /* Keep the shared rich text editor on the same reading and code scales. */
 .content-editor pre {
   background: var(--code);

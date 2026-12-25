@@ -1,4 +1,11 @@
-import { index, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { collection } from "./collections";
 import { item } from "./items";
@@ -12,6 +19,11 @@ export const membership = pgTable(
     collectionId: uuid("collection_id")
       .notNull()
       .references(() => collection.id, { onDelete: "cascade" }),
+    // The first Membership leads an Item's path; later ones never take over.
+    // Undo sends this back as a Date, which keeps milliseconds only.
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.itemId, table.collectionId] }),

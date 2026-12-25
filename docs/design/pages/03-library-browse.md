@@ -25,6 +25,7 @@ All Items, New Item; başlık, tür, kısa açıklama ve Collection bağlamı; n
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
+- Dar ekranda başlık iki satıra kadar açılır; tür ve Collection yolu başlığın altında kalır. Seçim çubuğunun eylemleri simge olarak tek satıra sığar.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
 **Spec:** [15-navigation](../../specs/15-navigation/spec.md).
@@ -74,7 +75,7 @@ Aynı doğrudan Item kimlikleri; title, type, description; alt Collection'lar; G
 
 ### İçerik ve eylemler
 
-Active ve sıfır Membership; New Item, Add to Collection, Open; ayrı onay kuyruğu değil.
+Active ve sıfır Membership; New Item, Add to Collection, Open; ayrı onay kuyruğu değil. Ön izleme Item'ın Content'ini tam gösterir ve kopyalatır. Select ile seçilen Item'lara Add to Collection, Add Tags ve Move to Trash topluca uygulanır; her biri Undo sunar.
 
 ### Durumlar
 

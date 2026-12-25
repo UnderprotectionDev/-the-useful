@@ -11,7 +11,9 @@ import { collection } from "@/db/schema/collections";
 import { item, itemAsset, itemSearch, itemSource } from "@/db/schema/items";
 import { membership } from "@/db/schema/memberships";
 import {
+  containsEveryTerm,
   containsText,
+  searchText,
   storedContentText,
 } from "@/db/schema/search-expressions";
 import {
@@ -27,14 +29,43 @@ import {
 import { galleryItemPreview } from "@/features/items/schemas";
 import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
+import { searchTerms } from "@/lib/search-terms";
 
 const pageSize = 24;
 
-const matches = (document: SQLWrapper, vector: SQLWrapper, query: string) =>
+const matches = (document: SQLWrapper, vector: SQLWrapper, term: string) =>
   or(
-    sql`${vector} @@ plainto_tsquery('simple', library_search_text(${query}))`,
-    containsText(document, query)
+    sql`${vector} @@ plainto_tsquery('simple', library_search_text(${term}))`,
+    containsText(document, term)
   );
+
+// Best match first: the title itself, a title that starts with the query, one
+// that holds it, one that holds all of its words, then a Tag or description.
+// Matches elsewhere, such as in Content or a Collection name, come last.
+const itemRank = (query: string) => {
+  const title = searchText(item.title);
+  const text = sql`library_search_text(${query})`;
+  return query === ""
+    ? sql`0`
+    : sql`CASE
+        WHEN ${title} = ${text} THEN 0
+        WHEN starts_with(${title}, ${text}) THEN 1
+        WHEN ${containsText(title, query)} THEN 2
+        WHEN ${containsEveryTerm(title, query)} THEN 3
+        WHEN ${containsEveryTerm(sql`library_search_text(${item.title}, library_search_tags(${item.tags}), left(${item.description}, 500))`, query)} THEN 4
+        ELSE 5
+      END`;
+};
+const collectionRank = (query: string) => {
+  const name = searchText(collection.name);
+  const text = sql`library_search_text(${query})`;
+  return sql<number>`CASE
+      WHEN ${name} = ${text} THEN 0
+      WHEN starts_with(${name}, ${text}) THEN 1
+      WHEN ${containsText(name, query)} THEN 2
+      ELSE 3
+    END`;
+};
 
 const scopeIds = (ownerId: string, input: WebSearchInput): SQL | undefined => {
   if (input.collectionId !== undefined && input.directOnly) {
@@ -52,12 +83,11 @@ const originFilter = (origin: WebSearchInput["origin"]) => {
   return origin === undefined ? undefined : eq(item.origin, origin);
 };
 
-const matchingItems = (
+const itemsWithTerm = (
   tx: Pick<DatabaseTransaction, "select" | "execute">,
   ownerId: string,
-  input: WebSearchInput
-): SQL | undefined => {
-  const { query } = input;
+  query: string
+): SQL => {
   // Each indexed document contributes candidates independently. UNION deduplicates
   // Item identity before the state/scope filters and pagination.
   const ids = tx
@@ -148,7 +178,8 @@ const itemConditions = (
           ) SELECT m.item_id FROM membership m JOIN branches b ON m.collection_id = b.id
         )`
       : undefined,
-    input.query === "" ? undefined : matchingItems(tx, ownerId, input)
+    // Every word has to match, but not all in the same field.
+    ...searchTerms(input.query).map((term) => itemsWithTerm(tx, ownerId, term))
   );
 };
 
@@ -216,13 +247,13 @@ const collectionStats = (
 
 const itemPage = (input: WebSearchInput) =>
   input.resultType === "collections"
-    ? sql`SELECT id, false AS exact_title, NULL::timestamptz AS created_at
+    ? sql`SELECT id, 0 AS match_rank, NULL::timestamptz AS created_at
           FROM matched_items WHERE false`
     : sql`
-    SELECT id, exact_title, created_at
+    SELECT id, match_rank, created_at
     FROM matched_items
     ${input.resultType === undefined ? sql.empty() : sql`WHERE item_type = ${input.resultType}`}
-    ORDER BY exact_title DESC, created_at DESC, id DESC
+    ORDER BY match_rank, created_at DESC, id DESC
     LIMIT ${pageSize + 1} OFFSET ${input.page * pageSize}
   `;
 
@@ -243,7 +274,7 @@ const itemPageRows = (
       left(${storedContentText(item.content)}, 300) AS summary,
       ${itemPreviewAssetId(db, ownerId)} AS "previewAssetId"
     FROM item_page JOIN item ON item.id = item_page.id
-    ORDER BY item_page.exact_title DESC, item_page.created_at DESC, item_page.id DESC
+    ORDER BY item_page.match_rank, item_page.created_at DESC, item_page.id DESC
   `;
 
 const collectionConditions = (ownerId: string, input: WebSearchInput) => {
@@ -257,10 +288,36 @@ const collectionConditions = (ownerId: string, input: WebSearchInput) => {
           eq(collection.parentId, input.collectionId)
         )
       : subtreeScope;
+  const terms = searchTerms(input.query);
   return and(
     eq(collection.ownerId, ownerId),
     collectionScope,
-    matches(collection.searchText, collection.searchVector, input.query)
+    or(
+      and(
+        ...terms.map((term) =>
+          matches(collection.searchText, collection.searchVector, term)
+        )
+      ),
+      // "design forms" names a Collection by its path: one word is its own,
+      // the others can come from the Collections above it.
+      terms.length > 1
+        ? and(
+            or(
+              ...terms.map((term) => containsText(collection.searchText, term))
+            ),
+            sql`${collection.id} IN (
+              WITH RECURSIVE paths(id, document) AS (
+                SELECT id, search_text FROM collection
+                WHERE owner_id = ${ownerId} AND parent_id IS NULL
+                UNION ALL
+                SELECT child.id, paths.document || ' ' || child.search_text
+                FROM collection child JOIN paths ON child.parent_id = paths.id
+                WHERE child.owner_id = ${ownerId}
+              ) SELECT id FROM paths WHERE ${containsEveryTerm(sql`paths.document`, input.query)}
+            )`
+          )
+        : undefined
+    )
   );
 };
 
@@ -315,7 +372,10 @@ export const searchLibrary = async (
   };
   const matchedCollections = db.$with("matched_collections").as(
     db
-      .select(collectionFields)
+      .select({
+        ...collectionFields,
+        matchRank: collectionRank(input.query).as("match_rank"),
+      })
       .from(collection)
       .where(
         matchCollections
@@ -333,10 +393,15 @@ export const searchLibrary = async (
             "description"
           ),
         parentId: matchedCollections.parentId,
+        matchRank: matchedCollections.matchRank,
       })
       .from(matchedCollections)
       .where(showCollections ? undefined : sql`false`)
-      .orderBy(asc(matchedCollections.name), asc(matchedCollections.id))
+      .orderBy(
+        asc(matchedCollections.matchRank),
+        asc(matchedCollections.name),
+        asc(matchedCollections.id)
+      )
       .limit(pageSize + 1)
       .offset(input.page * pageSize)
   );
@@ -345,18 +410,18 @@ export const searchLibrary = async (
       ${
         showItems
           ? sql`, created_at,
-          library_search_text(title) = library_search_text(${input.query}) AS exact_title`
+          ${itemRank(input.query)} AS match_rank`
           : sql.empty()
       }
     FROM item WHERE ${and(scopeExists, itemConditions(db, ownerId, input))}
   `);
   const page = db.$with("item_page", {}).as(itemPage(input));
   const itemIds = sql`
-    SELECT id FROM item_page ORDER BY exact_title DESC, created_at DESC, id DESC
+    SELECT id FROM item_page ORDER BY match_rank, created_at DESC, id DESC
     LIMIT ${pageSize}
   `;
   const collectionIds = sql`
-    SELECT id FROM collection_page ORDER BY name, id LIMIT ${pageSize}
+    SELECT id FROM collection_page ORDER BY match_rank, name, id LIMIT ${pageSize}
   `;
   const snapshot = await selectSnapshot(
     db,
@@ -374,7 +439,11 @@ export const searchLibrary = async (
             parentId: collectionPage.parentId,
           })
           .from(collectionPage)
-          .orderBy(asc(collectionPage.name), asc(collectionPage.id)),
+          .orderBy(
+            asc(collectionPage.matchRank),
+            asc(collectionPage.name),
+            asc(collectionPage.id)
+          ),
         collectionFields
       ),
       collectionTotal: presentation

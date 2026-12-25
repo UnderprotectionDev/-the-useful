@@ -5,6 +5,7 @@ import {
   ArchiveError,
   ArchiveView,
 } from "@/features/items/ui/views/archive-view";
+import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_owner/archive")({
   loader: async ({ context }) => {
@@ -12,5 +13,6 @@ export const Route = createFileRoute("/_owner/archive")({
   },
   pendingComponent: () => <output>Loading Archive…</output>,
   errorComponent: ArchiveError,
+  head: () => pageHead("Archive"),
   component: ArchiveView,
 });

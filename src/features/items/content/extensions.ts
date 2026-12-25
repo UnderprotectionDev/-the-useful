@@ -129,8 +129,11 @@ export const assetNode = (name: "image" | "file") =>
         alt: { default: null },
       };
     },
-    renderHTML() {
-      return ["div", { "data-content": name }];
+    renderHTML({ node }) {
+      return [
+        "div",
+        { "data-content": name, "data-attrs": JSON.stringify(node.attrs) },
+      ];
     },
   });
 
@@ -142,7 +145,11 @@ export const LinkBlock = Node.create({
     return { url: { isRequired: true } };
   },
   renderHTML({ node }) {
-    return ["div", { "data-content": "link" }, String(node.attrs.url)];
+    return [
+      "div",
+      { "data-content": "linkBlock", "data-attrs": JSON.stringify(node.attrs) },
+      String(node.attrs.url),
+    ];
   },
 });
 

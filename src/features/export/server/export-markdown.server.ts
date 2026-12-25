@@ -1,4 +1,5 @@
 import { toMarkdown } from "@/features/items/public.server";
+import { stanceLabels, validityLabels } from "@/features/items/schemas";
 
 import type {
   ExportCollection,
@@ -6,14 +7,26 @@ import type {
   ExportRecords,
 } from "./export-snapshot.server";
 
+export const groupBy = <T, K>(entries: T[], key: (entry: T) => K) => {
+  const groups = new Map<K, T[]>();
+  for (const entry of entries) {
+    const group = groups.get(key(entry));
+    if (group) {
+      group.push(entry);
+    } else {
+      groups.set(key(entry), [entry]);
+    }
+  }
+  return groups;
+};
+
 const escapeText = (value: string) =>
   value.replaceAll(/[\\`*_{}[\]<>#|~&!+=-]/gu, "\\$&");
 
 export const singleLine = (value: string) =>
   escapeText(value.replaceAll(/\s*\n\s*/gu, " "));
 
-// Package paths may contain spaces and parentheses, which end a link
-// destination. Library export paths are IDs, which encoding leaves unchanged.
+// Paths may contain spaces and parentheses, which end a link destination.
 const destination = (path: string) =>
   path
     .split("/")
@@ -48,12 +61,36 @@ export const collectionGuidanceMarkdown = ({
       : section("Notes", toMarkdown(notesDocument)),
   ].join("");
 
+// What the Item page says about the Item, readable without the manifest.
+const itemFacts = (entry: ExportItem, sources: ExportRecords["sources"]) =>
+  [
+    entry.itemType === null ? "" : `Type: ${entry.itemType}`,
+    entry.tags.length === 0 ? "" : `Tags: ${singleLine(entry.tags.join(", "))}`,
+    entry.stance === "unspecified"
+      ? ""
+      : `Stance: ${stanceLabels[entry.stance]}`,
+    entry.validity === "unspecified"
+      ? ""
+      : `Validity: ${validityLabels[entry.validity]}`,
+    `Lifecycle: ${entry.lifecycle}`,
+    `Saved: ${entry.createdAt.toISOString().slice(0, 10)}`,
+    ...sources.flatMap(({ url }) => (url === null ? [] : [`Source: <${url}>`])),
+  ]
+    .filter(Boolean)
+    .map((fact) => `- ${fact}\n`)
+    .join("");
+
 // `assetPrefix` leads from the Markdown file to the archive root. Collection
 // packages repeat an Item in several folders, so their copies show its ID.
 export const itemMarkdown = (
   entry: ExportItem,
   assets: Map<string, string>,
-  { assetPrefix, showId }: { assetPrefix: string; showId: boolean }
+  sources: Map<string, ExportRecords["sources"]>,
+  {
+    assetPrefix,
+    showId,
+    collections,
+  }: { assetPrefix: string; showId: boolean; collections?: string[] }
 ) => {
   const content = toMarkdown(entry.content, (id) => {
     const path = assets.get(id);
@@ -65,7 +102,10 @@ export const itemMarkdown = (
   return [
     `# ${singleLine(entry.title)}\n`,
     showId ? `\nItem ID: ${entry.id}\n` : "",
-    `\nLifecycle: ${entry.lifecycle}\n`,
+    `\n${itemFacts(entry, sources.get(entry.id) ?? [])}`,
+    collections === undefined || collections.length === 0
+      ? ""
+      : `- Collections: ${collections.join(", ")}\n`,
     textSection("Description", entry.description),
     section("Content", content),
     textSection("Usage", entry.usage),
@@ -74,6 +114,9 @@ export const itemMarkdown = (
     textSection("Notes", entry.notes),
   ].join("");
 };
+
+export const itemSources = (records: ExportRecords) =>
+  groupBy(records.sources, ({ itemId }) => itemId);
 
 export const assetPaths = (records: ExportRecords) =>
   new Map(records.assets.map(({ id, path }) => [id, path]));
@@ -91,6 +134,9 @@ export const missingAssetsMarkdown = (
           .join("\n")}`
       )
     : "";
+
+const listSection = (label: string, entries: string[]) =>
+  section(label, entries.map((entry) => `- ${entry}`).join("\n"));
 
 export const libraryMarkdown = function* libraryMarkdown(
   manifest: Omit<ExportRecords, "collections" | "items"> & {
@@ -121,28 +167,63 @@ export const libraryMarkdown = function* libraryMarkdown(
   const collections = new Map(
     manifest.collections.map((entry) => [entry.id, entry])
   );
+  const items = new Map(manifest.items.map((entry) => [entry.id, entry]));
+  const children = groupBy(manifest.collections, ({ parentId }) => parentId);
+  const filed = groupBy(
+    manifest.memberships,
+    ({ collectionId }) => collectionId
+  );
+  const memberships = groupBy(manifest.memberships, ({ itemId }) => itemId);
   for (const entry of manifest.collections) {
     const parent =
       entry.parentId === null ? undefined : collections.get(entry.parentId);
+    // From this file back to the archive root.
+    const root = "../".repeat(entry.markdownPath.split("/").length - 1);
     yield {
       path: entry.markdownPath,
       text: [
         `# ${singleLine(entry.name)}\n`,
         parent
-          ? `\nParent Collection: ${link(parent.name, `../${parent.markdownPath}`)}\n`
+          ? `\nParent Collection: ${link(parent.name, `${root}${parent.markdownPath}`)}\n`
           : "",
         collectionGuidanceMarkdown(entry),
+        listSection(
+          "Collections",
+          (children.get(entry.id) ?? []).map(({ name, markdownPath }) =>
+            link(name, `${root}${markdownPath}`)
+          )
+        ),
+        listSection(
+          "Items",
+          (filed.get(entry.id) ?? []).flatMap(({ itemId }) => {
+            const item = items.get(itemId);
+            return item
+              ? [
+                  `${link(item.title, `${root}${item.markdownPath}`)}${item.lifecycle === "active" ? "" : ` (${item.lifecycle})`}`,
+                ]
+              : [];
+          })
+        ),
       ].join(""),
     };
   }
 
   const assets = assetPaths(manifest);
+  const sources = itemSources(manifest);
   for (const entry of manifest.items) {
     yield {
       path: entry.markdownPath,
-      text: itemMarkdown(entry, assets, {
+      text: itemMarkdown(entry, assets, sources, {
         assetPrefix: "../",
         showId: false,
+        collections: (memberships.get(entry.id) ?? []).flatMap(
+          ({ collectionId }) => {
+            const collection = collections.get(collectionId);
+            return collection
+              ? [link(collection.name, `../${collection.markdownPath}`)]
+              : [];
+          }
+        ),
       }),
     };
   }

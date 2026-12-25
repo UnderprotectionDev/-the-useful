@@ -8,7 +8,11 @@ import type {
   CollectionSummary,
   MembershipReference,
 } from "@/features/collections/schemas";
-import { HighlightedCode } from "@/features/items/public";
+import {
+  HighlightedCode,
+  savedLink,
+  SavedLinkFace,
+} from "@/features/items/public";
 import type {
   BrowseItemSummary,
   GalleryItemPreview,
@@ -67,6 +71,10 @@ const ItemPreview = ({
         className="m-5 h-[calc(100%-2.5rem)] scrollbar-none overflow-hidden border-0 text-caption"
       />
     );
+  }
+  const link = savedLink(preview);
+  if (link) {
+    return <SavedLinkFace link={link} />;
   }
   const excerpt = preview?.excerpt ?? entry.description ?? "";
   return (
@@ -150,7 +158,7 @@ export const LibraryItemGrid = ({
                 params={{ collectionId: membership.collectionId }}
                 aria-label={`Open Collection ${membership.path}`}
                 style={ink}
-                className="mt-[3px] block truncate rounded-xs text-[12px] leading-4 text-(--space-ink) outline-none hover:underline focus-visible:focus-ring"
+                className="-mt-px -mb-1 block truncate rounded-xs py-1 text-[12px] leading-4 text-(--space-ink) outline-none hover:underline focus-visible:focus-ring"
               >
                 <span
                   aria-hidden="true"

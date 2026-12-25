@@ -259,7 +259,7 @@ test("the owner fills mixed Content text blocks independently and can still copy
   });
   await page.goto(`/items/${id}`);
   const first = page.getByRole("region", { name: "Fill template · Text 1" });
-  const last = page.getByRole("region", { name: "Fill template · Text 4" });
+  const last = page.getByRole("region", { name: "Fill template · Text 2" });
   await expect(
     first.getByRole("textbox", { name: "Filled output" })
   ).toHaveValue("Use brief over brief. {{ invalid }}");
@@ -278,7 +278,7 @@ test("the owner fills mixed Content text blocks independently and can still copy
   ).toHaveCount(0);
 
   const original = page.getByRole("region", { name: "Content", exact: true });
-  await original.getByRole("button", { name: "Copy code 2" }).click();
+  await original.getByRole("button", { name: "Copy code" }).click();
   await expect.poll(async () => await readClipboard(page)).toBe(code);
   const [download] = await Promise.all([
     page.waitForEvent("download"),

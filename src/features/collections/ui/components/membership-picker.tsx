@@ -15,9 +15,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { collectionPath } from "@/features/collections/hierarchy";
+import {
+  collectionPath,
+  matchCollections,
+} from "@/features/collections/hierarchy";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
+import { findFieldKeys } from "@/lib/find-field";
 import { cn } from "@/lib/utils";
 
 interface PickerRow {
@@ -28,7 +32,13 @@ interface PickerRow {
   children?: PickerRow[];
 }
 
-const PickerRows = ({ rows }: { rows: PickerRow[] }) =>
+const PickerRows = ({
+  rows,
+  match,
+}: {
+  rows: PickerRow[];
+  match: string | undefined;
+}) =>
   rows.map(({ value, label, space, member, children }) => (
     <TreeItem
       key={value}
@@ -36,11 +46,12 @@ const PickerRows = ({ rows }: { rows: PickerRow[] }) =>
       label={label}
       aria-label={label}
       aria-description={member ? "Added" : undefined}
+      data-first-match={value === match ? "" : undefined}
       className="group/row outline-none"
     >
       <TreeItemLabel
         className={cn(
-          "flex h-8 items-center rounded-sm px-2 text-body-sm outline-none group-focus-visible/row:focus-ring",
+          "flex h-8 items-center rounded-sm px-2 text-body-sm outline-none group-focus-visible/row:focus-ring group-data-first-match/row:bg-highlight",
           !member && "group-focus-visible/row:bg-highlight hover:bg-highlight",
           "pl-[calc(0.5rem+(var(--tree-level)-1)*1rem)]"
         )}
@@ -84,7 +95,7 @@ const PickerRows = ({ rows }: { rows: PickerRow[] }) =>
               Added
             </span>
           ) : (
-            <span className="hidden h-7 items-center gap-1.5 px-2.5 font-medium group-hover/row:flex group-focus-visible/row:flex group-data-pending/row:flex">
+            <span className="hidden h-7 items-center gap-1.5 px-2.5 font-medium group-hover/row:flex group-focus-visible/row:flex group-data-first-match/row:flex group-data-pending/row:flex">
               <Plus aria-hidden="true" className="size-3.5" />
               Add
             </span>
@@ -93,7 +104,7 @@ const PickerRows = ({ rows }: { rows: PickerRow[] }) =>
       </TreeItemLabel>
       {children && (
         <TreeGroup>
-          <PickerRows rows={children} />
+          <PickerRows rows={children} match={match} />
         </TreeGroup>
       )}
     </TreeItem>
@@ -159,6 +170,10 @@ export const MembershipPicker = ({
   const allBranches = tree.flatMap(function branches(row): string[] {
     return row.children ? [row.value, ...row.children.flatMap(branches)] : [];
   });
+  // What Enter in the search field adds.
+  const match = matchCollections(collections, search).find(
+    ({ id }) => !members.has(id)
+  )?.id;
   const close = () => {
     setOpen(false);
   };
@@ -189,6 +204,7 @@ export const MembershipPicker = ({
       <PopoverContent
         aria-label="Add to Collection"
         align="start"
+        data-find=""
         className="w-[347px] gap-0 overflow-hidden rounded-md border border-border-raised p-0 text-label shadow-[0_12px_32px_#00000073,0_2px_6px_#0000004d]"
       >
         <div className="border-b border-divider p-2.5">
@@ -206,6 +222,11 @@ export const MembershipPicker = ({
               onChange={(event) => {
                 setSearch(event.target.value);
               }}
+              onKeyDown={findFieldKeys(() => {
+                if (match !== undefined) {
+                  void onAdd(match);
+                }
+              })}
             />
           </div>
         </div>
@@ -229,7 +250,7 @@ export const MembershipPicker = ({
                 }
               }}
             >
-              <PickerRows rows={tree} />
+              <PickerRows rows={tree} match={match} />
             </Tree>
           ) : (
             <output className="block px-2 py-2 text-body-sm text-muted-foreground">

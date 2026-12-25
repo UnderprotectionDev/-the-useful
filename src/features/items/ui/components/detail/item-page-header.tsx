@@ -9,6 +9,7 @@ import {
   Link2,
   Pin,
   SquareArrowOutUpRight,
+  Text,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -41,6 +42,7 @@ import {
   agentContext,
   codeBlocks,
 } from "@/features/items/content/agent-context";
+import { quickCopyBlocks } from "@/features/items/content/quick-copy";
 import {
   assetReferences,
   originalText,
@@ -185,7 +187,7 @@ export const ItemHeaderPath = ({
   const fallback = archived ? "Archive" : "Inbox";
   const more = detail.memberships.length - 1;
   return (
-    <div className="flex min-w-0 flex-1 basis-0 items-center gap-2">
+    <div className="flex min-w-0 flex-1 basis-0 items-center gap-2 max-md:flex-none">
       {collection === undefined ? (
         <Link
           to={archived ? "/archive" : "/inbox"}
@@ -300,7 +302,7 @@ const MenuEntry = ({
   description: string;
 }) => (
   <>
-    <span className="self-start pt-0.5 text-muted-foreground">{icon}</span>
+    <span className="self-start pt-2 text-muted-foreground">{icon}</span>
     <span className="flex min-w-0 flex-col gap-0.5 py-1.5">
       <span className="text-label text-foreground">{title}</span>
       <span className="text-caption text-subtle-foreground">{description}</span>
@@ -308,7 +310,11 @@ const MenuEntry = ({
   </>
 );
 
-const lineCount = (text: string) => text.replace(/\n$/u, "").split("\n").length;
+const copiedLines = (text: string, name?: string) => {
+  const count = text.replace(/\n$/u, "").split("\n").length;
+  const lines = count === 1 ? "1 line" : `All ${count} lines`;
+  return name === undefined ? lines : `${name} · ${lines.toLowerCase()}`;
+};
 
 // Copy for agent: one primary action plus its copy targets. An image
 // Reference leads with Download original instead (`primary` false).
@@ -320,6 +326,12 @@ export const CopyForAgent = ({
   primary?: boolean;
 }) => {
   const codes = codeBlocks(detail);
+  const texts = quickCopyBlocks(
+    detail.content,
+    detail.itemType === "Reusable Part"
+  ).filter(({ kind }) => kind === "text");
+  // Several text blocks around code have no single text to copy.
+  const prose = texts.length === 1 ? texts[0]?.text : undefined;
   const copyContext = () => {
     void copyText(agentContext(detail), "Copied for agent");
   };
@@ -356,6 +368,20 @@ export const CopyForAgent = ({
               description="Text, code, Stance, Validity, Usage, Source. Stored files are not included."
             />
           </DropdownMenuItem>
+          {prose !== undefined && (
+            <DropdownMenuItem
+              className="items-start"
+              onClick={() => {
+                void copyText(prose, "Text copied");
+              }}
+            >
+              <MenuEntry
+                icon={<Text aria-hidden="true" className="size-4" />}
+                title="Copy text"
+                description="Only the words, without code or details"
+              />
+            </DropdownMenuItem>
+          )}
           {codes.map((node, index) => {
             const text = originalText(node);
             const name = node.attrs?.filename ?? `Code ${index + 1}`;
@@ -370,7 +396,12 @@ export const CopyForAgent = ({
                 <MenuEntry
                   icon={<Code aria-hidden="true" className="size-4" />}
                   title={codes.length === 1 ? "Copy code" : `Copy ${name}`}
-                  description={`${name}, all ${lineCount(text)} lines`}
+                  description={copiedLines(
+                    text,
+                    codes.length > 1
+                      ? name
+                      : (node.attrs?.filename ?? undefined)
+                  )}
                 />
               </DropdownMenuItem>
             );
@@ -476,7 +507,10 @@ export const InspectorToggle = ({
 );
 
 export const HeaderDivider = () => (
-  <span aria-hidden="true" className="h-5 w-px shrink-0 bg-divider" />
+  <span
+    aria-hidden="true"
+    className="h-5 w-px shrink-0 bg-divider max-sm:hidden"
+  />
 );
 
 // Item actions share the same implementations as their header and Inspector controls.

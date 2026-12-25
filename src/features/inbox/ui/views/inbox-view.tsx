@@ -24,17 +24,9 @@ import { useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
-import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { Field, FieldError } from "@/components/ui/field";
+import { TrashIcon } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -45,7 +37,9 @@ import { toast } from "@/components/ui/toast";
 import {
   collectionLineage,
   collectionPath,
+  CollectionPicker,
   spaceColor,
+  useItemActions,
 } from "@/features/collections/public";
 import { itemSelectionLimit } from "@/features/collections/schemas";
 import type { CollectionSummary } from "@/features/collections/schemas";
@@ -56,9 +50,9 @@ import {
 } from "@/features/inbox/ui/components/inbox-states";
 import {
   FirstChangeNote,
-  GalleryPreview,
   ItemActionsMenu,
   ItemDialog,
+  ItemReading,
   LinkedItemError,
   OrderMenu,
   OriginFilter,
@@ -67,6 +61,7 @@ import {
   WorkbenchContextMenu,
   WorkbenchPane,
   WorkbenchRow,
+  focusSelectedRow,
   itemAge,
   itemSourceLabel,
   lifecycleErrorMessage,
@@ -91,6 +86,7 @@ import type {
   InboxPage,
   ItemDetail,
 } from "@/features/items/schemas";
+import { isNotFound, retryUnlessGone } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
@@ -137,7 +133,6 @@ const useAddToCollections = (onAdded: (receipt: Receipt) => void) => {
             })
         )
       );
-      await invalidate();
       const saved = request.collections.filter(
         (_, index) => results[index]?.status === "fulfilled"
       );
@@ -145,12 +140,16 @@ const useAddToCollections = (onAdded: (receipt: Receipt) => void) => {
         (_, index) => results[index]?.status !== "fulfilled"
       );
       if (failed.length > 0) {
+        const refused = results.find((result) => result.status === "rejected");
         toast.add({
           title: "Unable to add to Collection",
-          description: failed.map(({ name }) => name).join(", "),
+          description: isNotFound(refused?.reason)
+            ? "The Item or Collection was moved to Trash or deleted."
+            : failed.map(({ name }) => name).join(", "),
           type: "error",
         });
       }
+      await invalidate();
       if (saved.length > 0) {
         onAdded({
           title: request.title,
@@ -199,7 +198,6 @@ const AddToCollection = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
   const { data: collections = [] } = useQuery(
     rpcQuery.collections.list.queryOptions()
   );
@@ -214,6 +212,16 @@ const AddToCollection = ({
   } else if (chosen.length > 1) {
     confirm = `Add to ${chosen.length} Collections`;
   }
+  const submit = async () => {
+    if (chosen.length === 0 || pending) {
+      return;
+    }
+    const added = await onAdd({ itemIds, title, collections: chosen });
+    if (added) {
+      setOpen(false);
+      setChecked([]);
+    }
+  };
   const toggle = (id: string) => {
     setChecked((previous) =>
       previous.includes(id)
@@ -228,7 +236,6 @@ const AddToCollection = ({
         setOpen(next);
         if (!next) {
           setChecked([]);
-          setQuery("");
         }
       }}
     >
@@ -249,72 +256,30 @@ const AddToCollection = ({
         align="end"
         aria-label="Add to Collection"
         className="w-84 gap-0 rounded-md p-1.5 font-sans"
+        // Enter checks a Collection; with Command or Control it confirms.
+        onKeyDownCapture={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            void submit();
+          }
+        }}
       >
-        <Command className="bg-transparent p-0" shouldFilter>
-          <CommandInput
-            placeholder="Find a Collection"
-            value={query}
-            onValueChange={setQuery}
-          />
-          <CommandList className="max-h-72">
-            <CommandEmpty>No matching Collections.</CommandEmpty>
-            <CommandGroup heading={query === "" ? "Collections" : "Matches"}>
-              {collections.map((entry) => {
-                const path = collectionPath(collections, entry);
-                const isChecked = checked.includes(entry.id);
-                const ink: SpaceInk = {
-                  "--space-ink": inkOf(collections, entry),
-                };
-                return (
-                  <CommandItem
-                    key={entry.id}
-                    value={`${path} ${entry.id}`}
-                    data-checked={isChecked ? "" : undefined}
-                    aria-selected={isChecked}
-                    style={ink}
-                    className="h-12 gap-3 rounded-sm px-2.5"
-                    onSelect={() => {
-                      toggle(entry.id);
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "grid size-4 shrink-0 place-items-center rounded-xs border border-input",
-                        isChecked &&
-                          "border-foreground bg-foreground text-background"
-                      )}
-                    >
-                      {isChecked && <Check className="size-3 stroke-[2.5]" />}
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-body-sm font-medium">
-                        {entry.name}
-                      </span>
-                      <span className="truncate text-caption text-(--space-ink)">
-                        {path}
-                      </span>
-                    </span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        <CollectionPicker
+          label="Add to Collection"
+          collections={collections}
+          checked={checked}
+          className="max-h-72 px-0"
+          onSelect={({ id }) => {
+            toggle(id);
+          }}
+        />
         <div className="mt-1.5 flex flex-col gap-2 border-t border-divider px-1 pt-2.5">
           <Button
             disabled={chosen.length === 0 || pending}
             className="h-8 w-full"
             onClick={() => {
-              void onAdd({ itemIds, title, collections: chosen }).then(
-                (added) => {
-                  if (added) {
-                    setOpen(false);
-                    setChecked([]);
-                  }
-                  return added;
-                }
-              );
+              void submit();
             }}
           >
             <span className="min-w-0 truncate">{confirm}</span>
@@ -328,35 +293,39 @@ const AddToCollection = ({
   );
 };
 
-const AddTags = ({ itemId }: { itemId: string }) => {
-  const invalidate = useInvalidateLibrary();
+const AddTags = ({
+  itemIds,
+  compact = false,
+  onAdded,
+}: {
+  itemIds: string[];
+  compact?: boolean;
+  onAdded?: () => void;
+}) => {
   const [open, setOpen] = useState(false);
   const errorId = useId();
-  const addTags = useMutation(
-    rpcQuery.items.addTags.mutationOptions({
-      onSuccess: async () => {
-        form.reset();
-        setOpen(false);
-        await invalidate();
-      },
-      onError: () => {
-        toast.add({ title: "Unable to add Tags", type: "error" });
-      },
-    })
-  );
+  const { pending, tag } = useItemActions();
   const form = useForm({
     defaultValues: { tags: "" },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       const tags = splitTags(value.tags);
-      if (tags.length > 0) {
-        addTags.mutate({ ids: [itemId], tags });
+      if (tags.length > 0 && (await tag(itemIds, tags))) {
+        form.reset();
+        setOpen(false);
+        onAdded?.();
       }
     },
   });
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        render={<Button variant="ghost" className="h-8 px-2.5 font-sans" />}
+        disabled={itemIds.length === 0}
+        render={
+          <Button
+            variant="ghost"
+            className={cn("h-8 px-2.5 font-sans", compact && "h-7 font-normal")}
+          />
+        }
       >
         Tags
       </PopoverTrigger>
@@ -391,7 +360,7 @@ const AddTags = ({ itemId }: { itemId: string }) => {
               </Field>
             )}
           </form.Field>
-          <Button type="submit" disabled={addTags.isPending}>
+          <Button type="submit" disabled={pending}>
             Add
           </Button>
         </form>
@@ -438,7 +407,12 @@ const InboxPane = ({
   now: number;
 }) => {
   const detail = useQuery(
-    rpcQuery.items.detail.queryOptions({ input: { id: entry.id } })
+    rpcQuery.items.detail.queryOptions({
+      input: { id: entry.id },
+      retry: retryUnlessGone,
+      // The Item may have changed or gone elsewhere since it was last shown.
+      staleTime: 0,
+    })
   );
   const host = URL.parse(entry.preview.url ?? "")?.hostname.replace(
     /^www\./u,
@@ -456,7 +430,7 @@ const InboxPane = ({
           {entry.title}
         </h2>
         <div className="flex flex-wrap items-center gap-1">
-          <AddTags itemId={entry.id} />
+          <AddTags itemIds={[entry.id]} />
           <Button
             variant="ghost"
             className="h-8 px-2.5 font-sans"
@@ -514,13 +488,7 @@ const InboxPane = ({
       </div>
       <FirstChangeNote detail={detail.data} />
       <div className="flex flex-col gap-9">
-        <GalleryPreview
-          key={entry.id}
-          entry={entry}
-          preview={entry.preview}
-          large
-          className="aspect-auto h-80 rounded-md border border-divider bg-code"
-        />
+        <ItemReading detail={detail.data} query={detail} itemId={entry.id} />
         <div className="flex flex-wrap items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h3 className="text-caption font-medium tracking-caption text-subtle-foreground">
@@ -671,6 +639,7 @@ const InboxWorkbench = ({
   const { item: selectedId } = inboxRoute.useSearch();
   const { dataUpdatedAt: now } = query;
   const end = useListEnd(items);
+  const itemActions = useItemActions();
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   // Selecting the whole list waits for its ids. A later choice wins over them.
@@ -737,15 +706,16 @@ const InboxWorkbench = ({
       });
     }
   };
+  const stopSelecting = () => {
+    choose([]);
+    setSelecting(false);
+    narrow.setOpened(false);
+    focusSelectedRow();
+  };
   const add = async (next: AddRequest) => {
     const added = await actions.add(next);
     if (added) {
-      choose([]);
-      setSelecting(false);
-      narrow.setOpened(false);
-      keepPageFocus(() =>
-        document.querySelector("[data-workbench-row][aria-selected=true]")
-      );
+      stopSelecting();
     }
     return added;
   };
@@ -767,7 +737,13 @@ const InboxWorkbench = ({
               setView({ ...view, origin, since: now });
             }}
           />
-          <div className="flex items-center justify-between pl-2.5">
+          <div
+            className={cn(
+              "flex items-center justify-between pl-2.5",
+              // The actions need the whole row of a phone.
+              selecting && "max-sm:pl-0 max-sm:*:first:hidden"
+            )}
+          >
             <OrderMenu
               value={view.order}
               onValueChange={(order) => {
@@ -784,13 +760,28 @@ const InboxWorkbench = ({
                   pending={actions.pending}
                   onAdd={add}
                 />
+                <AddTags compact itemIds={checked} onAdded={stopSelecting} />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${checked.length} to Trash`}
+                  title="Move to Trash"
+                  disabled={checked.length === 0 || itemActions.pending}
+                  onClick={() => {
+                    void itemActions.trash(checked).then((ok) => {
+                      if (ok) {
+                        stopSelecting();
+                      }
+                      return ok;
+                    });
+                  }}
+                >
+                  <TrashIcon aria-hidden="true" className="text-destructive" />
+                </Button>
                 <Button
                   variant="ghost"
                   className="h-7 px-2.5 font-sans font-normal"
-                  onClick={() => {
-                    setSelecting(false);
-                    choose([]);
-                  }}
+                  onClick={stopSelecting}
                 >
                   Cancel
                 </Button>
@@ -1009,6 +1000,7 @@ export const InboxView = () => {
       void actions.undo(receipt).then((undone) => {
         if (undone) {
           setReceipt(null);
+          focusSelectedRow();
         }
         return undone;
       });

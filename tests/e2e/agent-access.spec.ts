@@ -12,34 +12,43 @@ import { ownerClient } from "./fixtures/owner-client";
 // Generated synthetic credentials are deliberately excluded from test artifacts.
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
-// Paper 14.1 lists one connection per column: Read and Create rows, then
-// the connection's actions.
-const connectionColumn = (page: Page, name: string) => {
+// Paper 14.1 lists up to two connections as columns: Read and Create rows,
+// then the connection's actions. More of them, or a narrow page, show cards.
+const connectionEntry = (page: Page, name: string) => {
   const table = page.getByRole("table", { name: "Agent connections" });
-  const index = async () => {
+  const column = table.getByRole("columnheader", { name });
+  const card = page
+    .getByRole("list", { name: "Agent connections" })
+    .getByRole("listitem", { name });
+  const header = column.or(card.getByRole("heading", { name }));
+  // The column's place in the table, or null while cards are shown.
+  const place = async () => {
+    await expect(header).toBeVisible();
+    if (await card.isVisible()) {
+      return null;
+    }
     const headers = await table.getByRole("columnheader").allTextContents();
-    const found = headers.findIndex((header) => header.includes(name));
-    expect(found).toBeGreaterThan(0);
-    return found;
+    return headers.findIndex((text) => text.includes(name));
   };
-  const row = (permission: "Read" | "Create") =>
-    table.getByRole("row").filter({
-      has: page.getByRole("rowheader", {
-        name: new RegExp(`^${permission}`, "u"),
-      }),
-    });
   return {
-    header: table.getByRole("columnheader", { name }),
-    permission: async (permission: "Read" | "Create") =>
-      row(permission)
-        .getByRole("cell")
-        .nth((await index()) - 1),
-    actions: async () =>
-      table
-        .getByRole("row")
-        .last()
-        .getByRole("cell")
-        .nth(await index()),
+    header,
+    permission: async (permission: "Read" | "Create") => {
+      const index = await place();
+      const label = new RegExp(`^${permission}`, "u");
+      return index === null
+        ? card.getByRole("definition").nth(permission === "Read" ? 0 : 1)
+        : table
+            .getByRole("row")
+            .filter({ has: page.getByRole("rowheader", { name: label }) })
+            .getByRole("cell")
+            .nth(index - 1);
+    },
+    actions: async () => {
+      const index = await place();
+      return index === null
+        ? card
+        : table.getByRole("row").last().getByRole("cell").nth(index);
+    },
   };
 };
 
@@ -69,6 +78,9 @@ test("owner can read the Agent usage guide during setup and reopen it later", as
   await page.goto("/agent-access");
   await page.getByRole("button", { name: "New connection" }).first().click();
   const form = page.getByRole("dialog", { name: "New connection" });
+  // A refused submit leads to the field it needs.
+  await form.getByRole("button", { name: "Create connection" }).click();
+  await expect(form.getByLabel("Name", { exact: true })).toBeFocused();
   const name = `Guide ${crypto.randomUUID()}`;
   await form.getByLabel("Name", { exact: true }).fill(name);
   await form.getByRole("checkbox", { name: "Read", exact: true }).check();
@@ -243,7 +255,7 @@ test("owner creates separate connections from navigation and changes live permis
     state: "Allowed" | "Disabled"
   ) => {
     await expect(
-      await connectionColumn(page, name).permission(permission)
+      await connectionEntry(page, name).permission(permission)
     ).toHaveText(state);
   };
   await expectPermission(codex, "Read", "Allowed");
@@ -265,7 +277,7 @@ test("owner creates separate connections from navigation and changes live permis
     );
     const read = await client.callTool({ name: "test_read", arguments: {} });
     expect(read.structuredContent).toEqual({ allowed: true });
-    const codexActions = await connectionColumn(page, codex).actions();
+    const codexActions = await connectionEntry(page, codex).actions();
     await codexActions
       .getByRole("button", { name: "Manage permissions" })
       .click();
@@ -406,8 +418,8 @@ test("owner confirms revocation of only the selected Agent connection and can re
       })
     );
     await page.goto("/agent-access");
-    const row = connectionColumn(page, selected.connection.name);
-    const other = connectionColumn(page, remaining.connection.name);
+    const row = connectionEntry(page, selected.connection.name);
+    const other = connectionEntry(page, remaining.connection.name);
 
     const actions = await row.actions();
     await actions.getByRole("button", { name: "Revoke", exact: true }).click();

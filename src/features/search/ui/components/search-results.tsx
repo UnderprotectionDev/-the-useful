@@ -173,7 +173,9 @@ const TextPreview = ({
               variant="secondary"
               className="max-w-full truncate rounded-sm border-transparent bg-accent font-normal text-muted-foreground"
             >
-              # <Mark text={tag} query={query} />
+              <span className="truncate">
+                #<Mark text={tag} query={query} />
+              </span>
             </Badge>
           ))}
         </div>

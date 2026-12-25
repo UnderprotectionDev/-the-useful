@@ -183,7 +183,11 @@ export const RecordHeader = ({
     <header className="flex w-full max-w-[848px] flex-col gap-5">
       <h1
         tabIndex={-1}
-        className="max-w-[728px] text-display font-bold tracking-display wrap-anywhere outline-none"
+        className={cn(
+          "max-w-[728px] text-h1 font-bold wrap-anywhere outline-none",
+          // A sentence-long title would push the Content off the first screen.
+          detail.title.length <= 80 && "sm:text-display sm:tracking-display"
+        )}
       >
         {detail.title}
       </h1>
@@ -223,7 +227,7 @@ export const RecordHeader = ({
         </li>
         <ItemStance stance={detail.stance} setOnly={setOnly} />
         {setOnly && detail.stance === "unspecified" && <MetaDot />}
-        <li className="flex shrink-0 items-center gap-2 text-foreground">
+        <li className="flex items-center gap-x-2 gap-y-1.5 text-foreground max-sm:flex-wrap sm:shrink-0">
           {byline === undefined && (
             <StatusIcon>
               {detail.maturity === "reviewed" ? <ReviewedIcon /> : <RawIcon />}
@@ -295,18 +299,21 @@ export const RelatedItems = ({
                 params={{ itemId: otherItem.id }}
                 className="group flex min-h-13 items-center gap-4 border-b border-divider py-2 focus-visible:focus-ring"
               >
-                <span className="w-28 shrink-0 text-label text-muted-foreground">
-                  {relationshipLabel(detail.id, relationship)}
-                </span>
-                <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                  <span className="truncate text-body font-medium group-hover:underline">
-                    {otherItem.title}
+                {/* A phone gives the title the whole line. */}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
+                  <span className="shrink-0 text-label text-muted-foreground sm:w-28">
+                    {relationshipLabel(detail.id, relationship)}
                   </span>
-                  {otherItem.itemType !== null && (
-                    <span className="shrink-0 text-label text-subtle-foreground">
-                      {otherItem.itemType}
+                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span className="truncate text-body font-medium group-hover:underline">
+                      {otherItem.title}
                     </span>
-                  )}
+                    {otherItem.itemType !== null && (
+                      <span className="shrink-0 text-label text-subtle-foreground max-sm:hidden">
+                        {otherItem.itemType}
+                      </span>
+                    )}
+                  </span>
                 </span>
                 {relationship.origin !== "user" && (
                   <span className="sr-only md:hidden">

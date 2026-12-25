@@ -1,10 +1,15 @@
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Popover,
   PopoverContent,
@@ -49,63 +54,57 @@ export const GuidanceReferencePicker = ({
       </PopoverTrigger>
       <PopoverContent align="end" initialFocus={inputRef}>
         <PopoverTitle>Link an Item in Notes</PopoverTitle>
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            className="absolute top-2 left-2.5 size-4 text-muted-foreground"
-          />
-          <Input
+        <Command
+          shouldFilter={false}
+          label="Find an Item"
+          className="bg-transparent [&_[data-slot=command-input-wrapper]]:p-0"
+        >
+          <CommandInput
             ref={inputRef}
-            type="search"
-            aria-label="Find an Item"
             placeholder="Find an Item"
             maxLength={300}
-            className="pl-8"
             value={text}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-              }
-            }}
-            onChange={(event) => {
-              setText(event.target.value);
+            onValueChange={(next) => {
+              setText(next);
               setPage(0);
             }}
           />
-        </div>
-        {results.isLoading && (
-          <output className="text-xs text-muted-foreground">
-            Finding Items…
-          </output>
-        )}
-        {results.isError && <p role="alert">Unable to find Items.</p>}
-        {items?.length === 0 && <output>No matching Items.</output>}
-        {items && items.length > 0 && (
-          <ul className="max-h-56 space-y-1 overflow-y-auto">
-            {items.map((entry) => (
-              <li key={entry.id}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-auto min-h-8 w-full justify-start text-left whitespace-normal"
-                  disabled={selected.includes(entry.id)}
-                  onClick={() => {
-                    onAdd({
-                      id: entry.id,
-                      title: entry.title,
-                      itemType: entry.itemType,
-                      previewAssetId: entry.previewAssetId,
-                      url: null,
-                    });
-                    setOpen(false);
-                  }}
-                >
-                  {entry.title}
-                </Button>
-              </li>
+          {results.isLoading && (
+            <output className="pt-2 text-xs text-muted-foreground">
+              Finding Items…
+            </output>
+          )}
+          {results.isError && (
+            <p role="alert" className="pt-2">
+              Unable to find Items.
+            </p>
+          )}
+          {items?.length === 0 && (
+            <output className="pt-2">No matching Items.</output>
+          )}
+          <CommandList className="max-h-56 px-0 pb-0 empty:p-0">
+            {items?.map((entry) => (
+              <CommandItem
+                key={entry.id}
+                value={entry.id}
+                className="h-auto min-h-8 whitespace-normal"
+                disabled={selected.includes(entry.id)}
+                onSelect={() => {
+                  onAdd({
+                    id: entry.id,
+                    title: entry.title,
+                    itemType: entry.itemType,
+                    previewAssetId: entry.previewAssetId,
+                    url: null,
+                  });
+                  setOpen(false);
+                }}
+              >
+                {entry.title}
+              </CommandItem>
             ))}
-          </ul>
-        )}
+          </CommandList>
+        </Command>
         {items && (page > 0 || results.data?.hasNext === true) && (
           <div className="flex justify-end gap-2">
             <Button

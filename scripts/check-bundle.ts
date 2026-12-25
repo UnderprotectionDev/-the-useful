@@ -78,7 +78,11 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // and removal with Undo for Tags, Relationships, Region comments and Memberships.
 // Includes saving before a page is left, the question when that fails, and
 // keeping the focus on the page when its control is removed.
-const limit = 1506 * 1024;
+// Includes reading a whole Item in the Inbox, the review pane and the Item
+// dialog, and drawing Region comments on a phone.
+// Includes one Collection picker tree with keyboard choice, copying and Related
+// Items in the Item dialog, tab titles and the not-found pages.
+const limit = 1526 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );
@@ -114,10 +118,12 @@ const { routes } = manifestModule
   .parse(await import(`../.output/server/${manifestFile}`))
   .tsrStartManifest();
 // Login carries only the framework, validation and sign-in code. Library adds
-// the owner shell with its page switcher, Paper icons and offline page error. Editors, capture and the Command Palette load on demand.
+// the owner shell with its page switcher, Paper icons, offline page error, tab
+// titles and the cue for dragged files. Editors, capture and the Command Palette
+// load on demand.
 const firstVisits = [
   { path: "/login", chain: ["__root__", "/login"], limit: 256 * 1024 },
-  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 484 * 1024 },
+  { path: "/", chain: ["__root__", "/_owner", "/_owner/"], limit: 487 * 1024 },
 ];
 for (const { path, chain, limit: visitLimit } of firstVisits) {
   const files = new Set(

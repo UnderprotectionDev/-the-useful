@@ -42,6 +42,7 @@ Trashed Item, önceki Lifecycle, Restore, Delete permanently; normal arama ve aj
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
+- Dar ekranda başlık iki satıra kadar açılır; süre Lifecycle’ın yanında görünür.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
 **Spec:** [09-manage](../../specs/09-manage/spec.md) · [15-navigation](../../specs/15-navigation/spec.md).

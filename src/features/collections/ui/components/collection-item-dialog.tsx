@@ -86,16 +86,15 @@ export const CollectionItemDialog = ({
         from: collectionId,
         fromPage: page === 0 ? undefined : page,
       }}
-      renderPreview={() =>
-        sequence.entry && (
+      imagePreview={
+        sequence.entry && sequence.entry.previewAssetId !== null ? (
           <GalleryPreview
             key={sequence.entry.id}
             entry={sequence.entry}
-            preview={sequence.preview}
             large
             className="aspect-auto size-full rounded-lg"
           />
-        )
+        ) : undefined
       }
       onClose={() => {
         navigate({

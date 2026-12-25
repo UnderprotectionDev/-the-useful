@@ -9,6 +9,7 @@ import {
 import { LoadMore } from "@/components/layout/load-more";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -20,12 +21,21 @@ import {
 } from "@/components/ui/empty";
 import {
   Item,
+  ItemActions,
   ItemContent,
   ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { toast } from "@/components/ui/toast";
 import { archivedOptions } from "@/features/items/queries";
+import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+
+const savedDate = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 
 export const ArchiveView = () => {
   const query = useSuspenseInfiniteQuery(archivedOptions());
@@ -105,6 +115,29 @@ export const ArchiveView = () => {
                     </ItemDescription>
                   )}
                 </ItemContent>
+                <time
+                  dateTime={entry.createdAt}
+                  title={savedDate.format(new Date(entry.createdAt))}
+                  className="shrink-0 font-mono text-body-sm text-subtle-foreground max-sm:hidden"
+                >
+                  Saved {savedDate.format(new Date(entry.createdAt))}
+                </time>
+                <ItemActions className="relative z-10">
+                  <UnarchiveItemButton
+                    compact
+                    id={entry.id}
+                    label={`Unarchive ${entry.title}`}
+                    refreshing={isFetching}
+                    onUnarchived={() => {
+                      toast.add({
+                        title: "Item unarchived",
+                        description: entry.title,
+                        type: "success",
+                      });
+                      keepPageFocus();
+                    }}
+                  />
+                </ItemActions>
               </Item>
             ))}
           </ul>

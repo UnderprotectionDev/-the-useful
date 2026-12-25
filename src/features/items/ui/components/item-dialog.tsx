@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, Folder, X } from "lucide-react";
+import { ArrowUpRight, Copy, ExternalLink, Folder, X } from "lucide-react";
 import { useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
@@ -13,23 +13,28 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { spaceColor } from "@/features/collections/public";
 import type { MembershipReference } from "@/features/collections/schemas";
-import {
-  assetNodes,
-  originalText,
-} from "@/features/items/content/serialization";
-import type {
-  BrowseItemSummary,
-  GalleryItemPreview,
-  ItemDetail,
-} from "@/features/items/schemas";
+import { quickCopyBlocks } from "@/features/items/content/quick-copy";
+import { assetNodes } from "@/features/items/content/serialization";
+import { stanceLabels } from "@/features/items/schemas";
+import type { BrowseItemSummary, ItemDetail } from "@/features/items/schemas";
+import { copyText } from "@/features/items/ui/components/content/detail-actions";
+import { relationshipLabel } from "@/features/items/ui/components/detail/relationship-label";
 import { GalleryPreview } from "@/features/items/ui/components/gallery-preview";
+import { ItemActionsMenu } from "@/features/items/ui/components/item-actions-menu";
+import { ItemGone } from "@/features/items/ui/components/item-gone";
 import {
   ItemPagerFrame,
   ItemPagerStep,
 } from "@/features/items/ui/components/item-pager";
 import { ItemPin } from "@/features/items/ui/components/item-pin";
+import {
+  ItemReading,
+  isImageOnly,
+} from "@/features/items/ui/components/item-reading";
+import { isNotFound, retryUnlessGone } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +46,7 @@ const savedDate = new Intl.DateTimeFormat("en", {
 });
 const pathSeparator = " / ";
 
-// Space name in its ink, then the rest of the path, separated by "›".
+// Space name in its ink, then the rest of the path.
 const InkedPath = ({ path }: { path: string }) => {
   const [space = "", ...rest] = path.split(pathSeparator);
   return (
@@ -50,7 +55,7 @@ const InkedPath = ({ path }: { path: string }) => {
       {rest.map((segment, index) => (
         // Path segments are positional; equal names can repeat in one path.
         // oxlint-disable-next-line react/no-array-index-key
-        <span key={index}> › {segment}</span>
+        <span key={index}> / {segment}</span>
       ))}
     </>
   );
@@ -94,16 +99,94 @@ const MembershipRow = ({
   );
 };
 
-// "Reference · culturedcode.com · saved Nov 18" shared by the modal and page.
-const itemMeta = (item: Pick<ItemDetail, "sources" | "createdAt">): string =>
-  [
-    URL.parse(
-      item.sources.find((source) => source.url !== null)?.url ?? ""
-    )?.hostname.replace(/^www\./u, ""),
-    `saved ${savedDate.format(new Date(item.createdAt))}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+const sourceUrl = (item: Pick<ItemDetail, "sources">) =>
+  item.sources.find((source) => source.url !== null)?.url ?? undefined;
+
+// "culturedcode.com · saved Nov 18"; the host opens the Source.
+const ItemMeta = ({ item }: { item: ItemDetail }) => {
+  const url = sourceUrl(item);
+  const host = URL.parse(url ?? "")?.hostname.replace(/^www\./u, "") ?? "";
+  return (
+    <span className="text-[12px] leading-4 text-subtle-foreground">
+      {host !== "" && (
+        <>
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Open source, ${host}`}
+            className="inline-flex items-center gap-0.5 rounded-xs text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:focus-ring"
+          >
+            {host}
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+          </a>
+          {" · "}
+        </>
+      )}
+      saved {savedDate.format(new Date(item.createdAt))}
+    </span>
+  );
+};
+
+const pillClass =
+  "flex h-[22px] items-center rounded-full border px-2 text-caption text-sidebar-foreground";
+const headingClass =
+  "mb-3.5 text-caption font-bold tracking-[0.06em] text-subtle-foreground uppercase";
+
+// The first of the same copy targets as Quick search.
+const QuickCopy = ({ item }: { item: ItemDetail }) => {
+  const targets = quickCopyBlocks(
+    item.content,
+    item.itemType === "Reusable Part"
+  );
+  return (
+    targets.length > 0 && (
+      <div className="mt-1 flex flex-wrap gap-2">
+        {targets.slice(0, 2).map(({ index, label, text }, position) => (
+          <Button
+            key={index}
+            variant={position === 0 ? "default" : "outline"}
+            onClick={() => {
+              void copyText(text, "Copied");
+            }}
+          >
+            <Copy aria-hidden="true" />
+            Copy {label}
+          </Button>
+        ))}
+      </div>
+    )
+  );
+};
+
+const RelatedList = ({ item }: { item: ItemDetail }) =>
+  item.relationships.length > 0 && (
+    <section aria-labelledby="item-modal-related" className="mt-2.5">
+      <h3 id="item-modal-related" className={headingClass}>
+        Related Items
+      </h3>
+      <ul className="flex flex-col gap-0.5">
+        {item.relationships.map((relationship) => (
+          <li
+            key={`${relationship.sourceItemId}:${relationship.targetItemId}:${relationship.type}`}
+          >
+            <Link
+              to="/items/$itemId"
+              params={{ itemId: relationship.otherItem.id }}
+              className="-mx-2.5 flex flex-col rounded-md px-2.5 py-2 outline-none hover:bg-highlight focus-visible:focus-ring"
+            >
+              <span className="text-caption text-subtle-foreground">
+                {relationshipLabel(item.id, relationship)}
+              </span>
+              <span className="truncate text-body-sm font-medium">
+                {relationship.otherItem.title}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
 const ItemDetails = ({
   item,
@@ -123,24 +206,24 @@ const ItemDetails = ({
       </DialogTitle>
       <div className="flex flex-wrap items-center gap-2">
         {item.itemType !== null && (
-          <span className="flex h-[22px] items-center rounded-full border bg-secondary px-2 text-caption text-sidebar-foreground">
-            {item.itemType}
+          <span className={cn(pillClass, "bg-secondary")}>{item.itemType}</span>
+        )}
+        {item.stance !== "unspecified" && (
+          <span className={pillClass}>
+            <span className="sr-only">Stance: </span>
+            {stanceLabels[item.stance]}
           </span>
         )}
-        <span className="text-[12px] leading-4 text-subtle-foreground">
-          {itemMeta(item)}
-        </span>
+        <ItemMeta item={item} />
       </div>
       {item.description !== null && item.description !== "" && (
         <DialogDescription className="text-body-sm leading-5 text-sidebar-foreground">
           {item.description}
         </DialogDescription>
       )}
+      <QuickCopy item={item} />
       <section aria-labelledby="item-modal-collections" className="mt-2.5">
-        <h3
-          id="item-modal-collections"
-          className="mb-3.5 text-caption font-bold tracking-[0.06em] text-subtle-foreground uppercase"
-        >
+        <h3 id="item-modal-collections" className={headingClass}>
           {memberships.length === 0
             ? "No Collections"
             : `In ${memberships.length} ${memberships.length === 1 ? "Collection" : "Collections"}`}
@@ -155,6 +238,7 @@ const ItemDetails = ({
           ))}
         </ul>
       </section>
+      <RelatedList item={item} />
       {item.tags.length > 0 && (
         <ul aria-label="Tags" className="mt-1.5 flex flex-wrap gap-1.5">
           {item.tags.map((tag) => (
@@ -171,38 +255,44 @@ const ItemDetails = ({
   );
 };
 
-// Gallery card values derived from the detail when the list that opened the
-// Item has no gallery preview of its own (Search, Inbox).
-const detailPreview = (
-  item: ItemDetail
-): { entry: BrowseItemSummary; preview: GalleryItemPreview } => {
-  const image = assetNodes(item.content).find(({ type }) => type === "image");
-  return {
-    entry: {
-      id: item.id,
-      title: item.title,
-      itemType: item.itemType,
-      description: item.description,
-      createdAt: item.createdAt,
-      validity: item.validity,
-      previewAssetId: image?.attrs.assetId ?? null,
-    },
-    preview: {
-      id: item.id,
-      excerpt: item.content.doc.content
-        .map((node) => originalText(node))
-        .join("\n"),
-      opening: [],
-      code: null,
-      filename: null,
-      language: null,
-      heading: null,
-      files: [],
-      relatedCount: 0,
-      relatedPreviewIds: [],
-      url: null,
-    },
-  };
+// An image Item without a preview from the list that opened it.
+const imageEntry = (item: ItemDetail): BrowseItemSummary => ({
+  id: item.id,
+  title: item.title,
+  itemType: item.itemType,
+  description: item.description,
+  createdAt: item.createdAt,
+  validity: item.validity,
+  previewAssetId:
+    assetNodes(item.content).find(({ type }) => type === "image")?.attrs
+      .assetId ?? null,
+});
+
+// The whole Content, or the large image of an image Item. The list's own
+// image shows while the rest loads.
+const DialogContentPreview = ({
+  item,
+  imagePreview,
+}: {
+  item: ItemDetail | undefined;
+  imagePreview: ReactNode;
+}): ReactNode => {
+  if (item && !isImageOnly(item)) {
+    return <ItemReading key={item.id} detail={item} />;
+  }
+  if (imagePreview !== undefined) {
+    return imagePreview;
+  }
+  return item ? (
+    <GalleryPreview
+      key={item.id}
+      entry={imageEntry(item)}
+      large
+      className="aspect-auto size-full rounded-lg"
+    />
+  ) : (
+    <Skeleton className="size-full min-h-64 motion-reduce:animate-none" />
+  );
 };
 
 const typingTarget = (target: EventTarget) =>
@@ -228,7 +318,7 @@ export const ItemDialog = ({
   pager,
   openedFrom,
   pageSearch,
-  renderPreview,
+  imagePreview,
   onClose,
 }: {
   itemId: string | undefined;
@@ -240,8 +330,8 @@ export const ItemDialog = ({
   // The Collection the Item was opened from, listed first as "Opened from".
   openedFrom?: string;
   pageSearch?: { from?: string; fromPage?: number };
-  // The opening list's own preview; defaults to one derived from the detail.
-  renderPreview?: (itemId: string) => ReactNode;
+  // The image the opening list already shows for this Item.
+  imagePreview?: ReactNode;
   onClose: () => void;
 }) => {
   // Keep the last Item rendered while the dialog animates closed.
@@ -252,6 +342,7 @@ export const ItemDialog = ({
   const detail = useQuery({
     ...rpcQuery.items.detail.queryOptions({ input: { id: shownId ?? "" } }),
     enabled: shownId !== undefined,
+    retry: retryUnlessGone,
   });
   const headerInk: SpaceInk = {
     "--space-ink": ink ?? "var(--subtle-foreground)",
@@ -262,7 +353,12 @@ export const ItemDialog = ({
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey ||
-      typingTarget(event.target)
+      typingTarget(event.target) ||
+      // An opened image or menu keeps its own arrow keys.
+      !(
+        event.target instanceof Node &&
+        event.currentTarget.contains(event.target)
+      )
     ) {
       return;
     }
@@ -271,10 +367,6 @@ export const ItemDialog = ({
       (event.key === "ArrowLeft" ? pager?.previous : pager?.next)?.();
     }
   };
-  const customPreview =
-    shownId === undefined ? undefined : renderPreview?.(shownId);
-  const derived = detail.data ? detailPreview(detail.data) : undefined;
-
   return (
     <Dialog
       open={itemId !== undefined}
@@ -296,7 +388,7 @@ export const ItemDialog = ({
       >
         <header
           style={headerInk}
-          className="flex min-h-15 shrink-0 flex-wrap items-center gap-2.5 border-b border-divider py-3 pr-3.5 pl-5"
+          className="flex min-h-15 shrink-0 flex-wrap items-center gap-2.5 border-b border-divider py-3 pr-3.5 pl-5 max-sm:flex-nowrap max-sm:gap-1 max-sm:pr-2 max-sm:pl-4"
         >
           <span
             aria-hidden="true"
@@ -320,7 +412,7 @@ export const ItemDialog = ({
               )}
             />
           )}
-          {shownId !== undefined && (
+          {shownId !== undefined && !isNotFound(detail.error) && (
             <>
               <Link
                 to="/items/$itemId"
@@ -334,9 +426,22 @@ export const ItemDialog = ({
                 )}
               >
                 <ExternalLink aria-hidden="true" className="size-3" />
-                Open as page
+                <span className="max-sm:sr-only">Open as page</span>
               </Link>
               <ItemPin id={shownId} />
+              {detail.data && (
+                <ItemActionsMenu
+                  item={detail.data}
+                  opened
+                  pageSearch={pageSearch}
+                  onTrashed={onClose}
+                  onMembershipRemoved={(collectionId) => {
+                    if (collectionId === openedFrom) {
+                      onClose();
+                    }
+                  }}
+                />
+              )}
             </>
           )}
           <DialogClose
@@ -345,22 +450,11 @@ export const ItemDialog = ({
             <X aria-hidden="true" className="size-3.5" />
           </DialogClose>
         </header>
-        <div className="flex min-h-0 grow flex-col gap-7 overflow-y-auto p-6 md:flex-row">
-          {(customPreview ?? derived) !== undefined && (
-            <div className="flex min-h-64 w-full shrink-0 md:w-reading md:max-w-[62%]">
-              {customPreview ??
-                (derived && (
-                  <GalleryPreview
-                    key={derived.entry.id}
-                    entry={derived.entry}
-                    preview={derived.preview}
-                    large
-                    className="aspect-auto size-full rounded-lg"
-                  />
-                ))}
-            </div>
-          )}
-          <div className="flex min-w-0 grow flex-col gap-3.5 pt-1">
+        <div
+          key={shownId}
+          className="flex min-h-0 grow flex-col gap-7 overflow-y-auto p-6 md:flex-row md:overflow-hidden md:py-0"
+        >
+          <div className="flex min-w-0 flex-col gap-3.5 pt-1 md:order-last md:min-h-0 md:grow md:overflow-y-auto md:py-6">
             {detail.isPending && (
               <>
                 <DialogTitle className="sr-only">Item</DialogTitle>
@@ -372,19 +466,31 @@ export const ItemDialog = ({
             {detail.isError && (
               <>
                 <DialogTitle className="sr-only">Item</DialogTitle>
-                <RetryAlert
-                  message="Unable to load Item."
-                  pending={detail.isFetching}
-                  onRetry={() => {
-                    void detail.refetch();
-                  }}
-                />
+                {isNotFound(detail.error) && shownId !== undefined ? (
+                  <ItemGone key={shownId} itemId={shownId} />
+                ) : (
+                  <RetryAlert
+                    message="Unable to load Item."
+                    pending={detail.isFetching}
+                    onRetry={() => {
+                      void detail.refetch();
+                    }}
+                  />
+                )}
               </>
             )}
             {detail.data && (
               <ItemDetails item={detail.data} openedFrom={openedFrom} />
             )}
           </div>
+          {!detail.isError && (
+            <div className="flex w-full shrink-0 md:min-h-0 md:w-reading md:max-w-[62%] md:overflow-y-auto md:py-6">
+              <DialogContentPreview
+                item={detail.data}
+                imagePreview={imagePreview}
+              />
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -265,9 +265,9 @@ test("a click in the blank space below the Content starts a new line", async ({
   await expect(lines).toHaveCount(0);
   // Below the table, `offset` pixels past the end of the Content.
   const clickBelow = async (offset: number) => {
-    await page
-      .getByText("Some browsers paste only one file.")
-      .scrollIntoViewIfNeeded();
+    await editor.evaluate((node) => {
+      node.scrollIntoView({ block: "center" });
+    });
     const box = await editor.boundingBox();
     if (box === null) {
       throw new Error("Missing editor");
@@ -356,6 +356,15 @@ test("typing retains code colours and settles to the same result as a fresh bloc
       subtree: true,
     });
   });
+  // The editor places the caret just after the press.
+  await expect
+    .poll(
+      async () =>
+        await edited.evaluate((block) =>
+          block.contains(document.getSelection()?.anchorNode ?? null)
+        )
+    )
+    .toBe(true);
   await page.keyboard.press("/");
   await page.keyboard.press("/");
   await expect(edited).toHaveText(`//${text}`);
@@ -1500,7 +1509,8 @@ test("Done reveals and focuses an invalid Source URL", async ({
   await expect(page.getByText(/Not a valid URL/u)).toBeVisible();
 
   await url.fill("https://example.test/source");
-  const tags = page.getByLabel("Tags", { exact: true });
+  // The Organize tab lists Tags too while it gives way to the field.
+  const tags = page.getByRole("textbox", { name: "Tags", exact: true });
   await tags.fill("x".repeat(101));
   await tags.press("Enter");
   await organize.click();
