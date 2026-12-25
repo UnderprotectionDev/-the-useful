@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import {
   createFileRoute,
   getRouteApi,
@@ -9,6 +8,7 @@ import { z } from "zod";
 
 import { itemPageSearch } from "@/features/items/params";
 import { ItemDetailError, ItemDetailView } from "@/features/items/public";
+import { isNotFound } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 
 const route = getRouteApi("/_owner/items/$itemId");
@@ -26,9 +26,6 @@ const ItemPage = () => {
     />
   );
 };
-
-const isNotFound = (error: unknown) =>
-  error instanceof ORPCError && error.code === "NOT_FOUND";
 
 export const Route = createFileRoute("/_owner/items/$itemId")({
   validateSearch: itemPageSearch,

@@ -81,6 +81,7 @@ export const CaptureTitle = ({
   muted = false,
   bare = false,
   onChange,
+  onEnter,
 }: {
   id: string;
   value: string;
@@ -90,6 +91,7 @@ export const CaptureTitle = ({
   // Paper 06.3: an unlabeled document title ruled off from its body.
   bare?: boolean;
   onChange: (value: string) => void;
+  onEnter: () => void;
 }) => (
   <div
     className={cn(
@@ -124,8 +126,10 @@ export const CaptureTitle = ({
         onChange(event.target.value.replaceAll(/\r?\n/gu, " "));
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter") {
+        // Enter during IME composition only confirms the text.
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          onEnter();
         }
       }}
     />

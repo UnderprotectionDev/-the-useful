@@ -125,7 +125,7 @@ const ToastContent = ({
 const ToastTitle = ({ className, ...props }: ToastPrimitive.Title.Props) => (
   <ToastPrimitive.Title
     data-slot="toast-title"
-    className={cn("text-label font-normal", className)}
+    className={cn("text-label font-normal wrap-anywhere", className)}
     {...props}
   />
 );
@@ -136,7 +136,10 @@ const ToastDescription = ({
 }: ToastPrimitive.Description.Props) => (
   <ToastPrimitive.Description
     data-slot="toast-description"
-    className={cn("text-body-sm text-muted-foreground", className)}
+    className={cn(
+      "text-body-sm wrap-anywhere text-muted-foreground",
+      className
+    )}
     {...props}
   />
 );

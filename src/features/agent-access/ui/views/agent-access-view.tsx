@@ -83,25 +83,25 @@ const ConnectionsTable = ({
     <Table
       aria-label="Agent connections"
       // The outer border takes 2px of the 1040px reading width.
-      className="min-w-[calc(446px+var(--connections)*296px)] table-fixed text-body-sm"
+      className="min-w-[calc(446px+var(--connections)*296px)] table-fixed text-body-sm max-sm:min-w-[calc(130px+var(--connections)*144px)]"
       style={connectionColumns(connections.length)}
     >
       <colgroup>
         <col />
         {connections.map(({ id }) => (
-          <col key={id} className="w-[296px]" />
+          <col key={id} className="w-[296px] max-sm:w-36" />
         ))}
       </colgroup>
       <TableHeader>
         <TableRow className="h-auto hover:bg-transparent">
-          <TableHead className="h-auto px-5! pt-[72px] pb-5 align-top text-title font-semibold whitespace-normal text-foreground">
+          <TableHead className="h-auto px-5! pt-[72px] pb-5 align-top text-title font-semibold whitespace-normal text-foreground max-sm:px-3!">
             Permissions
           </TableHead>
           {connections.map((connection) => (
             <TableHead
               key={connection.id}
               scope="col"
-              className="h-auto px-5! pt-4 pb-5 align-top whitespace-normal text-foreground"
+              className="h-auto px-5! pt-4 pb-5 align-top whitespace-normal text-foreground max-sm:px-3!"
             >
               <span className="flex flex-col items-center gap-2">
                 <span className="flex size-12 items-center justify-center">
@@ -120,7 +120,7 @@ const ConnectionsTable = ({
           <TableRow key={key} className="h-auto align-top hover:bg-transparent">
             <TableHead
               scope="row"
-              className="h-auto px-5! py-5 align-top whitespace-normal"
+              className="h-auto px-5! py-5 align-top whitespace-normal max-sm:px-3!"
             >
               <span className="flex flex-col gap-1">
                 <span className="text-body font-semibold text-foreground">
@@ -134,7 +134,7 @@ const ConnectionsTable = ({
             {connections.map((connection) => (
               <TableCell
                 key={connection.id}
-                className="px-5! py-5 text-center align-middle"
+                className="px-5! py-5 text-center align-middle max-sm:px-3!"
               >
                 <PermissionBadge allowed={connection[key]} />
               </TableCell>
@@ -146,7 +146,7 @@ const ConnectionsTable = ({
         <TableRow className="h-auto border-0 hover:bg-transparent">
           <TableCell />
           {connections.map((connection) => (
-            <TableCell key={connection.id} className="px-5! py-5">
+            <TableCell key={connection.id} className="px-5! py-5 max-sm:px-3!">
               <span className="flex flex-wrap items-center justify-center gap-2">
                 <ConnectionDialog
                   connection={connection}

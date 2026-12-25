@@ -19,13 +19,17 @@ const openActions = async (page: Page, title: string) => {
   return page.getByRole("menu");
 };
 
-const showNewestFirst = async (page: Page) => {
-  // New Item is enabled once hydration ends.
+// New Item is enabled once hydration ends.
+const waitForHydration = async (page: Page) => {
   await expect(
     page
       .getByRole("navigation", { name: "Library navigation" })
       .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled();
+};
+
+const showNewestFirst = async (page: Page) => {
+  await waitForHydration(page);
   await page.getByRole("button", { name: "Oldest first" }).click();
   await page.getByRole("menuitemradio", { name: "Newest first" }).click();
   await page.keyboard.press("Escape");
@@ -100,6 +104,7 @@ test("All Items, a Collection and Search open the same Item actions", async ({
   });
 
   await page.goto(`/all-items?query=${suffix}`);
+  await waitForHydration(page);
   const stored = page.getByRole("link", { name: filed.title, exact: true });
   await stored.hover();
   let menu = await openActions(page, filed.title);
@@ -158,6 +163,7 @@ test("All Items, a Collection and Search open the same Item actions", async ({
 
   // A result leaves and returns with Undo.
   await page.goto(`/search?query=${suffix}`);
+  await waitForHydration(page);
   const results = page.getByRole("list", { name: "Search results" });
   const result = results.getByRole("link", { name: plain.title });
   await result.click({ button: "right" });

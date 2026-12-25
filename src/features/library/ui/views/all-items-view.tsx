@@ -102,6 +102,8 @@ const groupByDate = (items: DateGroup["items"], now: number) => {
     const sameMonth =
       date.getUTCFullYear() === current.getUTCFullYear() &&
       date.getUTCMonth() === current.getUTCMonth();
+    // The server counts each group by the same keys.
+    const monthKey = date.toISOString().slice(0, 7);
     let key: string;
     let label: string;
     let range: string;
@@ -113,7 +115,7 @@ const groupByDate = (items: DateGroup["items"], now: number) => {
       const month = monthShort.format(current);
       const last = new Date((today - 2) * dayMs).getUTCDate();
       [key, label, range] = [
-        "month",
+        monthKey,
         `Earlier in ${monthLong.format(current)}`,
         last === 1 ? `1 ${month}` : `1–${last} ${month}`,
       ];
@@ -121,7 +123,7 @@ const groupByDate = (items: DateGroup["items"], now: number) => {
       const year = date.getUTCFullYear();
       const month = date.getUTCMonth();
       const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-      key = `${year}-${month}`;
+      key = monthKey;
       label =
         year === current.getUTCFullYear()
           ? monthLong.format(date)
@@ -315,9 +317,11 @@ const ItemRow = ({
 const GroupHeader = ({
   group,
   first,
+  count,
 }: {
   group: DateGroup;
   first: boolean;
+  count: number;
 }) => (
   <div
     className={cn(
@@ -327,7 +331,7 @@ const GroupHeader = ({
   >
     <h2 className="font-sans text-body-sm font-semibold">{group.label}</h2>
     <span className="font-mono text-xs leading-4 text-subtle-foreground">
-      {group.items.filter((entry) => "memberships" in entry).length}
+      {countFormat.format(count)}
     </span>
     <span aria-hidden="true" className="h-px flex-1 bg-divider" />
     <span className="font-mono text-xs leading-4 text-subtle-foreground">
@@ -418,6 +422,7 @@ export const AllItemsView = ({
     data.pages.flatMap((page) => page.gallery).map((entry) => [entry.id, entry])
   );
   const counts = data.pages[0]?.counts ?? emptyCounts;
+  const dates = data.pages[0]?.dates ?? {};
   const open = (id: string | undefined, replace = false) => {
     navigate({
       to: "/all-items",
@@ -489,7 +494,11 @@ export const AllItemsView = ({
         <div className="flex flex-col gap-0.5 pt-1 pb-2">
           {groups.map((group, position) => (
             <section key={group.key} aria-label={group.label}>
-              <GroupHeader group={group} first={position === 0} />
+              <GroupHeader
+                group={group}
+                first={position === 0}
+                count={dates[group.key] ?? 0}
+              />
               <ul
                 aria-label={`${group.label} Items`}
                 className="flex flex-col gap-0.5"

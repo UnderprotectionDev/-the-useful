@@ -280,10 +280,10 @@ export const OrderMenu = ({
           onValueChange(next);
         }}
       >
-        <DropdownMenuRadioItem value="oldest">
+        <DropdownMenuRadioItem closeOnClick value="oldest">
           Oldest first
         </DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="newest">
+        <DropdownMenuRadioItem closeOnClick value="newest">
           Newest first
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>

@@ -467,6 +467,25 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   expect(new Set(moved.items.map(({ id }) => id))).toEqual(
     new Set([first.id, second.id])
   );
+  // A failed Undo is offered again; a successful one takes its toast away.
+  const undoMove = page.getByRole("button", { name: "Undo move to Target" });
+  await page.route(
+    "**/api/rpc/collections/undoMoveItems",
+    async (route) => {
+      await route.abort("failed");
+    },
+    { times: 1 }
+  );
+  await undoMove.click();
+  await expect(
+    page.getByText("Unable to undo the move. Try again.")
+  ).toBeVisible();
+  await expect(undoMove).toHaveCount(1);
+  await undoMove.click();
+  await expect(page.getByText("Move undone")).toBeVisible();
+  await expect(page.getByText("Unable to undo the move")).toHaveCount(0);
+  await expect(undoMove).toHaveCount(0);
+  await expect(items.getByRole("link", { name: first.title })).toBeVisible();
 
   // Item menu: Add to Collection lists Memberships by full path.
   await page
@@ -497,9 +516,13 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   await bar.getByRole("button", { name: "Move to Trash" }).click();
   await expect(page.getByText("Moved 1 Item to Trash")).toBeVisible();
   await expect(page.getByText("You can undo this.")).toBeVisible();
-  await expect(items).toHaveCount(0);
-  await page.getByRole("button", { name: "Restore 1 Item from Trash" }).click();
+  await expect(items.getByRole("link", { name: third.title })).toHaveCount(0);
+  const restore = page.getByRole("button", {
+    name: "Restore 1 Item from Trash",
+  });
+  await restore.click();
   await expect(page.getByText("Restored 1 Item")).toBeVisible();
+  await expect(restore).toHaveCount(0);
   await expect(items.getByRole("link", { name: third.title })).toBeVisible();
   const restored = await owner.items.detail({ id: third.id });
   expect(restored.lifecycle).toBe("active");
@@ -605,4 +628,86 @@ test("Undo takes back only the Tags and Memberships the action added or removed"
   await page.getByRole("button", { name: "Undo removal from Target" }).click();
   await expect(removeTarget).toBeVisible();
   expect(await state(tagged)).toEqual(taggedBefore);
+});
+
+test("Collection guidance saves when it is closed or left right after typing", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture from the PostgreSQL integration test"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const name = `Guidance ${crypto.randomUUID().slice(0, 8)}`;
+  const { id } = await owner.collections.create({ name, parentId: null });
+  await page.goto("/");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name, exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(id, "u"));
+  const guidance = await openGuidance(page);
+  await guidance.getByRole("button", { name: "Add guidance" }).click();
+  await guidance.getByLabel("Purpose", { exact: true }).fill("Closed at once");
+  await page.keyboard.press("Escape");
+  await expect(
+    guidance.getByRole("button", { name: "Edit guidance" })
+  ).toBeVisible();
+  await expect(guidance.getByText("Closed at once")).toBeVisible();
+
+  await guidance.getByRole("button", { name: "Edit guidance" }).click();
+  await guidance
+    .getByLabel("Description", { exact: true })
+    .fill("Left at once");
+  await page.goBack();
+  // Back changes the address before the save it waits for is done.
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true })
+  ).toBeVisible();
+  const saved = await owner.collections.getGuidance({ id });
+  expect(saved).toMatchObject({
+    purpose: "Closed at once",
+    description: "Left at once",
+  });
+});
+
+test("a Collection list fits a narrow screen", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture from the PostgreSQL integration test"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const space = await owner.collections.create({
+    name: `Narrow ${crypto.randomUUID().slice(0, 8)}`,
+    parentId: null,
+  });
+  await owner.collections.setDefaultView({
+    id: space.id,
+    defaultView: "list",
+  });
+  await owner.items.capture({
+    title: "An Item with a title that is longer than a narrow screen",
+    content: { kind: "text", text: "Narrow" },
+    collectionIds: [space.id],
+  });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`/collections/${space.id}`);
+  await expect(
+    page.getByRole("list", { name: "Collection Items" }).getByRole("link")
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth)
+  ).toBeLessThanOrEqual(375);
 });

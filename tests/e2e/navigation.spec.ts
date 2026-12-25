@@ -374,6 +374,11 @@ test("owner keeps keyboard focus across All Items pages", async ({
     );
   }
   await page.goto("/all-items");
+  // The date group counts every Item in it, not only the loaded page.
+  const { dates } = await client.items.allItems({ page: 0 });
+  await expect(page.getByRole("region", { name: "Today" })).toContainText(
+    `Today${new Intl.NumberFormat("en").format(dates.today ?? 0)}`
+  );
   await expect(
     page
       .getByRole("navigation", { name: "Library navigation" })

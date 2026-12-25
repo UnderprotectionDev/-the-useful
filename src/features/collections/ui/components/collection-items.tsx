@@ -10,6 +10,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import {
   getRouteApi,
   Link,
+  Navigate,
   useHydrated,
   useNavigate,
 } from "@tanstack/react-router";
@@ -33,6 +34,7 @@ import type { ReactNode } from "react";
 
 import { itemRowLinkClassName } from "@/components/layout/item-row-styles";
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -66,7 +68,7 @@ import type {
   BrowseItemSummary,
   GalleryItemPreview,
 } from "@/features/items/schemas";
-import { validityLabels } from "@/features/items/schemas";
+import { itemPageSize, validityLabels } from "@/features/items/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -183,7 +185,11 @@ const SelectableItem = ({
   const isSelected = selected.has(entry.id);
   const dragged = drag.success && drag.data.itemIds.includes(entry.id);
   return (
-    <li ref={anchor} className={cn("group relative min-w-0", className)}>
+    <li
+      ref={anchor}
+      data-selecting={selected.size > 0 || undefined}
+      className={cn("group relative min-w-0", className)}
+    >
       {children({
         selected: isSelected,
         dragged,
@@ -295,7 +301,8 @@ const CardPreview = ({
         aria-hidden="true"
         className={cn(frame, "flex flex-col gap-2 bg-code p-3.5")}
       >
-        <span className="shrink-0 truncate text-body-sm text-muted-foreground">
+        {/* Makes room for the checkbox whenever it shows. */}
+        <span className="shrink-0 truncate text-body-sm text-muted-foreground group-focus-within:pl-5 group-hover:pl-5 group-data-selecting:pl-5 pointer-coarse:pl-5">
           {preview.filename ?? "Code"}
         </span>
         <HighlightedCode
@@ -423,8 +430,8 @@ const ListItems = ({
           <SelectableItem
             key={entry.id}
             entry={entry}
-            className="border-t border-border"
-            checkboxClassName="top-1/2 -left-7 -translate-y-1/2"
+            className="border-t border-border max-md:pl-7"
+            checkboxClassName="top-1/2 left-0 -translate-y-1/2 md:-left-7"
             menuClassName="top-1/2 right-16 -translate-y-1/2"
           >
             {({ selected, dragged, handleOpenMenu }) => (
@@ -435,7 +442,7 @@ const ListItems = ({
                   dragged && "opacity-30"
                 )}
               >
-                <div className="flex w-80 shrink-0 flex-col">
+                <div className="flex min-w-0 flex-1 flex-col max-md:pr-8 md:w-80 md:flex-none">
                   <div className="flex min-w-0 items-center gap-2">
                     <ItemCardLink
                       className={cn(
@@ -454,7 +461,7 @@ const ListItems = ({
                 </div>
                 <p
                   className={cn(
-                    "min-w-0 flex-1 truncate text-body leading-5",
+                    "hidden min-w-0 flex-1 truncate text-body leading-5 md:block",
                     deprecated
                       ? "text-subtle-foreground"
                       : "text-muted-foreground"
@@ -480,6 +487,7 @@ const ListItems = ({
 const BrowseResults = ({
   items,
   gallery,
+  total,
   view,
   page,
   name,
@@ -487,6 +495,7 @@ const BrowseResults = ({
 }: {
   items: BrowseItemSummary[];
   gallery: GalleryItemPreview[];
+  total: number;
   view: CollectionView;
   page: number;
   name: string;
@@ -501,12 +510,26 @@ const BrowseResults = ({
     );
   }
   if (page > 0) {
-    return <p>No Items on this page.</p>;
+    // The last Item of this page left the Collection.
+    return (
+      <Navigate
+        to="."
+        search={(previous) => ({
+          ...previous,
+          page:
+            Math.max(0, Math.min(page, Math.ceil(total / itemPageSize)) - 1) ||
+            undefined,
+        })}
+        replace
+      />
+    );
   }
   return (
     <div className="flex flex-col items-center gap-5 pt-12 pb-40 text-center">
       <div className="flex flex-col gap-1">
-        <h2 className="text-title font-semibold">No Items in {name} yet</h2>
+        <h2 className="text-title font-semibold wrap-anywhere">
+          No Items in {name} yet
+        </h2>
         <p className="text-body text-muted-foreground">
           Items appear here once you add them to this Collection.
         </p>
@@ -544,6 +567,7 @@ const BrowsePageContent = ({
   query: UseQueryResult<{
     items: BrowseItemSummary[];
     gallery: GalleryItemPreview[];
+    overview: { directItems: number };
   }>;
   view: CollectionView | undefined;
   page: number;
@@ -573,6 +597,7 @@ const BrowsePageContent = ({
     <BrowseResults
       items={query.data.items}
       gallery={query.data.gallery}
+      total={query.data.overview.directItems}
       view={view}
       page={page}
       name={name}
@@ -613,7 +638,7 @@ const DefaultViewControl = ({
           }}
         >
           {collectionView.options.map((value) => (
-            <DropdownMenuRadioItem key={value} value={value}>
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
               {viewLabels[value]}
             </DropdownMenuRadioItem>
           ))}
@@ -755,6 +780,8 @@ const useItemSelection = (current: CollectionSummary) => {
   const { source } = useDragOperation();
   const clear = () => {
     setSelected(new Set());
+    // The selection bar leaves with its buttons.
+    keepPageFocus();
   };
   const toggle = useCallback((id: string) => {
     setSelected((previous) => {

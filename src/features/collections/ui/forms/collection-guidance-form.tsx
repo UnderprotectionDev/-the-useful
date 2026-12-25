@@ -2,6 +2,7 @@ import { createClientOnlyFn } from "@tanstack/react-start";
 import { Suspense, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 
+import { LeaveQuestion } from "@/components/layout/leave-question";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +18,7 @@ import {
 } from "@/features/collections/ui/components/collection-sheet";
 import { GuidanceReferenceCard } from "@/features/collections/ui/components/guidance-reference-card";
 import { GuidanceReferencePicker } from "@/features/collections/ui/components/guidance-reference-picker";
+import { signInAgain } from "@/lib/orpc/errors";
 import { preloadable } from "@/lib/preloadable";
 
 const [NotesEditor] = preloadable(
@@ -52,30 +54,40 @@ export const CollectionGuidanceForm = ({
   useEffect(() => {
     purposeRef.current?.focus();
   }, []);
-  const { form, waiting, busy, conflict, failed, save, discard, blocker } =
-    useCollectionGuidanceForm({ id, guidance, onClose });
+  const {
+    form,
+    waiting,
+    busy,
+    conflict,
+    failed,
+    signedOut,
+    save,
+    discard,
+    blocker,
+  } = useCollectionGuidanceForm({ id, guidance, onClose });
   const date = formatCollectionDate(guidance.createdAt);
   let saveStatus = busy ? "Saving…" : "Saved";
   if (waiting) {
     saveStatus = "Unsaved changes";
   }
   useEffect(() => {
+    // Closing right after typing saves first, as Done does.
     cancelEditRef.current = () => {
-      if (!busy && !failed) {
-        onClose();
+      if (!failed) {
+        save();
       }
     };
     return () => {
       cancelEditRef.current = null;
     };
-  }, [busy, cancelEditRef, failed, onClose]);
+  }, [cancelEditRef, failed, save]);
   return (
     <form
       aria-label="Edit Collection guidance"
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!conflict && blocker.status === "idle") {
+        if (!conflict && !blocker.blocked) {
           save();
         }
       }}
@@ -181,37 +193,14 @@ export const CollectionGuidanceForm = ({
           <p role="alert" className="text-sm text-foreground">
             {conflict
               ? "Guidance changed in another session. Your edits have not been saved."
-              : "Unable to save. Your edits are still here."}
+              : `Unable to save. Your edits are still here.${signedOut ? ` ${signInAgain}` : ""}`}
           </p>
         )}
-        {blocker.status === "blocked" && (
-          <div className="space-y-2 rounded-md border p-3">
-            <p role="alert">
-              Guidance has unsaved changes. Stay to finish saving, or leave when
-              saving has stopped.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  blocker.reset();
-                }}
-              >
-                Stay here
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  blocker.proceed();
-                }}
-              >
-                Leave page
-              </Button>
-            </div>
-          </div>
+        {blocker.blocked && (
+          <LeaveQuestion
+            message="Guidance has unsaved changes. Stay to finish saving, or leave and discard them."
+            blocker={blocker}
+          />
         )}
       </CollectionSheetBody>
       <CollectionSheetFooter
@@ -227,7 +216,7 @@ export const CollectionGuidanceForm = ({
             type="button"
             variant="outline"
             size="lg"
-            disabled={busy || blocker.status === "blocked"}
+            disabled={busy || blocker.blocked}
             onClick={() => {
               void discard();
             }}
@@ -235,11 +224,7 @@ export const CollectionGuidanceForm = ({
             Discard edits and reload
           </Button>
         )}
-        <Button
-          type="submit"
-          size="lg"
-          disabled={conflict || blocker.status === "blocked"}
-        >
+        <Button type="submit" size="lg" disabled={conflict || blocker.blocked}>
           {failed ? "Retry" : "Done"}
         </Button>
       </CollectionSheetFooter>

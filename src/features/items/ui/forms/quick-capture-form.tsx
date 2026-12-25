@@ -91,6 +91,7 @@ import type {
   FileImportSource,
 } from "@/features/items/ui/forms/file-import";
 import { nameLengthLimit } from "@/lib/input-text";
+import { isSignedOut } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
@@ -411,6 +412,7 @@ const captureState = ({
   replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
+  signedOut: boolean;
   pending: boolean;
   editorReady: boolean;
 }): CaptureState & {
@@ -828,18 +830,31 @@ export const QuickCaptureForm = ({
     replayed: Boolean(replayed),
     isSubmitting,
     failed: mutation.isError,
+    signedOut: isSignedOut(mutation.error),
     pending,
     editorReady,
   });
   const { ready, disabled, submitReady } = state;
   const [confirming, setConfirming] = useState(false);
+  const started = isStarted(
+    { summary: state.summary, invalid },
+    fileImportState.source,
+    values,
+    defaults.metadata
+  );
+  // Drafts outlive a change of page but not a reload or a closed tab.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (started) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [started]);
   const dismiss = () => {
-    const started = isStarted(
-      { summary: state.summary, invalid },
-      fileImportState.source,
-      values,
-      defaults.metadata
-    );
     if (!started) {
       onClose();
     } else if (onKeep) {
@@ -869,6 +884,9 @@ export const QuickCaptureForm = ({
           bare={derivedFrom !== undefined}
           disabled={disabled || !ready}
           onChange={field.handleChange}
+          onEnter={() => {
+            editorRef.current?.focus();
+          }}
         />
       )}
     </form.Field>

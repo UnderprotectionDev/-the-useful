@@ -56,7 +56,7 @@ Tags, Membership, Relationships, Stance, Maturity, Validity, Lifecycle ayrı; or
 
 ### İçerik ve eylemler
 
-Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed. Doğrulama hatasında ilgili alanın mesajı görünür. Done ilk hatalı alanı açar ve alana odaklanır. Virgülle ayrılmış Tags yapıştırılabilir. Add a note, Edit Item açılışında Your note alanına odaklanır.
+Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compatibility; sıralı autosave; Saving, Saved, Save failed. Sayfadan ayrılırken bekleyen değişiklik önce kaydedilir; yalnız kaydedilemezse kalma/ayrılma sorulur ve soru odağı alır. Oturum bittiyse mesaj yeniden giriş yapmayı söyler. Item başka yerde Trash'e taşındıysa veya silindiyse mesaj bunu söyler; “Discard edits and leave” onun Trash sayfasını açar. Doğrulama hatasında ilgili alanın mesajı alan odağı kaybedince de görünür kalır. Done ilk hatalı alanı açar ve alana odaklanır. Virgülle ayrılmış Tags yapıştırılabilir. Add a note, Edit Item açılışında Your note alanına odaklanır.
 
 ### Durumlar
 

@@ -10,6 +10,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { codeBlocks } from "@/features/items/content/agent-context";
@@ -410,6 +411,7 @@ export const ItemDetailView = ({
             initialField={initialEditField}
             onClose={() => {
               setMode("preview");
+              keepPageFocus();
             }}
           />
         </RegionCommentItemContext>

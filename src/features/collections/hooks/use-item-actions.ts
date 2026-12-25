@@ -15,10 +15,10 @@ const items = (count: number) => `${count} ${count === 1 ? "Item" : "Items"}`;
 const reportedCodes = new Set(["NOT_FOUND", "BAD_REQUEST", "CONFLICT"]);
 
 // Missing Items or Collections and validation errors carry their own message.
+const reported = (error: unknown) =>
+  error instanceof ORPCError && reportedCodes.has(String(error.code));
 const failure = (error: unknown, fallback: string) =>
-  error instanceof ORPCError && reportedCodes.has(String(error.code))
-    ? error.message
-    : fallback;
+  error instanceof Error && reported(error) ? error.message : fallback;
 
 // Errors are reported by each mutation's toast; callers learn whether the
 // write happened so they keep or clear the selection.
@@ -41,6 +41,39 @@ export const useItemActions = () => {
     toast.add({ title: failure(error, fallback), type: "error" });
     void refreshOutdated(error);
   };
+  // The toast leaves with its Undo, so it cannot be pressed twice. When the
+  // undo fails and may work later, the error offers it again.
+  const offerUndo = (
+    message: { title: string; description?: string; type: "success" | "error" },
+    label: string,
+    undo: () => Promise<void>,
+    fallback = "Unable to undo. Try again."
+  ) => {
+    const run = async () => {
+      try {
+        await undo();
+      } catch (error) {
+        const title = failure(error, fallback);
+        if (reported(error)) {
+          toast.add({ title, type: "error" });
+        } else {
+          offerUndo({ title, type: "error" }, label, undo, fallback);
+        }
+        void refreshOutdated(error);
+      }
+    };
+    const toastId = toast.add({
+      ...message,
+      actionProps: {
+        children: "Undo",
+        "aria-label": label,
+        onClick: () => {
+          toast.close(toastId);
+          void run();
+        },
+      },
+    });
+  };
 
   const undoMove = useMutation(
     rpcQuery.collections.undoMoveItems.mutationOptions({
@@ -48,7 +81,6 @@ export const useItemActions = () => {
         await invalidate();
         toast.add({ title: "Move undone", type: "success" });
       },
-      onError: onError("Unable to undo the move. Try again."),
     })
   );
   const move = useMutation(
@@ -57,9 +89,7 @@ export const useItemActions = () => {
     })
   );
   const undoAdd = useMutation(
-    rpcQuery.collections.removeItems.mutationOptions({
-      onError: onError("Unable to undo. Try again."),
-    })
+    rpcQuery.collections.removeItems.mutationOptions()
   );
   const undoTag = useMutation(
     rpcQuery.items.undoAddTags.mutationOptions({
@@ -70,7 +100,6 @@ export const useItemActions = () => {
           type: "success",
         });
       },
-      onError: onError("Unable to undo. Try again."),
     })
   );
   const add = useMutation(
@@ -95,7 +124,6 @@ export const useItemActions = () => {
         await invalidate(libraryWrites.leaveTrash(ids));
         toast.add({ title: `Restored ${items(ids.length)}`, type: "success" });
       },
-      onError: onError("Unable to restore Items. Try again."),
     })
   );
   const trash = useMutation(
@@ -128,17 +156,17 @@ export const useItemActions = () => {
       await attempt(async () => {
         const result: ItemMoveResult = await move.mutateAsync(input);
         await invalidate();
-        toast.add({
-          title: `Moved ${items(input.itemIds.length)} to ${targetName}`,
-          type: "success",
-          actionProps: {
-            children: "Undo",
-            "aria-label": `Undo move to ${targetName}`,
-            onClick: () => {
-              undoMove.mutate(result);
-            },
+        offerUndo(
+          {
+            title: `Moved ${items(input.itemIds.length)} to ${targetName}`,
+            type: "success",
           },
-        });
+          `Undo move to ${targetName}`,
+          async () => {
+            await undoMove.mutateAsync(result);
+          },
+          "Unable to undo the move. Try again."
+        );
       }),
     add: async (
       input: { itemIds: string[]; collectionId: string },
@@ -146,66 +174,58 @@ export const useItemActions = () => {
     ) =>
       await attempt(async () => {
         const { added } = await add.mutateAsync(input);
-        const undo = async () => {
-          const { removed } = await undoAdd.mutateAsync({
-            itemIds: added,
-            collectionId: input.collectionId,
-          });
-          await invalidate();
-          toast.add({
-            title: `Removed ${items(removed.length)} from ${targetName}`,
-            type: "success",
-          });
-        };
-        const toastId = toast.add({
-          title: `Added ${items(input.itemIds.length)} to ${targetName}`,
-          type: "success",
-          ...(added.length > 0 && {
-            actionProps: {
-              children: "Undo",
-              "aria-label": `Undo add to ${targetName}`,
-              onClick: () => {
-                toast.close(toastId);
-                void attempt(undo);
-              },
-            },
-          }),
-        });
+        const title = `Added ${items(input.itemIds.length)} to ${targetName}`;
+        if (added.length === 0) {
+          toast.add({ title, type: "success" });
+          return;
+        }
+        offerUndo(
+          { title, type: "success" },
+          `Undo add to ${targetName}`,
+          async () => {
+            const { removed } = await undoAdd.mutateAsync({
+              itemIds: added,
+              collectionId: input.collectionId,
+            });
+            await invalidate();
+            toast.add({
+              title: `Removed ${items(removed.length)} from ${targetName}`,
+              type: "success",
+            });
+          }
+        );
       }),
     tag: async (ids: string[], tags: string[]) =>
       await attempt(async () => {
         const { added } = await tag.mutateAsync({ ids, tags });
-        const toastId = toast.add({
+        const message = {
           title: `Tagged ${items(ids.length)}`,
           description: tags.join(", "),
           type: "success",
-          ...(added.length > 0 && {
-            actionProps: {
-              children: "Undo",
-              "aria-label": `Undo Tags on ${items(added.length)}`,
-              onClick: () => {
-                toast.close(toastId);
-                undoTag.mutate({ added });
-              },
-            },
-          }),
+        } as const;
+        if (added.length === 0) {
+          toast.add(message);
+          return;
+        }
+        offerUndo(message, `Undo Tags on ${items(added.length)}`, async () => {
+          await undoTag.mutateAsync({ added });
         });
       }),
     trash: async (ids: string[]) =>
       await attempt(async () => {
         await trash.mutateAsync({ ids });
-        toast.add({
-          title: `Moved ${items(ids.length)} to Trash`,
-          description: "You can undo this.",
-          type: "success",
-          actionProps: {
-            children: "Undo",
-            "aria-label": `Restore ${items(ids.length)} from Trash`,
-            onClick: () => {
-              restore.mutate({ ids });
-            },
+        offerUndo(
+          {
+            title: `Moved ${items(ids.length)} to Trash`,
+            description: "You can undo this.",
+            type: "success",
           },
-        });
+          `Restore ${items(ids.length)} from Trash`,
+          async () => {
+            await restore.mutateAsync({ ids });
+          },
+          "Unable to restore Items. Try again."
+        );
       }),
   };
 };

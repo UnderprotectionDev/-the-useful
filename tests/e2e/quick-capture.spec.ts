@@ -1230,7 +1230,12 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await newItem.click();
   await expect(content).toBeFocused();
   await expect(content).toHaveText("");
+  await expect(dialog.getByText("Draft", { exact: true })).toBeVisible();
+  // Enter in the title continues in the Content.
+  await title.press("Enter");
+  await expect(content).toBeFocused();
   await content.fill("Discarded draft");
+  await expect(dialog.getByText("Draft · ready to save")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await newItem.click();
@@ -3394,6 +3399,12 @@ test("migrated Item opens at its original URL and retains its stored content", a
   await expect(
     content.getByRole("button", { name: "Copy code 2" })
   ).toBeVisible();
+  // The tree answers once hydration ends.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Library navigation" })
+      .getByRole("button", { name: "New Item", exact: true })
+  ).toBeEnabled();
   await legacyFile.press("Enter");
   const downloadPromise = page.waitForEvent("download");
   await page

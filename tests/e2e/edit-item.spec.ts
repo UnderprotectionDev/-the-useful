@@ -1537,13 +1537,158 @@ test("Add a note opens Edit with Your note focused", async ({
   const id = await openFreshEdit(page, context, baseURL);
   await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
   await page.goto(`/items/${id}`);
+  // New Item is enabled once hydration ends.
+  const newItem = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true });
+  await expect(newItem).toBeEnabled();
   await openInspectorTab(page, "Details");
   await page.getByRole("button", { name: "Add a note", exact: true }).click();
   await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
 
   await page.setViewportSize({ width: 1000, height: 850 });
   await page.goto(`/items/${id}`);
+  await expect(newItem).toBeEnabled();
   await page.getByRole("button", { name: "Inspector", exact: true }).click();
   await page.getByRole("button", { name: "Add a note", exact: true }).click();
   await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
+});
+
+test("leaving Edit right after typing saves, and an invalid title asks first", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const { id } = await owner.items.capture({
+    title: `Leave ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Leave" },
+    collectionIds: [],
+  });
+  const title = page.getByLabel("Title", { exact: true });
+  const inbox = page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("link", { name: "Inbox" });
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  const renamed = `Left at once ${crypto.randomUUID()}`;
+  await title.fill(renamed);
+  await inbox.click();
+  await expect(page).toHaveURL(/\/inbox/u);
+  const saved = await owner.items.detail({ id });
+  expect(saved.title).toBe(renamed);
+
+  await page.goto(`/items/${id}`);
+  await editItem(page);
+  await title.fill("");
+  await expect(page.getByText("Enter a title.")).toBeVisible();
+  // Losing the focus must not hide the error or claim the Item is saved.
+  await page.getByLabel("Description", { exact: true }).click();
+  await expect(page.getByLabel("Description", { exact: true })).toBeFocused();
+  await expect(page.getByText("Enter a title.")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Unsaved changes");
+  await inbox.click();
+  await expect(page.getByRole("button", { name: "Stay here" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(id, "u"));
+
+  // Fixing the title saves by itself, and the question goes away.
+  await title.fill("Fixed title");
+  await expect(page.getByRole("button", { name: "Stay here" })).toHaveCount(0);
+  await title.press("Enter");
+  await expect(page.getByLabel("Description", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Fixed title" })
+  ).toBeVisible();
+});
+
+test("leaving Edit during a slow save loses nothing and answers one navigation", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const owner = await ownerClient(context, baseURL);
+  const original = `Slow ${crypto.randomUUID()}`;
+  const { id } = await owner.items.capture({
+    title: original,
+    content: { kind: "text", text: "Slow" },
+    collectionIds: [],
+  });
+  const title = page.getByLabel("Title", { exact: true });
+  const navigation = page.getByRole("navigation", {
+    name: "Library navigation",
+  });
+  const inbox = navigation.getByRole("link", { name: "Inbox" });
+  const stay = page.getByRole("button", { name: "Stay here" });
+  const update = "**/api/rpc/items/update";
+  // Holds the next save until the returned function lets it through.
+  const holdSave = async () => {
+    const { promise, resolve } = Promise.withResolvers<null>();
+    await page.route(
+      update,
+      async (route) => {
+        await promise;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    const started = page.waitForRequest(update);
+    return {
+      started,
+      release: () => {
+        resolve(null);
+      },
+    };
+  };
+  const openEdit = async () => {
+    await page.goto("/all-items");
+    await page.getByRole("link", { name: original, exact: true }).waitFor();
+    await page.goto(`/items/${id}`);
+    await editItem(page);
+  };
+
+  // Changed back while the first change is still being saved.
+  await openEdit();
+  let save = await holdSave();
+  await title.fill("Changed and reverted");
+  await save.started;
+  await title.fill(original);
+  await inbox.click();
+  // The save outlasts the wait, so the page asks; then it needs no answer.
+  await expect(stay).toBeVisible({ timeout: 10_000 });
+  save.release();
+  await expect(stay).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const reverted = await owner.items.detail({ id });
+  expect(reverted.title).toBe(original);
+
+  // Done, then another page, while a save runs: both requests are kept.
+  save = await holdSave();
+  await title.fill(`${original} first`);
+  await save.started;
+  await title.fill(`${original} second`);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await inbox.click();
+  save.release();
+  await expect(page).toHaveURL(/\/inbox/u);
+  const second = await owner.items.detail({ id });
+  expect(second.title).toBe(`${original} second`);
+
+  // Back, then a link, while a save fails to finish: one question, and
+  // staying returns the address of the page on screen.
+  await navigation.getByRole("link", { name: "All Items" }).click();
+  await page
+    .getByRole("link", { name: `${original} second`, exact: true })
+    .click();
+  await page.getByRole("link", { name: "Open as page" }).click();
+  await editItem(page);
+  await title.fill("");
+  await page.goBack();
+  await inbox.click();
+  await expect(stay).toBeVisible();
+  await stay.click();
+  await expect(stay).toHaveCount(0);
+  await expect(title).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/items/${id}`, "u"));
 });

@@ -357,9 +357,9 @@ const CollectionPage = ({
               handle={paletteHandle}
               payload={{ collectionId: current.id }}
               disabled={!hydrated}
-              className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border px-2.5 text-body-sm outline-none hover:bg-highlight focus-visible:focus-ring"
+              className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-border px-2.5 text-body-sm outline-none hover:bg-highlight focus-visible:focus-ring sm:max-w-80"
             >
-              <Search aria-hidden="true" className="size-3.5" />
+              <Search aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">Search in {current.name}</span>
             </DialogTrigger>
             <CollectionMenu

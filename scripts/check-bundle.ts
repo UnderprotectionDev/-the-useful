@@ -76,7 +76,9 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // opening lines of row thumbnails and the page preview of a pasted link.
 // Includes the shared Item actions menu on every Item list, kept New Item drafts
 // and removal with Undo for Tags, Relationships, Region comments and Memberships.
-const limit = 1504 * 1024;
+// Includes saving before a page is left, the question when that fails, and
+// keeping the focus on the page when its control is removed.
+const limit = 1506 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

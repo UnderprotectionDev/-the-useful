@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { RefObject } from "react";
 
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useItemActions } from "@/features/collections/hooks/use-item-actions";
@@ -36,6 +37,10 @@ export const ItemMenu = ({
   const navigate = useNavigate();
   const actions = useItemActions();
   const [moving, setMoving] = useState(false);
+  const leave = () => {
+    onLeave();
+    keepPageFocus();
+  };
   return (
     <>
       <ItemActionsMenu
@@ -52,10 +57,10 @@ export const ItemMenu = ({
             resetScroll: false,
           }).catch(noop);
         }}
-        onTrashed={onLeave}
+        onTrashed={leave}
         onMembershipRemoved={(collectionId) => {
           if (collectionId === current.id) {
-            onLeave();
+            leave();
           }
         }}
       >
@@ -97,7 +102,7 @@ export const ItemMenu = ({
                 .then((ok) => {
                   if (ok) {
                     setMoving(false);
-                    onLeave();
+                    leave();
                   }
                   return ok;
                 });

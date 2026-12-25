@@ -70,7 +70,7 @@ const countClass = "text-caption text-subtle-foreground tabular-nums";
 const chevronClass =
   "grid size-4 shrink-0 place-items-center rounded-xs text-subtle-foreground opacity-0 outline-none group-focus-within/crumb:opacity-100 group-hover/crumb:opacity-100 hover:text-foreground focus-visible:focus-ring data-popup-open:opacity-100 pointer-coarse:opacity-100";
 const crumbClass =
-  "group/crumb -mx-1.5 gap-0.5 rounded-sm border border-transparent pr-0.5 pl-1.5 has-data-popup-open:border-(--space-ink)/40 has-data-popup-open:bg-(--space-ink)/18 has-data-popup-open:text-foreground";
+  "group/crumb -mx-1.5 min-w-0 gap-0.5 rounded-sm border border-transparent pr-0.5 pl-1.5 has-data-popup-open:border-(--space-ink)/40 has-data-popup-open:bg-(--space-ink)/18 has-data-popup-open:text-foreground";
 
 const pathLabel = (
   collections: CollectionSummary[],
@@ -529,7 +529,7 @@ export const CollectionBreadcrumb = ({
       <BreadcrumbList className="gap-2 text-body-sm">
         <DropCrumb entry={space}>
           <BreadcrumbLink
-            className="inline-flex items-center gap-2 text-(--space-ink)"
+            className="inline-flex min-w-0 items-center gap-2 wrap-anywhere text-(--space-ink)"
             render={
               <Link
                 to="/collections/$collectionId"
@@ -539,7 +539,7 @@ export const CollectionBreadcrumb = ({
           >
             <span
               aria-hidden="true"
-              className="inline-block size-2 rounded-[2px] bg-current"
+              className="inline-block size-2 shrink-0 rounded-[2px] bg-current"
             />
             {space.name}
           </BreadcrumbLink>
@@ -558,6 +558,7 @@ export const CollectionBreadcrumb = ({
           <Fragment key={entry.id}>
             <DropCrumb entry={entry}>
               <BreadcrumbLink
+                className="min-w-0 wrap-anywhere"
                 render={
                   <Link
                     to="/collections/$collectionId"
