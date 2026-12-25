@@ -421,7 +421,7 @@ const ImageNodeView = ({
             onError={() => {
               if (attempt < 5) {
                 setTimeout(() => {
-                  setAttempt(attempt + 1);
+                  setAttempt((current) => current + 1);
                 }, 800);
               }
             }}

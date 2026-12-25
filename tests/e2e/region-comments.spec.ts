@@ -6,6 +6,13 @@ import { test } from "./fixtures/browser";
 import { editItem } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
+test.beforeEach(() => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+});
+
 const dragRegion = async (
   page: Page,
   image: Locator,
@@ -45,10 +52,6 @@ test("the owner can add and edit two regions across an original dashboard image"
   context,
   baseURL,
 }) => {
-  test.skip(
-    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
-    "Requires the isolated owner fixture"
-  );
   const owner = await ownerClient(context, baseURL);
   const filename = "dashboard.png";
   const original = await dashboard();
@@ -203,10 +206,6 @@ test("the owner deletes a region comment and Undo returns it in its place", asyn
   context,
   baseURL,
 }) => {
-  test.skip(
-    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
-    "Requires the isolated owner fixture"
-  );
   const owner = await ownerClient(context, baseURL);
   const filename = "dashboard.png";
   const { id } = await owner.items.capture({
@@ -332,10 +331,6 @@ test("a phone uncovers the image while a region is drawn", async ({
   context,
   baseURL,
 }) => {
-  test.skip(
-    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
-    "Requires the isolated owner fixture"
-  );
   const owner = await ownerClient(context, baseURL);
   const filename = "phone.png";
   const { id } = await owner.items.capture({
