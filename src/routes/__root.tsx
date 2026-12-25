@@ -3,7 +3,6 @@ import {
   ClientOnly,
   createRootRouteWithContext,
   HeadContent,
-  Link,
   Outlet,
   Scripts,
   useMatch,
@@ -13,6 +12,7 @@ import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { NotFound } from "@/components/layout/not-found";
 import { publicEnv } from "@/env";
 
 import "@/styles.css";
@@ -56,20 +56,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     head: () => ({
       meta: [
         { charSet: "utf-8" },
-        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        {
+          name: "viewport",
+          // The keyboard shrinks the page, so a dialog keeps its Save above it.
+          content:
+            "width=device-width, initial-scale=1, interactive-widget=resizes-content",
+        },
         { title: publicEnv.VITE_APP_NAME },
       ],
       links: [{ rel: "icon", type: "image/svg+xml", href: "/logo.svg" }],
     }),
     shellComponent: RootDocument,
     component: () => <Outlet />,
-    notFoundComponent: () => (
-      <div>
-        <h1 className="text-3xl font-semibold">Page not found</h1>
-        <Link to="/" className="text-link underline">
-          Return home
-        </Link>
-      </div>
-    ),
+    notFoundComponent: () => <NotFound />,
   }
 );

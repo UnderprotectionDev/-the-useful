@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { toast } from "@/components/ui/toast";
 import type { ItemDetail } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
@@ -47,9 +48,16 @@ export const useTagUpdate = (
               actionProps: {
                 children: "Undo",
                 "aria-label": `Undo removing Tag ${tag}`,
-                onClick: () => {
+                onClick: ({ currentTarget }) => {
+                  runFromNotice(
+                    currentTarget,
+                    async () =>
+                      await restore.mutateAsync({
+                        ids: [detail.id],
+                        tags: [tag],
+                      })
+                  );
                   toast.close(toastId);
-                  restore.mutate({ ids: [detail.id], tags: [tag] });
                 },
               },
             });

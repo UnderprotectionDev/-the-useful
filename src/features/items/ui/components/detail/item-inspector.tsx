@@ -54,7 +54,7 @@ import {
 import { useRemoveRelationship } from "@/features/items/hooks/use-remove-relationship";
 import { useTagUpdate } from "@/features/items/hooks/use-tag-update";
 import {
-  captureTag,
+  typedTags,
   formatOrigin,
   itemTagLimit,
   validityLabels,
@@ -562,15 +562,20 @@ const Tags = ({
   const form = useForm({
     defaultValues: { tag: "" },
     onSubmit: ({ value, formApi }) => {
-      const tag = value.tag.trim();
+      const tags = typedTags
+        .parse(value.tag)
+        .filter((tag) => !detail.tags.includes(tag));
       const close = () => {
         formApi.reset();
         setAdding(false);
       };
-      if (tag === "" || detail.tags.includes(tag)) {
+      if (tags.length === 0) {
         close();
       } else {
-        update.update({ tags: [...detail.tags, tag] }, { onSuccess: close });
+        update.update(
+          { tags: [...detail.tags, ...tags] },
+          { onSuccess: close }
+        );
       }
     },
   });
@@ -613,10 +618,9 @@ const Tags = ({
           <form.Field
             name="tag"
             validators={{
-              onSubmit: captureTag.refine(
-                (tag) =>
-                  new Set([...detail.tags, tag]).size <= itemTagLimit ||
-                  tag === "",
+              onSubmit: typedTags.refine(
+                (tags) =>
+                  new Set([...detail.tags, ...tags]).size <= itemTagLimit,
                 `An Item can have at most ${itemTagLimit} Tags.`
               ),
             }}
@@ -630,6 +634,7 @@ const Tags = ({
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- Opened on request to type the Tag.
                   autoFocus
                   aria-label="New Tag"
+                  placeholder="Separate Tags with commas"
                   aria-invalid={!field.state.meta.isValid}
                   aria-describedby={
                     field.state.meta.isValid ? undefined : errorId

@@ -7,6 +7,7 @@ import {
 } from "@/features/collections/params";
 import { CollectionsView } from "@/features/collections/ui/views/collections-view";
 import { rpcQuery } from "@/lib/orpc/query";
+import { pageHead } from "@/lib/page-title";
 
 const route = getRouteApi("/_owner/collections/$collectionId");
 const CollectionPage = () => {
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
   validateSearch: collectionSearch,
   loader: async ({ context, params }) => {
     // Prefetch the first bounded page before SSR; the view owns its retry state.
-    await Promise.all([
+    const [, collections] = await Promise.all([
       context.queryClient
         .query(
           rpcQuery.collections.listItems.queryOptions({
@@ -31,6 +32,11 @@ export const Route = createFileRoute("/_owner/collections/$collectionId")({
         .catch(noop),
       context.queryClient.query(rpcQuery.collections.list.queryOptions()),
     ]);
+    return {
+      name: collections.find(({ id }) => id === params.collectionId)?.name,
+    };
   },
+  head: ({ loaderData }) =>
+    pageHead(loaderData?.name ?? "Collection not found"),
   component: CollectionPage,
 });

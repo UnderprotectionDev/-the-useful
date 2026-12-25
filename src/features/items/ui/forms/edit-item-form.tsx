@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { isTextMediaType } from "@/features/assets/public";
+import { webUrlMessage } from "@/features/items/content/schema";
 import {
   assetReferences,
   originalText,
@@ -70,7 +71,9 @@ import {
 import type { useInspectorState } from "@/features/items/ui/components/detail/item-page-layout";
 import { originName } from "@/features/items/ui/components/detail/item-record-fields";
 import { SharedEditor } from "@/features/items/ui/components/editor/shared-editor";
+import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
 import { CaptureSourceFields } from "@/features/items/ui/components/source-fields";
+import { linkUrlMessage } from "@/features/items/ui/forms/capture-status";
 import { isNotFound, isSignedOut, signInAgain } from "@/lib/orpc/errors";
 import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
@@ -258,11 +261,33 @@ const FieldBlock = ({
   );
 };
 
+// A Link block marks its invalid field once the refused save has rendered.
+const focusContent = (editor: SharedEditorHandle | null) => {
+  requestAnimationFrame(() => {
+    const invalid = document.querySelector<HTMLElement>(
+      '.content-editor [aria-invalid="true"]'
+    );
+    if (invalid) {
+      invalid.focus();
+    } else {
+      editor?.focus();
+    }
+  });
+};
+
 const focusField = (id: string) => {
   const target = document.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
   target?.scrollIntoView({ block: "center" });
   target?.focus({ preventScroll: true });
 };
+
+// Why the draft can't be saved. An invalid Link block says so itself.
+const refusal = (
+  problem: { field?: PropertyKey; message: string } | null | undefined
+): { linkProblem?: string; message?: string } =>
+  problem?.message === webUrlMessage && problem.field !== "sources"
+    ? { linkProblem: linkUrlMessage }
+    : { message: problem?.message };
 
 const fieldList = (fields: ConflictField[]) => {
   const labels = fields.map((field) => conflictFieldLabels[field]);
@@ -379,7 +404,7 @@ const SaveStatus = ({
   return (
     <output className="flex items-center gap-1.5 text-label whitespace-nowrap text-muted-foreground">
       {icon}
-      {text}
+      <span className="max-sm:sr-only">{text}</span>
     </output>
   );
 };
@@ -528,6 +553,7 @@ export const EditItemForm = ({
     blocker,
     contentChanged,
     fileChanged,
+    restoreSaved,
   } = useEditItemForm(detail, onClose);
   const { open: inspectorOpen, handleOpenChange: onInspectorChange } =
     inspectorState;
@@ -545,6 +571,7 @@ export const EditItemForm = ({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const prefix = useId();
   const errors = useSelector(form.store, (state) => state.errors);
+  const { linkProblem, message: validationMessage } = refusal(errors[0]);
   const sourcesHeld = useSelector(
     form.store,
     (state) => !sourcesValid(state.values.sources)
@@ -584,7 +611,7 @@ export const EditItemForm = ({
       }
     });
     if (field === "content") {
-      editor.current?.focus();
+      focusContent(editor.current);
     } else {
       focusField(
         sourceId ??
@@ -638,7 +665,13 @@ export const EditItemForm = ({
           form={`${prefix}-form`}
           disabled={!ready || halted || blocker.blocked}
         >
-          {failed && !staleConflict ? "Retry and finish" : "Done"}
+          {failed && !staleConflict ? (
+            <span>
+              Retry<span className="max-sm:sr-only"> and finish</span>
+            </span>
+          ) : (
+            "Done"
+          )}
         </Button>
         <ItemMoreMenu detail={detail} refreshing={busy} />
       </div>
@@ -667,7 +700,7 @@ export const EditItemForm = ({
       }
       problem={saveProblem(failed, error, staleConflict)}
       busy={busy}
-      validationMessage={errors[0]?.message}
+      validationMessage={validationMessage}
       blocker={blocker}
       onDiscard={() => {
         void discard();
@@ -680,7 +713,6 @@ export const EditItemForm = ({
       <h1 tabIndex={-1} className="sr-only">
         Edit Item
       </h1>
-      {banners}
       <form.Field name="title">
         {(field) => (
           <FieldBlock
@@ -694,7 +726,7 @@ export const EditItemForm = ({
               id={`${prefix}-title`}
               rows={1}
               value={field.state.value}
-              className="-my-2 field-sizing-content min-h-0 resize-none overflow-hidden rounded-sm border-0 bg-transparent px-0 py-2 text-display font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
+              className="-mx-2 -mb-2 field-sizing-content max-h-none min-h-0 w-auto resize-none overflow-hidden rounded-sm border-0 bg-transparent px-2 py-1 text-h1 font-bold tracking-display shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-display dark:bg-transparent"
               onKeyDown={(event) => {
                 // Enter during IME composition only confirms the text.
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -722,7 +754,7 @@ export const EditItemForm = ({
               id={`${prefix}-description`}
               value={field.state.value}
               placeholder="What this Item is, in a sentence or two"
-              className="min-h-0 resize-none rounded-sm border-0 bg-transparent px-0 py-0 text-title/[26px] text-muted-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-title dark:bg-transparent"
+              className="-mx-2 -mb-1 min-h-0 w-auto resize-none rounded-sm border-0 bg-transparent px-2 py-1 text-title/[26px] text-muted-foreground shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-title dark:bg-transparent"
               onChange={(event) => {
                 field.handleChange(event.target.value);
               }}
@@ -1055,6 +1087,10 @@ export const EditItemForm = ({
         readingLabel="Edit Content"
         fill
       >
+        {/* Above the scrolled fields, so a failed save is never out of sight. */}
+        <div className="flex shrink-0 flex-col gap-4 px-6 pt-4 *:max-w-[760px] empty:hidden max-sm:px-3 lg:pr-16 lg:pl-18">
+          {banners}
+        </div>
         {file !== undefined && (
           <div className="flex shrink-0 flex-col gap-4 px-6 pt-10 lg:pr-16 lg:pl-18">
             <Button
@@ -1068,7 +1104,6 @@ export const EditItemForm = ({
               <ChevronLeft aria-hidden="true" />
               Back to Item
             </Button>
-            {banners}
           </div>
         )}
         <div
@@ -1084,6 +1119,7 @@ export const EditItemForm = ({
               layout={{
                 toolbar: true,
                 toolbarInBody: true,
+                linkProblem,
                 template: { enabled: template },
                 pasteNote: !template,
                 before: recordFields,
@@ -1092,6 +1128,7 @@ export const EditItemForm = ({
                 placeholder: "Type / for a block, or drop files here",
               }}
               onReady={setActiveEditor}
+              restoreSaved={restoreSaved}
               onChange={(document) => {
                 if (document) {
                   const refs = new Set(

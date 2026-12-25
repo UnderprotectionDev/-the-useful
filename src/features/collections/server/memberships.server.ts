@@ -14,7 +14,8 @@ export const addMemberships = async (
   tx: DatabaseTransaction,
   ownerId: string,
   itemId: string,
-  collectionIds: string[]
+  collectionIds: string[],
+  createdAt?: Date
 ) => {
   if (collectionIds.length === 0) {
     return [];
@@ -34,7 +35,9 @@ export const addMemberships = async (
   }
   const memberships = await tx
     .insert(membership)
-    .values(collectionIds.map((collectionId) => ({ itemId, collectionId })))
+    .values(
+      collectionIds.map((collectionId) => ({ itemId, collectionId, createdAt }))
+    )
     .onConflictDoNothing()
     .returning({ collectionId: membership.collectionId });
   return memberships.map((entry) => entry.collectionId);
@@ -63,20 +66,27 @@ export const replaceMemberships = async (
 export const addCollectionMemberships = async (
   tx: DatabaseTransaction,
   collectionId: string,
-  itemIds: string[]
+  items: { itemId: string; addedAt?: Date }[]
 ) => {
-  if (itemIds.length === 0) {
+  if (items.length === 0) {
     return [];
   }
   const added = await tx
     .insert(membership)
-    .values(itemIds.map((itemId) => ({ itemId, collectionId })))
+    .values(
+      items.map(({ itemId, addedAt }) => ({
+        itemId,
+        collectionId,
+        createdAt: addedAt,
+      }))
+    )
     .onConflictDoNothing()
     .returning({ itemId: membership.itemId });
   return added.map((entry) => entry.itemId);
 };
 
-// Remove one Collection from many Items; returns the Items that lost it.
+// Remove one Collection from many Items; returns the Items that lost it and
+// when each was added.
 export const removeCollectionMemberships = async (
   tx: DatabaseTransaction,
   collectionId: string,
@@ -85,7 +95,7 @@ export const removeCollectionMemberships = async (
   if (itemIds.length === 0) {
     return [];
   }
-  const removed = await tx
+  return await tx
     .delete(membership)
     .where(
       and(
@@ -93,11 +103,10 @@ export const removeCollectionMemberships = async (
         inArray(membership.itemId, itemIds)
       )
     )
-    .returning({ itemId: membership.itemId });
-  return removed.map((entry) => entry.itemId);
+    .returning({ itemId: membership.itemId, addedAt: membership.createdAt });
 };
 
-// Remove one Item–Collection pair; reports whether a Membership existed.
+// Remove one Item–Collection pair; returns when it was added, if it existed.
 export const removeMembership = async (
   tx: DatabaseTransaction,
   itemId: string,
@@ -111,8 +120,8 @@ export const removeMembership = async (
         eq(membership.collectionId, collectionId)
       )
     )
-    .returning({ collectionId: membership.collectionId });
-  return removed.length > 0;
+    .returning({ createdAt: membership.createdAt });
+  return removed[0]?.createdAt;
 };
 
 const collectionReferenceFields = {
@@ -142,7 +151,11 @@ const membershipReferenceRows = (
     .from(membership)
     .innerJoin(collection, eq(collection.id, membership.collectionId))
     .where(and(eq(collection.ownerId, ownerId), scope))
-    .orderBy(asc(collection.name), asc(collection.id)),
+    .orderBy(
+      asc(membership.createdAt),
+      asc(collection.name),
+      asc(collection.id)
+    ),
 });
 
 export const membershipReferenceSnapshot = (
@@ -176,7 +189,10 @@ export const resolveMembershipReferences = (
     typeof collection.$inferSelect,
     keyof typeof collectionReferenceFields
   >[],
-  memberships: (typeof membership.$inferSelect)[]
+  memberships: Pick<
+    typeof membership.$inferSelect,
+    keyof typeof membershipReferenceFields
+  >[]
 ) => {
   const collectionById = new Map(collections.map((entry) => [entry.id, entry]));
   const paths = new Map<string, MembershipReference[]>();

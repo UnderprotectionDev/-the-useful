@@ -1,3 +1,5 @@
+import { searchPattern } from "@/lib/search-terms";
+
 export const SearchMark = ({
   text,
   query,
@@ -8,7 +10,7 @@ export const SearchMark = ({
   if (!query || !text) {
     return text;
   }
-  const pattern = new RegExp(RegExp.escape(query), "giu");
+  const pattern = searchPattern(query, "giu");
   const matches = [...text.matchAll(pattern)];
   if (matches.length === 0) {
     return text;

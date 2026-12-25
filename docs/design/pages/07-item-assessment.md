@@ -59,7 +59,7 @@ Unspecified, Verified, Needs reverification, Deprecated; scope, version, conditi
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- Kod, yaklaşım veya uyumluluk değişirse Needs reverification; eski dayanak geçmişte. Güncel/eski dayanak ve ajan gözlemi ayrı.
+- Kod, yaklaşım veya uyumluluk değişirse Needs reverification; eski dayanak geçmişte; Item sayfasındaki uyarı Reverify’ı doğrudan açar. Güncel/eski dayanak ve ajan gözlemi ayrı.
 
 **Spec:** [12-state](../../specs/12-state/spec.md).
 

@@ -39,7 +39,7 @@ import {
 } from "@/features/items/content/formatting";
 import { cn } from "@/lib/utils";
 
-import { blockActions } from "./editor-actions";
+import { besideBlock, blockActions } from "./editor-actions";
 
 // Paper 04.2 toolbar: 28 px ghost controls; a pressed control fills with
 // the selection surface.
@@ -306,7 +306,9 @@ export const FormatControls = ({
           }
           const level = levels.find((entry) => `h${entry}` === value);
           if (level !== undefined) {
-            editor.chain().focus().setHeading({ level }).run();
+            besideBlock((active) =>
+              active.chain().focus().setHeading({ level }).run()
+            )(editor);
           }
         }}
       >

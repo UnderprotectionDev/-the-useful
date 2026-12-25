@@ -7,6 +7,10 @@ import type {
   PreviewLine,
 } from "@/features/items/schemas";
 import { HighlightedCode } from "@/features/items/ui/components/content/highlighted-code";
+import {
+  savedLink,
+  SavedLinkFace,
+} from "@/features/items/ui/components/saved-link";
 import { cn } from "@/lib/utils";
 
 // Host of the first Source, else the code filename and how many files the
@@ -218,6 +222,14 @@ export const ItemThumbnail = ({
           preview
           className="min-h-0 scrollbar-none overflow-hidden border-0 bg-transparent p-1.5 font-mono text-[6.6px] leading-[8.5px] whitespace-pre text-code-foreground [&_*]:leading-[8.5px]"
         />
+      </div>
+    );
+  }
+  const link = savedLink(preview);
+  if (link) {
+    return (
+      <div className={cn(frame, "bg-card")}>
+        <SavedLinkFace link={link} small />
       </div>
     );
   }

@@ -13,7 +13,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { collectionPath } from "@/features/collections/public";
+import {
+  collectionLineage,
+  collectionPath,
+  matchCollections,
+} from "@/features/collections/public";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import {
   formatOrigin,
@@ -24,6 +28,7 @@ import {
 } from "@/features/items/schemas";
 import { webSearchInput } from "@/features/search/schemas";
 import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
+import { findFieldKeys } from "@/lib/find-field";
 import { cn } from "@/lib/utils";
 
 import {
@@ -126,7 +131,14 @@ export const SearchScope = ({
   return (
     <Popover>
       <MainTrigger compact={compact}>
-        <span className="shrink-0 text-subtle-foreground">Search in:</span>
+        <span
+          className={cn(
+            "shrink-0 text-subtle-foreground",
+            !compact && "max-md:sr-only"
+          )}
+        >
+          Search in:
+        </span>
         <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
           {input.collectionId === undefined ? (
             <>
@@ -330,6 +342,9 @@ const FilterPopup = ({
   </Popover>
 );
 
+const setChoice = (values: string[], value: string, checked: boolean) =>
+  checked ? [...values, value] : values.filter((entry) => entry !== value);
+
 const CollectionFilterOptions = ({
   collections,
   input,
@@ -342,8 +357,19 @@ const CollectionFilterOptions = ({
   path?: string;
 }) => {
   const [term, setTerm] = useState("");
+  const filter = input.collectionFilter ?? [];
+  const onFilter = (ids: string[]) => {
+    update({ collectionFilter: ids.length ? ids : undefined });
+  };
+  const match = matchCollections(collections, term).find(
+    (entry) =>
+      input.collectionId === undefined ||
+      collectionLineage(collections, entry)
+        .slice(0, -1)
+        .some(({ id }) => id === input.collectionId)
+  )?.id;
   return (
-    <>
+    <div data-find="">
       <PopupHeading>
         {path === undefined
           ? "Collections in Library"
@@ -362,6 +388,11 @@ const CollectionFilterOptions = ({
           onChange={(event) => {
             setTerm(event.target.value);
           }}
+          onKeyDown={findFieldKeys(() => {
+            if (match !== undefined) {
+              onFilter(setChoice(filter, match, !filter.includes(match)));
+            }
+          })}
           className="bg-transparent pl-8 text-body-sm inset-ring-0"
         />
       </div>
@@ -369,13 +400,12 @@ const CollectionFilterOptions = ({
         collections={collections}
         scope={input.collectionId}
         term={term}
-        filter={input.collectionFilter ?? []}
-        onFilter={(ids) => {
-          update({ collectionFilter: ids.length ? ids : undefined });
-        }}
+        match={match}
+        filter={filter}
+        onFilter={onFilter}
       />
       <p className={footerClass}>Filters include subcollections.</p>
-    </>
+    </div>
   );
 };
 
@@ -394,9 +424,6 @@ interface FilterDefinition {
   change: (values: string[]) => void;
   footer?: string;
 }
-
-const setChoice = (values: string[], value: string, checked: boolean) =>
-  checked ? [...values, value] : values.filter((entry) => entry !== value);
 
 const single = (value: string | undefined) =>
   value === undefined ? [] : [value];
@@ -557,7 +584,15 @@ export const SearchFilters = ({
         compact ? "px-3 pb-3" : "border-b border-divider pt-3 pb-4"
       )}
     >
-      <div className="flex flex-wrap gap-2">
+      <div
+        className={cn(
+          "flex gap-2",
+          // One row that scrolls on a phone, so results start higher.
+          compact
+            ? "flex-wrap"
+            : "max-md:-mx-1 max-md:w-full max-md:min-w-0 max-md:scrollbar-none max-md:overflow-x-auto max-md:p-1 md:flex-wrap"
+        )}
+      >
         {definitions.map(({ label, selected, options, change, footer }) => (
           <FilterPopup key={label} label={label} count={selected.length}>
             {label === "Collection" ? (

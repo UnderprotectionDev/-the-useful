@@ -46,7 +46,7 @@ export const detailCardPreview = (detail: ItemDetail): CardPreview => {
       detail.description !== null && detail.description !== ""
         ? detail.description
         : detail.content.doc.content
-            .map((node) => originalText(node, ["image", "file"]))
+            .map((node) => originalText(node, ["image", "file", "codeBlock"]))
             .join(" ")
             .slice(0, 360),
     url: detail.sources.find((source) => source.url !== null)?.url ?? null,

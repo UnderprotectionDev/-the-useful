@@ -183,7 +183,7 @@ const PathCell = ({ memberships }: Pick<AllItemSummary, "memberships">) => {
           aria-hidden="true"
           className="size-2 shrink-0 rounded-[2px] border border-border-badge"
         />
-        No collections · in Inbox
+        <span className="truncate">No collections · in Inbox</span>
       </span>
     );
   }
@@ -233,7 +233,7 @@ const ItemRow = ({
   return (
     <li
       className={cn(
-        "group relative flex h-20 items-center gap-4 rounded-md px-3 transition-colors focus-within:bg-highlight hover:bg-highlight lg:gap-6",
+        "group relative flex min-h-16 items-center gap-4 rounded-md px-3 py-2 transition-colors focus-within:bg-highlight hover:bg-highlight sm:h-20 lg:gap-6",
         selected &&
           "bg-selection inset-ring-1 inset-ring-ring hover:bg-selection"
       )}
@@ -252,7 +252,7 @@ const ItemRow = ({
             params={{ itemId: entry.id }}
             data-item-card={entry.id}
             className={cn(
-              "truncate font-sans text-base leading-5.5 font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring",
+              "line-clamp-2 font-sans text-base leading-5.5 font-semibold tracking-[-0.01em] wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring sm:block sm:truncate",
               deprecated && "text-muted-foreground"
             )}
             onContextMenu={(event) => {
@@ -269,7 +269,7 @@ const ItemRow = ({
             {entry.title}
           </Link>
           {source !== undefined && (
-            <span className="shrink-0 truncate font-mono text-xs leading-4 text-subtle-foreground">
+            <span className="shrink-0 truncate font-mono text-xs leading-4 text-subtle-foreground max-sm:hidden">
               {source}
             </span>
           )}
@@ -284,6 +284,14 @@ const ItemRow = ({
             {entry.description}
           </p>
         )}
+        <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+          {entry.itemType !== null && (
+            <span className="shrink-0 font-sans text-xs leading-4 text-subtle-foreground">
+              {entry.itemType}
+            </span>
+          )}
+          <PathCell memberships={entry.memberships} />
+        </div>
       </div>
       <span className="hidden w-30 shrink-0 font-sans text-body-sm text-subtle-foreground lg:block">
         {entry.itemType ?? "No type"}

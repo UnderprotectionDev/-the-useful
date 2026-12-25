@@ -157,11 +157,12 @@ test("the question about leaving takes the focus and gives it back", async ({
     .locator("p")
     .last()
     .scrollIntoViewIfNeeded();
-  await expect(page.getByText("Enter a title.")).not.toBeInViewport();
+  // The message stays in sight above the scrolled fields.
+  await expect(page.getByLabel("Title", { exact: true })).not.toBeInViewport();
+  await expect(page.getByText("Enter a title.")).toBeInViewport();
   const inbox = page
     .getByRole("navigation", { name: "Library navigation" })
     .getByRole("link", { name: "Inbox" });
-  // The question is above the fold the owner scrolled away from.
   await inbox.click();
   const stay = page.getByRole("button", { name: "Stay here" });
   await expect(stay).toBeFocused();

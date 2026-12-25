@@ -94,6 +94,7 @@ import { preloadSharedEditor } from "@/features/items/ui/components/editor/share
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
 import { rpcQuery } from "@/lib/orpc/query";
+import { usePageTitle } from "@/lib/page-title";
 import { preloadable } from "@/lib/preloadable";
 import { cn } from "@/lib/utils";
 
@@ -337,10 +338,13 @@ const ItemFileInspector = ({
 export const ItemDetailView = ({
   itemId,
   startInEdit = false,
+  imageId,
   origin,
 }: {
   itemId: string;
   startInEdit?: boolean;
+  // The stored image shown in the viewer; it has its own history entry.
+  imageId?: string;
   // The Collection the page was opened from: it leads the path and pages
   // through that Collection's Items.
   origin?: ItemOrigin;
@@ -376,8 +380,39 @@ export const ItemDetailView = ({
   );
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [tab, setTab] = useState<InspectorTab>("details");
-  const [viewing, setViewing] = useState<ViewedImage | null>(null);
+  const router = useRouter();
+  const viewing = assetReferences(detail.content).find(
+    ({ assetId }) => assetId === imageId
+  );
+  const openedViewer = useRef(false);
   const returning = useRef<string | null>(null);
+  useEffect(() => {
+    if (imageId !== undefined) {
+      returning.current = imageId;
+    }
+  }, [imageId]);
+  usePageTitle(detail.title);
+  const openViewer = (image: ViewedImage) => {
+    openedViewer.current = true;
+    navigate({
+      to: ".",
+      search: (previous) => ({ ...previous, image: image.assetId }),
+      resetScroll: false,
+    }).catch(noop);
+  };
+  const closeViewer = () => {
+    if (openedViewer.current) {
+      router.history.back();
+      return;
+    }
+    // Opened by its own link: there is no page to go back to.
+    navigate({
+      to: ".",
+      search: (previous) => ({ ...previous, image: undefined }),
+      replace: true,
+      resetScroll: false,
+    }).catch(noop);
+  };
   const editable = detail.lifecycle !== "trashed";
   if (mode === "pending-edit") {
     if (isRefetchError || !editable) {
@@ -433,7 +468,7 @@ export const ItemDetailView = ({
       </RetryAlert>
     );
   }
-  if (viewing !== null) {
+  if (viewing !== undefined) {
     return (
       <RegionCommentItemContext value={detail}>
         <ImageViewer
@@ -441,10 +476,7 @@ export const ItemDetailView = ({
           detail={detail}
           image={viewing}
           origin={origin}
-          onClose={() => {
-            returning.current = viewing.assetId;
-            setViewing(null);
-          }}
+          onClose={closeViewer}
         />
       </RegionCommentItemContext>
     );
@@ -525,7 +557,7 @@ export const ItemDetailView = ({
     );
     return (
       <RegionCommentItemContext value={detail}>
-        <ImageViewerContext value={setViewing}>
+        <ImageViewerContext value={openViewer}>
           <ImageViewerReturnContext value={returning}>
             <ItemPageLayout
               header={header}
@@ -584,11 +616,11 @@ export const ItemDetailView = ({
                     refreshing={isFetching}
                   />
                 </div>
-                <AssessmentNotices detail={detail} />
+                <AssessmentNotices detail={detail} refreshing={isFetching} />
                 <TemplateTypeHint detail={detail} />
                 {!inline &&
-                  detail.templates?.map((target) => {
-                    const title = templateTitle(target.blockIndex);
+                  detail.templates?.map((target, index, all) => {
+                    const title = templateTitle(index, all.length);
                     return (
                       <section
                         key={`${detail.revision}:${target.blockIndex}`}
@@ -622,6 +654,7 @@ export const ItemDetailView = ({
                   <FileOverview
                     detail={detail}
                     files={tree}
+                    filesOnly={filesOnly}
                     previews={storedPreviews}
                     root={root}
                     onSelect={selectFile}

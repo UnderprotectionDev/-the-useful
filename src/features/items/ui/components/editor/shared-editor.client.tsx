@@ -3,6 +3,8 @@ import { FileHandler } from "@tiptap/extension-file-handler";
 import { Placeholder } from "@tiptap/extensions";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import { StarterKit } from "@tiptap/starter-kit";
+import { CircleAlertIcon } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,
@@ -10,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import type { DragEvent, MouseEvent, ReactNode, Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
 import { captureFileSizeLimit } from "@/features/assets/schemas";
@@ -34,8 +36,10 @@ import {
 import { captureContentLimit } from "@/features/items/schemas";
 import type { DocumentCapture } from "@/features/items/schemas";
 
+import { parseBlock, withoutForeignFiles } from "./block-clipboard.client";
+import { BlockDrop, placeDragged } from "./block-drop.client";
 import { CodeHighlight } from "./code-highlight.client";
-import { SlashMenu } from "./editor-actions";
+import { leaveSelectedBlock, SlashMenu } from "./editor-actions";
 import { EditorToolbar } from "./editor-toolbar.client";
 import {
   AssetNodeView,
@@ -45,6 +49,8 @@ import {
   LinkProblemContext,
   LinkStatusContext,
 } from "./node-views";
+import type { RemovedBlock } from "./removal-notice.client";
+import { insertBlocks, useRemovalNotice } from "./removal-notice.client";
 import { MakeVariable, TemplateDecorations } from "./template-editor.client";
 
 export interface SharedEditorHandle {
@@ -56,6 +62,8 @@ export interface SharedEditorHandle {
   chooseFiles: () => void;
   // Derive's "Quote in new Item": a quote of the source, then its title.
   quote: (text: string, attribution: { title: string; href: string }) => void;
+  // Puts back blocks that an earlier editor of this Item removed.
+  restore: (blocks: RemovedBlock[]) => void;
 }
 
 // Capture lays the editor out as its document zone; Detail keeps the panel.
@@ -163,6 +171,38 @@ const continueBelow = (editor: Editor, event: MouseEvent<HTMLDivElement>) => {
   appendBlock(editor, "paragraph");
 };
 
+const belowContent = (editor: Editor, event: DragEvent<HTMLDivElement>) =>
+  editor.isEditable &&
+  event.clientY > editor.view.dom.getBoundingClientRect().bottom &&
+  (editor.view.dragging !== null || event.dataTransfer.types.includes("Files"));
+
+// ProseMirror takes drops on the Content itself; the space below it is where
+// most people aim for the end.
+const dropBelow = (
+  editor: Editor,
+  event: DragEvent<HTMLDivElement>,
+  insertFiles: (target: Editor, files: File[], pos: number) => void
+) => {
+  if (!belowContent(editor, event)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const { dragging } = editor.view;
+  if (dragging === null) {
+    insertFiles(
+      editor,
+      [...event.dataTransfer.files],
+      editor.state.doc.content.size
+    );
+    return;
+  }
+  placeDragged(editor.view, dragging.slice, {
+    at: editor.state.doc.content.size,
+    move: dragging.move,
+  });
+};
+
 const SharedEditor = ({
   initial,
   disabled,
@@ -170,6 +210,7 @@ const SharedEditor = ({
   onDerivedTitle,
   onChange,
   onReady,
+  restoreSaved,
   layout,
   ref,
 }: {
@@ -180,6 +221,9 @@ const SharedEditor = ({
   onDerivedTitle?: (title: string) => void;
   onChange?: (document: ContentDocument | null) => void;
   onReady: (editor: Editor) => void;
+  // Set when edits are autosaved: puts removed blocks back in the saved Item
+  // once this editor has closed.
+  restoreSaved?: (blocks: RemovedBlock[]) => void;
   ref: Ref<SharedEditorHandle>;
 }) => {
   const [error, setError] = useState("");
@@ -187,6 +231,11 @@ const SharedEditor = ({
   // Keep File handles for history (undo/redo); only live nodes are submitted.
   // Node views own and revoke their own object URLs on removal/unmount.
   const files = useMemo(() => new DraftFiles(initial.files), [initial.files]);
+  const initialAssets = useMemo(
+    () =>
+      new Set(assetReferences(initial.document).map(({ assetId }) => assetId)),
+    [initial.document]
+  );
   const insertFiles = (target: Editor, added: File[], pos?: number) => {
     if (!target.isEditable) {
       return;
@@ -254,6 +303,10 @@ const SharedEditor = ({
     },
   });
   const preferPlainPaste = useRef(false);
+  const { noticeRemoval, notice } = useRemovalNotice({
+    fileFor: (assetId) => files.get(assetId),
+    restoreSaved,
+  });
   const editor = useEditor({
     immediatelyRender: false,
     content: initial.document.doc,
@@ -261,19 +314,30 @@ const SharedEditor = ({
     editable: !disabled,
     extensions: [
       ...templateDecorations(layout),
-      ...contentExtensions.filter(
-        ({ name }) =>
-          !["codeBlock", "image", "file", "linkBlock"].includes(name)
-      ),
+      ...contentExtensions
+        .filter(
+          ({ name }) =>
+            !["codeBlock", "image", "file", "linkBlock"].includes(name)
+        )
+        // BlockDrop draws the line instead.
+        .map((extension) =>
+          extension.name === StarterKit.name
+            ? extension.configure({ dropcursor: false })
+            : extension
+        ),
       ContentCodeBlock.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(CodeNodeView, { contentDOMElementTag: "code" }),
       }),
       LinkBlock.extend({
+        draggable: true,
+        parseHTML: parseBlock("linkBlock"),
         addNodeView: () => ReactNodeViewRenderer(LinkNodeView),
       }),
       ...assetNodeTypes.map((name) =>
         assetNode(name).extend({
+          draggable: true,
+          parseHTML: parseBlock(name),
           addNodeView: () =>
             ReactNodeViewRenderer((props) => (
               <AssetNodeView
@@ -293,8 +357,8 @@ const SharedEditor = ({
         onPaste: (target, added) => {
           insertFiles(target, added);
         },
-        onDrop: insertFiles,
       }),
+      BlockDrop.configure({ onFiles: insertFiles }),
       SlashMenu.configure({ chooseFile: dropzone.open }),
       CodeHighlight,
     ],
@@ -308,16 +372,69 @@ const SharedEditor = ({
           ? "content-editor capture-editor space-y-4 text-base leading-6 outline-none"
           : "content-editor min-h-80 space-y-4 rounded-b-md px-6 py-6 text-base leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ring-inset",
       },
+      // A quick second press on an image or file keeps it selected.
+      handleDoubleClickOn: (view, _pos, node, nodePos, _event, direct) => {
+        if (!direct || !node.isBlock || !node.isAtom) {
+          return false;
+        }
+        view.dispatch(
+          view.state.tr.setSelection(
+            NodeSelection.create(view.state.doc, nodePos)
+          )
+        );
+        return true;
+      },
+      handleTextInput: (view, _from, _to, text) => {
+        if (!leaveSelectedBlock(view)) {
+          return false;
+        }
+        view.dispatch(view.state.tr.insertText(text));
+        return true;
+      },
+      handleDOMEvents: {
+        // Phone keyboards and input methods compose without a key press.
+        beforeinput: (view, event) => {
+          if (
+            event.inputType !== "insertText" ||
+            event.data === null ||
+            !leaveSelectedBlock(view)
+          ) {
+            return false;
+          }
+          event.preventDefault();
+          view.dispatch(view.state.tr.insertText(event.data));
+          return true;
+        },
+        compositionstart: (view) => {
+          leaveSelectedBlock(view);
+          return false;
+        },
+      },
       transformPasted: (slice, _view, plain) => {
         preferPlainPaste.current = plain;
-        return slice;
+        const pasted = withoutForeignFiles(
+          slice,
+          (assetId) =>
+            initialAssets.has(assetId) || files.get(assetId) !== undefined
+        );
+        setError(
+          pasted.dropped
+            ? "Images and files stay with their own Item. Add the original here instead."
+            : ""
+        );
+        return pasted.slice;
       },
-      handlePaste: (view, event) => {
+      handlePaste: (view, event, slice) => {
         const data = event.clipboardData;
         const plain = preferPlainPaste.current;
         preferPlainPaste.current = false;
+        leaveSelectedBlock(view);
         if (!data || data.files.length) {
           return false;
+        }
+        // Nothing here can be pasted; keep what is selected.
+        if (slice.size === 0 && data.getData("text/html")) {
+          return true;
         }
         const text = data.getData("text/plain");
         if (!text) {
@@ -362,6 +479,7 @@ const SharedEditor = ({
     onCreate: ({ editor: active }) => {
       onReady(active);
     },
+    onTransaction: noticeRemoval,
     onUpdate: ({ editor: target }) => {
       const result = contentDocumentShape.safeParse({
         version: 1,
@@ -456,6 +574,23 @@ const SharedEditor = ({
         .focus("end")
         .run();
     },
+    restore: (blocks) => {
+      if (!editor) {
+        return;
+      }
+      for (const { assetId, file } of blocks) {
+        if (file) {
+          files.add(assetId, file);
+        }
+      }
+      insertBlocks(
+        editor,
+        blocks.map(({ json, index }) => ({
+          node: editor.schema.nodeFromJSON(json),
+          index,
+        }))
+      );
+    },
   }));
   const toolbar = editor && (layout === undefined || layout.toolbar) && (
     <EditorToolbar
@@ -471,10 +606,18 @@ const SharedEditor = ({
     />
   );
   const errorMessage = error && (
-    <p role="alert" className="p-2 text-foreground">
+    <p
+      role="alert"
+      className="mt-4 flex items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-sm text-foreground"
+    >
+      <CircleAlertIcon
+        aria-hidden="true"
+        className="size-4 shrink-0 text-destructive"
+      />
       {error}
     </p>
   );
+
   const pasteNote =
     "Some browsers paste only one file. Choose or drop multiple files instead.";
 
@@ -502,6 +645,16 @@ const SharedEditor = ({
               continueBelow(editor, event);
             }
           }}
+          onDragOver={(event) => {
+            if (editor && belowContent(editor, event)) {
+              event.preventDefault();
+            }
+          }}
+          onDrop={(event) => {
+            if (editor) {
+              dropBelow(editor, event, insertFiles);
+            }
+          }}
         >
           {layout.before}
           {toolbar !== null &&
@@ -526,7 +679,11 @@ const SharedEditor = ({
               </LinkStateContext>
             </EditableContext>
           </div>
-          {errorMessage}
+          {/* In view however long the Content is. */}
+          <div className="sticky bottom-0 z-10">
+            {errorMessage}
+            {notice}
+          </div>
           {layout.after}
           {layout.pasteNote !== false && (
             <p className="text-xs text-subtle-foreground">{pasteNote}</p>

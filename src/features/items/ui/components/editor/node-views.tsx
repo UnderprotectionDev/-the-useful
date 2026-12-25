@@ -9,7 +9,7 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { createContext, use, useId, useState } from "react";
+import { createContext, use, useEffect, useId, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -66,6 +66,33 @@ const languages = [
   "YAML",
 ];
 
+// Enter in a block's field goes on writing: from the fields above the code into
+// it, and from any other on a line after the block.
+const continueFrom = (
+  { editor, getPos, node }: NodeViewProps,
+  field: string
+) => {
+  const pos = getPos();
+  if (pos === undefined) {
+    return;
+  }
+  const after = pos + node.nodeSize;
+  const { doc } = editor.state;
+  if (!node.isAtom && field !== "usage") {
+    editor.commands.setTextSelection(pos + 1);
+  } else if (doc.nodeAt(after)?.type.name === "paragraph") {
+    editor.commands.setTextSelection(after + 1);
+  } else {
+    editor
+      .chain()
+      .insertContentAt(after, { type: "paragraph" })
+      .setTextSelection(after + 1)
+      .run();
+  }
+  // At once: Tiptap's focus command waits a frame, and typing doesn't.
+  editor.view.focus();
+};
+
 // A borderless attribute field: the block itself is the frame, so inputs read
 // as text until they are focused.
 const AttributeInput = ({
@@ -89,6 +116,13 @@ const AttributeInput = ({
         [name]: event.target.value || (name === "url" ? "" : null),
       });
     }}
+    onKeyDown={(event) => {
+      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+        // Enter would submit the form around the editor.
+        event.preventDefault();
+        continueFrom(props, name);
+      }
+    }}
     className={cn(
       "min-w-0 rounded-xs bg-transparent outline-none placeholder:text-subtle-foreground focus-visible:focus-ring disabled:cursor-not-allowed",
       className
@@ -102,6 +136,11 @@ const removeNode = (props: NodeViewProps) => {
     props.editor.view.dispatch(
       closeHistory(props.editor.state.tr.delete(pos, pos + props.node.nodeSize))
     );
+    // The pressed button is gone; undo and typing go on in the editor. On a
+    // touch screen that would open the keyboard.
+    if (window.matchMedia("(pointer: fine)").matches) {
+      props.editor.view.focus();
+    }
   }
 };
 
@@ -151,7 +190,7 @@ export const CodeNodeView = (props: NodeViewProps) => {
             name="filename"
             label="Filename"
             placeholder="filename"
-            className="flex-1 font-mono text-sm text-foreground"
+            className="h-6 flex-1 font-mono text-sm text-foreground"
           />
         </div>
         <span className="flex-1" />
@@ -224,8 +263,30 @@ export const LinkNodeView = (props: NodeViewProps) => {
   const id = useId();
   const problem = use(LinkProblemContext);
   const status = use(LinkStatusContext);
+  const url = attribute(props, "url");
+  // An existing Item saves while the owner types; the field waits for the end
+  // before it calls the URL wrong.
+  const autosaved = use(RegionCommentItemContext) !== null;
+  const [typing, setTyping] = useState(url === "");
   const invalid =
-    problem !== null && !webUrl.safeParse(attribute(props, "url")).success;
+    problem !== null &&
+    !(autosaved && typing) &&
+    !webUrl.safeParse(url).success;
+  // A new Link block asks for its address first. The command that added it
+  // focuses the editor in the next frame.
+  const field = useRef<HTMLInputElement>(null);
+  const added = useRef(url === "");
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (added.current) {
+        added.current = false;
+        field.current?.focus();
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
     <NodeViewWrapper
       contentEditable={false}
@@ -241,14 +302,24 @@ export const LinkNodeView = (props: NodeViewProps) => {
           invalid && "border-destructive pr-3.5"
         )}
       >
-        <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold text-foreground">
+        <span
+          data-drag-handle
+          className="flex h-7 shrink-0 cursor-grab items-center gap-1.5 rounded-sm bg-accent px-2.5 text-sm font-semibold text-foreground"
+        >
           <LinkDraftIcon aria-hidden="true" className="size-3.5 stroke-[2.4]" />
           Link
         </span>
         <AttributeInput
           props={props}
+          ref={field}
           name="url"
           label="Link URL"
+          onInput={() => {
+            setTyping(true);
+          }}
+          onBlur={() => {
+            setTyping(false);
+          }}
           placeholder="https://…"
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? id : undefined}
@@ -314,9 +385,9 @@ const ImageNodeView = ({
     width: number;
     height: number;
   }>();
-  const stored = use(RegionCommentItemContext)?.imageSizes?.[
-    attribute(props, "assetId")
-  ];
+  const [attempt, setAttempt] = useState(0);
+  const item = use(RegionCommentItemContext);
+  const stored = item?.imageSizes?.[attribute(props, "assetId")];
   const filename = attribute(props, "filename");
   const size: unknown = props.node.attrs.size;
   const meta = [
@@ -329,7 +400,12 @@ const ImageNodeView = ({
       contentEditable={false}
       className="flex flex-col overflow-hidden rounded-lg border border-border"
     >
-      <div className="relative flex min-h-40 items-center justify-center bg-card p-5">
+      {/* Safari starts a drag from the frame, but not from an image that can't
+      be dragged itself, so presses go through the image. */}
+      <div
+        data-drag-handle
+        className="relative flex min-h-40 cursor-grab items-center justify-center bg-card p-5"
+      >
         {file ? (
           <CaptureImagePreview
             file={file}
@@ -338,9 +414,18 @@ const ImageNodeView = ({
           />
         ) : (
           <img
-            src={`/api/assets/${attribute(props, "assetId")}?view=screen`}
+            // An image put back is served again once that change is saved.
+            src={`/api/assets/${attribute(props, "assetId")}?view=screen${attempt === 0 ? "" : `&attempt=${attempt}`}`}
             alt={attribute(props, "alt") || filename}
-            className="max-h-[260px] max-w-full rounded-sm object-contain"
+            draggable={false}
+            onError={() => {
+              if (attempt < 5) {
+                setTimeout(() => {
+                  setAttempt(attempt + 1);
+                }, 800);
+              }
+            }}
+            className="pointer-events-none max-h-[260px] max-w-full rounded-sm object-contain"
             onLoad={({ currentTarget }) => {
               setDimensions(
                 originalImageSize(currentTarget, stored) ?? undefined
@@ -370,7 +455,8 @@ const ImageNodeView = ({
           {meta.join(" · ")}
         </span>
         <span className="flex-1" />
-        {file && (
+        {/* An existing Item uploads it as soon as it is added. */}
+        {file && item === null && (
           <span className="shrink-0 text-sm text-subtle-foreground">
             Local preview · uploads on Save
           </span>
@@ -387,8 +473,8 @@ const ImageNodeView = ({
         <AttributeInput
           props={props}
           name="relativePath"
-          label="Relative path"
-          placeholder="Relative path"
+          label="File path"
+          placeholder="File path"
           className="h-9 flex-1 font-mono text-[12px] leading-4 text-subtle-foreground"
         />
       </div>
@@ -403,7 +489,10 @@ const FileNodeView = ({ props }: { props: NodeViewProps }) => {
       contentEditable={false}
       className="flex min-h-14 items-center gap-3 rounded-[10px] border border-border bg-card px-3.5 py-2"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-accent">
+      <span
+        data-drag-handle
+        className="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-sm bg-accent"
+      >
         <FileIcon aria-hidden="true" className="size-4 text-muted-foreground" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -413,9 +502,9 @@ const FileNodeView = ({ props }: { props: NodeViewProps }) => {
         <AttributeInput
           props={props}
           name="relativePath"
-          label="Relative path"
-          placeholder="Relative path"
-          className="font-mono text-[12px] leading-4 text-subtle-foreground"
+          label="File path"
+          placeholder="File path"
+          className="h-6 font-mono text-[12px] leading-4 text-subtle-foreground"
         />
         <span className="sr-only">
           Preview unavailable. Original file will be retained.

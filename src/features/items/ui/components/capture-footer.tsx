@@ -104,6 +104,7 @@ export const CaptureFooter = ({
   ready,
   submitLabel,
   saveRef,
+  existingRef,
   onClose,
   onKeepDraft,
   onCreateSeparate,
@@ -120,6 +121,7 @@ export const CaptureFooter = ({
   ready: boolean;
   submitLabel: string;
   saveRef: Ref<HTMLButtonElement>;
+  existingRef: Ref<HTMLAnchorElement>;
   onClose: () => void;
   onKeepDraft: () => void;
   onCreateSeparate: () => Promise<unknown>;
@@ -167,6 +169,7 @@ export const CaptureFooter = ({
           </Button>
           {existingItemId !== undefined && (
             <Link
+              ref={existingRef}
               to="/items/$itemId"
               params={{ itemId: existingItemId }}
               className={cn(buttonVariants({ size: "lg" }))}

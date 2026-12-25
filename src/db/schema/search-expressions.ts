@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import type { SQLWrapper } from "drizzle-orm";
 import { customType } from "drizzle-orm/pg-core";
 
+import { searchTerms } from "@/lib/search-terms";
+
 export const tsvector = customType<{ data: string }>({
   dataType: () => "tsvector",
 });
@@ -21,3 +23,10 @@ export const containsText = (document: SQLWrapper, query: string) => {
     .replaceAll("_", "\\_");
   return sql<boolean>`${document} LIKE library_search_text(${`%${escaped}%`})`;
 };
+
+// Every word of the query, in any order.
+export const containsEveryTerm = (document: SQLWrapper, query: string) =>
+  sql`(${sql.join(
+    searchTerms(query).map((term) => containsText(document, term)),
+    sql` AND `
+  )})`;

@@ -5,6 +5,7 @@ import { Inbox, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
+import { runFromNotice } from "@/components/layout/route-focus";
 import { toast } from "@/components/ui/toast";
 import type { MembershipReference } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
@@ -84,9 +85,11 @@ export const useRemoveMembership = (memberships: MembershipReference[]) => {
             actionProps: {
               children: "Undo",
               "aria-label": `Undo removal from ${name}`,
-              onClick: () => {
+              onClick: ({ currentTarget }) => {
+                runFromNotice(currentTarget, async () => {
+                  await restore.mutateAsync(membership);
+                });
                 toast.close(toastId);
-                restore.mutate(membership);
               },
             },
           }),

@@ -111,6 +111,7 @@ test("All Items, a Collection and Search open the same Item actions", async ({
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open",
     "Open as page",
+    "Edit",
     "Copy for agent",
     "Download files",
     "Copy link",
@@ -138,6 +139,7 @@ test("All Items, a Collection and Search open the same Item actions", async ({
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open",
     "Open as page",
+    "Edit",
     "Copy for agent",
     "Copy link",
     "Move to…",
@@ -177,7 +179,9 @@ test("All Items, a Collection and Search open the same Item actions", async ({
   );
   await menu.getByRole("menuitem", { name: "Move to Trash" }).click();
   await expect(result).toHaveCount(0);
-  await page.getByRole("button", { name: "Restore 1 Item from Trash" }).click();
+  await page
+    .getByRole("button", { name: "Undo moving 1 Item to Trash" })
+    .click();
   await expect(result).toBeVisible();
   await result.hover();
   menu = await openActions(page, plain.title);
@@ -217,6 +221,7 @@ test("Inbox and Review act on an Item from its pane or a right click, then selec
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open",
     "Open as page",
+    "Edit",
     "Copy for agent",
     "Copy link",
     "Manage memberships",
@@ -226,7 +231,9 @@ test("Inbox and Review act on an Item from its pane or a right click, then selec
   await menu.getByRole("menuitem", { name: "Move to Trash" }).click();
   await expect(row).toHaveCount(0);
   await expect(selected).toContainText(first.title);
-  await page.getByRole("button", { name: "Restore 1 Item from Trash" }).click();
+  await page
+    .getByRole("button", { name: "Undo moving 1 Item to Trash" })
+    .click();
   await expect(row).toBeVisible();
 
   await page.getByRole("option").first().click();
@@ -272,6 +279,7 @@ test("Inbox and Review act on an Item from its pane or a right click, then selec
   menu = await openActions(page, title);
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open",
+    "Edit",
     "Copy for agent",
     "Copy link",
     "Manage memberships",
@@ -287,8 +295,168 @@ test("Inbox and Review act on an Item from its pane or a right click, then selec
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to Trash" }).click();
   await expect(pane).toHaveCount(0);
-  await page.getByRole("button", { name: "Restore 1 Item from Trash" }).click();
+  await page
+    .getByRole("button", { name: "Undo moving 1 Item to Trash" })
+    .click();
   await expect(
     page.getByRole("option").filter({ hasText: title })
   ).toBeVisible();
+});
+
+test("a cleared Collection selection starts a new range", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, collection, item } = await setUp(context, baseURL);
+  for (const name of ["Cleared one", "Cleared two", "Cleared three"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Saved in list order.
+    await item(name, [collection.id]);
+  }
+  await page.goto(`/collections/${collection.id}`);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const boxes = page.getByRole("checkbox", { name: new RegExp(suffix, "u") });
+  await expect(boxes).toHaveCount(3);
+  await boxes.first().click();
+  await page.keyboard.press("Escape");
+  await expect(boxes.first()).not.toBeChecked();
+  await boxes.last().click({ modifiers: ["Shift"] });
+  await expect(boxes.last()).toBeChecked();
+  await expect(boxes.first()).not.toBeChecked();
+  await boxes.first().click({ modifiers: ["Shift"] });
+  await expect(boxes.nth(1)).toBeChecked();
+});
+
+test("Inbox Content that fails to load can be retried", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { item } = await setUp(context, baseURL);
+  const failing = await item("Unread");
+  const detailRpc = "**/api/rpc/items/detail";
+  await page.route(detailRpc, async (route) => {
+    await route.abort("failed");
+  });
+  await page.goto("/inbox");
+  await showNewestFirst(page);
+  await page.getByRole("option").filter({ hasText: failing.title }).click();
+  const pane = page.getByRole("article", { name: failing.title });
+  await expect(pane.getByRole("alert")).toContainText("Unable to load", {
+    timeout: 15_000,
+  });
+  await page.unroute(detailRpc);
+  await pane.getByRole("button", { name: "Retry" }).click();
+  await expect(pane.getByRole("region", { name: "Content" })).toBeVisible();
+});
+
+test("the Inbox files, tags and trashes a selected range, and Undo returns the focus", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { owner, suffix, collection, item } = await setUp(context, baseURL);
+  const first = await item("Range one");
+  await item("Range two");
+  const last = await item("Range three");
+  await page.goto("/inbox");
+  await showNewestFirst(page);
+  const row = (title: string) =>
+    page.getByRole("option").filter({ hasText: title });
+  const heading = page.getByRole("heading", { name: "Inbox", exact: true });
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await select.click();
+  await row(last.title).click();
+  await row(first.title).click({ modifiers: ["Shift"] });
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Add 3" }).click();
+  await page.getByPlaceholder("Find a Collection").fill(collection.name);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: `Add to ${collection.name}` })
+  ).toBeEnabled();
+  // Command or Control with Enter confirms from the search field.
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(row(suffix)).toHaveCount(0);
+  await expect
+    .poll(async () => await owner.collections.itemIds({ id: collection.id }))
+    .toHaveLength(3);
+  await page.getByRole("button", { name: /^Undo/u }).first().click();
+  await expect(row(suffix)).toHaveCount(3);
+
+  await select.click();
+  await row(last.title).click();
+  await row(first.title).click({ modifiers: ["Shift"] });
+  await page.getByRole("button", { name: "Move 3 to Trash" }).click();
+  await expect(row(suffix)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Undo moving 3 Items to Trash" })
+    .press("Enter");
+  await expect(row(suffix)).toHaveCount(3);
+  await expect(heading).toBeFocused();
+});
+
+test("an archived Item returns from its row in Archive", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { owner, collection, item } = await setUp(context, baseURL);
+  const kept = await item("Archived row", [collection.id]);
+  await owner.items.archive({ id: kept.id });
+  await page.goto("/archive");
+  await waitForHydration(page);
+  await page
+    .getByRole("button", { name: `Unarchive ${kept.title}` })
+    .press("Enter");
+  await expect(
+    page.getByText("Item unarchived", { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unarchive ${kept.title}` })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Archive", exact: true })
+  ).toBeFocused();
+  const detail = await owner.items.detail({ id: kept.id });
+  expect(detail.lifecycle).toBe("active");
+});
+
+test("Undo of Archive and Trash gives the focus back to the page", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { collection, item } = await setUp(context, baseURL);
+  const { id, title } = await item("Undo focus", [collection.id]);
+  await page.goto(`/items/${id}`);
+  await waitForHydration(page);
+  const actions = page.getByRole("button", { name: "More Item actions" });
+  const choose = async (action: string) => {
+    await actions.click();
+    await page.getByRole("menuitem", { name: action }).press("Enter");
+  };
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await choose("Archive");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Archive", exact: true })
+    .press("Enter");
+  await expect(actions).toBeFocused();
+  await undo.press("Enter");
+  await expect(
+    page.getByText("Item unarchived", { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: title, exact: true })
+  ).toBeFocused();
+  await expect(undo).toHaveCount(0);
+  // Trash leaves for the list, where the restored Item returns.
+  await choose("Move to Trash");
+  const list = page.getByRole("heading", { name: "All Items", exact: true });
+  await expect(list).toBeFocused();
+  await undo.press("Enter");
+  await expect(page.getByText("Item restored", { exact: true })).toBeVisible();
+  await expect(list).toBeFocused();
 });

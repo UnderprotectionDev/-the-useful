@@ -491,10 +491,18 @@ test("owner downloads a portable Library from Settings and can retry an interrup
       archived.markdownPath
     ).getData(new TextWriter());
     expect(templateMarkdown).toContain("A portable note for");
+    // Files carry the names the Library uses, a Collection under its parent.
+    expect(exported.markdownPath).toBe(`items/Export component ${prefix}.md`);
+    expect(markdown).toContain("Type: Reusable Part");
+    expect(markdown).toContain("Tags: portable");
+    expect(markdown).toContain("Stance: Preference");
     const collectionMarkdown = await requireFile(
       entries,
-      `collections/${collection.id}.md`
+      `collections/${space.name}/Export Collection ${prefix}.md`
     ).getData(new TextWriter());
+    expect(collectionMarkdown).toContain(
+      `](../../items/${encodeURIComponent(`Export component ${prefix}`)}.md)`
+    );
     expect(collectionMarkdown).toContain("Portable Collection description.");
     expect(collectionMarkdown).toContain("**Read**");
     expect(collectionMarkdown).toContain(

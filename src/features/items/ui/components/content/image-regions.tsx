@@ -118,6 +118,10 @@ export const ImageRegionMarkers = ({
   );
 };
 
+// The dashed line is light; its dark halo keeps it visible on light images.
+const draftOutline =
+  "border-2 border-dashed border-foreground shadow-[0_0_0_1px_var(--color-scrim),inset_0_0_0_1px_var(--color-scrim)]";
+
 const coordinateScale = 10_000;
 const coordinate = (fraction: number) =>
   Math.round(Math.min(1, Math.max(0, fraction)) * coordinateScale);
@@ -139,8 +143,10 @@ const rectangle = (start: ImagePoint, end: ImagePoint): ImageRegion => ({
 
 const DrawRegion = ({
   onSelect,
+  onDrawn,
 }: {
   onSelect: (region: ImageRegion) => void;
+  onDrawn: () => void;
 }) => {
   const gesture = useRef<{ origin: ImagePoint; pointerId: number } | null>(
     null
@@ -175,6 +181,7 @@ const DrawRegion = ({
             onSelect(next);
           }
           clear();
+          onDrawn();
         }
       }}
       onLostPointerCapture={(event) => {
@@ -185,7 +192,7 @@ const DrawRegion = ({
     >
       {drawing && (
         <RegionBox
-          className="pointer-events-none border-2 border-dashed border-foreground"
+          className={cn("pointer-events-none", draftOutline)}
           region={drawing}
         />
       )}
@@ -200,11 +207,13 @@ export const ImageRegionSelection = ({
   region,
   number,
   onSelect,
+  onDrawn,
 }: {
   size: { width: number; height: number };
   region: ImageRegion | null;
   number: number;
   onSelect: (region: ImageRegion) => void;
+  onDrawn: () => void;
 }) => {
   const crop: ImageCrop | undefined = region
     ? {
@@ -221,7 +230,7 @@ export const ImageRegionSelection = ({
   )}`;
   return (
     <>
-      <DrawRegion onSelect={onSelect} />
+      <DrawRegion onSelect={onSelect} onDrawn={onDrawn} />
       {crop && (
         <ImageCropper
           aria-label={`Adjust region ${number}`}
@@ -250,12 +259,17 @@ export const ImageRegionSelection = ({
         >
           <ImageCropperViewport className="relative size-full">
             <ImageCropperImage alt="" className="opacity-0" />
-            <ImageCropperSelection className="pointer-events-auto cursor-move touch-none border-2 border-dashed border-foreground focus-visible:focus-ring">
+            <ImageCropperSelection
+              className={cn(
+                "pointer-events-auto cursor-move touch-none focus-visible:focus-ring",
+                draftOutline
+              )}
+            >
               <span
                 aria-hidden="true"
                 className={cn(
                   markerNumber,
-                  "pointer-events-none -top-7 -left-7 border-2 border-dashed border-foreground bg-background text-foreground"
+                  "pointer-events-none -top-7 -left-7 border-foreground bg-background text-foreground"
                 )}
               >
                 {number}
@@ -268,7 +282,7 @@ export const ImageRegionSelection = ({
                 className={cn(
                   "pointer-events-auto z-10 size-4 -translate-1/2 touch-none focus-visible:focus-ring",
                   position.length === 2 &&
-                    "after:absolute after:inset-[5px] after:bg-foreground",
+                    "after:absolute after:inset-[5px] after:bg-foreground after:shadow-[0_0_0_1px_var(--color-scrim)]",
                   (position === "nw" || position === "se") &&
                     "cursor-nwse-resize",
                   (position === "ne" || position === "sw") &&

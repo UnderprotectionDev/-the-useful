@@ -8,7 +8,9 @@ import { logger } from "@/server/logger.server";
 import {
   assetPaths,
   collectionGuidanceMarkdown,
+  groupBy,
   itemMarkdown,
+  itemSources,
   link,
   missingAssetsMarkdown,
   singleLine,
@@ -38,19 +40,6 @@ const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: exportHeaders });
 
 const compare = (a: string, b: string) => a.localeCompare(b);
-
-const groupBy = <T, K>(entries: T[], key: (entry: T) => K) => {
-  const groups = new Map<K, T[]>();
-  for (const entry of entries) {
-    const group = groups.get(key(entry));
-    if (group) {
-      group.push(entry);
-    } else {
-      groups.set(key(entry), [entry]);
-    }
-  }
-  return groups;
-};
 
 interface Folder {
   collection: ExportCollection;
@@ -171,6 +160,7 @@ const packageMarkdown = function* packageMarkdown(
   yield { path: "INDEX.md", text: `${index.join("\n\n")}\n` };
 
   const assets = assetPaths(manifest);
+  const sources = itemSources(manifest);
   for (const { folder, parent } of flatten(root)) {
     yield {
       path: `${folder.path}README.md`,
@@ -184,7 +174,10 @@ const packageMarkdown = function* packageMarkdown(
     for (const { name, entry } of folder.files) {
       yield {
         path: `${folder.path}${name}`,
-        text: itemMarkdown(entry, assets, { assetPrefix, showId: true }),
+        text: itemMarkdown(entry, assets, sources, {
+          assetPrefix,
+          showId: true,
+        }),
       };
     }
   }

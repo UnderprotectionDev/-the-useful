@@ -5,10 +5,11 @@ import {
   QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
-import { createRouter } from "@tanstack/react-router";
+import { createRouter, parseSearchWith } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 
 import { rpcQuery } from "@/lib/orpc/query";
+import { parseUrlValue } from "@/lib/url-text";
 
 import { PageError } from "./components/layout/page-error";
 import { routeTree } from "./routeTree.gen";
@@ -53,6 +54,7 @@ export const getRouter = () => {
   });
   const router = createRouter({
     routeTree,
+    parseSearch: parseSearchWith(parseUrlValue),
     context: { queryClient },
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
