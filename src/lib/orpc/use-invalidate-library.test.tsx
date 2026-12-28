@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
+  notifyManager,
   QueryClient,
   QueryClientProvider,
   useInfiniteQuery,
@@ -17,9 +18,15 @@ import { libraryWrites, useInvalidateLibrary } from "./use-invalidate-library";
 
 beforeAll(() => {
   GlobalRegistrator.register();
+  notifyManager.setNotifyFunction((notify) => {
+    act(notify);
+  });
 });
 afterEach(cleanup);
 afterAll(async () => {
+  notifyManager.setNotifyFunction((notify) => {
+    notify();
+  });
   await GlobalRegistrator.unregister();
 });
 

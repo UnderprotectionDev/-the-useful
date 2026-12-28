@@ -1,45 +1,34 @@
 import { useRouter } from "@tanstack/react-router";
-import { CircleAlert, Plus } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNewItem } from "@/features/items/public";
+import { CaptureButton } from "@/features/items/public";
 
 // Kept apart from the Inbox view: the route's pending and error states load
 // with the route definition, while the view itself is code-split.
-export const InboxHeading = ({ count }: { count?: number }) => {
-  const newItem = useNewItem();
-  return (
-    <header className="flex items-end justify-between gap-4 pb-5">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-baseline gap-3">
-          <h1 tabIndex={-1} className="font-sans text-h1 font-bold tracking-h1">
-            Inbox
-          </h1>
-          {count !== undefined && (
-            <span className="font-mono text-body text-subtle-foreground">
-              {count}
-            </span>
-          )}
-        </div>
-        <p className="font-sans text-body text-muted-foreground">
-          Items not in any Collection yet
-        </p>
+export const InboxHeading = ({ count }: { count?: number }) => (
+  <header className="flex items-end justify-between gap-4 pb-5">
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex items-baseline gap-3">
+        <h1 tabIndex={-1} className="font-sans text-h1 font-bold tracking-h1">
+          Inbox
+        </h1>
+        {count !== undefined && (
+          <span className="font-mono text-body text-subtle-foreground">
+            {count}
+          </span>
+        )}
       </div>
-      {count !== 0 && (
-        <Button
-          variant="outline"
-          disabled={newItem === null}
-          className="h-8 gap-1.5 border-border-strong px-3 font-sans"
-          {...newItem}
-        >
-          <Plus aria-hidden="true" />
-          New Item
-        </Button>
-      )}
-    </header>
-  );
-};
+      <p className="font-sans text-body text-muted-foreground">
+        Items not in any Collection yet
+      </p>
+    </div>
+    {count !== 0 && (
+      <CaptureButton className="h-8 gap-1.5 border-border-strong px-3 font-sans" />
+    )}
+  </header>
+);
 
 export const InboxLoadError = ({
   onRetry,

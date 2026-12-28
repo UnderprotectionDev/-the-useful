@@ -630,7 +630,10 @@ export const pinnedItem = itemDetail
   .extend({ path: z.string().nullable() });
 export type PinnedItem = z.infer<typeof pinnedItem>;
 // The top bar keeps only the ids of this session's open pages.
-export const openItemsInput = z.object({ ids: z.uuid().array().max(200) });
+export const openItemsBatchSize = 200;
+export const openItemsInput = z.object({
+  ids: z.uuid().array().max(openItemsBatchSize),
+});
 export const setItemPinnedInput = z.object({
   id: z.uuid(),
   pinned: z.boolean(),

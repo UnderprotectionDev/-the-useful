@@ -157,83 +157,88 @@ const TrashRows = ({
             {group.map((entry) => {
               const selected = itemId === entry.id;
               return (
-                <li key={entry.id}>
-                  <Link
-                    to="/trash/$itemId"
-                    params={{ itemId: entry.id }}
-                    search={{ was }}
-                    aria-label={entry.title}
-                    aria-describedby={`${entry.id}-was ${entry.id}-moved`}
-                    aria-current={selected ? "page" : undefined}
+                <li
+                  key={entry.id}
+                  className={cn(
+                    "relative flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label hover:bg-highlight",
+                    selected &&
+                      "border-selected-ring bg-selection hover:bg-selection"
+                  )}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
+                    <div className="hidden shrink-0 md:block">
+                      <TrashThumbnail entry={entry} className="h-15 w-28" />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-[3px]">
+                      <Link
+                        to="/trash/$itemId"
+                        params={{ itemId: entry.id }}
+                        search={{ was }}
+                        aria-describedby={`${entry.id}-was ${entry.id}-moved`}
+                        aria-current={selected ? "page" : undefined}
+                        className="line-clamp-2 text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring"
+                      >
+                        {entry.title}
+                        {entry.movedAt !== null && (
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute inset-y-0 right-[11px] z-10",
+                              dateClass
+                            )}
+                            title={dateFormat.format(new Date(entry.movedAt))}
+                          />
+                        )}
+                      </Link>
+                      <span className="block truncate text-[14px] leading-5 text-muted-foreground">
+                        {entry.itemType && (
+                          <span className="text-subtle-foreground">
+                            {entry.itemType}
+                            {(entry.description ?? "") !== "" && " · "}
+                          </span>
+                        )}
+                        {entry.description}
+                      </span>
+                      <span className="flex items-center gap-3 text-subtle-foreground sm:hidden">
+                        <RestoreLifecycle lifecycle={entry.previousLifecycle} />
+                        {entry.movedAt !== null && (
+                          <time
+                            dateTime={entry.movedAt}
+                            className="font-mono text-[12px]/4"
+                          >
+                            {itemAge(entry.movedAt, now)}
+                          </time>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    id={`${entry.id}-was`}
                     className={cn(
-                      "flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
-                      selected &&
-                        "border-selected-ring bg-selection hover:bg-selection"
+                      "hidden shrink-0 flex-col gap-1.5 sm:flex",
+                      destinationClass
                     )}
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
-                      <div className="hidden shrink-0 md:block">
-                        <TrashThumbnail entry={entry} className="h-15 w-28" />
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-[3px]">
-                        <span className="line-clamp-2 text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
-                          {entry.title}
-                        </span>
-                        <span className="block truncate text-[14px] leading-5 text-muted-foreground">
-                          {entry.itemType && (
-                            <span className="text-subtle-foreground">
-                              {entry.itemType}
-                              {(entry.description ?? "") !== "" && " · "}
-                            </span>
-                          )}
-                          {entry.description}
-                        </span>
-                        <span className="flex items-center gap-3 text-subtle-foreground sm:hidden">
-                          <RestoreLifecycle
-                            lifecycle={entry.previousLifecycle}
-                          />
-                          {entry.movedAt !== null && (
-                            <time
-                              dateTime={entry.movedAt}
-                              className="font-mono text-[12px]/4"
-                            >
-                              {itemAge(entry.movedAt, now)}
-                            </time>
-                          )}
-                        </span>
-                      </div>
+                    <RestoreLifecycle lifecycle={entry.previousLifecycle} />
+                    <div className="flex items-center gap-2 text-[12px]/4 text-muted-foreground">
+                      <RestoreDestination entry={entry} />
                     </div>
-                    <div
-                      id={`${entry.id}-was`}
-                      className={cn(
-                        "hidden shrink-0 flex-col gap-1.5 sm:flex",
-                        destinationClass
-                      )}
-                    >
-                      <RestoreLifecycle lifecycle={entry.previousLifecycle} />
-                      <div className="flex items-center gap-2 text-[12px]/4 text-muted-foreground">
-                        <RestoreDestination entry={entry} />
-                      </div>
-                    </div>
-                    <span
-                      id={`${entry.id}-moved`}
-                      className={cn(
-                        "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
-                        dateClass
-                      )}
-                    >
-                      {entry.movedAt === null ? (
-                        "—"
-                      ) : (
-                        <time
-                          dateTime={entry.movedAt}
-                          title={dateFormat.format(new Date(entry.movedAt))}
-                        >
-                          {itemAge(entry.movedAt, now)}
-                        </time>
-                      )}
-                    </span>
-                  </Link>
+                  </div>
+                  <span
+                    id={`${entry.id}-moved`}
+                    className={cn(
+                      "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
+                      dateClass
+                    )}
+                  >
+                    {entry.movedAt === null ? (
+                      "—"
+                    ) : (
+                      <time dateTime={entry.movedAt}>
+                        {itemAge(entry.movedAt, now)}
+                      </time>
+                    )}
+                  </span>
                 </li>
               );
             })}

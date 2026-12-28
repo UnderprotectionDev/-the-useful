@@ -188,6 +188,12 @@ test("Review tracks Agent Items through review and return to Raw", async ({
     await expect(
       page.getByRole("heading", { name: "All reviewed", exact: true })
     ).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )
+    ).toBe(true);
   }
 });
 

@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
-import { FolderInput, Plus } from "lucide-react";
+import { FilePenLine, FolderInput, Plus } from "lucide-react";
 import {
   createContext,
   use,
@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 import type { DropzoneRootProps } from "react-dropzone";
 
@@ -85,13 +85,47 @@ const DropCue = ({ destination }: { destination: string }) => {
   );
 };
 
-type NewItemProps = typeof captureIntent & { onClick: () => void };
+type NewItemProps = typeof captureIntent & {
+  "aria-description": string;
+  onClick: () => void;
+};
 
-// Pages open New Item for the current destination through the boundary by
-// spreading these props on their own button.
-const NewItemContext = createContext<NewItemProps | null>(null);
+const NewItemContext = createContext<{
+  trigger: NewItemProps | null;
+  label: string;
+  resuming: boolean;
+}>({ trigger: null, label: "New Item", resuming: false });
 
-export const useNewItem = () => use(NewItemContext);
+const CaptureIcon = ({
+  resuming,
+  compact = false,
+}: {
+  resuming: boolean;
+  compact?: boolean;
+}) => {
+  const Icon = resuming ? FilePenLine : Plus;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={compact ? "size-3.5 stroke-[2.4]" : undefined}
+    />
+  );
+};
+
+export const CaptureButton = (
+  props: Pick<
+    ComponentProps<typeof Button>,
+    "className" | "onClick" | "variant"
+  >
+) => {
+  const { trigger, label, resuming } = use(NewItemContext);
+  return (
+    <Button variant="outline" disabled={!trigger} {...trigger} {...props}>
+      <CaptureIcon resuming={resuming} />
+      {label}
+    </Button>
+  );
+};
 
 export const CaptureBoundary = ({
   collectionId: routeCollectionId,
@@ -130,10 +164,9 @@ export const CaptureBoundary = ({
     open: boolean;
   }>({ drafts: [], discarded: [], open: false });
   const { drafts, discarded, open } = capture;
-  const hint =
-    drafts.length > 0 && !open
-      ? "Continues your draft"
-      : `Saves to ${destination}`;
+  const resuming = drafts.length > 0 && !open;
+  const label = resuming ? "Resume draft" : "New Item";
+  const hint = resuming ? "Continues your draft" : `Saves to ${destination}`;
   const openNewItem = useCallback(() => {
     const next = newDraft(captureDefaults("", collectionId));
     setCapture((current) => ({
@@ -280,13 +313,12 @@ export const CaptureBoundary = ({
             />
           }
         >
-          <Plus
-            aria-hidden="true"
-            className={compact ? "size-3.5 stroke-[2.4]" : undefined}
-          />
-          <span className={compact ? "sr-only" : undefined}>New Item</span>
+          <CaptureIcon resuming={resuming} compact={compact} />
+          <span className={compact ? "sr-only" : undefined}>{label}</span>
         </TooltipTrigger>
-        <TooltipContent role="tooltip">{hint}</TooltipContent>
+        <TooltipContent role="tooltip" side="right">
+          {hint}
+        </TooltipContent>
       </Tooltip>
       {/* The rail shows New Item alone until it is hovered or focused. */}
       <div
@@ -319,8 +351,14 @@ export const CaptureBoundary = ({
     </>
   );
   const newItem = useMemo(
-    () => (hydrated ? { ...captureIntent, onClick: openNewItem } : null),
-    [hydrated, openNewItem]
+    () => ({
+      trigger: hydrated
+        ? { ...captureIntent, "aria-description": hint, onClick: openNewItem }
+        : null,
+      label,
+      resuming,
+    }),
+    [hint, hydrated, label, openNewItem, resuming]
   );
   return (
     <Toaster>
@@ -364,9 +402,9 @@ export const CaptureBoundary = ({
             children
           )}
         </div>
+        {renderActions({ hint, openNewItem })}
       </NewItemContext>
       {!open && <DropCue destination={destination} />}
-      {renderActions({ hint, openNewItem })}
       {[...drafts, ...discarded].map((draft, index) => (
         <QuickCaptureForm
           key={draft.key}
@@ -386,6 +424,11 @@ export const CaptureBoundary = ({
           }}
           onKeep={() => {
             setCapture((current) => ({ ...current, open: false }));
+            toast.add({
+              title: "Draft kept in this tab",
+              description:
+                "Use Resume draft before reloading or closing this tab.",
+            });
           }}
           onSaved={({ id: itemId, title }) => {
             closeDraft(draft.key);

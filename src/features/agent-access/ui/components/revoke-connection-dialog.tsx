@@ -19,20 +19,14 @@ import { rpcQuery } from "@/lib/orpc/query";
 
 import { AgentMark } from "./agent-mark";
 
-const listing = (names: string[]) =>
-  names.length < 2
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-
-// Names the connections that stay connected, so revoking one is unambiguous.
 const keepsAccess = (others: AgentConnection[]) => {
-  if (others.length === 0) {
+  const [first] = others;
+  if (first === undefined) {
     return "";
   }
-  const names = listing(others.map(({ name }) => name));
   return others.length === 1
-    ? ` ${names} keeps its access.`
-    : ` ${names} keep their access.`;
+    ? ` ${first.name} keeps its access.`
+    : ` ${others.length} other connections keep their access.`;
 };
 
 export const RevokeConnectionDialog = ({
@@ -99,7 +93,7 @@ export const RevokeConnectionDialog = ({
               Revoke {connection.name}?
             </span>
           </AlertDialogTitle>
-          <AlertDialogDescription className="text-body-sm">
+          <AlertDialogDescription className="text-body-sm wrap-anywhere">
             Starting with its next request, {connection.name} loses access,
             including through file URLs it already has.
             {keepsAccess(others)} This cannot be undone.

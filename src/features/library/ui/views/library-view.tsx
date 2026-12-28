@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { SpacesView } from "@/features/collections/public";
+import { CaptureButton } from "@/features/items/public";
 import { LibraryItemGrid } from "@/features/library/ui/components/library-item-grid";
 import { usePageHistory } from "@/features/library/ui/components/page-history";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -20,14 +21,19 @@ export const LibraryView = () => {
   const resume =
     collections.find(({ id }) => id === collection) ??
     collections.find(({ id }) => open.includes(id));
+  const libraryLabel = useId();
   const inboxLabel = useId();
   const recentLabel = useId();
   const gallery = new Map(home.gallery.map((entry) => [entry.id, entry]));
   return (
-    <section className="space-y-[18px] font-sans">
+    <section
+      aria-labelledby={libraryLabel}
+      className="space-y-[18px] font-sans"
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1
+            id={libraryLabel}
             tabIndex={-1}
             className="text-[28px] leading-9 font-bold tracking-h1"
           >
@@ -40,23 +46,26 @@ export const LibraryView = () => {
             {number.format(home.itemCount)}
           </span>
         </div>
-        {resume && (
-          <Button
-            variant="outline"
-            className="h-[34px] max-w-full"
-            nativeButton={false}
-            render={
-              <Link
-                to="/collections/$collectionId"
-                params={{ collectionId: resume.id }}
-              />
-            }
-          >
-            <span className="text-xs text-muted-foreground">Resume</span>
-            <span className="truncate font-semibold">{resume.name}</span>
-            <ArrowRight aria-hidden="true" />
-          </Button>
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {resume && (
+            <Button
+              variant="outline"
+              className="h-[34px] max-w-full"
+              nativeButton={false}
+              render={
+                <Link
+                  to="/collections/$collectionId"
+                  params={{ collectionId: resume.id }}
+                />
+              }
+            >
+              <span className="text-xs text-muted-foreground">Resume</span>
+              <span className="truncate font-semibold">{resume.name}</span>
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          )}
+          <CaptureButton />
+        </div>
       </header>
       <SpacesView counts={home.spaces} />
       <section aria-labelledby={inboxLabel} className="space-y-3 pt-1.5">

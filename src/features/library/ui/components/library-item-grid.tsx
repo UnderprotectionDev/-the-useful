@@ -148,7 +148,7 @@ export const LibraryItemGrid = ({
               >
                 <ItemPreview entry={entry} preview={preview} />
               </Card>
-              <span className="mt-2.5 block truncate text-body-sm leading-[17px] font-semibold group-hover:underline">
+              <span className="mt-2.5 line-clamp-2 text-body-sm leading-[17px] font-semibold wrap-anywhere group-hover:underline sm:line-clamp-1">
                 {entry.title}
               </span>
             </Link>

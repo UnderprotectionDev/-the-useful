@@ -24,8 +24,10 @@ import {
   useCollectionDropTarget,
 } from "@/features/collections/public";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { openItemsBatchSize } from "@/features/items/schemas";
 import type { PinnedItem } from "@/features/items/schemas";
 import { trashTotal, trashedOptions } from "@/features/trash/public";
+import { rpc } from "@/lib/orpc/client";
 import { retryUnlessGone } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
@@ -358,16 +360,26 @@ const useSessionPages = (
     collectionId === undefined ? undefined : byId.get(collectionId);
   const activeId = current?.id ?? currentItemId;
   const currentItem = useCurrentItem(currentItemId);
-  const itemIds = [...open, ...recent]
-    .filter((entryId) => !byId.has(entryId))
-    .slice(0, 200);
-  const openItems = useQuery(
-    rpcQuery.items.listOpen.queryOptions({
+  const itemIds = [...open, ...recent].filter((entryId) => !byId.has(entryId));
+  const openItems = useQuery({
+    ...rpcQuery.items.listOpen.queryOptions({
       input: { ids: itemIds },
       enabled: itemIds.length > 0,
       placeholderData: keepPreviousData,
-    })
-  );
+    }),
+    queryFn: async ({ signal }) => {
+      const batches = Array.from(
+        { length: Math.ceil(itemIds.length / openItemsBatchSize) },
+        async (_, index) => {
+          const offset = index * openItemsBatchSize;
+          const ids = itemIds.slice(offset, offset + openItemsBatchSize);
+          return await rpc.items.listOpen({ ids }, { signal });
+        }
+      );
+      const results = await Promise.all(batches);
+      return results.flat();
+    },
+  });
   const opened = current !== undefined || currentItem.entry !== undefined;
   const activeKind = current === undefined ? "Item" : "Collection";
   useEffect(() => {

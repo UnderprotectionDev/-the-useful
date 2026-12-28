@@ -60,6 +60,7 @@ Seçili bağlantı, bağımsız izinler, Save, Revoke connection; sonraki istekl
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
+- Revoke onayı seçili bağlantıyı adlandırır. Erişimi süren tek bağlantıyı adla, daha fazla bağlantıyı sayıyla belirtir.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
 **Spec:** [17-agent-connections](../../specs/17-agent-connections/spec.md).

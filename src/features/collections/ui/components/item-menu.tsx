@@ -39,7 +39,7 @@ export const ItemMenu = ({
   const [moving, setMoving] = useState(false);
   const leave = () => {
     onLeave();
-    keepPageFocus();
+    keepPageFocus(undefined, anchor.current);
   };
   return (
     <>
