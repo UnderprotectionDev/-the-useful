@@ -3,7 +3,7 @@ import type { ItemDetail } from "@/features/items/schemas";
 
 import { formatBytes } from "./detail-files";
 import { FilePreview, UsageFile } from "./file-preview";
-import { fileKey } from "./file-tree";
+import { fileKey, StoredFileIcon } from "./file-tree";
 import type { StoredFile } from "./file-tree";
 import { StoredImage } from "./stored-image";
 
@@ -76,9 +76,12 @@ export const FileRecordHeader = ({ detail }: { detail: ItemDetail }) => (
   </header>
 );
 
+const overviewFiles = 20;
+
 export const FileOverview = ({
   detail,
   files,
+  filesOnly,
   previews,
   root,
   onSelect,
@@ -86,6 +89,8 @@ export const FileOverview = ({
 }: {
   detail: ItemDetail;
   files: StoredFile[];
+  // The Item holds files and nothing else.
+  filesOnly: boolean;
   previews: StoredFile[];
   root?: string;
   onSelect: (key: string) => void;
@@ -126,6 +131,57 @@ export const FileOverview = ({
             )
         )
       : undefined;
+  // A folder without a picture or an example opens on its README, else on its
+  // files.
+  const plain = filesOnly && previews.length === 0 && example === undefined;
+  const readme = plain
+    ? files.find((file) =>
+        /^(?:[^/]+\/)?readme\.(?:md|txt)$/iu.test(assetPath(file.attrs))
+      )
+    : undefined;
+  if (plain && !readme && files.length > 1) {
+    return (
+      <section aria-label="Files" className="w-full">
+        <ul className="divide-y divide-divider border-y border-divider">
+          {files.slice(0, overviewFiles).map((file) => (
+            <li key={fileKey(file)}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-1 py-2.5 text-left hover:bg-highlight focus-visible:focus-ring"
+                onClick={() => {
+                  onSelect(fileKey(file));
+                }}
+              >
+                <StoredFileIcon file={file} />
+                <span className="min-w-0 flex-1 font-mono text-body-sm wrap-anywhere">
+                  {assetPath(file.attrs)}
+                </span>
+                <span className="shrink-0 text-caption text-subtle-foreground">
+                  {formatBytes(file.attrs.size)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {files.length > overviewFiles && (
+          <p className="pt-2.5 text-body-sm text-muted-foreground">
+            {files.length - overviewFiles} more under Stored files
+          </p>
+        )}
+      </section>
+    );
+  }
+  if (readme) {
+    return (
+      <FilePreview
+        key={fileKey(readme)}
+        file={readme}
+        root={root}
+        embedded
+        onOpenLink={(href) => onOpenLink(readme, href)}
+      />
+    );
+  }
   return (
     <>
       {previews.length > 0 && (

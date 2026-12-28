@@ -5,9 +5,12 @@ import { useDebouncer } from "@tanstack/react-pacer/debouncer";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { ZodError } from "zod";
 import type { z } from "zod";
 
+import { toast } from "@/components/ui/toast";
+import { contentNode } from "@/features/items/content/schema";
 import type {
   AssetAttributes,
   ContentDocument,
@@ -16,6 +19,7 @@ import {
   assetReferences,
   mapContentAssets,
 } from "@/features/items/content/serialization";
+import type { AssetNode } from "@/features/items/content/serialization";
 import {
   sameContent,
   sameTechnicalContent,
@@ -26,6 +30,7 @@ import {
   updateItemInput,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import type { RemovedBlock } from "@/features/items/ui/components/editor/removal-notice.client";
 import type { SharedEditorHandle } from "@/features/items/ui/components/editor/shared-editor.client";
 import { useSaveBeforeLeaving } from "@/hooks/use-save-before-leaving";
 import { isNotFound } from "@/lib/orpc/errors";
@@ -33,6 +38,7 @@ import { rpcQuery } from "@/lib/orpc/query";
 import {
   libraryWrites,
   useInvalidateLibrary,
+  useRefreshOutdated,
 } from "@/lib/orpc/use-invalidate-library";
 
 const defaults = (detail: ItemDetail) => ({
@@ -171,6 +177,21 @@ export interface RevisionConflict {
   latestDraft: Draft;
 }
 
+// A block added in this session, under the identity its upload was given.
+const storedAs = (attachment: AssetNode, stored: AssetAttributes) => ({
+  ...attachment,
+  attrs: {
+    ...attachment.attrs,
+    assetId: stored.assetId,
+    filename: stored.filename,
+    size: stored.size,
+    mediaType: stored.mediaType,
+  },
+});
+
+// The open editor of each Item, for an Undo offered by one that has closed.
+const openEditors = new Map<string, RefObject<SharedEditorHandle | null>>();
+
 const autosaveMeta: { close: boolean; onInvalid?: (field: string) => void } = {
   close: false,
 };
@@ -199,6 +220,14 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   });
   const generation = useRef(0);
   const editor = useRef<SharedEditorHandle>(null);
+  useEffect(() => {
+    openEditors.set(detail.id, editor);
+    return () => {
+      if (openEditors.get(detail.id) === editor) {
+        openEditors.delete(detail.id);
+      }
+    };
+  }, [detail.id]);
   const fileEdits = useRef(new Map<string, File>());
   // The live editor owns the document and its history. Acknowledged mappings
   // translate session-local IDs to canonical private storage IDs at save time.
@@ -211,6 +240,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
   const client = useQueryClient();
   const router = useRouter();
   const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   const mutation = useMutation(
     rpcQuery.items.update.mutationOptions({
       onSuccess: async () => {
@@ -275,19 +305,7 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
           toUpload.set(id, file);
           return attachment;
         }
-        if (saved) {
-          return {
-            ...attachment,
-            attrs: {
-              ...attachment.attrs,
-              assetId: saved.attrs.assetId,
-              filename: saved.attrs.filename,
-              size: saved.attrs.size,
-              mediaType: saved.attrs.mediaType,
-            },
-          };
-        }
-        return attachment;
+        return saved ? storedAs(attachment, saved.attrs) : attachment;
       })
     );
     return {
@@ -297,6 +315,88 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
       },
       files: [...toUpload].map(([assetId, file]) => ({ assetId, file })),
     };
+  };
+  // Undo for a removal that was saved before its editor closed. The stored
+  // file is kept for this, so only a block that never saved is uploaded.
+  const restoreSaved = async (removed: RemovedBlock[]): Promise<void> => {
+    const blocks = removed.map(({ json, index, assetId, file }) => {
+      const saved = uploaded.current.get(assetId)?.attrs;
+      return {
+        json: mapContentAssets(contentNode.parse(json), (attachment) =>
+          saved ? storedAs(attachment, saved) : attachment
+        ),
+        index,
+        assetId: saved?.assetId ?? assetId,
+        file: saved ? undefined : file,
+      };
+    });
+    // Edit is open again: the block goes back there, beside newer changes.
+    const open = openEditors.get(detail.id)?.current;
+    if (open) {
+      open.restore(blocks);
+      return;
+    }
+    try {
+      const latest = await client.query({
+        ...rpcQuery.items.detail.queryOptions({ input: { id: detail.id } }),
+        staleTime: 0,
+      });
+      // Discarding the edits leaves a removal unsaved, with nothing to undo.
+      const present = new Set(
+        assetReferences(latest.content).map(({ assetId }) => assetId)
+      );
+      const missing = blocks.filter(({ assetId }) => !present.has(assetId));
+      if (missing.length === 0) {
+        return;
+      }
+      const content = [...latest.content.doc.content];
+      for (const { json, index } of missing) {
+        content.splice(index, 0, json);
+      }
+      await mutation.mutateAsync(
+        updateItemInput.parse({
+          id: detail.id,
+          revision: latest.revision,
+          content: {
+            document: { version: 1, doc: { type: "doc", content } },
+            files: missing.flatMap(({ assetId, file }) =>
+              file ? [{ assetId, file }] : []
+            ),
+          },
+        })
+      );
+      await invalidate();
+      toast.add({
+        title: "Put back",
+        description: `In ${latest.title}`,
+        type: "success",
+      });
+    } catch (error) {
+      void refreshOutdated(error);
+      if (isNotFound(error)) {
+        toast.add({
+          title: "Unable to put it back",
+          description: "This Item was moved to Trash or deleted.",
+          type: "error",
+        });
+        return;
+      }
+      const toastId = toast.add({
+        title: "Unable to put it back",
+        description:
+          error instanceof ORPCError && error.code === "CONFLICT"
+            ? "This Item changed at the same time. Try again."
+            : "Check your connection and try again.",
+        type: "error",
+        actionProps: {
+          children: "Try again",
+          onClick: () => {
+            toast.close(toastId);
+            void restoreSaved(removed);
+          },
+        },
+      });
+    }
   };
   const heldFor = (value: Draft) =>
     sourcesValid(value.sources)
@@ -613,6 +713,9 @@ export const useEditItemForm = (detail: ItemDetail, onClose: () => void) => {
         ? verified.verification
         : null,
     save,
+    restoreSaved: (blocks: RemovedBlock[]) => {
+      void restoreSaved(blocks);
+    },
     keepMine: () => {
       resolve("mine");
     },

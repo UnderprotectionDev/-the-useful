@@ -72,7 +72,12 @@ export const membershipInput = z.object({
   collectionId,
 });
 
-export const membershipRemoval = membershipInput.extend({
+export const addMembershipInput = membershipInput.extend({
+  // Undo gives a removed Membership its place among the Item's paths back.
+  addedAt: z.date().optional(),
+});
+
+export const membershipRemoval = addMembershipInput.extend({
   // False when the Membership was already gone.
   removed: z.boolean(),
 });
@@ -112,6 +117,10 @@ export const itemMoveResult = z.object({
   fromCollectionId: collectionId,
   toCollectionId: collectionId,
   added: z.uuid().array().max(itemSelectionLimit),
-  removed: z.uuid().array().max(itemSelectionLimit),
+  // `addedAt` gives each Membership its place among the Item's paths back.
+  removed: z
+    .object({ itemId: z.uuid(), addedAt: z.date() })
+    .array()
+    .max(itemSelectionLimit),
 });
 export type ItemMoveResult = z.infer<typeof itemMoveResult>;

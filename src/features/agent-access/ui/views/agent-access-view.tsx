@@ -167,6 +167,64 @@ const ConnectionsTable = ({
   </div>
 );
 
+// More connections than the table has room for, or a narrow screen: one card
+// each, with the same permissions and actions.
+const ConnectionCards = ({
+  connections,
+  className,
+}: {
+  connections: AgentConnection[];
+  className?: string;
+}) => (
+  <ul
+    aria-label="Agent connections"
+    className={cn("grid gap-4 lg:grid-cols-2", className)}
+  >
+    {connections.map((connection) => {
+      const others = connections.filter(({ id }) => id !== connection.id);
+      return (
+        <li
+          key={connection.id}
+          aria-label={connection.name}
+          className="flex min-w-0 flex-col gap-5 rounded-md border border-border bg-card p-5"
+        >
+          <h2 className="flex items-center gap-3 font-mono text-title font-semibold">
+            <AgentMark name={connection.name} className="size-8 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{connection.name}</span>
+          </h2>
+          <dl className="flex flex-1 flex-col gap-4">
+            {permissionRows.map(({ key, label, description }) => (
+              <div key={key} className="flex items-start justify-between gap-4">
+                <dt className="flex min-w-0 flex-col gap-1">
+                  <span className="text-body font-semibold">{label}</span>
+                  <span className="text-body-sm text-muted-foreground">
+                    {description}
+                  </span>
+                </dt>
+                <dd className="shrink-0">
+                  <PermissionBadge allowed={connection[key]} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <ConnectionDialog connection={connection} others={others} />
+            <RevokeConnectionDialog
+              connection={connection}
+              others={others}
+              label="Revoke"
+              size="sm"
+            />
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+);
+
+// The table fits two connections beside the permission descriptions.
+const tableLimit = 2;
+
 const NoConnections = ({
   newConnection,
 }: {
@@ -240,7 +298,19 @@ export const AgentAccessView = () => {
         (empty ? (
           <NoConnections newConnection={newConnection} />
         ) : (
-          <ConnectionsTable connections={connections} />
+          <>
+            {connections.length <= tableLimit && (
+              <div className="max-lg:hidden">
+                <ConnectionsTable connections={connections} />
+              </div>
+            )}
+            <ConnectionCards
+              connections={connections}
+              className={
+                connections.length <= tableLimit ? "lg:hidden" : undefined
+              }
+            />
+          </>
         ))}
     </Page>
   );

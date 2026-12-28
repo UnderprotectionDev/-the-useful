@@ -7,6 +7,7 @@ import {
   InboxLoading,
 } from "@/features/inbox/ui/components/inbox-states";
 import { InboxView } from "@/features/inbox/ui/views/inbox-view";
+import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_owner/inbox")({
   validateSearch: inboxSearch,
@@ -15,5 +16,6 @@ export const Route = createFileRoute("/_owner/inbox")({
   },
   pendingComponent: InboxLoading,
   errorComponent: InboxError,
+  head: () => pageHead("Inbox"),
   component: InboxView,
 });

@@ -10,6 +10,7 @@ import type {
   RefObject,
 } from "react";
 
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -755,7 +756,9 @@ export const QuickCaptureForm = ({
   derivedFrom,
   fileImport,
   open,
+  discarded,
   onClose,
+  onCancel,
   onKeep,
   onSaved,
 }: {
@@ -764,7 +767,10 @@ export const QuickCaptureForm = ({
   derivedFrom?: ItemDetail;
   fileImport?: { source?: FileImportSource };
   open: boolean;
+  // Only kept until Undo is no longer offered.
+  discarded?: boolean;
   onClose: () => void;
+  onCancel: (draft: { started: boolean }) => void;
   // Escape, an outside click and X keep a started draft for later. Without
   // it they ask before discarding one. Cancel always discards.
   onKeep?: () => void;
@@ -774,6 +780,7 @@ export const QuickCaptureForm = ({
     rpcQuery.collections.list.queryOptions()
   );
   const saveRef = useRef<HTMLButtonElement>(null);
+  const existingRef = useRef<HTMLAnchorElement>(null);
   const editorRef = useRef<SharedEditorHandle>(null);
   const [editorReady, setEditorReady] = useState(false);
   // Growing a quick draft opens the full document with its toolbar. A draft
@@ -835,6 +842,30 @@ export const QuickCaptureForm = ({
     editorReady,
   });
   const { ready, disabled, submitReady } = state;
+  const save = async () => {
+    if (!submitReady) {
+      return;
+    }
+    await form.handleSubmit().catch(() => {
+      // Query retains the failure. Saving disabled what had the focus, so it
+      // goes on to the next step: open the duplicate, or save again.
+      keepPageFocus(() => existingRef.current ?? saveRef.current);
+    });
+    if (form.state.isValid) {
+      return;
+    }
+    // Typing goes on where something is missing, not on the Save button.
+    if (
+      importing ||
+      documentCapture.safeParse(editorRef.current?.snapshot()).success
+    ) {
+      document
+        .querySelector<HTMLElement>(`#${CSS.escape(`${id}-title`)}`)
+        ?.focus();
+    } else {
+      editorRef.current?.focus();
+    }
+  };
   const [confirming, setConfirming] = useState(false);
   const started = isStarted(
     { summary: state.summary, invalid },
@@ -845,7 +876,7 @@ export const QuickCaptureForm = ({
   // Drafts outlive a change of page but not a reload or a closed tab.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (started) {
+      if (started && discarded !== true) {
         event.preventDefault();
       }
     };
@@ -853,7 +884,7 @@ export const QuickCaptureForm = ({
     return () => {
       window.removeEventListener("beforeunload", warn);
     };
-  }, [started]);
+  }, [started, discarded]);
   const dismiss = () => {
     if (!started) {
       onClose();
@@ -992,10 +1023,19 @@ export const QuickCaptureForm = ({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (submitReady) {
-              void form.handleSubmit().catch(() => {
-                /* Query retains the failure. */
-              });
+            void save();
+          }}
+          onKeyDownCapture={(event) => {
+            // Before the editor, which would add a line break.
+            if (
+              event.key === "Enter" &&
+              (event.metaKey || event.ctrlKey) &&
+              event.target instanceof Node &&
+              event.currentTarget.contains(event.target)
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              void save();
             }
           }}
         >
@@ -1072,7 +1112,10 @@ export const QuickCaptureForm = ({
             ready={ready}
             submitLabel={mode.submit}
             saveRef={saveRef}
-            onClose={onClose}
+            existingRef={existingRef}
+            onClose={() => {
+              onCancel({ started });
+            }}
             onKeepDraft={() => {
               mutation.reset();
             }}

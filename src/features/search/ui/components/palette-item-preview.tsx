@@ -14,6 +14,7 @@ import {
 } from "@/features/items/public";
 import { formatOrigin, validityLabels } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
+import { searchPattern } from "@/lib/search-terms";
 import { cn } from "@/lib/utils";
 
 import { PalettePath } from "./palette-results";
@@ -108,7 +109,7 @@ const MatchedFields = ({
   const code = item.content.doc.content.filter(
     (node) => node.type === "codeBlock"
   );
-  const pattern = new RegExp(RegExp.escape(query), "iu");
+  const pattern = searchPattern(query);
   const fields: [string, string[]][] = [
     ["Title", [item.title]],
     ["Description", item.description === null ? [] : [item.description]],

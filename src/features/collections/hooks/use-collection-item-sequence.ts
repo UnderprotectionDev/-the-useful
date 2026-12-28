@@ -59,7 +59,6 @@ export const useCollectionItemSequence = (
   return {
     query: current,
     entry: found ? items.at(index) : undefined,
-    preview: current.data?.gallery.find((entry) => entry.id === itemId),
     position: found ? page * itemPageSize + index + 1 : undefined,
     total: current.data?.overview.directItems,
     previous,

@@ -214,11 +214,13 @@ test("owner organizes a collection tree with stable links and validated edits", 
   await page.keyboard.insertText("Include narrow layouts.");
   await guidance.getByRole("button", { name: "Link Item" }).click();
   await page
-    .getByRole("searchbox", { name: "Find an Item" })
+    .getByRole("combobox", { name: "Find an Item" })
     .fill(reference.title);
-  await page
-    .getByRole("button", { name: reference.title, exact: true })
-    .click();
+  // The first match is ready for Enter.
+  await expect(
+    page.getByRole("option", { name: reference.title, exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
   await expect(
     guidance.getByRole("link", { name: reference.title })
   ).toBeVisible();
@@ -518,7 +520,7 @@ test("owner moves selected Items, adds a Membership from the Item menu and undoe
   await expect(page.getByText("You can undo this.")).toBeVisible();
   await expect(items.getByRole("link", { name: third.title })).toHaveCount(0);
   const restore = page.getByRole("button", {
-    name: "Restore 1 Item from Trash",
+    name: "Undo moving 1 Item to Trash",
   });
   await restore.click();
   await expect(page.getByText("Restored 1 Item")).toBeVisible();

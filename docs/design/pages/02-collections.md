@@ -41,7 +41,7 @@ Mevcut yol, Name, hedef Collection; döngü ve ad çakışması; hata olursa esk
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
-- Space başka Collection altına taşınırsa kök konumunu kaybeder; alt ağaç ve Membership korunur. Kendine/altına taşıma ve kardeş ad çakışması engellenir; hata sonrası eski ad/yol görünür.
+- Space başka Collection altına taşınırsa kök konumunu kaybeder; alt ağaç ve Membership korunur. Kendine/altına taşıma ve kardeş ad çakışması engellenir; hata sonrası eski ad/yol görünür. Taşıma bildirimi Undo sunar.
 
 **Spec:** [02-organize](../../specs/02-organize/spec.md).
 

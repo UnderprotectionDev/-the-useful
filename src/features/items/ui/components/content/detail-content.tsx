@@ -129,10 +129,11 @@ const useFileOrigin = (key: string | null | undefined) => {
 
 const CodeContent = ({
   node,
-  number,
+  name,
 }: {
   node: Extract<ContentNode, { type: "codeBlock" }>;
-  number: number;
+  // "Code", or "Code 2" when the Content holds several code blocks.
+  name: string;
 }) => {
   const text = originalText(node);
   const { language, filename, usage } = node.attrs ?? {};
@@ -140,7 +141,7 @@ const CodeContent = ({
   const [expanded, setExpanded] = useState(false);
   const lines = lineCount(text);
   const foldable = lines > foldedLines + 2;
-  const title = filename ?? `Code ${number}`;
+  const title = filename ?? name;
   const kind = languageLabel(language, filename);
   const origin = useFileOrigin(filename);
   const stored =
@@ -172,7 +173,7 @@ const CodeContent = ({
             <WrapText aria-hidden="true" />
             <span>Wrap</span>
           </Button>
-          <CopyCode value={text} label={`Copy code ${number}`} />
+          <CopyCode value={text} label={`Copy ${name.toLowerCase()}`} />
           {stored !== undefined && (
             <DownloadContent
               assetId={stored.assetId}
@@ -401,8 +402,13 @@ export const ExternalContentLink = ({ url }: { url: string }) => (
   </a>
 );
 
-const blockNumber = (node: ContentNode, parent?: ContentNode) =>
-  parent && "content" in parent ? (parent.content?.indexOf(node) ?? 0) + 1 : 1;
+const codeName = (node: ContentNode, parent?: ContentNode) => {
+  const siblings =
+    parent && "content" in parent
+      ? (parent.content ?? []).filter(({ type }) => type === "codeBlock")
+      : [];
+  return siblings.length > 1 ? `Code ${siblings.indexOf(node) + 1}` : "Code";
+};
 
 const listStyles = {
   "1": "list-decimal",
@@ -537,7 +543,7 @@ const contentMapping: Parameters<
       ) : null,
     codeBlock: ({ node, parent }) =>
       node.type === "codeBlock" ? (
-        <CodeContent node={node} number={blockNumber(node, parent)} />
+        <CodeContent node={node} name={codeName(node, parent)} />
       ) : null,
     linkBlock: ({ node }) =>
       node.type === "linkBlock" ? (
@@ -639,17 +645,10 @@ const CodeCard = ({ node }: { node: ContentNode }) => {
   );
 };
 
-const fileBlockTypes = new Set<ContentNode["type"]>([
-  "codeBlock",
-  "file",
-  "image",
-]);
-
 const renderContent = ({
   document,
   contribution,
   hiddenFiles,
-  filesOnly,
   codeCards,
   renderText,
 }: {
@@ -657,16 +656,13 @@ const renderContent = ({
   contribution?: ItemDetail["agentContributions"];
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
-  // Shows only the code, file and image blocks (Paper 15.1 preview pane).
-  filesOnly?: boolean;
   codeCards?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;
 }): ReactNode => {
   const blocks = document.doc.content ?? [];
   const hidden = new Set(
     blocks.flatMap((node, index) =>
-      (node.type === "file" && hiddenFiles?.has(node.attrs.assetId) === true) ||
-      (filesOnly === true && !fileBlockTypes.has(node.type))
+      node.type === "file" && hiddenFiles?.has(node.attrs.assetId) === true
         ? [index]
         : []
     )
@@ -726,7 +722,6 @@ export const DetailContent = (props: {
   agentDates?: AgentFileDates;
   // Top-level file blocks shown elsewhere on the page.
   hiddenFiles?: ReadonlySet<string>;
-  filesOnly?: boolean;
   // Shows code as plain cards without tools (Paper 08.2 preview).
   codeCards?: boolean;
   renderText?: (node: Extract<ContentNode, { type: "text" }>) => ReactNode;

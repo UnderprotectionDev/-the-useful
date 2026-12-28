@@ -665,6 +665,27 @@ const VerifiedAgainst = ({
   );
 };
 
+// Each opening gets a fresh form for the Item's current Revision.
+const useVerify = (detail: ItemDetail, refreshing: boolean) => {
+  const [verifying, setVerifying] = useState(false);
+  const [opening, setOpening] = useState(0);
+  return {
+    handleOpen: () => {
+      setOpening((count) => count + 1);
+      setVerifying(true);
+    },
+    dialog: (
+      <VerifyDialog
+        key={opening}
+        detail={detail}
+        open={verifying}
+        onOpenChange={setVerifying}
+        refreshing={refreshing}
+      />
+    ),
+  };
+};
+
 // The Organize tab's Stance & state grid and its verification basis.
 export const ItemAssessment = ({
   detail,
@@ -676,13 +697,7 @@ export const ItemAssessment = ({
   lifecycle: ReactNode;
 }) => {
   const hydrated = useHydrated();
-  const [verifying, setVerifying] = useState(false);
-  // Each opening gets a fresh form for the Item's current Revision.
-  const [opening, setOpening] = useState(0);
-  const open = () => {
-    setOpening((count) => count + 1);
-    setVerifying(true);
-  };
+  const verify = useVerify(detail, refreshing);
   return (
     <>
       <InspectorSection label="Stance & state" className="gap-2">
@@ -692,7 +707,7 @@ export const ItemAssessment = ({
           <ValidityCard
             detail={detail}
             refreshing={refreshing}
-            onVerify={open}
+            onVerify={verify.handleOpen}
           />
           {lifecycle}
         </div>
@@ -700,15 +715,9 @@ export const ItemAssessment = ({
       <VerifiedAgainst
         detail={detail}
         disabled={!hydrated || refreshing}
-        onVerify={open}
+        onVerify={verify.handleOpen}
       />
-      <VerifyDialog
-        key={opening}
-        detail={detail}
-        open={verifying}
-        onOpenChange={setVerifying}
-        refreshing={refreshing}
-      />
+      {verify.dialog}
     </>
   );
 };
@@ -717,6 +726,7 @@ const Notice = ({
   icon,
   title,
   aside,
+  action,
   children,
   raised = false,
   label,
@@ -724,6 +734,7 @@ const Notice = ({
   icon: ReactNode;
   title: string;
   aside?: ReactNode;
+  action?: ReactNode;
   children: ReactNode;
   raised?: boolean;
   label: string;
@@ -745,6 +756,7 @@ const Notice = ({
           {aside}
         </span>
       )}
+      {action}
     </div>
     <div className="flex flex-col gap-0.5 pl-7">{children}</div>
   </section>
@@ -760,7 +772,15 @@ const supersededBy = (detail: ItemDetail) =>
 
 // Reading-column notices (Paper 07.3): why the Item needs a new check, the
 // owner's deprecation, and an agent's observation (never a verification).
-export const AssessmentNotices = ({ detail }: { detail: ItemDetail }) => {
+export const AssessmentNotices = ({
+  detail,
+  refreshing,
+}: {
+  detail: ItemDetail;
+  refreshing: boolean;
+}) => {
+  const hydrated = useHydrated();
+  const verify = useVerify(detail, refreshing);
   const last = lastVerification(detail);
   const retired = retiredOn(detail);
   const successor = supersededBy(detail);
@@ -772,6 +792,18 @@ export const AssessmentNotices = ({ detail }: { detail: ItemDetail }) => {
         raised
         icon={<RotateCw aria-hidden="true" className="text-warning" />}
         title="Needs reverification"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="-my-1"
+            disabled={!hydrated || refreshing}
+            onClick={verify.handleOpen}
+          >
+            {verificationAction(detail)}
+          </Button>
+        }
       >
         <p className="text-body-sm/[19px] text-muted-foreground">
           {last === null || retired === undefined
@@ -829,10 +861,14 @@ export const AssessmentNotices = ({ detail }: { detail: ItemDetail }) => {
       </Notice>
     ),
   ].filter(Boolean);
-  if (notices.length === 0) {
-    return null;
-  }
   return (
-    <div className="flex w-full max-w-[760px] flex-col gap-3">{notices}</div>
+    <>
+      {notices.length > 0 && (
+        <div className="flex w-full max-w-[760px] flex-col gap-3">
+          {notices}
+        </div>
+      )}
+      {verify.dialog}
+    </>
   );
 };

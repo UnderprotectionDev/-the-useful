@@ -445,7 +445,11 @@ test("owner searches for a Relationship target across Spaces and opens the origi
   ).toBeVisible();
   await page.getByRole("option", { name: designLabel, exact: true }).click();
   await dialog.getByRole("radio", { name: "implements", exact: true }).click();
-  // The chosen Item starts as the source; Swap makes This Item implement it.
+  // This Item is the subject; Swap turns the Relationship around.
+  const sentence = dialog.getByText(/implements/u).last();
+  await expect(sentence).toHaveText(`This Item implements ${reference}`);
+  await dialog.getByRole("button", { name: "Swap", exact: true }).click();
+  await expect(sentence).toHaveText(`${reference} implements This Item`);
   await dialog.getByRole("button", { name: "Swap", exact: true }).click();
   await dialog
     .getByRole("button", { name: "Add Relationship", exact: true })
@@ -999,9 +1003,9 @@ test("owner reviews Collection deletion impact, cancels, then deletes without lo
   const missingPage = await page.context().newPage();
   try {
     await missingPage.goto(childURL);
-    await expect(missingPage.getByRole("alert")).toHaveText(
-      "Collection not found."
-    );
+    await expect(
+      missingPage.getByRole("heading", { name: "Collection not found" })
+    ).toBeVisible();
     const errors = await missingPage.pageErrors();
     for (const error of errors) {
       expect(error.message).toMatch(/^(?:redacted|Collection not found\.?)$/u);
@@ -1029,7 +1033,7 @@ test("Inbox opens a newly captured Item and excludes Items saved to a Space", as
   await expect(dialog).toHaveCount(0);
   const itemRow = inboxEntry(page, title);
   await revealRow(itemRow);
-  await expect(itemRow.locator("time")).toHaveAttribute(
+  await expect(itemRow.locator("time:visible")).toHaveAttribute(
     "datetime",
     /\d{4}-\d{2}-\d{2}T/u
   );
@@ -1236,6 +1240,11 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await expect(content).toBeFocused();
   await content.fill("Discarded draft");
   await expect(dialog.getByText("Draft · ready to save")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  // Undo brings it back as it was.
+  await page.getByRole("button", { name: "Undo discarding the draft" }).click();
+  await expect(content).toHaveText("Discarded draft");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await newItem.click();
@@ -1776,6 +1785,10 @@ test("owner uses the file tree to copy selected source and download its original
     name: "Item overview: Project",
     exact: true,
   });
+  // Files alone also read as a list in the page itself.
+  await expect(
+    page.getByRole("region", { name: "Files" }).getByRole("button").first()
+  ).toBeVisible();
   await expect(project).toHaveAttribute("aria-expanded", "true");
   await project.press("ArrowLeft");
   await expect(project).toHaveAttribute("aria-expanded", "false");
@@ -2637,7 +2650,7 @@ test("image clipboard paste opens capture and additional file paste stays in dia
   }, sample);
   await page.keyboard.press("ControlOrMeta+V");
   const dialog = page.getByRole("dialog", { name: "New Item" });
-  await expect(dialog.getByLabel("Relative path").first()).toBeVisible();
+  await expect(dialog.getByLabel("File path").first()).toBeVisible();
   // The aside's draft tile repeats the first image; count the document's.
   const previews = dialog
     .getByLabel("Content", { exact: true })
@@ -2658,7 +2671,7 @@ test("image clipboard paste opens capture and additional file paste stays in dia
     dialog.getByRole("button", { name: "Save", exact: true })
   ).toBeFocused();
   await page.keyboard.press("ControlOrMeta+V");
-  await expect(dialog.getByLabel("Relative path").nth(1)).toBeVisible();
+  await expect(dialog.getByLabel("File path").nth(1)).toBeVisible();
   await expect(previews).toHaveCount(2);
   await expect(previews.last()).toBeVisible();
   await expect(dialog).toHaveCount(1);
@@ -2869,8 +2882,8 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     }))
   );
   await settleEditorFocus(page);
-  await dialog.getByLabel("Relative path").first().fill("images/pixel.png");
-  await dialog.getByLabel("Relative path").nth(1).fill("src/original.bin");
+  await dialog.getByLabel("File path").first().fill("images/pixel.png");
+  await dialog.getByLabel("File path").nth(1).fill("src/original.bin");
   await fillSource(dialog, {
     URL: explicitSource,
     Project: "Library",
@@ -2899,7 +2912,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue(
     "My context"
   );
-  await expect(dialog.getByLabel("Relative path").nth(1)).toHaveValue(
+  await expect(dialog.getByLabel("File path").nth(1)).toHaveValue(
     "src/original.bin"
   );
   await expect(dialog.locator(".content-editor pre code")).toHaveText(
@@ -2928,7 +2941,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   await expect(dialog.getByRole("alert")).toContainText(
     /Couldn’t save Item\s*Your draft is still here\./u
   );
-  await expect(dialog.getByLabel("Relative path").nth(1)).toHaveValue(
+  await expect(dialog.getByLabel("File path").nth(1)).toHaveValue(
     "src/original.bin"
   );
   await save.press("Enter");
@@ -3114,7 +3127,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     content.getByRole("link", { name: linkSource, exact: true })
   ).toHaveAttribute("href", linkSource);
   await content
-    .getByRole("button", { name: "Copy code 2", exact: true })
+    .getByRole("button", { name: "Copy code", exact: true })
     .press("Enter");
   await expect
     .poll(
@@ -3145,7 +3158,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
     });
   });
   await content
-    .getByRole("button", { name: "Copy code 2", exact: true })
+    .getByRole("button", { name: "Copy code", exact: true })
     .press("Enter");
   await expect(page.getByText("Copy failed", { exact: true })).toBeVisible();
   await expect(
@@ -3253,7 +3266,7 @@ test("mixed capture saves and reopens original Content, actions and metadata aft
   ).toBeVisible();
   await page.goto(`/items/${crypto.randomUUID()}`);
   await expect(
-    page.getByRole("heading", { name: "Page not found" })
+    page.getByRole("heading", { name: "Item not found" })
   ).toBeVisible();
 });
 
@@ -3397,7 +3410,7 @@ test("migrated Item opens at its original URL and retains its stored content", a
   });
   await expect(legacyFile).toBeVisible();
   await expect(
-    content.getByRole("button", { name: "Copy code 2" })
+    content.getByRole("button", { name: "Copy code" })
   ).toBeVisible();
   // The tree answers once hydration ends.
   await expect(
@@ -3747,7 +3760,8 @@ test("Markdown typing shortcuts work while pasted plain text and an in-document 
   await last.dispatchEvent("drop", {
     dataTransfer: transfer,
     clientX: box.x + 1,
-    clientY: box.y + box.height / 2,
+    // The upper half of a line means before it.
+    clientY: box.y + box.height / 4,
   });
   await expect(
     editor.getByText(sample.filename, { exact: true })
@@ -4405,4 +4419,45 @@ test("owner can retry pending file cleanup from Trash after reload", async ({
   await expect(
     page.getByRole("button", { name: "Retry file cleanup" })
   ).toHaveCount(0);
+});
+
+test("New Item says where something is missing and saves with Command or Control and Enter", async ({
+  page,
+}) => {
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const content = dialog.getByLabel("Content", { exact: true });
+  await expect(content).toBeFocused();
+  await settleEditorFocus(page);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(content).toBeFocused();
+  const text = `Saved by keyboard ${crypto.randomUUID()}`;
+  await page.keyboard.insertText(text);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Item saved", { exact: true })).toBeVisible();
+});
+
+test("a save that fails offline can be repeated from the keyboard", async ({
+  page,
+  context,
+}) => {
+  await page
+    .getByRole("navigation", { name: "Library navigation" })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  await expect(dialog.getByLabel("Content", { exact: true })).toBeFocused();
+  await page.keyboard.insertText(`Offline ${crypto.randomUUID()}`);
+  await context.setOffline(true);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Retry save" })
+  ).toBeFocused();
+  await context.setOffline(false);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
 });

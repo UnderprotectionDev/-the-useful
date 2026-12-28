@@ -4,7 +4,11 @@ import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { getDatabase } from "@/db/client.server";
 import { selectSnapshot } from "@/db/json-rows.server";
 import { item, itemSearch } from "@/db/schema/items";
-import { containsText, searchText } from "@/db/schema/search-expressions";
+import {
+  containsEveryTerm,
+  containsText,
+  searchText,
+} from "@/db/schema/search-expressions";
 import {
   itemsFiledUnderPath,
   membershipReferenceSnapshot,
@@ -16,6 +20,7 @@ import {
   relationshipTargetPage,
   relationshipTargetsInput,
 } from "@/features/items/schemas";
+import { searchTerms } from "@/lib/search-terms";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import {
@@ -58,23 +63,24 @@ export const removeRelationship = ownerProcedure
 
 // What Add Relationship searches: Title, Item type and Membership path. The
 // stored search document narrows the Items whose Title is then compared.
-const matchingTargets = (ownerId: string, query: string) => {
-  const title = containsText(searchText(item.title), query);
-  return {
-    title,
-    any: or(
-      and(
-        sql`${item.id} IN (SELECT ${itemSearch.itemId} FROM ${itemSearch} WHERE ${containsText(itemSearch.document, query)})`,
-        title
-      ),
-      sql`${item.itemType} IN (
-        SELECT name FROM unnest(enum_range(NULL::item_type)) AS name
-        WHERE ${containsText(searchText(sql`name::text`), query)}
-      )`,
-      sql`${item.id} IN (${itemsFiledUnderPath(ownerId, query)})`
-    ),
-  };
-};
+const matchingTargets = (ownerId: string, query: string) => ({
+  title: containsEveryTerm(searchText(item.title), query),
+  any: and(
+    ...searchTerms(query).map((term) =>
+      or(
+        and(
+          sql`${item.id} IN (SELECT ${itemSearch.itemId} FROM ${itemSearch} WHERE ${containsText(itemSearch.document, term)})`,
+          containsText(searchText(item.title), term)
+        ),
+        sql`${item.itemType} IN (
+          SELECT name FROM unnest(enum_range(NULL::item_type)) AS name
+          WHERE ${containsText(searchText(sql`name::text`), term)}
+        )`,
+        sql`${item.id} IN (${itemsFiledUnderPath(ownerId, term)})`
+      )
+    )
+  ),
+});
 
 export const relationshipTargets = ownerProcedure
   .input(relationshipTargetsInput)

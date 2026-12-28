@@ -11,17 +11,18 @@ import {
   textSizes,
 } from "./formatting";
 
+export const webUrlMessage = "Enter an HTTP or HTTPS URL.";
 export const webUrl = z
   .url({
     protocol: /^https?$/u,
-    error: "Enter an HTTP or HTTPS URL.",
+    error: webUrlMessage,
   })
   .check(validInputText)
   // Browsers percent-encode a host the server's URL parser rejects (for
   // example one with a space), so both sides agree on validity.
   .refine(
     (value) => URL.parse(value)?.hostname.includes("%") !== true,
-    "Enter an HTTP or HTTPS URL."
+    webUrlMessage
   );
 
 const codeAttrs = z.strictObject({
@@ -189,6 +190,8 @@ const nodeSchema: z.ZodType<ContentNode> = z.lazy(() => {
     z.strictObject({ type: z.literal("linkBlock"), attrs: linkAttrs }),
   ]);
 });
+
+export const contentNode = nodeSchema;
 
 export const contentDocumentShape = z.strictObject({
   version: z.literal(1),

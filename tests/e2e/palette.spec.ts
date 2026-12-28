@@ -73,14 +73,12 @@ test("owner opens the Palette, searches stored Content and opens Item and Collec
     name: new RegExp(`^${collection.name}`, "u"),
   });
   await expect(collectionOption).toBeVisible();
-  // The shared search also returns the Item via its Membership. Use arrows to
-  // select the Collection rather than focusing its DOM row directly.
-  await expect(item).toHaveAttribute("aria-selected", "true");
-  await input.press("ArrowDown");
+  // The query names the Collection, so it comes before the Item that the
+  // shared search returns via its Membership.
   await expect(collectionOption).toHaveAttribute("aria-selected", "true");
-  await input.press("ArrowUp");
-  await expect(item).toHaveAttribute("aria-selected", "true");
   await input.press("ArrowDown");
+  await expect(item).toHaveAttribute("aria-selected", "true");
+  await input.press("ArrowUp");
   await expect(collectionOption).toHaveAttribute("aria-selected", "true");
   await input.press("Enter");
   await expect(page).toHaveURL(`/collections/${collection.id}`);
@@ -204,16 +202,18 @@ test("Palette copies exact Reference text or code in two keyboard actions and id
   await verifyCopy(`Parameterized ${suffix}`, parameterized);
   const mixed = await select(`Mixed ${suffix}`);
   const copyText = mixed.dialog.getByRole("button", {
-    name: "Copy text 1",
+    name: "Copy text",
     exact: true,
   });
   const copyCode = mixed.dialog.getByRole("button", {
-    name: "Copy code 2",
+    name: "Copy code",
     exact: true,
   });
   await expect(copyText).toBeEnabled();
   await expect(copyCode).toBeEnabled();
-  await expect(mixed.copy).toHaveCount(0);
+  await expect(
+    mixed.dialog.getByRole("button", { name: "Copy", exact: true })
+  ).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(copyText).toBeFocused();
   await page.keyboard.press("Tab");
@@ -276,7 +276,10 @@ test("owner fills a template from Palette search and copies it with the keyboard
   const client = await ownerClient(context, baseURL);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const keyword = `Palette-template-${crypto.randomUUID()}`;
-  await client.collections.create({ name: keyword, parentId: null });
+  await client.collections.create({
+    name: `About ${keyword}`,
+    parentId: null,
+  });
   const { id } = await client.items.capture({
     title: "Palette product brief",
     itemType: "Reusable Part",
@@ -389,16 +392,21 @@ test("Palette keeps a filled mixed Content block selectable when clipboard acces
   await page.keyboard.insertText(title);
   const quickCopy = dialog.getByRole("button", { name: /^Copy/u });
   const first = dialog.getByRole("button", { name: "Fill template · Text 1" });
-  const last = dialog.getByRole("button", { name: "Fill template · Text 3" });
+  const more = dialog.getByRole("button", { name: "More actions" });
+  // Filling comes first; the actions that do not fit are in the menu.
   await expect(first).toBeVisible();
-  await expect(last).toBeVisible();
-  await expect(quickCopy).toHaveCount(1);
-  await page.keyboard.press("Tab");
-  await expect(quickCopy).toBeFocused();
+  await expect(quickCopy).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(first).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(last).toBeFocused();
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Fill template · Text 2",
+    /^Copy code/u,
+  ]);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("textbox", { name: "mode" })).toBeFocused();
   const output = dialog.getByRole("textbox", { name: "Filled text" });
@@ -1341,4 +1349,65 @@ test("text typed while the Palette is still loading is kept", async ({
   });
   await expect(input).toHaveValue(`Early typing ${suffix}`);
   await expect(input).toBeFocused();
+});
+
+test("Palette and Search offer the owner's own word for a typo", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const title = "Kaleidoscope gradients";
+  await client.items.capture({
+    title,
+    content: { kind: "text", text: "Colour" },
+    collectionIds: [],
+  });
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill("kaleidoscpoe");
+  const suggestion = dialog.getByRole("option", {
+    name: /Did you mean kaleidoscope/u,
+  });
+  await expect(suggestion).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(input).toHaveValue("kaleidoscope");
+  await expect(
+    dialog.getByRole("option", { name: new RegExp(title, "u") }).first()
+  ).toBeVisible();
+
+  // Enter pressed before the results are in does the same once they arrive.
+  const searchRpc = "**/api/rpc/search/query";
+  const held = Promise.withResolvers<undefined>();
+  await page.route(searchRpc, async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await input.fill("kaleidoscpoe gradients");
+  // While text is composed, Enter only confirms it.
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(dialog.getByRole("status")).toHaveText("Searching…");
+  await input.press("Enter");
+  await expect(dialog.getByRole("status")).toContainText("opens next");
+  held.resolve(undefined);
+  await expect(input).toHaveValue("kaleidoscope gradients");
+  await page.unroute(searchRpc);
+  // A word the Library doesn't know is left out of the offer.
+  await input.fill("kaleidoscope zzqxvj");
+  await expect(
+    dialog.getByRole("option", { name: "Did you mean kaleidoscope?" })
+  ).toBeVisible();
+  const nothing = crypto.randomUUID();
+  await input.fill(nothing);
+  await input.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/search\\?query=${nothing}`, "u"));
+
+  await page.goto("/search?query=kaleidoscpoe");
+  await page.getByRole("button", { name: /Did you mean/u }).click();
+  await expect(page).toHaveURL(/query=kaleidoscope/u);
+  await expect(page.getByText(title).first()).toBeVisible();
 });

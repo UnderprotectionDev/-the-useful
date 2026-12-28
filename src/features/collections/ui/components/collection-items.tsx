@@ -63,7 +63,12 @@ import {
 } from "@/features/collections/ui/components/item-drag";
 import { ItemMenu } from "@/features/collections/ui/components/item-menu";
 import { ItemSelectionBar } from "@/features/collections/ui/components/item-selection-bar";
-import { HighlightedCode, useNewItem } from "@/features/items/public";
+import {
+  HighlightedCode,
+  savedLink,
+  SavedLinkFace,
+  useNewItem,
+} from "@/features/items/public";
 import type {
   BrowseItemSummary,
   GalleryItemPreview,
@@ -80,7 +85,8 @@ interface ItemSelection {
   current: CollectionSummary;
   collections: CollectionSummary[];
   selected: Set<string>;
-  toggle: (id: string) => void;
+  // With `extend` (Shift), everything from the last toggled Item to this one.
+  toggle: (id: string, extend?: boolean) => void;
   deselect: (ids: string[]) => void;
 }
 
@@ -130,18 +136,19 @@ const ItemCardLink = ({
         onOpenMenu();
       }}
       onClick={(event) => {
+        const selecting = selected.size > 0;
         if (
           event.button !== 0 ||
           event.metaKey ||
           event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
+          event.altKey ||
+          (event.shiftKey && !selecting)
         ) {
           return;
         }
         event.preventDefault();
-        if (selected.size > 0) {
-          toggle(entry.id);
+        if (selecting) {
+          toggle(entry.id, event.shiftKey);
           return;
         }
         navigate({
@@ -188,7 +195,10 @@ const SelectableItem = ({
     <li
       ref={anchor}
       data-selecting={selected.size > 0 || undefined}
-      className={cn("group relative min-w-0", className)}
+      className={cn(
+        "group relative min-w-0 data-selecting:select-none",
+        className
+      )}
     >
       {children({
         selected: isSelected,
@@ -201,8 +211,8 @@ const SelectableItem = ({
         aria-label={`Select ${entry.title}`}
         checked={isSelected}
         disabled={!hydrated}
-        onCheckedChange={() => {
-          toggle(entry.id);
+        onCheckedChange={(_, { event }) => {
+          toggle(entry.id, "shiftKey" in event && event.shiftKey === true);
         }}
         className={cn(
           "absolute z-10 size-5 rounded-sm border-[1.5px] border-border-strong bg-black/30 data-checked:border-foreground data-checked:bg-foreground data-checked:text-background data-checked:hover:border-foreground data-checked:hover:bg-foreground [&_svg]:size-3!",
@@ -246,9 +256,7 @@ const itemMeta = (
   } else if (entry.itemType === "Reusable Part" && files.size > 0) {
     parts.push(`${files.size} ${files.size === 1 ? "file" : "files"}`);
   } else if (preview && preview.relatedCount > 0) {
-    parts.push(
-      `${preview.relatedCount} ${preview.relatedCount === 1 ? "Item" : "Items"}`
-    );
+    parts.push(`${preview.relatedCount} related`);
   }
   if (entry.validity === "verified") {
     parts.push("Verified");
@@ -262,6 +270,10 @@ const DeprecatedPill = ({ entry }: { entry: BrowseItemSummary }) =>
       {validityLabels.deprecated}
     </span>
   ) : null;
+
+// Makes room for the checkbox whenever it shows.
+const besideCheckbox =
+  "group-focus-within:pl-5 group-hover:pl-5 group-data-selecting:pl-5 pointer-coarse:pl-5";
 
 // The card's preview: saved image, code with its filename, or the opening
 // text under the Item type.
@@ -301,8 +313,12 @@ const CardPreview = ({
         aria-hidden="true"
         className={cn(frame, "flex flex-col gap-2 bg-code p-3.5")}
       >
-        {/* Makes room for the checkbox whenever it shows. */}
-        <span className="shrink-0 truncate text-body-sm text-muted-foreground group-focus-within:pl-5 group-hover:pl-5 group-data-selecting:pl-5 pointer-coarse:pl-5">
+        <span
+          className={cn(
+            "shrink-0 truncate text-body-sm text-muted-foreground",
+            besideCheckbox
+          )}
+        >
           {preview.filename ?? "Code"}
         </span>
         <HighlightedCode
@@ -319,9 +335,9 @@ const CardPreview = ({
     return (
       <div
         aria-hidden="true"
-        className={cn(frame, "flex flex-col justify-center gap-2 bg-card p-4")}
+        className={cn(frame, "flex flex-col gap-2 bg-card p-3.5")}
       >
-        <p className="text-body-sm text-muted-foreground">
+        <p className={cn("text-body-sm text-muted-foreground", besideCheckbox)}>
           {entry.itemType ?? "Item"}
         </p>
         <p className="truncate text-title font-semibold">
@@ -330,6 +346,18 @@ const CardPreview = ({
         <p className="line-clamp-2 text-body leading-5 text-muted-foreground">
           {preview.excerpt}
         </p>
+      </div>
+    );
+  }
+  const link = savedLink(preview);
+  if (link) {
+    return (
+      <div className={cn(frame, "bg-card")}>
+        <SavedLinkFace
+          link={link}
+          className="justify-start px-3.5 py-3.5"
+          iconClassName="group-focus-within:ml-5 group-hover:ml-5 group-data-selecting:ml-5 pointer-coarse:ml-5"
+        />
       </div>
     );
   }
@@ -426,28 +454,35 @@ const ListItems = ({
     <ul aria-label="Collection Items" className="flex flex-col">
       {items.map((entry) => {
         const deprecated = entry.validity === "deprecated";
+        // Without a description the title has the row to itself.
+        const described = (entry.description ?? "") !== "";
         return (
           <SelectableItem
             key={entry.id}
             entry={entry}
             className="border-t border-border max-md:pl-7"
-            checkboxClassName="top-1/2 left-0 -translate-y-1/2 md:-left-7"
-            menuClassName="top-1/2 right-16 -translate-y-1/2"
+            checkboxClassName="top-1/2 left-0 -translate-y-1/2 md:-left-9"
+            menuClassName="top-1/2 right-0 -translate-y-1/2 md:right-16"
           >
             {({ selected, dragged, handleOpenMenu }) => (
               <div
                 className={cn(
-                  "flex min-h-13 items-center gap-4 py-1 focus-within:bg-highlight hover:bg-highlight",
+                  "flex min-h-13 items-center gap-4 rounded-md py-1 focus-within:bg-highlight hover:bg-highlight max-md:-mx-1.5 max-md:px-1.5 md:-mx-3 md:px-3",
                   selected && "bg-selection",
                   dragged && "opacity-30"
                 )}
               >
-                <div className="flex min-w-0 flex-1 flex-col max-md:pr-8 md:w-80 md:flex-none">
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col max-md:pr-8",
+                    described && "md:w-1/2 md:flex-none"
+                  )}
+                >
                   <div className="flex min-w-0 items-center gap-2">
                     <ItemCardLink
                       className={cn(
                         itemRowLinkClassName,
-                        "truncate text-title leading-6 font-semibold",
+                        "text-title leading-6 font-semibold max-md:line-clamp-2 md:truncate",
                         deprecated && "text-muted-foreground"
                       )}
                       entry={entry}
@@ -457,11 +492,16 @@ const ListItems = ({
                   </div>
                   <span className="truncate text-body-sm leading-4 text-muted-foreground">
                     {itemMeta(entry, previews.get(entry.id))}
+                    <span className="md:hidden">
+                      {" · "}
+                      {listDate.format(new Date(entry.createdAt))}
+                    </span>
                   </span>
                 </div>
                 <p
                   className={cn(
-                    "hidden min-w-0 flex-1 truncate text-body leading-5 md:block",
+                    "hidden min-w-0 truncate text-body leading-5",
+                    described && "flex-1 md:block",
                     deprecated
                       ? "text-subtle-foreground"
                       : "text-muted-foreground"
@@ -471,7 +511,7 @@ const ListItems = ({
                 </p>
                 <time
                   dateTime={entry.createdAt}
-                  className="w-12 shrink-0 text-right font-mono text-body-sm text-muted-foreground"
+                  className="w-12 shrink-0 text-right font-mono text-body-sm text-muted-foreground max-md:hidden"
                 >
                   {listDate.format(new Date(entry.createdAt))}
                 </time>
@@ -491,8 +531,11 @@ const BrowseResults = ({
   view,
   page,
   name,
+  nested,
   onNewCollection,
 }: {
+  // Items that sit only in the child Collections.
+  nested: number;
   items: BrowseItemSummary[];
   gallery: GalleryItemPreview[];
   total: number;
@@ -528,10 +571,14 @@ const BrowseResults = ({
     <div className="flex flex-col items-center gap-5 pt-12 pb-40 text-center">
       <div className="flex flex-col gap-1">
         <h2 className="text-title font-semibold wrap-anywhere">
-          No Items in {name} yet
+          {nested > 0
+            ? `No Items directly in ${name}`
+            : `No Items in ${name} yet`}
         </h2>
         <p className="text-body text-muted-foreground">
-          Items appear here once you add them to this Collection.
+          {nested > 0
+            ? `${nested} ${nested === 1 ? "Item is" : "Items are"} in the Collections above.`
+            : "Items appear here once you add them to this Collection."}
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -567,7 +614,7 @@ const BrowsePageContent = ({
   query: UseQueryResult<{
     items: BrowseItemSummary[];
     gallery: GalleryItemPreview[];
-    overview: { directItems: number };
+    overview: { directItems: number; totalItems: number };
   }>;
   view: CollectionView | undefined;
   page: number;
@@ -598,6 +645,7 @@ const BrowsePageContent = ({
       items={query.data.items}
       gallery={query.data.gallery}
       total={query.data.overview.directItems}
+      nested={query.data.overview.totalItems - query.data.overview.directItems}
       view={view}
       page={page}
       name={name}
@@ -774,8 +822,13 @@ const ItemsToolbar = ({
 
 // Owns the Item selection of this Collection page and moves dragged Items to
 // the Collection they are dropped on.
-const useItemSelection = (current: CollectionSummary) => {
+const useItemSelection = (
+  current: CollectionSummary,
+  items: BrowseItemSummary[] | undefined
+) => {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  // Where a Shift range starts.
+  const anchor = useRef<string | null>(null);
   const actions = useItemActions();
   const { source } = useDragOperation();
   const clear = () => {
@@ -783,15 +836,29 @@ const useItemSelection = (current: CollectionSummary) => {
     // The selection bar leaves with its buttons.
     keepPageFocus();
   };
-  const toggle = useCallback((id: string) => {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(id)) {
-        next.add(id);
+  const toggle = useCallback(
+    (id: string, extend = false) => {
+      const ids = items?.map((entry) => entry.id) ?? [];
+      // An emptied selection leaves nothing to extend.
+      const from =
+        extend && selected.size > 0 ? ids.indexOf(anchor.current ?? "") : -1;
+      const to = ids.indexOf(id);
+      if (from !== -1 && to !== -1) {
+        const range = ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+        setSelected((previous) => new Set([...previous, ...range]));
+        return;
       }
-      return next;
-    });
-  }, []);
+      anchor.current = id;
+      setSelected((previous) => {
+        const next = new Set(previous);
+        if (!next.delete(id)) {
+          next.add(id);
+        }
+        return next;
+      });
+    },
+    [items, selected.size]
+  );
   const deselect = useCallback((ids: string[]) => {
     setSelected(
       (previous) => new Set([...previous].filter((id) => !ids.includes(id)))
@@ -871,7 +938,6 @@ const CollectionItemsSection = ({
   const collectionId = current.id;
   const hydrated = useHydrated();
   const client = useQueryClient();
-  const selection = useItemSelection(current);
   const [viewOverride, setViewOverride] = useState<CollectionView | null>(null);
   const { page = 0, item } = collectionRoute.useSearch();
   const navigate = useNavigate();
@@ -881,6 +947,7 @@ const CollectionItemsSection = ({
     })
   );
   const { data, isError, isPending } = query;
+  const selection = useItemSelection(current, data?.items);
   const view = viewOverride ?? data?.defaultView;
   const { bare, spaceFootnote } = itemsLayout(
     current,

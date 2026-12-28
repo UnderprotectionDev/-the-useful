@@ -34,8 +34,9 @@ export const CaptureImagePreview = ({
   ) : (
     <img
       ref={imageRef}
+      draggable={false}
       alt={alt || `Preview: ${file.name}`}
-      className="max-h-[260px] max-w-full rounded-sm object-contain"
+      className="pointer-events-none max-h-[260px] max-w-full rounded-sm object-contain"
       onLoad={({ currentTarget }) => {
         onDimensions?.({
           width: currentTarget.naturalWidth,

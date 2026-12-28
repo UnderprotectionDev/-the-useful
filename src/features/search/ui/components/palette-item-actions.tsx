@@ -1,10 +1,16 @@
 import { noop, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, CopyIcon, MaximizeIcon } from "lucide-react";
+import { ChevronDown, ChevronLeft, CopyIcon, MaximizeIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { isTextMediaType } from "@/features/assets/public";
@@ -33,7 +39,7 @@ import {
 } from "./palette-item-preview";
 
 type TextAction =
-  | { type: "copy"; label: string; value?: string }
+  | { type: "copy"; label: string; value?: string; hint?: string }
   | { type: "fill"; label: string; blockIndex: number | null };
 
 const TextActionButton = ({
@@ -74,15 +80,17 @@ const textActions = (
   const actions: TextAction[] = loading
     ? [{ type: "copy", label: "Copy" }]
     : [
-        ...blocks.map(({ label, text }) => ({
-          type: "copy" as const,
-          label: `Copy ${blocks.length > 1 ? label : label.split(" ")[0]}`,
-          value: text,
-        })),
-        ...(templates ?? []).map(({ blockIndex: index }) => ({
+        ...(templates ?? []).map(({ blockIndex }, index, all) => ({
           type: "fill" as const,
-          blockIndex: index,
-          label: templateTitle(index),
+          blockIndex,
+          label: templateTitle(index, all.length),
+        })),
+        ...blocks.map(({ kind, label, text }) => ({
+          type: "copy" as const,
+          label: `Copy ${label}`,
+          value: text,
+          // A text's label already quotes its first words.
+          hint: kind === "code" ? text.trim().split("\n", 1)[0] : undefined,
         })),
       ];
   if (actions.length === 0 && fileText !== undefined) {
@@ -226,9 +234,7 @@ const ContentPreview = ({
     files.length === 0 &&
     image === undefined &&
     item.content.doc.content.some(({ type }) => type !== "paragraph");
-  const texts = steps
-    ? []
-    : blocks.filter(({ label }) => label.startsWith("text"));
+  const texts = steps ? [] : blocks.filter(({ kind }) => kind === "text");
   const stepOccurrences = new Map<string, number>();
   return (
     <>
@@ -296,6 +302,58 @@ export interface ImageTarget {
   filename: string;
 }
 
+// More blocks than fit the footer go into a menu, so Open Item stays in view.
+const inlineActions = 2;
+
+const MoreTextActions = ({
+  actions,
+  onCopy,
+  onFillTemplate,
+}: {
+  actions: TextAction[];
+  onCopy: (label: string, value: string) => void;
+  onFillTemplate: (index: number | null) => void;
+}) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger
+      render={
+        <Button
+          variant="outline"
+          size="lg"
+          className="shrink-0"
+          aria-label="More actions"
+        />
+      }
+    >
+      More
+      <ChevronDown aria-hidden="true" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" side="top" className="max-h-72 w-72">
+      {actions.map((action, index) => (
+        <DropdownMenuItem
+          // Two blocks can open with the same words.
+          key={`${index}:${action.label}`}
+          className="flex-col items-start gap-0 py-1.5"
+          onClick={() => {
+            if (action.type === "fill") {
+              onFillTemplate(action.blockIndex);
+            } else if (action.value !== undefined) {
+              onCopy(action.label, action.value);
+            }
+          }}
+        >
+          {action.label}
+          {action.type === "copy" && action.hint !== undefined && (
+            <span className="max-w-full truncate text-caption text-muted-foreground">
+              {action.hint}
+            </span>
+          )}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
+
 const PaletteActionFooter = ({
   recipe,
   actions,
@@ -314,16 +372,25 @@ const PaletteActionFooter = ({
   onOpenItem: () => void;
 }) => (
   <div className={paletteFooterClass}>
-    {actions.map((action, position) => (
-      <TextActionButton
-        // Keep the first button focused when its Content loads.
-        key={position}
-        action={action}
-        primary={position === 0 && !recipe}
+    {(actions.length > inlineActions ? actions.slice(0, 1) : actions).map(
+      (action, position) => (
+        <TextActionButton
+          // Keep the first button focused when its Content loads.
+          key={position}
+          action={action}
+          primary={position === 0 && !recipe}
+          onCopy={onCopy}
+          onFillTemplate={onFillTemplate}
+        />
+      )
+    )}
+    {actions.length > inlineActions && (
+      <MoreTextActions
+        actions={actions.slice(1)}
         onCopy={onCopy}
         onFillTemplate={onFillTemplate}
       />
-    ))}
+    )}
     {assets.map(({ type, attrs }, index) => {
       const { assetId, filename, relativePath } = attrs;
       const label = relativePath ?? filename;
@@ -349,7 +416,7 @@ const PaletteActionFooter = ({
             filename={filename}
             label={`${type}: ${label}`}
             size="lg"
-            text={type === "image" ? "Download image" : "Download file"}
+            text="Download"
           />
         </div>
       );
@@ -361,6 +428,11 @@ const PaletteActionFooter = ({
           : "default"
       }
       size="lg"
+      // Stays in view when several files make the row scroll.
+      className={cn(
+        "sticky right-0 z-10 shadow-[-12px_0_12px_var(--popover)]",
+        (actions.length > 0 || assets.length > 0) && !recipe && "bg-popover"
+      )}
       onClick={onOpenItem}
     >
       Open Item

@@ -126,7 +126,9 @@ test("owner opens All Items from the Library and finds each Active Item once wit
   await expect(row).toContainText(`${space.name} / Examples`);
   await expect(row).toContainText(`Also in ${space.name}`);
   await expect(row).toContainText("A useful navigation example");
-  await expect(row.getByText("Note", { exact: true })).toBeVisible();
+  await expect(
+    row.getByText("Note", { exact: true }).filter({ visible: true })
+  ).toBeVisible();
   await expect(row.getByText("Deprecated", { exact: true })).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
@@ -476,13 +478,11 @@ test("Home and Collection keep the same open pages and rail positions", async ({
   await openPages.click();
   await pages.getByRole("link", { name: names[2] }).click();
   await expect(selectedTabs).toContainText(product.name);
-  await expect(tabs).toHaveText(expectedTabs);
+  // A phone shows the current page; the others are in the Pages list.
+  await expect(tabs).toHaveText(expectedTabs.slice(2));
   await expect(selectedTabs).toBeInViewport({ ratio: 1 });
-  await expect
-    .poll(async () => await strip.evaluate((element) => element.scrollLeft))
-    .toBeGreaterThan(0);
   await page.reload();
-  await expect(tabs).toHaveText(expectedTabs);
+  await expect(tabs).toHaveText(expectedTabs.slice(2));
   await expect(selectedTabs).toContainText(product.name);
   await expect(selectedTabs).toBeInViewport({ ratio: 1 });
 });

@@ -14,6 +14,7 @@ import {
   deleteCollectionConsequences,
   deleteCollectionInput,
   moveCollectionInput,
+  addMembershipInput,
   membershipInput,
   membershipRemoval,
   renameCollectionInput,
@@ -183,7 +184,7 @@ export const collections = {
         )
     ),
   addMembership: ownerProcedure
-    .input(membershipInput)
+    .input(addMembershipInput)
     .output(membershipInput)
     .handler(
       async ({ context, input }) =>
@@ -191,9 +192,13 @@ export const collections = {
           context.owner.id,
           async ({ tx, ownerId }) => {
             await lockItem(tx, ownerId, input.itemId, "library");
-            const added = await addMemberships(tx, ownerId, input.itemId, [
-              input.collectionId,
-            ]);
+            const added = await addMemberships(
+              tx,
+              ownerId,
+              input.itemId,
+              [input.collectionId],
+              input.addedAt
+            );
             if (added.length > 0) {
               await recordOwnerItemChange(tx, ownerId, input.itemId);
             }
@@ -210,15 +215,15 @@ export const collections = {
           const { tx, ownerId } = hierarchy;
           await lockItem(tx, ownerId, input.itemId, "library");
           await requireCollection(hierarchy, input.collectionId);
-          const removed = await removeMembership(
+          const addedAt = await removeMembership(
             tx,
             input.itemId,
             input.collectionId
           );
-          if (removed) {
+          if (addedAt) {
             await recordOwnerItemChange(tx, ownerId, input.itemId);
           }
-          return { ...input, removed };
+          return { ...input, addedAt, removed: addedAt !== undefined };
         })
     ),
   setDefaultView: ownerProcedure

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { untypedUrlText } from "@/lib/url-text";
+
 import { hasItemValueFilters, searchInput, webSearchInput } from "./schemas";
 
 declare module "@tanstack/react-router" {
@@ -15,7 +17,10 @@ export const searchModalParams = z.object({
 
 export const searchParams = webSearchInput
   .omit({ presentation: true })
-  .extend({ returnCollectionId: z.uuid().optional().catch(undefined) })
+  .extend({
+    query: z.union([webSearchInput.shape.query, untypedUrlText]),
+    returnCollectionId: z.uuid().optional().catch(undefined),
+  })
   .transform((search) =>
     search.resultType === "collections" && hasItemValueFilters(search)
       ? { ...search, resultType: undefined }

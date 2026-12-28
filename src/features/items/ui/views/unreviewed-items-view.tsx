@@ -20,7 +20,6 @@ import { useState } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { AgentMark } from "@/features/agent-access/public";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
@@ -31,13 +30,12 @@ import type {
   UnreviewedItem,
   UnreviewedPage,
 } from "@/features/items/schemas";
-import { DetailContent } from "@/features/items/ui/components/content/detail-content";
 import { ItemPath } from "@/features/items/ui/components/detail/item-path";
-import { GalleryPreview } from "@/features/items/ui/components/gallery-preview";
 import {
   ItemActionsMenu,
   WorkbenchContextMenu,
 } from "@/features/items/ui/components/item-actions-menu";
+import { ItemReading } from "@/features/items/ui/components/item-reading";
 import { itemAge } from "@/features/items/ui/components/item-thumbnail";
 import {
   LinkedItemError,
@@ -46,6 +44,7 @@ import {
   PropertyRow,
   WorkbenchPane,
   WorkbenchRow,
+  focusSelectedRow,
   savedBy,
   useListEnd,
   useNarrowPreview,
@@ -61,6 +60,7 @@ import {
   UnreviewedLoadError,
   unreviewedTitle,
 } from "@/features/items/ui/components/unreviewed-states";
+import { retryUnlessGone } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -93,8 +93,10 @@ const locationLabel = (entry: UnreviewedItem) => {
 const UndoReview = ({
   title,
   item,
+  onUndone,
 }: {
   title: string;
+  onUndone: () => void;
   // Known once the reviewed Item is read again.
   item: Pick<ItemDetail, "id" | "revision"> | undefined;
 }) => {
@@ -110,6 +112,7 @@ const UndoReview = ({
           { maturity: "raw" },
           {
             onSuccess: () => {
+              onUndone();
               toast.add({
                 title: "Returned to Raw",
                 description: "Agent edits stay ended.",
@@ -137,12 +140,14 @@ const UndoReview = ({
 const ReceiptRow = ({
   receipt,
   reviewed,
+  onUndone,
 }: {
   receipt: Receipt;
   reviewed: ItemDetail | undefined;
+  onUndone: (id: string) => void;
 }) => (
   <output className="flex h-13 shrink-0 items-center gap-3.5 rounded-md border border-dashed border-border px-2">
-    <span className="flex w-20 shrink-0 justify-center">
+    <span className="flex shrink-0 justify-center sm:w-20">
       <span className="grid size-6 place-items-center rounded-full bg-secondary">
         <Check aria-hidden="true" className="size-3.25" />
       </span>
@@ -168,15 +173,15 @@ const ReceiptRow = ({
     >
       Open
     </Link>
-    <UndoReview title={receipt.title} item={reviewed} />
+    <UndoReview
+      title={receipt.title}
+      item={reviewed}
+      onUndone={() => {
+        onUndone(receipt.id);
+      }}
+    />
   </output>
 );
-
-const hasFiles = (detail: ItemDetail) =>
-  (detail.content.doc.content ?? []).some(
-    (node) =>
-      node.type === "file" || node.type === "image" || node.type === "codeBlock"
-  );
 
 const fileNames = (detail: ItemDetail) =>
   (detail.content.doc.content ?? []).flatMap((node) => {
@@ -186,47 +191,6 @@ const fileNames = (detail: ItemDetail) =>
     const name = node.type === "codeBlock" ? node.attrs?.filename : null;
     return name === undefined || name === null || name === "" ? [] : [name];
   });
-
-// Stored files read as the Agent's code blocks; other Content shows its card
-// preview, as in the Inbox.
-const PaneContent = ({
-  entry,
-  detail,
-}: {
-  entry: UnreviewedItem;
-  detail: ItemDetail | undefined;
-}) => {
-  if (detail === undefined) {
-    return <Skeleton className="h-80 w-full motion-reduce:animate-none" />;
-  }
-  if (!hasFiles(detail)) {
-    return (
-      <GalleryPreview
-        key={entry.id}
-        entry={entry}
-        preview={entry.preview}
-        large
-        className="aspect-auto h-80 rounded-md border border-divider bg-code"
-      />
-    );
-  }
-  return (
-    <section
-      aria-label="Files"
-      className="w-full [&_[data-slot=code-block]]:max-w-none"
-    >
-      <DetailContent
-        document={detail.content}
-        contribution={detail.agentContributions}
-        agentDates={{
-          created: detail.createdAt,
-          revision: detail.agentRevision,
-        }}
-        filesOnly
-      />
-    </section>
-  );
-};
 
 const PaneProperties = ({
   entry,
@@ -324,9 +288,15 @@ const ReviewPane = ({
   now: number;
   onReviewed: () => void;
 }) => {
-  const { data: detail } = useQuery(
-    rpcQuery.items.detail.queryOptions({ input: { id: entry.id } })
+  const query = useQuery(
+    rpcQuery.items.detail.queryOptions({
+      input: { id: entry.id },
+      retry: retryUnlessGone,
+      // The Item may have changed or gone elsewhere since it was last shown.
+      staleTime: 0,
+    })
   );
+  const { data: detail } = query;
   const host = URL.parse(entry.preview.url ?? "")?.hostname.replace(
     /^www\./u,
     ""
@@ -423,7 +393,7 @@ const ReviewPane = ({
         </div>
       </div>
       <div className="flex flex-col gap-9">
-        <PaneContent entry={entry} detail={detail} />
+        <ItemReading detail={detail} query={query} itemId={entry.id} />
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-start gap-10">
             <div className="flex min-w-60 flex-1 flex-col gap-2.5">
@@ -545,8 +515,8 @@ const ReviewWorkbench = ({
   );
   const narrow = useNarrowPreview(selectedId, selected?.id);
   const refreshing = isListRefreshing(query, nextPending);
-  const select = (id: string | undefined) => {
-    navigate({
+  const select = async (id: string | undefined) => {
+    await navigate({
       to: "/unreviewed-agent-items",
       search: { item: id },
       replace: true,
@@ -579,13 +549,26 @@ const ReviewWorkbench = ({
           </div>
         </div>
         <div className="flex flex-col gap-0.5">
-          {receipt && <ReceiptRow receipt={receipt} reviewed={reviewed} />}
+          {receipt && (
+            <ReceiptRow
+              receipt={receipt}
+              reviewed={reviewed}
+              onUndone={(id) => {
+                void select(id).then(focusSelectedRow);
+              }}
+            />
+          )}
           {outdated && (
             <output className="py-6 text-body-sm text-muted-foreground">
               Loading Items…
             </output>
           )}
-          <WorkbenchContextMenu items={items} onSelect={select}>
+          <WorkbenchContextMenu
+            items={items}
+            onSelect={(id) => {
+              void select(id);
+            }}
+          >
             <Listbox
               aria-label={unreviewedTitle}
               value={selected?.id ?? null}
@@ -594,7 +577,7 @@ const ReviewWorkbench = ({
               onHighlight={end.handleHighlight}
               onValueChange={(value: string | null) => {
                 if (value !== null) {
-                  select(value);
+                  void select(value);
                 }
               }}
               className="flex flex-col gap-0.5 outline-none"
@@ -606,7 +589,7 @@ const ReviewWorkbench = ({
                   now={now}
                   descriptionLines={1}
                   onOpen={() => {
-                    select(entry.id);
+                    void select(entry.id);
                     narrow.setOpened(true);
                   }}
                   meta={
@@ -638,6 +621,17 @@ const ReviewWorkbench = ({
           )}
         </div>
       </div>
+      {receipt && narrow.open && (
+        <div className="pt-4 lg:hidden">
+          <ReceiptRow
+            receipt={receipt}
+            reviewed={reviewed}
+            onUndone={(id) => {
+              void select(id).then(focusSelectedRow);
+            }}
+          />
+        </div>
+      )}
       {selected && (
         <ReviewPane
           key={selected.id}
@@ -652,7 +646,7 @@ const ReviewWorkbench = ({
               title: selected.title,
               path: selected.memberships.at(0)?.path ?? null,
             });
-            select(next?.id);
+            void select(next?.id).then(focusSelectedRow);
           }}
         />
       )}
@@ -709,7 +703,11 @@ export const UnreviewedItemsView = () => {
         <>
           {shownReceipt && (
             <div className="w-full pb-3 lg:w-104">
-              <ReceiptRow receipt={shownReceipt} reviewed={reviewed.data} />
+              <ReceiptRow
+                receipt={shownReceipt}
+                reviewed={reviewed.data}
+                onUndone={focusSelectedRow}
+              />
             </div>
           )}
           <UnreviewedEmpty />

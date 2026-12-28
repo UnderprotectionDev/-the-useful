@@ -6,6 +6,7 @@ import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { jsonRows, selectSnapshot } from "@/db/json-rows.server";
 import { item } from "@/db/schema/items";
+import { containsEveryTerm, searchText } from "@/db/schema/search-expressions";
 import {
   membershipReferenceSnapshot,
   resolveMembershipReferences,
@@ -25,10 +26,8 @@ import {
 } from "./item-summary.server";
 
 // Letter case folds the way Library Search folds it.
-const queryScope = (query: string) => {
-  const pattern = `%${query.replaceAll(/[\\%_]/gu, String.raw`\$&`)}%`;
-  return sql`library_search_text(${item.title}, ${item.description}) LIKE library_search_text(${pattern})`;
-};
+const queryScope = (query: string) =>
+  containsEveryTerm(searchText(item.title, item.description), query);
 
 // "All" and each type list current Items; Deprecated ones are listed apart.
 const filterScope = (filter: AllItemsFilter | undefined) => {

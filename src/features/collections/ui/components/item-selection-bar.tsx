@@ -41,8 +41,9 @@ const MoveIcon = ({ className }: { className?: string }) => (
 
 export const ItemMoveIcon = MoveIcon;
 
+// On a phone every action is its icon, so the whole bar fits.
 const actionClass =
-  "h-[34px] gap-[7px] rounded-[9px] px-3 text-[12px] font-normal text-sidebar-foreground hover:bg-selection hover:text-foreground aria-expanded:bg-selection aria-expanded:text-foreground [&_svg]:size-[13px] [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground";
+  "h-[34px] shrink-0 gap-[7px] rounded-[9px] px-3 max-sm:size-9 max-sm:p-0 max-sm:[&_svg]:size-4! text-[12px] font-normal text-sidebar-foreground hover:bg-selection hover:text-foreground aria-expanded:bg-selection aria-expanded:text-foreground [&_svg]:size-[13px] [&_svg]:text-muted-foreground hover:[&_svg]:text-foreground";
 
 const PickerAction = ({
   name,
@@ -72,7 +73,7 @@ const PickerAction = ({
       render={<Button variant="ghost" className={actionClass} />}
     >
       {icon}
-      {label}
+      <span className="max-sm:sr-only">{label}</span>
     </PopoverTrigger>
     <PopoverContent
       aria-label={label.replace("…", "")}
@@ -203,7 +204,7 @@ export const ItemSelectionBar = ({
     <div
       role="toolbar"
       aria-label="Selected Items"
-      className="fixed bottom-6 left-1/2 z-40 flex h-[52px] max-w-[calc(100vw-5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[14px] border border-border-raised bg-popover pr-2 pl-4 font-mono text-[12px] leading-4 shadow-[0_24px_60px_#0000008c]"
+      className="fixed bottom-6 left-1/2 z-40 flex h-[52px] max-w-[calc(100vw-5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-[14px] border border-border-raised bg-popover pr-2 pl-4 font-mono text-[12px] leading-4 shadow-[0_24px_60px_#0000008c] max-sm:bottom-4 max-sm:w-[calc(100vw-1.5rem)] max-sm:max-w-none max-sm:gap-0 max-sm:pr-1 max-sm:pl-3"
     >
       <output
         aria-live="polite"
@@ -215,20 +216,20 @@ export const ItemSelectionBar = ({
         variant="ghost"
         disabled={busy || allSelected}
         className={cn(
-          "ml-1 h-[34px] shrink-0 rounded-[9px] px-2 text-[12px] font-normal whitespace-nowrap text-subtle-foreground hover:text-foreground",
+          "ml-1 h-[34px] shrink-0 gap-0 rounded-[9px] px-2 text-[12px] font-normal whitespace-pre text-subtle-foreground hover:text-foreground max-sm:mr-auto",
           allSelected && "disabled:opacity-100"
         )}
         onClick={() => {
           void selectAll();
         }}
       >
-        {allSelected
-          ? `All ${directItems} in ${current.name}`
-          : `Select all ${directItems} in ${current.name}`}
+        {!allSelected && <span className="max-sm:sr-only">Select </span>}
+        {allSelected ? `All ${directItems}` : `all ${directItems}`}
+        <span className="max-sm:sr-only">{` in ${current.name}`}</span>
       </Button>
       <span
         aria-hidden="true"
-        className="mx-2.5 h-5 w-px shrink-0 bg-divider"
+        className="mx-2.5 h-5 w-px shrink-0 bg-divider max-sm:hidden"
       />
       <PickerAction
         name="move"
@@ -309,11 +310,11 @@ export const ItemSelectionBar = ({
         }}
       >
         <Trash2 aria-hidden="true" />
-        Move to Trash
+        <span className="max-sm:sr-only">Move to Trash</span>
       </Button>
       <span
         aria-hidden="true"
-        className="mx-1.5 h-5 w-px shrink-0 bg-divider"
+        className="mx-1.5 h-5 w-px shrink-0 bg-divider max-sm:mx-0.5"
       />
       <Button
         variant="ghost"

@@ -80,7 +80,7 @@ const ResultsTabs = ({
   return (
     <fieldset
       aria-label="Result type"
-      className="flex flex-wrap items-center gap-1.5 pt-3"
+      className="flex min-w-0 items-center gap-1.5 pt-3 max-md:-mx-1 max-md:scrollbar-none max-md:overflow-x-auto max-md:px-1 max-md:pb-1 md:flex-wrap"
     >
       {types.map(({ type, label, count }) => {
         const selected = type === (input.resultType ?? "all");
@@ -209,11 +209,13 @@ const SearchEmpty = ({
   initial,
   input,
   path,
+  suggestion,
   update,
 }: {
   initial: boolean;
   input: WebSearchInput;
   path?: string;
+  suggestion?: string;
   update: Update;
 }) => {
   let title = "No results";
@@ -251,6 +253,17 @@ const SearchEmpty = ({
               </>
             ))}
         </EmptyDescription>
+        {suggestion !== undefined && (
+          <Button
+            variant="link"
+            className="self-center"
+            onClick={() => {
+              update({ query: suggestion });
+            }}
+          >
+            Did you mean “{suggestion}”?
+          </Button>
+        )}
       </EmptyHeader>
       {!initial && (
         <EmptyContent className="max-w-full gap-1">
@@ -339,7 +352,7 @@ export const SearchView = ({
       <h1 id="search-title" tabIndex={-1} className="pb-4 text-h2 font-bold">
         Search
       </h1>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,5.44fr)_minmax(0,4.4fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,5.44fr)_minmax(0,4.4fr)_minmax(0,3fr)] md:gap-3 [&>:first-child]:max-md:col-span-2">
         <SearchQuery
           input={input}
           path={path}
@@ -394,6 +407,7 @@ export const SearchView = ({
           initial={!hasCriteria}
           input={input}
           path={path}
+          suggestion={data?.suggestion}
           update={update}
         />
       ) : (
@@ -467,6 +481,7 @@ const ResultBody = ({
           initial={false}
           input={input}
           path={path}
+          suggestion={data.suggestion}
           update={update}
         />
       )}

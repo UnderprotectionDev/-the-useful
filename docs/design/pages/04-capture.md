@@ -29,7 +29,7 @@ New Item; URL veya metin, türetilen düzenlenebilir Title, hedef Collection vey
 - Görsel seçildiğinde veya yapıştırıldığında taslakta özgün dosyanın yerel önizlemesi, adı ve okunabilir boyutu gösterilir. Önizleme yükleme gerektirmez; desteklenemeyen önizlemeler dosya kaydetmeyi engellemez. ([05A](../../specs/05a-shared-editor/spec.md))
 - Etkin editör veya dialog paste/drop işlemini kendi alır; ikinci capture açılmaz. Link metadata başarısız olsa da kayıt mümkün; kullanıcı alanları üzerine yazılmaz.
 - Save failed: içerik ve hedefler korunur; Retry.
-- Escape, dış tıklama ve X taslağı saklar; sonraki New Item onu açar ve düğmenin açıklaması “Continues your draft” olur. Cancel taslağı atar. Taslak varken sayfayı yenilemek veya kapatmak tarayıcının uyarısını gösterir. Oturum bittiyse kayıt hatası yeniden giriş yapmayı söyler ve taslağı korur.
+- Escape, dış tıklama ve X taslağı saklar; sonraki New Item onu açar ve düğmenin açıklaması “Continues your draft” olur. Cancel taslağı atar, bildirimi Undo sunar. Taslak varken sayfayı yenilemek veya kapatmak tarayıcının uyarısını gösterir. Oturum bittiyse kayıt hatası yeniden giriş yapmayı söyler ve taslağı korur.
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md).
 
@@ -49,6 +49,7 @@ Metin, kod (language, filename, usage), görsel ve dosyalar; Source, Notes ayrı
 - Ortak editör toolbar: iki kademeli; blok tipi (Heading 1–6), font, boyut, hizalama, renk/highlight paletleri ve yerel zoom üstte; kompakt Lucide biçimlendirme, liste, ekleme ve blok araçları altta. Seçimden türetilen etkin durum, klavye odağı ve tooltip. Tablo seçildiğinde satır/sütun ve hücre işlemleri açılır. Dar ekranda gruplar sarılır. Inline link URL alanı yalnız link popover açıldığında gösterilir; slash menü ikon ve metinle blokları açıkça adlandırır.
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Source: URL, Project, Commit, Document; özgün dosya adı, göreli yol ve kod bağlamı görünür. Upload başarısızsa kısmi başarı gösterilmez.
+- Kaldırılan görsel veya dosya diyaloğun içinde Undo sunar; peş peşe kaldırılanlar tek bildirimde toplanır. Bırakılan dosya, satırın üst yarısında satırdan önceye, alt yarısında sonraya, içeriğin altındaki boşlukta sona eklenir; çizgi yeri önceden gösterir. Yalnız bir çitli kod bloğu yapıştırılırsa çitler çıkar, dil Language alanına yazılır; çit satırında dilden başka bilgi varsa metin olduğu gibi kalır.
 - İçerik blokları türlerine göre ayırt edilir; geniş ekranda Destination ve isteğe bağlı metadata ayrı sütunda, dar ekranda içerik altında bulunur. Uzun taslaklarda Save ve Cancel görünür kalır. ([05A](../../specs/05a-shared-editor/spec.md))
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md).

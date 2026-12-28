@@ -1,6 +1,5 @@
-import { Check } from "lucide-react";
+import { Check, Folder } from "lucide-react";
 import { useState } from "react";
-import type { CSSProperties } from "react";
 
 import {
   Command,
@@ -9,106 +8,60 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
 } from "@/components/ui/command";
 import {
   collectionLineage,
-  collectionPath,
+  collectionTree,
+  matchCollections,
 } from "@/features/collections/hierarchy";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { spaceColor } from "@/features/collections/space-color";
-
-type SpaceInk = CSSProperties & { "--space-ink": string };
+import { cn } from "@/lib/utils";
 
 const rowClass =
-  "h-9 min-h-0 gap-2.5 rounded-md px-2.5 text-[12px] leading-4 text-foreground [&>svg:last-child]:hidden";
+  "min-h-9 gap-2.5 rounded-md px-2.5 py-1 text-[12px] leading-4 text-foreground [&>svg:last-child]:hidden";
 
-// Space name in its ink, then the rest of the full path.
-const InkedPath = ({
-  collections,
-  entry,
-}: {
-  collections: CollectionSummary[];
-  entry: CollectionSummary;
-}) => {
-  const [space, ...rest] = collectionLineage(collections, entry);
-  return (
-    <span className="min-w-0 flex-1 truncate">
-      <span className="space-text">{space?.name}</span>
-      {rest.map(({ id, name }) => (
-        <span key={id}> › {name}</span>
-      ))}
-    </span>
-  );
-};
+const Box = ({ checked }: { checked: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={cn(
+      "grid size-4 shrink-0 place-items-center rounded-[5px]",
+      checked
+        ? "bg-foreground text-background"
+        : "border-[1.5px] border-border-strong"
+    )}
+  >
+    {checked && <Check className="size-2.5 stroke-3" />}
+  </span>
+);
 
-const Box = ({ checked }: { checked: boolean }) =>
-  checked ? (
-    <span
-      aria-hidden="true"
-      className="grid size-4 shrink-0 place-items-center rounded-[5px] bg-foreground text-background"
-    >
-      <Check className="size-2.5 stroke-3" />
-    </span>
-  ) : (
-    <span
-      aria-hidden="true"
-      className="size-4 shrink-0 rounded-[5px] border-[1.5px] border-border-strong"
-    />
-  );
-
-// Finds a Collection anywhere in the Library by its full path. With
-// `memberships`, rows show the Item's current Memberships as Added.
+// The Library as one indented tree. A typed name lists its matches instead,
+// closest first, each with the path it sits in. With `memberships`, rows show
+// the Item's current Memberships as Added; with `checked`, rows are choices.
 export const CollectionPicker = ({
   label,
   collections,
   currentId,
   memberships,
+  checked,
   disabled = false,
+  className,
   onSelect,
 }: {
   label: string;
   collections: CollectionSummary[];
   currentId?: string;
   memberships?: Set<string>;
+  checked?: string[];
   disabled?: boolean;
+  className?: string;
   onSelect: (entry: CollectionSummary) => void;
 }) => {
   const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
-  const matches = collections
-    .map((entry) => ({ entry, path: collectionPath(collections, entry) }))
-    .filter(({ path }) => path.toLowerCase().includes(needle));
-  const isMember = (id: string) => memberships?.has(id) === true;
-  const member = matches.filter(({ entry }) => isMember(entry.id));
-  const others = matches.filter(({ entry }) => !isMember(entry.id));
-  const row = (entry: CollectionSummary) => {
-    const here = entry.id === currentId;
-    const checked = memberships?.has(entry.id) === true;
-    const [space] = collectionLineage(collections, entry);
-    const ink: SpaceInk = { "--space-ink": spaceColor(space?.name ?? "") };
-    return (
-      <CommandItem
-        key={entry.id}
-        value={entry.id}
-        // Moving to the Collection being viewed changes nothing.
-        disabled={disabled || checked || (here && memberships === undefined)}
-        aria-checked={memberships === undefined ? undefined : checked}
-        onSelect={() => {
-          onSelect(entry);
-        }}
-        className={rowClass}
-        style={ink}
-      >
-        {memberships !== undefined && <Box checked={checked} />}
-        <InkedPath collections={collections} entry={entry} />
-        {here && !checked && (
-          <span className="shrink-0 text-caption space-text">here</span>
-        )}
-        {checked && <span className="shrink-0 text-caption">Added</span>}
-      </CommandItem>
-    );
-  };
+  const searching = query.trim() !== "";
+  const rows = searching
+    ? matchCollections(collections, query).map((entry) => ({ entry, depth: 0 }))
+    : collectionTree(collections);
   return (
     <Command shouldFilter={false} className="bg-transparent" label={label}>
       <CommandInput
@@ -116,27 +69,82 @@ export const CollectionPicker = ({
         value={query}
         onValueChange={setQuery}
       />
-      <CommandList className="max-h-[min(20rem,var(--available-height))] p-1.5">
+      <CommandList
+        className={cn(
+          "max-h-[min(20rem,var(--available-height))] p-1.5",
+          className
+        )}
+      >
         <CommandEmpty>No matching Collections.</CommandEmpty>
-        {member.length > 0 && (
-          <>
-            <CommandGroup
-              heading={`In ${member.length} ${member.length === 1 ? "Collection" : "Collections"}`}
-              className="**:[[cmdk-group-heading]]:tracking-caption **:[[cmdk-group-heading]]:uppercase"
-            >
-              {member.map(({ entry }) => row(entry))}
-            </CommandGroup>
-            {others.length > 0 && <CommandSeparator className="mx-1.5" />}
-          </>
-        )}
-        {others.length > 0 && (
-          <CommandGroup
-            heading={memberships === undefined ? undefined : "Collections"}
-            className="**:[[cmdk-group-heading]]:tracking-caption **:[[cmdk-group-heading]]:uppercase"
-          >
-            {others.map(({ entry }) => row(entry))}
-          </CommandGroup>
-        )}
+        <CommandGroup className="p-0">
+          {rows.map(({ entry, depth }) => {
+            const here = entry.id === currentId;
+            const added = memberships?.has(entry.id) === true;
+            const chosen = checked?.includes(entry.id) === true;
+            const lineage = collectionLineage(collections, entry);
+            const parents = lineage
+              .slice(0, -1)
+              .map(({ name }) => name)
+              .join(" › ");
+            const boxed = memberships !== undefined || checked !== undefined;
+            return (
+              <CommandItem
+                key={entry.id}
+                value={entry.id}
+                // Moving to the Collection being viewed changes nothing.
+                disabled={disabled || added || (here && !boxed)}
+                aria-checked={boxed ? added || chosen : undefined}
+                onSelect={() => {
+                  onSelect(entry);
+                }}
+                className={rowClass}
+                style={{ paddingLeft: `${0.625 + depth}rem` }}
+              >
+                {boxed && <Box checked={added || chosen} />}
+                {entry.parentId === null ? (
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: spaceColor(entry.name) }}
+                    className="mx-[3px] size-2 shrink-0 rounded-[2px]"
+                  />
+                ) : (
+                  <Folder
+                    aria-hidden="true"
+                    className="size-3.5 text-muted-foreground"
+                  />
+                )}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {/* Read before the name, so same names stay apart. */}
+                  {parents !== "" && (
+                    <span
+                      className={cn(
+                        "order-last truncate text-caption text-subtle-foreground",
+                        !searching && "sr-only"
+                      )}
+                    >
+                      {parents}
+                      <span className="sr-only"> › </span>
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      "truncate",
+                      entry.parentId === null && "font-semibold"
+                    )}
+                  >
+                    {entry.name}
+                  </span>
+                </span>
+                {here && !added && (
+                  <span className="shrink-0 text-caption text-subtle-foreground">
+                    here
+                  </span>
+                )}
+                {added && <span className="shrink-0 text-caption">Added</span>}
+              </CommandItem>
+            );
+          })}
+        </CommandGroup>
       </CommandList>
     </Command>
   );

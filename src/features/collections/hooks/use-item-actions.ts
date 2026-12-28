@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { toast } from "@/components/ui/toast";
 import type { ItemMoveResult } from "@/features/collections/schemas";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -67,9 +68,9 @@ export const useItemActions = () => {
       actionProps: {
         children: "Undo",
         "aria-label": label,
-        onClick: () => {
+        onClick: ({ currentTarget }) => {
+          runFromNotice(currentTarget, run);
           toast.close(toastId);
-          void run();
         },
       },
     });
@@ -211,16 +212,17 @@ export const useItemActions = () => {
           await undoTag.mutateAsync({ added });
         });
       }),
-    trash: async (ids: string[]) =>
+    // `title` names the Item when only one goes.
+    trash: async (ids: string[], title?: string) =>
       await attempt(async () => {
         await trash.mutateAsync({ ids });
         offerUndo(
           {
             title: `Moved ${items(ids.length)} to Trash`,
-            description: "You can undo this.",
+            description: title ?? "You can undo this.",
             type: "success",
           },
-          `Restore ${items(ids.length)} from Trash`,
+          `Undo moving ${items(ids.length)} to Trash`,
           async () => {
             await restore.mutateAsync({ ids });
           },

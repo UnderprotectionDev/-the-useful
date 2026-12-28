@@ -62,6 +62,8 @@ Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compa
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - İçerik editörü: [05A](../../specs/05a-shared-editor/spec.md) ile Capture ve Detail ortak Tiptap şemasını, toolbar/slash menu, Markdown biçimlendirme, heading, list/task list, table, code, image/file node’larını kullanır. Edit Item aynı editörü yeniden kullanır; özgün kaynak dosyaları için CodeMirror dosya bazlı editör ve undo/redo (TECH-STACK) Spec 09’da eklenir.
+- Kaydetme ve doğrulama mesajları kayan alanların üstünde sabit kalır. Seçili bir görselin veya dosyanın üzerine yazmak onu silmez, metin altına yeni paragraf olarak girer; Insert ile eklenen blok da seçili bloğun altına gelir; Backspace ve Delete kaldırır; kaldırılan görsel veya dosya bildirimi Undo sunar ve Edit kapandıktan sonra da geri alır. Görsel, dosya ve bağlantı blokları sürüklenir (satırın üst yarısı önce, alt yarısı sonra), kesilip yapıştırılır; başka Item’dan kopyalanan dosya bloğu yapıştırılmaz, nedeni söylenir.
+- Item başka yerde Trash’e taşındıysa bildirim bunu söyler ve Trash’te açar.
 - Kaydetme hatasında hedeflenmeyen alanlar korunur; güncel Revision çakışması ve kaydedilmemiş değerler açıkça ayrılır; tüm üyeliklerde aynı Item güncellenir.
 
 **Spec:** [05A-shared-editor](../../specs/05a-shared-editor/spec.md) (ortak editör) · [09-manage](../../specs/09-manage/spec.md) (mevcut Item güncelleme).
@@ -74,7 +76,7 @@ Title, Description, Item type, Content, Source, Notes, Tags, usage, scope, compa
 
 ### İçerik ve eylemler
 
-Asıl görsel, zoom, fit, Download; önizleme/asıl medya ayrımı; Region comments 11.
+Asıl görsel, zoom, fit, Download; önizleme/asıl medya ayrımı; Region comments 11. Görüntüleyicinin kendi adresi vardır: yenileme açık tutar, Back Item’a döner.
 
 ### Durumlar
 

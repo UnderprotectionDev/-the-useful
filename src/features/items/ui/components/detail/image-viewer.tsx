@@ -32,6 +32,8 @@ import { formatBytes } from "@/features/items/ui/components/content/detail-files
 import { ImageRegionMarkers } from "@/features/items/ui/components/content/image-regions";
 import {
   RegionComments,
+  RegionDraftQuestion,
+  RegionDraftBar,
   RegionDraftSelection,
   useRegionCommentDraft,
 } from "@/features/items/ui/components/content/region-comments";
@@ -98,6 +100,7 @@ const ViewerStepper = ({
         params={{ itemId: target.itemId }}
         search={(previous) => ({
           ...previous,
+          image: undefined,
           from: collection.collectionId,
           fromPage: target.page === 0 ? undefined : target.page,
         })}
@@ -235,7 +238,7 @@ const ZoomToolbar = ({
       variant="ghost"
       size="default"
       aria-pressed={zoom.zoom === 1}
-      className={zoomModeClass}
+      className={cn(zoomModeClass, "max-sm:hidden")}
       onClick={() => {
         zoom.setZoom(1);
       }}
@@ -255,7 +258,7 @@ const ZoomToolbar = ({
     </Button>
     <output
       aria-label="Zoom"
-      className="w-14 text-center text-label font-medium tabular-nums"
+      className="w-14 text-center text-label font-medium tabular-nums max-sm:sr-only"
     >
       {Math.round(zoom.scale * 100)}%
     </output>
@@ -269,13 +272,17 @@ const ZoomToolbar = ({
     >
       <Plus aria-hidden="true" />
     </Button>
-    <span aria-hidden="true" className={zoomDividerClass} />
+    <span
+      aria-hidden="true"
+      className={cn(zoomDividerClass, "pointer-coarse:hidden")}
+    />
     <Button
       variant="ghost"
       size="icon"
       aria-label="Pan"
       aria-pressed={pan.active}
-      className="aria-pressed:bg-selection"
+      // A finger scrolls the image without a tool.
+      className="aria-pressed:bg-selection pointer-coarse:hidden"
       onClick={() => {
         pan.toggle();
       }}
@@ -306,7 +313,7 @@ const Filmstrip = ({
   return (
     <nav
       aria-label="Collection filmstrip"
-      className="mx-16 flex h-[87px] shrink-0 items-start gap-4 border-t border-divider pt-4"
+      className="mx-4 flex h-[87px] shrink-0 items-start gap-4 border-t border-divider pt-4 sm:mx-16"
     >
       <div className="w-24 shrink-0 pt-1.5">
         <p className="text-label font-medium">
@@ -576,11 +583,13 @@ const ViewerRegions = ({
   natural,
   panning,
   select,
+  onDrawn,
 }: {
   draft: ReturnType<typeof useRegionCommentDraft>;
   natural: Size;
   panning: boolean;
   select: (id: string) => void;
+  onDrawn: () => void;
 }) => (
   <>
     <ImageRegionMarkers
@@ -591,7 +600,9 @@ const ViewerRegions = ({
       drafting={draft.draft !== null}
       onSelect={!panning && draft.draft === null ? select : undefined}
     />
-    {!panning && <RegionDraftSelection draft={draft} size={natural} />}
+    {!panning && (
+      <RegionDraftSelection draft={draft} size={natural} onDrawn={onDrawn} />
+    )}
   </>
 );
 
@@ -627,12 +638,21 @@ export const ImageViewer = ({
     inspector.handleOpenChange(true);
     draft.setSelectedId(draft.selected?.id === id ? null : id);
   };
+  // Below `lg` the comment is written in a sheet over the image. Opening it
+  // focuses the text; beside the image, drawing took that focus.
+  const writeComment = () => {
+    if (inspector.docked) {
+      draft.focusText();
+    } else {
+      inspector.handleOpenChange(true);
+    }
+  };
   // Escape cancels an open region comment draft, then leaves the viewer.
   const handleEscape = () => {
     if (draft.draft === null) {
       onClose();
-    } else if (!draft.mutation.isPending) {
-      draft.close();
+    } else {
+      draft.dismiss();
     }
   };
   useHotkey("Escape", handleEscape, { ignoreDefaultPrevented: true });
@@ -704,10 +724,13 @@ export const ImageViewer = ({
           </Button>
           <h1 className="flex min-w-0 items-center gap-2 text-label">
             <span className="truncate font-semibold">{detail.title}</span>
-            <span aria-hidden="true" className="text-subtle-foreground">
+            <span
+              aria-hidden="true"
+              className="text-subtle-foreground max-sm:hidden"
+            >
               /
             </span>
-            <span className="truncate text-muted-foreground">
+            <span className="truncate text-muted-foreground max-sm:hidden">
               {image.filename}
             </span>
           </h1>
@@ -744,7 +767,7 @@ export const ImageViewer = ({
               ref={scroller}
               aria-label="Original image"
               className={cn(
-                "min-h-0 flex-1 overflow-auto px-16 pt-8 pb-22",
+                "min-h-0 flex-1 overflow-auto px-4 pt-8 pb-22 sm:px-16",
                 panning && "cursor-grab active:cursor-grabbing"
               )}
               onPointerDown={panStart}
@@ -791,22 +814,27 @@ export const ImageViewer = ({
                         natural={natural}
                         panning={panning}
                         select={selectRegion}
+                        onDrawn={writeComment}
                       />
                     )}
                   </div>
                 )}
               </div>
             </section>
-            <ZoomToolbar
-              zoom={zoom}
-              pan={{
-                active: panning,
-                toggle: () => {
-                  setPanning(!panning);
-                },
-              }}
-              version={{ value: version, change: setVersion }}
-            />
+            {draft.draft !== null && !inspector.docked ? (
+              <RegionDraftBar draft={draft} onWrite={writeComment} />
+            ) : (
+              <ZoomToolbar
+                zoom={zoom}
+                pan={{
+                  active: panning,
+                  toggle: () => {
+                    setPanning(!panning);
+                  },
+                }}
+                version={{ value: version, change: setVersion }}
+              />
+            )}
           </div>
           <Filmstrip detail={detail} origin={origin} />
         </div>
@@ -867,13 +895,20 @@ export const ImageViewer = ({
               <TabsContent value="comments" className="flex min-h-0 flex-col">
                 <RegionComments
                   draft={draft}
-                  ready={natural !== null && !failed}
+                  size={failed ? null : natural}
+                  onAdd={() => {
+                    // Uncovers the image so its region can be drawn.
+                    if (!inspector.docked) {
+                      inspector.handleOpenChange(false);
+                    }
+                  }}
                 />
               </TabsContent>
             </Tabs>
           </InspectorFrame>
         </ResponsiveInspector>
       </div>
+      <RegionDraftQuestion draft={draft} />
     </div>
   );
 };

@@ -9,11 +9,25 @@ const explicitCode =
   /^(?:```|~~~|#!|(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*=|(?:import|export)\s+(?:["']|\S[^\r\n]*?\bfrom\s+["']))/u;
 const codeStart = /^(?:import|export|const|let|var|def|function|class)\s/u;
 const codeEnd = /[{};]$/u;
+// Blank lines and Markdown fences don't name anything.
+const fenceLine = /^\s*(?:(?:`{3,}|~{3,})[^`]*)?$/u;
+// One Markdown code block and nothing else: its fences only say it is code. An
+// info string that says more than the language stays as pasted.
+const fencedCode =
+  /^(?<fence>`{3,}|~{3,})[^\S\n]*(?<language>[^\s`]*)[^\S\n]*\n(?<code>(?:(?!\k<fence>).*\n)+)\k<fence>$/u;
 
 export const classifyText = (text: string): ContentNode => {
   const value = text.trim();
   if (!/\s/u.test(value) && webUrl.safeParse(value).success) {
     return { type: "linkBlock", attrs: { url: value } };
+  }
+  const fenced = fencedCode.exec(value.replaceAll("\r\n", "\n"))?.groups;
+  if (fenced?.code !== undefined && fenced.code.trim() !== "") {
+    return {
+      type: "codeBlock",
+      attrs: { language: fenced.language === "" ? null : fenced.language },
+      content: [{ type: "text", text: fenced.code.replace(/\n$/u, "") }],
+    };
   }
   const isCode =
     explicitCode.test(value) ||
@@ -79,5 +93,12 @@ export const deriveTitle = (node: ContentNode | undefined) => {
   if (isAssetNode(node)) {
     return node.attrs.filename.slice(0, 120);
   }
-  return (originalText(node).trim().split(/\r?\n/u)[0] ?? "").slice(0, 120);
+  const lines = originalText(node).trim().split(/\r?\n/u);
+  const line = lines.find((text) => !fenceLine.test(text)) ?? lines[0] ?? "";
+  // Pasted Markdown keeps its characters in Content; its title reads as words.
+  const words =
+    node.type === "paragraph"
+      ? line.replace(/^#{1,6}\s+/u, "").replaceAll(/\*\*|`/gu, "")
+      : line;
+  return words.slice(0, 120);
 };

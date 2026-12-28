@@ -53,7 +53,9 @@ export const SearchPath = ({
 const Rows = ({
   nodes,
   checkable,
+  match,
 }: {
+  match: string | undefined;
   nodes: SearchNode[];
   checkable: boolean;
 }) =>
@@ -63,11 +65,12 @@ const Rows = ({
       value={value}
       label={label}
       aria-description={path}
+      data-first-match={value === match ? "" : undefined}
       className="group/scope outline-none"
     >
       <TreeItemLabel
         className={cn(
-          "flex min-h-8 items-center gap-2 rounded-sm px-2 text-body-sm group-focus-visible/scope:focus-ring hover:bg-highlight",
+          "flex min-h-8 items-center gap-2 rounded-sm px-2 text-body-sm group-focus-visible/scope:focus-ring group-data-first-match/scope:bg-highlight hover:bg-highlight",
           !checkable && "data-selected:bg-selection data-selected:font-semibold"
         )}
       >
@@ -108,7 +111,7 @@ const Rows = ({
       </TreeItemLabel>
       {children && (
         <TreeGroup className="pl-4">
-          <Rows nodes={children} checkable={checkable} />
+          <Rows nodes={children} checkable={checkable} match={match} />
         </TreeGroup>
       )}
     </TreeItem>
@@ -121,6 +124,7 @@ export const SearchCollectionTree = ({
   onScope,
   onFilter,
   term = "",
+  match,
 }: {
   collections: CollectionSummary[];
   scope?: string;
@@ -128,6 +132,8 @@ export const SearchCollectionTree = ({
   onScope?: (id: string) => void;
   onFilter?: (ids: string[]) => void;
   term?: string;
+  // The row Enter takes from the field above.
+  match?: string;
 }) => {
   const checkable = onFilter !== undefined;
   const groups = new Map<string | null, CollectionSummary[]>();
@@ -189,7 +195,7 @@ export const SearchCollectionTree = ({
       }}
       className="max-h-64 overflow-y-auto p-1.5"
     >
-      <Rows nodes={nodes} checkable={checkable} />
+      <Rows nodes={nodes} checkable={checkable} match={match} />
     </Tree>
   ) : (
     <p className="p-3 text-body-sm text-muted-foreground">

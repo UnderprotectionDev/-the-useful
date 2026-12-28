@@ -10,6 +10,7 @@ import {
 import { CommandGroup, CommandItem } from "@/components/ui/command";
 import { ItemPath, SpaceSwatch } from "@/features/items/public";
 import type { SearchResult } from "@/features/search/schemas";
+import { searchPattern } from "@/lib/search-terms";
 import { cn } from "@/lib/utils";
 
 import { SearchMark } from "./search-mark";
@@ -66,7 +67,7 @@ const resultContext = (
   if (query === "") {
     return null;
   }
-  const pattern = new RegExp(RegExp.escape(query), "iu");
+  const pattern = searchPattern(query);
   const tag = tags?.find((value) => pattern.test(value));
   const filenames = [preview?.filename ?? "", ...(preview?.files ?? [])];
   const file = filenames.find((value) => pattern.test(value));

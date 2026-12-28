@@ -36,6 +36,21 @@ test("mixed Content keeps independent copy targets", () => {
   ]);
 });
 
+test("text blocks around code stay separate and are told apart by their words", () => {
+  const blocks = quickCopyBlocks({
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [paragraph("Install"), code("bun i"), paragraph("Then run it")],
+    },
+  });
+  expect(blocks.map(({ label, text }) => [label, text])).toEqual([
+    ["“Install”", "Install"],
+    ["code", "bun i"],
+    ["“Then run it”", "Then run it"],
+  ]);
+});
+
 test("only template variables of a Reusable Part block quick copy", () => {
   const jsx = '<p style={{ color: "red" }} />';
   expect(copied([code(jsx)])).toEqual([jsx]);
@@ -48,5 +63,22 @@ test("a Reference or code block keeps Copy for text with variables", () => {
   expect(copied([paragraph("Run"), code("echo {{name}}")], true)).toEqual([
     "Run",
     "echo {{name}}",
+  ]);
+});
+
+const labels = (content: ContentNode[]) =>
+  quickCopyBlocks({ version: 1, doc: { type: "doc", content } }).map(
+    ({ label }) => label
+  );
+
+test("copy targets are numbered only among several of their kind", () => {
+  expect(labels([paragraph("Run"), code("bun test")])).toEqual([
+    "text",
+    "code",
+  ]);
+  expect(labels([code("one"), paragraph("Then"), code("two")])).toEqual([
+    "code 1",
+    "text",
+    "code 2",
   ]);
 });

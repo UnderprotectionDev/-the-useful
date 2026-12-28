@@ -35,10 +35,9 @@ export const templateTarget = z.object({
 
 export type TemplateTarget = z.infer<typeof templateTarget>;
 
-export const templateTitle = (blockIndex: number | null) =>
-  blockIndex === null
-    ? "Fill template"
-    : `Fill template · Text ${blockIndex + 1}`;
+// Numbered in reading order, only when an Item has several templates.
+export const templateTitle = (index: number, count: number) =>
+  count === 1 ? "Fill template" : `Fill template · Text ${index + 1}`;
 
 const unescapedVariables = function* unescapedVariables(
   source: string

@@ -67,6 +67,8 @@ export const searchResult = z.object({
   items: searchItem.array(),
   collections: searchCollection.array(),
   hasNext: z.boolean(),
+  // A nearby spelling that has results, when the query itself has none.
+  suggestion: z.string().optional(),
   gallery: galleryItemPreview.array().optional(),
   facets: z
     .object({

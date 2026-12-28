@@ -197,6 +197,13 @@
       "when": 1797926700021,
       "tag": "0027_stored_search_and_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798196824320,
+      "tag": "0028_membership_created_at",
+      "breakpoints": true
     }
   ]
 }

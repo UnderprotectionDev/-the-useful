@@ -15,6 +15,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { toast } from "@/components/ui/toast";
 import type {
   CollectionSummary,
   CollectionDeletionConsequences,
@@ -52,6 +53,39 @@ const DeletionOutcomes = ({
     ));
 };
 
+const DeletionImpact = ({
+  counts,
+  childNames,
+}: {
+  counts: CollectionDeletionConsequences;
+  childNames: string[];
+}) => (
+  <div aria-live="polite" className="divide-y divide-divider rounded-lg border">
+    {childNames.length > 0 && (
+      <div className="space-y-1.5 p-4">
+        <h3 className="text-label font-semibold">Also removed</h3>
+        <p className="text-body-sm wrap-anywhere text-muted-foreground">
+          {new Intl.ListFormat("en").format(childNames)}
+        </p>
+      </div>
+    )}
+    <div className="space-y-2.5 p-4">
+      {counts.itemCount === 0 ? (
+        <p className="text-body-sm text-muted-foreground">
+          No Items in this Collection.
+        </p>
+      ) : (
+        <>
+          <h3 className="flex justify-between gap-3 text-body font-semibold">
+            Items kept in your Library <span>{counts.itemCount}</span>
+          </h3>
+          <DeletionOutcomes counts={counts} />
+        </>
+      )}
+    </div>
+  </div>
+);
+
 export const DeleteCollectionDialog = ({
   current,
   path,
@@ -80,6 +114,7 @@ export const DeleteCollectionDialog = ({
       staleTime: 0,
     })
   );
+  const { data: counts } = impact;
   const mutation = useMutation(
     rpcQuery.collections.delete.mutationOptions({
       onError: async (error) => {
@@ -94,6 +129,13 @@ export const DeleteCollectionDialog = ({
         await client.cancelQueries({ queryKey: rpcQuery.collections.key() });
         await invalidate(libraryWrites.leaveCollection());
         onClose();
+        toast.add({
+          title: `Deleted ${name}`,
+          ...((counts?.itemCount ?? 0) > 0 && {
+            description: "Its Items are still in your Library.",
+          }),
+          type: "success",
+        });
         if (viewingId === id) {
           const options = { replace: true, ignoreBlocker: true };
           await navigate(
@@ -112,7 +154,6 @@ export const DeleteCollectionDialog = ({
       },
     })
   );
-  const { data: counts } = impact;
   const { error } = mutation;
   const collectionCount = (counts?.descendantCount ?? 0) + 1;
   const confirmLabel =
@@ -142,8 +183,9 @@ export const DeleteCollectionDialog = ({
             {path}
           </p>
           <AlertDialogDescription className="sr-only">
-            Delete {path} and its descendant Collections? Their Memberships will
-            be removed. Items are kept. This cannot be undone.
+            Delete {path}
+            {childNames.length > 0 && " and its child Collections"}? Items are
+            kept. This cannot be undone.
           </AlertDialogDescription>
           <AlertDialogCancel
             size="icon-sm"
@@ -178,26 +220,12 @@ export const DeleteCollectionDialog = ({
             />
           )}
           {counts && !impact.isError && (
-            <div
-              aria-live="polite"
-              className="divide-y divide-divider rounded-lg border"
-            >
-              {childNames.length > 0 && (
-                <div className="space-y-1.5 p-4">
-                  <h3 className="text-label font-semibold">Also removed</h3>
-                  <p className="text-body-sm wrap-anywhere text-muted-foreground">
-                    {new Intl.ListFormat("en").format(childNames)}
-                  </p>
-                </div>
-              )}
-              <div className="space-y-2.5 p-4">
-                <h3 className="flex justify-between gap-3 text-body font-semibold">
-                  Items kept in your Library <span>{counts.itemCount}</span>
-                </h3>
-                <DeletionOutcomes counts={counts} />
-              </div>
-            </div>
+            <DeletionImpact counts={counts} childNames={childNames} />
           )}
+          {/* The dialog's description already reads this out. */}
+          <p aria-hidden="true" className="text-body-sm text-muted-foreground">
+            This cannot be undone.
+          </p>
           {mutation.isError && (
             <p role="alert" className="text-sm">
               {error instanceof ORPCError &&

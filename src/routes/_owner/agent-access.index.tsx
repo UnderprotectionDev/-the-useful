@@ -6,6 +6,7 @@ import {
   AgentAccessView,
 } from "@/features/agent-access/ui/views/agent-access-view";
 import { rpcQuery } from "@/lib/orpc/query";
+import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_owner/agent-access/")({
   loader: async ({ context }) => {
@@ -13,5 +14,6 @@ export const Route = createFileRoute("/_owner/agent-access/")({
   },
   pendingComponent: AgentAccessLoading,
   errorComponent: AgentAccessError,
+  head: () => pageHead("Agent connections"),
   component: AgentAccessView,
 });

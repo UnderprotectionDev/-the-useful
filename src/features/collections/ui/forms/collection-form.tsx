@@ -1,15 +1,17 @@
 import type { InferClientInputs } from "@orpc/client";
 import { useSelector } from "@tanstack/react-form";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Layers, Check } from "lucide-react";
 import { useId, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetClose } from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
 import { collectionPath } from "@/features/collections/hierarchy";
 import { useCollectionWriteForm } from "@/features/collections/hooks/use-collection-write-form";
 import {
@@ -27,6 +29,10 @@ import {
 } from "@/features/collections/ui/components/collection-sheet";
 import type { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 
 type CollectionInputs = InferClientInputs<typeof rpc>["collections"];
 interface FormProps {
@@ -133,12 +139,15 @@ const NameField = ({
   help,
   conflict,
   inputRef,
+  selectOnFocus = false,
 }: {
   field: NameInputField;
   label?: string;
   help?: string;
   conflict?: string;
   inputRef: RefObject<HTMLInputElement | null>;
+  // A rename usually replaces the whole name.
+  selectOnFocus?: boolean;
 }) => {
   const id = useId();
   const error = field.state.meta.errors[0]?.message ?? conflict;
@@ -155,6 +164,11 @@ const NameField = ({
           (error ?? help) === undefined ? undefined : `${id}-status`
         }
         value={field.state.value ?? ""}
+        onFocus={(event) => {
+          if (selectOnFocus) {
+            event.target.select();
+          }
+        }}
         onBlur={field.handleBlur}
         onChange={(event) => {
           field.handleChange(event.target.value);
@@ -368,6 +382,7 @@ export const RenameCollectionForm = ({
             label="Collection name"
             conflict={conflict}
             inputRef={nameRef}
+            selectOnFocus
           />
         )}
       </form.Field>
@@ -381,12 +396,41 @@ export const RenameCollectionForm = ({
   );
 };
 
+const plural = (count: number, one: string) =>
+  `${count} ${one}${count === 1 ? "" : "s"}`;
+
+const movesWithIt = (children: number, items: number) => {
+  const parts = [
+    children > 0 && plural(children, "child Collection"),
+    items > 0 && plural(items, "Item"),
+  ].filter((part) => part !== false);
+  return parts.length === 0
+    ? "It has no child Collections or Items yet."
+    : `${parts.join(" and ")} ${children + items === 1 ? "moves" : "move"} with it.`;
+};
+
 export const MoveCollectionForm = ({
   collections,
   current,
   onClose,
   returnFocus,
 }: ExistingCollectionProps) => {
+  const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
+  const undo = useMutation(
+    rpcQuery.collections.move.mutationOptions({
+      onSuccess: async () => {
+        await invalidate();
+      },
+      onError: (moveError) => {
+        toast.add({
+          title: `Unable to move ${current.name} back. Try again.`,
+          type: "error",
+        });
+        void refreshOutdated(moveError);
+      },
+    })
+  );
   const { form, isSubmitting, error, submit } = useCollectionWriteForm({
     defaultValues: {
       id: current.id,
@@ -395,7 +439,31 @@ export const MoveCollectionForm = ({
     } satisfies CollectionInputs["move"],
     schema: moveCollectionInput,
     mutationOptions: rpcQuery.collections.move.mutationOptions(),
-    onSaved: onClose,
+    onSaved: (saved) => {
+      onClose();
+      const target = collections.find(({ id }) => id === saved.parentId);
+      const toastId = toast.add({
+        title:
+          saved.parentId === current.parentId
+            ? `Renamed to ${saved.name}`
+            : `Moved ${saved.name} to ${target?.name ?? "Top level"}`,
+        type: "success",
+        actionProps: {
+          children: "Undo",
+          "aria-label": `Undo moving ${saved.name}`,
+          onClick: ({ currentTarget }) => {
+            runFromNotice(currentTarget, async () => {
+              await undo.mutateAsync({
+                id: current.id,
+                parentId: current.parentId,
+                name: current.name,
+              });
+            });
+            toast.close(toastId);
+          },
+        },
+      });
+    },
   });
   const { parentId, name: rawName } = useSelector(
     form.store,
@@ -442,7 +510,7 @@ export const MoveCollectionForm = ({
           </dd>
           <dd className="col-start-2 text-xs text-muted-foreground">
             {overview
-              ? `${overview.children.length} child Collections and ${overview.totalItems} Items move with it.`
+              ? movesWithIt(overview.children.length, overview.totalItems)
               : "Child Collections and Items move with it."}
           </dd>
         </dl>

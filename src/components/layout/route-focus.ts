@@ -24,6 +24,26 @@ export const keepPageFocus = (target?: () => Element | null) => {
   });
 };
 
+// An Undo leaves with its notice, so it lets go of the focus and the page takes
+// it back once the action is done. Call it before closing the notice, which
+// would hand the focus to the next one. The action reports its own failure.
+export const runFromNotice = (
+  pressed: EventTarget,
+  action: () => Promise<unknown>
+) => {
+  if (pressed instanceof HTMLElement) {
+    pressed.blur();
+  }
+  void (async () => {
+    try {
+      await action();
+    } catch {
+      // Already reported.
+    }
+    keepPageFocus();
+  })();
+};
+
 const pageIndex = (search: object) => ("page" in search ? search.page : 0);
 
 // Focus the destination after Router has rendered a different page or a

@@ -94,7 +94,7 @@ const groupItems = (
 };
 
 const destinationClass = "sm:w-48 lg:w-[244px]";
-const dateClass = "w-20 text-right lg:w-24";
+const dateClass = "hidden w-20 text-right sm:block lg:w-24";
 
 const RestoreDestination = ({ entry }: { entry: TrashedItemSummary }) => {
   if (entry.previousLifecycle === "archived") {
@@ -132,15 +132,13 @@ const TrashRows = ({
   <div className="mt-2">
     <div
       aria-hidden="true"
-      className="flex gap-6 px-3 pt-2 pb-2.5 text-label text-subtle-foreground"
+      className="hidden gap-6 px-3 pt-2 pb-2.5 text-label text-subtle-foreground sm:flex"
     >
       <span className="flex-1">Item</span>
       <span className={cn("hidden sm:block", destinationClass)}>
         After Restore
       </span>
-      <span className={cn("flex justify-end whitespace-nowrap", dateClass)}>
-        Moved to Trash
-      </span>
+      <span className={cn("whitespace-nowrap", dateClass)}>Moved to Trash</span>
     </div>
     {groupItems(items, counts, now).map(
       ({ label, count, date, items: group }) => (
@@ -165,6 +163,7 @@ const TrashRows = ({
                     params={{ itemId: entry.id }}
                     search={{ was }}
                     aria-label={entry.title}
+                    aria-describedby={`${entry.id}-was ${entry.id}-moved`}
                     aria-current={selected ? "page" : undefined}
                     className={cn(
                       "flex min-h-20 items-center gap-6 rounded-md border border-transparent px-[11px] py-[9px] text-label outline-none hover:bg-highlight focus-visible:focus-ring",
@@ -177,7 +176,7 @@ const TrashRows = ({
                         <TrashThumbnail entry={entry} className="h-15 w-28" />
                       </div>
                       <div className="flex min-w-0 flex-col gap-[3px]">
-                        <span className="block text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
+                        <span className="line-clamp-2 text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere">
                           {entry.title}
                         </span>
                         <span className="block truncate text-[14px] leading-5 text-muted-foreground">
@@ -189,14 +188,23 @@ const TrashRows = ({
                           )}
                           {entry.description}
                         </span>
-                        <span className="block text-subtle-foreground sm:hidden">
+                        <span className="flex items-center gap-3 text-subtle-foreground sm:hidden">
                           <RestoreLifecycle
                             lifecycle={entry.previousLifecycle}
                           />
+                          {entry.movedAt !== null && (
+                            <time
+                              dateTime={entry.movedAt}
+                              className="font-mono text-[12px]/4"
+                            >
+                              {itemAge(entry.movedAt, now)}
+                            </time>
+                          )}
                         </span>
                       </div>
                     </div>
                     <div
+                      id={`${entry.id}-was`}
                       className={cn(
                         "hidden shrink-0 flex-col gap-1.5 sm:flex",
                         destinationClass
@@ -208,6 +216,7 @@ const TrashRows = ({
                       </div>
                     </div>
                     <span
+                      id={`${entry.id}-moved`}
                       className={cn(
                         "shrink-0 font-mono text-[12px]/4 text-subtle-foreground",
                         dateClass

@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
+import type { DropzoneRootProps } from "react-dropzone";
 
 import { Button } from "@/components/ui/button";
 import { hasActiveDialog } from "@/components/ui/dialog-state";
@@ -45,6 +46,44 @@ const newDraft = (defaults: CaptureDefaults): Draft => ({
   ...defaults,
   key: crypto.randomUUID(),
 });
+
+// Files dragged from outside, until they leave or land. Follows the document
+// rather than the dropzone, whose flag stays set when an editor takes the drop.
+const DropCue = ({ destination }: { destination: string }) => {
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      setDragging(event.dataTransfer?.types.includes("Files") === true);
+    };
+    const leave = (event: DragEvent) => {
+      if (event.relatedTarget === null) {
+        setDragging(false);
+      }
+    };
+    const end = () => {
+      setDragging(false);
+    };
+    document.addEventListener("dragenter", over);
+    document.addEventListener("dragleave", leave);
+    document.addEventListener("drop", end, true);
+    return () => {
+      document.removeEventListener("dragenter", over);
+      document.removeEventListener("dragleave", leave);
+      document.removeEventListener("drop", end, true);
+    };
+  }, []);
+  return (
+    dragging &&
+    !isEditing(document.activeElement) &&
+    !hasActiveDialog() && (
+      <div className="pointer-events-none fixed inset-2 z-50 grid place-items-center rounded-lg border-2 border-dashed border-ring bg-background/90">
+        <p className="text-title font-semibold">
+          Drop to save to {destination}
+        </p>
+      </div>
+    )
+  );
+};
 
 type NewItemProps = typeof captureIntent & { onClick: () => void };
 
@@ -83,12 +122,14 @@ export const CaptureBoundary = ({
     currentCollection === undefined
       ? "Inbox"
       : collectionPath(collections, currentCollection);
-  // Every draft keeps its form mounted; only the last one can be open.
+  // Every draft keeps its form mounted; only the last one can be open. So does
+  // a discarded one, for as long as its notice offers Undo.
   const [capture, setCapture] = useState<{
     drafts: Draft[];
+    discarded: Draft[];
     open: boolean;
-  }>({ drafts: [], open: false });
-  const { drafts, open } = capture;
+  }>({ drafts: [], discarded: [], open: false });
+  const { drafts, discarded, open } = capture;
   const hint =
     drafts.length > 0 && !open
       ? "Continues your draft"
@@ -96,6 +137,7 @@ export const CaptureBoundary = ({
   const openNewItem = useCallback(() => {
     const next = newDraft(captureDefaults("", collectionId));
     setCapture((current) => ({
+      ...current,
       drafts: current.drafts.length > 0 ? current.drafts : [next],
       open: true,
     }));
@@ -103,14 +145,52 @@ export const CaptureBoundary = ({
   const openCapture = useCallback((next: Draft) => {
     // A pasted draft can still be waiting for the form to load.
     setCapture((current) =>
-      current.open ? current : { drafts: [...current.drafts, next], open: true }
+      current.open
+        ? current
+        : { ...current, drafts: [...current.drafts, next], open: true }
     );
   }, []);
   const closeDraft = (key: string) => {
     setCapture((current) => ({
+      ...current,
       drafts: current.drafts.filter((draft) => draft.key !== key),
       open: false,
     }));
+  };
+  const discardDraft = (draft: Draft) => {
+    const others = (entries: Draft[]) =>
+      entries.filter(({ key }) => key !== draft.key);
+    setCapture((current) => ({
+      drafts: others(current.drafts),
+      discarded: [...others(current.discarded), draft],
+      open: false,
+    }));
+    const toastId = toast.add({
+      title: "Draft discarded",
+      type: "success",
+      onClose: () => {
+        setCapture((current) => ({
+          ...current,
+          discarded: others(current.discarded),
+        }));
+      },
+      actionProps: {
+        children: "Undo",
+        "aria-label": "Undo discarding the draft",
+        onClick: () => {
+          setCapture((current) =>
+            current.discarded.includes(draft)
+              ? {
+                  drafts: [...current.drafts, draft],
+                  discarded: others(current.discarded),
+                  open: true,
+                }
+              : current
+          );
+          toast.close(toastId);
+        },
+      },
+    });
   };
   const openFileImport = (source?: FileImportSource) => {
     openCapture({
@@ -175,6 +255,12 @@ export const CaptureBoundary = ({
     };
   }, [collectionId, open, openCapture]);
   const compact = libraryShell;
+  const { onDrop: captureFiles, ...dropzoneRoot }: DropzoneRootProps =
+    dropzone.getRootProps({
+      className: compact
+        ? "relative min-h-screen bg-sidebar pb-2 pl-[60px] pr-2"
+        : "min-h-[70vh] space-y-6",
+    });
   const captureActions = (
     <>
       <Tooltip>
@@ -240,27 +326,26 @@ export const CaptureBoundary = ({
     <Toaster>
       <NewItemContext value={newItem}>
         <div
-          {...dropzone.getRootProps({
-            className: compact
-              ? "relative min-h-screen bg-sidebar pb-2 pl-[60px] pr-2"
-              : "min-h-[70vh] space-y-6",
-            onDrop: (event) => {
-              if (
-                isEditing(event.target) ||
-                isEditing(document.activeElement) ||
-                hasActiveDialog()
-              ) {
-                event.stopPropagation();
-                return;
-              }
-              const source = droppedFileImport(event.dataTransfer);
-              if (source) {
-                event.preventDefault();
-                event.stopPropagation();
-                openFileImport(source);
-              }
-            },
-          })}
+          {...dropzoneRoot}
+          onDrop={(event) => {
+            // Left untouched: React sees a drop on an editor's block before
+            // the editor does.
+            if (
+              isEditing(event.target) ||
+              isEditing(document.activeElement) ||
+              hasActiveDialog()
+            ) {
+              return;
+            }
+            const source = droppedFileImport(event.dataTransfer);
+            if (source) {
+              event.preventDefault();
+              event.stopPropagation();
+              openFileImport(source);
+              return;
+            }
+            captureFiles?.(event);
+          }}
         >
           <div
             className={
@@ -280,15 +365,24 @@ export const CaptureBoundary = ({
           )}
         </div>
       </NewItemContext>
+      {!open && <DropCue destination={destination} />}
       {renderActions({ hint, openNewItem })}
-      {drafts.map((draft, index) => (
+      {[...drafts, ...discarded].map((draft, index) => (
         <QuickCaptureForm
           key={draft.key}
           open={open && index === drafts.length - 1}
+          discarded={index >= drafts.length}
           defaults={draft}
           fileImport={draft.fileImport}
           onClose={() => {
             closeDraft(draft.key);
+          }}
+          onCancel={({ started }) => {
+            if (started) {
+              discardDraft(draft);
+            } else {
+              closeDraft(draft.key);
+            }
           }}
           onKeep={() => {
             setCapture((current) => ({ ...current, open: false }));

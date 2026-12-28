@@ -67,6 +67,7 @@ import {
   PreviewFigure,
 } from "@/features/items/ui/components/item-card-preview";
 import type { CardPreview } from "@/features/items/ui/components/item-card-preview";
+import { findFieldKeys } from "@/lib/find-field";
 import { zeroBasedPages } from "@/lib/orpc/pages";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
@@ -162,7 +163,7 @@ const ItemCard = ({
     aria-label={title}
     className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border border-border bg-background"
   >
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden border-b border-divider bg-code">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden border-b border-divider bg-code max-lg:hidden">
       <PreviewFigure preview={preview} title={title} />
     </div>
     <div className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-1.5 pt-3.5 pr-3.5 pb-4 pl-4">
@@ -275,9 +276,12 @@ const ResultRow = ({
   target,
   label,
   linked,
+  first,
 }: {
   target: RelationshipTarget;
   label: string;
+  // Enter in the search field takes this row.
+  first: boolean;
   linked: string | undefined;
 }) => {
   const preview = targetPreview(target);
@@ -287,7 +291,8 @@ const ResultRow = ({
       value={target.id}
       label={label}
       aria-label={label}
-      className="flex cursor-default items-start gap-3 rounded-sm border border-transparent p-3 outline-none hover:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:border-selected-ring data-selected:bg-selection"
+      data-first-match={first ? "" : undefined}
+      className="flex cursor-default items-start gap-3 rounded-sm border border-transparent p-3 outline-none hover:bg-highlight data-first-match:bg-highlight data-highlighted:focus-visible:focus-ring data-selected:border-selected-ring data-selected:bg-selection"
     >
       <ResultThumb preview={preview} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -329,9 +334,11 @@ type TypeFilter = (typeof itemTypes)[number] | "All";
 const SearchBox = ({
   value,
   onChange,
+  onEnter,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onEnter: () => void;
 }) => (
   <div className="relative shrink-0">
     <Search
@@ -350,6 +357,7 @@ const SearchBox = ({
       onChange={(event) => {
         onChange(event.target.value);
       }}
+      onKeyDown={findFieldKeys(onEnter)}
     />
     {value !== "" && (
       <button
@@ -433,7 +441,7 @@ const TypeControl = ({
           onChange(next);
         }
       }}
-      className="flex w-full rounded-sm border-border bg-card p-0.5"
+      className="flex w-full rounded-sm border-border bg-card p-0.5 max-sm:grid max-sm:h-auto max-sm:grid-cols-2"
     >
       {relationshipTypes.map((entry) => (
         <SegmentedControlItem
@@ -448,11 +456,41 @@ const TypeControl = ({
   </div>
 );
 
-const FooterStatus = ({ error }: { error: Error | null }) => {
+const relationshipVerbs: Record<RelationshipType, string> = {
+  "related to": "is related to",
+  "derived from": "is derived from",
+  implements: "implements",
+  "alternative to": "is an alternative to",
+  supersedes: "supersedes",
+};
+
+const FooterStatus = ({
+  error,
+  type,
+  chosen,
+  chosenIsSource,
+}: {
+  error: Error | null;
+  type: RelationshipType;
+  chosen: string | undefined;
+  chosenIsSource: boolean;
+}) => {
   if (error === null) {
+    // Says the whole Relationship, so its direction needs no working out.
+    const other = <span className="font-medium text-foreground">{chosen}</span>;
     return (
-      <p className="text-body-sm text-muted-foreground">
-        Both Items remain unchanged.
+      <p className="line-clamp-2 text-body-sm text-muted-foreground">
+        {chosen === undefined && "Both Items remain unchanged."}
+        {chosen !== undefined &&
+          (chosenIsSource ? (
+            <>
+              {other} {relationshipVerbs[type]} This Item
+            </>
+          ) : (
+            <>
+              This Item {relationshipVerbs[type]} {other}
+            </>
+          ))}
       </p>
     );
   }
@@ -546,8 +584,10 @@ const TargetList = ({
   value,
   disabled,
   linked,
+  searched,
   onChange,
 }: {
+  searched: boolean;
   entries: RelationshipTarget[];
   loaded: boolean;
   loop: boolean;
@@ -575,12 +615,13 @@ const TargetList = ({
       }}
       className="flex flex-col gap-1 outline-none"
     >
-      {entries.map((entry) => (
+      {entries.map((entry, index) => (
         <ResultRow
           key={entry.id}
           target={entry}
           label={labels.get(entry.id) ?? entry.title}
           linked={linked.get(entry.id)}
+          first={searched && index === 0}
         />
       ))}
     </Listbox>
@@ -620,8 +661,6 @@ const useRelationshipTargets = (sourceItemId: string, open: boolean) => {
     entries,
     total,
     searching,
-    // Loading a further page leaves the listed Items usable.
-    refreshing: targets.isFetching && !targets.isFetchingNextPage,
     failed: targets.isError && !targets.isFetchNextPageError,
   };
 };
@@ -654,7 +693,6 @@ export const AddRelationshipDialog = ({
     entries,
     total,
     searching,
-    refreshing: targetsRefreshing,
     failed,
   } = useRelationshipTargets(detail.id, open);
   // Kept apart from the list: another search can leave the choice unlisted.
@@ -668,12 +706,13 @@ export const AddRelationshipDialog = ({
       },
     })
   );
-  // Paper 06.2 reads left to right: the chosen Item points at This Item.
+  // Reads left to right from This Item, which the owner is on: "This Item is
+  // derived from the chosen one". Swap turns it around.
   const defaults: RelationshipInput & { chosenIsSource: boolean } = {
     sourceItemId: detail.id,
     targetItemId: "",
     type: "related to",
-    chosenIsSource: true,
+    chosenIsSource: false,
   };
   const form = useForm({
     defaultValues: defaults,
@@ -706,8 +745,13 @@ export const AddRelationshipDialog = ({
       relationshipLabel(detail.id, relationship),
     ])
   );
-  const disabled = isSubmitting || targetsRefreshing || failed;
+  const disabled = isSubmitting || failed;
   const canSubmit = !disabled && selected !== undefined;
+  const choose = (target: RelationshipTarget | undefined) => {
+    setSelected(target);
+    form.setFieldValue("targetItemId", target?.id ?? "");
+    mutation.reset();
+  };
   const thisCard = (
     <ItemCard
       title={detail.title}
@@ -723,7 +767,7 @@ export const AddRelationshipDialog = ({
   );
   const otherCard =
     selected === undefined ? <EmptyCard /> : <TargetCard target={selected} />;
-  const chosenFirst = chosenIsSource || symmetric.has(type);
+  const chosenFirst = chosenIsSource && !symmetric.has(type);
   const look = { ...defaultTrigger, ...trigger };
 
   return (
@@ -772,9 +816,20 @@ export const AddRelationshipDialog = ({
             }
           }}
         >
-          <div className="flex h-[514px] max-h-[calc(100dvh-11.5rem)] min-h-0">
-            <div className="flex w-[400px] shrink-0 flex-col gap-3 border-r border-divider pt-5 pr-4 pb-4 pl-5">
-              <SearchBox value={search} onChange={setSearch} />
+          <div className="flex max-h-[calc(100dvh-11.5rem)] min-h-0 flex-col overflow-y-auto lg:h-[514px] lg:flex-row lg:overflow-visible">
+            <div
+              data-find=""
+              className="flex shrink-0 flex-col gap-3 border-divider pt-5 pr-4 pb-4 pl-5 max-lg:h-80 max-lg:border-b lg:w-[400px] lg:border-r"
+            >
+              <SearchBox
+                value={search}
+                onChange={setSearch}
+                onEnter={() => {
+                  if (search.trim() !== "" && !searching && !disabled) {
+                    choose(entries[0]);
+                  }
+                }}
+              />
               <div className="flex shrink-0 items-center justify-between pl-2">
                 <output className="text-caption tracking-caption text-subtle-foreground">
                   {matchCount(total, searching && !failed)}
@@ -798,11 +853,8 @@ export const AddRelationshipDialog = ({
                   value={selected?.id ?? ""}
                   disabled={disabled}
                   linked={linked}
-                  onChange={(target) => {
-                    setSelected(target);
-                    form.setFieldValue("targetItemId", target?.id ?? "");
-                    mutation.reset();
-                  }}
+                  searched={search.trim() !== "" && !searching}
+                  onChange={choose}
                 />
                 {!searching && (
                   <LoadMore
@@ -813,7 +865,7 @@ export const AddRelationshipDialog = ({
                 )}
               </div>
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-5 px-6 py-5">
+            <div className="flex min-w-0 flex-col gap-5 px-6 py-5 max-lg:shrink-0 lg:flex-1">
               <TypeControl
                 id={`${detail.id}-relationship-type`}
                 type={type}
@@ -823,7 +875,7 @@ export const AddRelationshipDialog = ({
                   mutation.reset();
                 }}
               />
-              <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)]">
+              <div className="grid gap-3 sm:min-h-0 sm:flex-1 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)] sm:gap-0">
                 {chosenFirst ? otherCard : thisCard}
                 <Connector
                   type={type}
@@ -836,9 +888,14 @@ export const AddRelationshipDialog = ({
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-4 border-t border-divider py-4 pr-5 pl-6">
-            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <FooterStatus error={mutation.error} />
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-divider py-4 pr-5 pl-6">
+            <div className="flex min-w-48 flex-1 flex-col gap-[3px]">
+              <FooterStatus
+                error={mutation.error}
+                type={type}
+                chosen={selected?.title}
+                chosenIsSource={chosenFirst}
+              />
             </div>
             <DialogClose
               render={

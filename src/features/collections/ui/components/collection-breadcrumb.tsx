@@ -545,17 +545,17 @@ export const CollectionBreadcrumb = ({
           </BreadcrumbLink>
           <SpaceSwitcher collections={collections} space={space} />
         </DropCrumb>
-        {separator}
         {folded.length > 0 && (
           <>
+            {separator}
             <BreadcrumbItem>
               <FoldedSegments entries={folded} />
             </BreadcrumbItem>
-            {separator}
           </>
         )}
         {shown.map((entry) => (
           <Fragment key={entry.id}>
+            {separator}
             <DropCrumb entry={entry}>
               <BreadcrumbLink
                 className="min-w-0 wrap-anywhere"
@@ -570,7 +570,6 @@ export const CollectionBreadcrumb = ({
               </BreadcrumbLink>
               <SiblingMenu tree={tree} segment={entry} />
             </DropCrumb>
-            {separator}
           </Fragment>
         ))}
       </BreadcrumbList>

@@ -30,6 +30,7 @@ import type {
 } from "@/features/items/schemas";
 import { DiscardDraftDialog } from "@/features/items/ui/components/discard-draft-dialog";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
+import { focusFirstInvalid } from "@/lib/focus-invalid";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
   useInvalidateLibrary,
@@ -216,6 +217,7 @@ export const VerifyDialog = ({
   });
   const form = useForm({
     defaultValues: blank(),
+    onSubmitInvalid: focusFirstInvalid,
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync({
         id: detail.id,

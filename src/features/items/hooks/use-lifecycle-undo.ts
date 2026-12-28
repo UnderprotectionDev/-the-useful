@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { toast } from "@/components/ui/toast";
 import { previousLifecycleLabels } from "@/features/items/schemas";
 import type {
@@ -63,9 +64,13 @@ export const useLifecycleUndo = (
       ...(movedItem === undefined ? {} : { data: { movedItem } }),
       actionProps: {
         children: "Undo",
-        onClick: () => {
+        onClick: ({ currentTarget }) => {
+          runFromNotice(
+            currentTarget,
+            async () =>
+              await undo.mutateAsync({ id, expectedRevision: revision })
+          );
           toast.close(toastId);
-          undo.mutate({ id, expectedRevision: revision });
         },
       },
     });

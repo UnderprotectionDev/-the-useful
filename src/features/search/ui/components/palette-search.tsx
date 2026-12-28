@@ -2,7 +2,7 @@ import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { noop, useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
@@ -82,9 +82,7 @@ const usePaletteEntries = (input: WebSearchInput, draft: string) => {
   const collections = search.entries?.collections ?? [];
   // The Search page asks for a query or filter; a scope alone lists nothing there.
   const showViewAll =
-    search.entries !== undefined &&
-    items.length + collections.length > 0 &&
-    hasSearchCriteria(criteria);
+    search.entries !== undefined && hasSearchCriteria(criteria);
   return {
     ...search,
     criteria,
@@ -147,6 +145,24 @@ const PaletteCount = ({ entries }: { entries: SearchResult }) => {
   );
 };
 
+// Typing a Collection's name looks for that Collection. So does the start of
+// its name, unless an Item's title holds the same words.
+const namesCollection = (
+  query: string,
+  items: PaletteEntries["items"],
+  collections: PaletteEntries["collections"]
+) => {
+  const typed = query.toLowerCase();
+  const name = collections[0]?.name.toLowerCase();
+  const titled = items.map(({ title }) => title.toLowerCase());
+  return (
+    (name === typed && titled[0] !== typed) ||
+    (typed.length > 1 &&
+      name?.startsWith(typed) === true &&
+      !titled.some((title) => title.includes(typed)))
+  );
+};
+
 const PaletteResultList = ({
   items,
   collections,
@@ -158,6 +174,7 @@ const PaletteResultList = ({
   openCollection,
   showViewAll,
   onViewAll,
+  onSuggestion,
 }: Pick<
   PaletteEntries,
   "items" | "collections" | "initial" | "entries" | "showViewAll"
@@ -167,37 +184,65 @@ const PaletteResultList = ({
   openItem: (id: string) => void;
   openCollection: (id: string) => void;
   onViewAll: () => void;
-}) => (
-  <CommandList
-    inert={templateOpen}
-    className={cn(
-      "col-start-1 row-start-3 max-h-none min-h-0 p-1.5",
-      initial && "mt-[60px]",
-      !initial && !templateOpen && "mb-[52px]"
-    )}
-    label="Palette results"
-  >
-    <PaletteItemResults
-      items={items}
-      heading={initial ? "Recent" : "Items"}
-      query={query}
-      onOpen={openItem}
-      gallery={initial ? undefined : entries?.gallery}
-    />
+  onSuggestion: (query: string) => void;
+}) => {
+  const suggestion = entries?.suggestion;
+  const found = items.length + collections.length;
+  const collectionFirst = namesCollection(query, items, collections);
+  const collectionResults = (
     <PaletteCollectionResults
       collections={collections}
       query={query}
       onOpen={openCollection}
     />
-    {showViewAll && (
-      <CommandGroup>
-        <CommandItem value="search:all" onSelect={onViewAll}>
-          View all results
-        </CommandItem>
-      </CommandGroup>
-    )}
-  </CommandList>
-);
+  );
+  return (
+    <CommandList
+      inert={templateOpen}
+      className={cn(
+        "col-start-1 row-start-3 max-h-none min-h-0 p-1.5",
+        initial && "mt-[60px]",
+        !initial && !templateOpen && "mb-[52px]",
+        // A phone shows "No results" above what is offered instead.
+        suggestion !== undefined || (showViewAll && found === 0)
+          ? "max-sm:mt-11"
+          : undefined
+      )}
+      label="Palette results"
+    >
+      {collectionFirst && collectionResults}
+      <PaletteItemResults
+        items={items}
+        heading={initial ? "Recently added" : "Items"}
+        query={query}
+        onOpen={openItem}
+        gallery={initial ? undefined : entries?.gallery}
+      />
+      {!collectionFirst && collectionResults}
+      {suggestion !== undefined && (
+        <CommandGroup>
+          <CommandItem
+            value="search:suggestion"
+            onSelect={() => {
+              onSuggestion(suggestion);
+            }}
+          >
+            <span>
+              Did you mean <span className="font-semibold">{suggestion}</span>?
+            </span>
+          </CommandItem>
+        </CommandGroup>
+      )}
+      {showViewAll && (
+        <CommandGroup>
+          <CommandItem value="search:all" onSelect={onViewAll}>
+            {found > 0 ? "View all results" : "Open Search page"}
+          </CommandItem>
+        </CommandGroup>
+      )}
+    </CommandList>
+  );
+};
 
 const PaletteSearchPreview = ({
   collection,
@@ -206,6 +251,7 @@ const PaletteSearchPreview = ({
   pending,
   failed,
   empty,
+  opening,
   refetch,
 }: Pick<
   PaletteEntries,
@@ -213,6 +259,7 @@ const PaletteSearchPreview = ({
 > & {
   collection?: SearchResult["collections"][number];
   empty: boolean;
+  opening: boolean;
 }) => (
   <div
     className={cn(
@@ -220,7 +267,7 @@ const PaletteSearchPreview = ({
       "space-y-2",
       // One column: the message takes the place of the empty list.
       (invalid || pending || failed || empty) &&
-        "max-sm:col-start-1 max-sm:block max-sm:border-l-0"
+        "max-sm:col-start-1 max-sm:block max-sm:self-start max-sm:border-l-0"
     )}
   >
     {collection && (
@@ -241,7 +288,9 @@ const PaletteSearchPreview = ({
       </p>
     )}
     {pending && (
-      <output className="block text-muted-foreground">Searching…</output>
+      <output className="block text-muted-foreground">
+        {opening ? "Searching… The first result opens next." : "Searching…"}
+      </output>
     )}
     {failed && (
       <RetryAlert
@@ -306,7 +355,11 @@ export const PaletteSearch = ({
     ({ collectionId }) => selection === `collection:${collectionId}`
   );
   const templateOpen = template !== undefined;
+  // Enter pressed before the results are in is kept for them; typing on takes
+  // it back.
+  const [opening, setOpening] = useState(false);
   const changeSearch = (patch: Partial<WebSearchInput>) => {
+    setOpening(false);
     setSelection("");
     setInput((previous) => ({ ...previous, ...patch }));
   };
@@ -343,6 +396,14 @@ export const PaletteSearch = ({
       }),
     }).catch(noop);
   };
+  // The kept Enter does what it would do now on the first row.
+  useEffect(() => {
+    if (opening && !pending && selection !== "") {
+      searchInputRef.current?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    }
+  }, [opening, pending, selection]);
   const createAction = templateOpen ? null : (
     <NewItemAction
       initial={initial}
@@ -376,6 +437,17 @@ export const PaletteSearch = ({
             autoFocus
             value={draft}
             onValueChange={changeDraft}
+            onKeyDown={(event) => {
+              // Enter during IME composition only confirms the text.
+              if (
+                event.key === "Enter" &&
+                pending &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                setOpening(true);
+              }
+            }}
             maxLength={300}
             aria-invalid={invalid}
             aria-label="Search Items and Collections"
@@ -394,6 +466,7 @@ export const PaletteSearch = ({
           openCollection={openCollection}
           showViewAll={showViewAll}
           onViewAll={viewAll}
+          onSuggestion={changeDraft}
         />
       </Command>
       {initial && createAction}
@@ -436,6 +509,7 @@ export const PaletteSearch = ({
           empty={
             entries !== undefined && items.length + collections.length === 0
           }
+          opening={opening}
           refetch={refetch}
         />
       )}

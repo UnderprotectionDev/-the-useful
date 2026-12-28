@@ -17,7 +17,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Mevcut Collection yolları, Add to Collection, Remove from Collection; son üyelik kalkınca Active Item Inbox; içerik silinmez.
+Mevcut Collection yolları, Add to Collection, Remove from Collection; son üyelik kalkınca Active Item Inbox; içerik silinmez. Collection her yerde aynı girintili ağaçtan seçilir; Find a Collection’da ilk eşleşme Enter ile seçilir, ok tuşları listeye iner. Item’ın yolu ilk eklendiği Collection’dır; sonradan eklenenler onu değiştirmez, Undo eski sırayı geri verir.
 
 ### Durumlar
 
@@ -40,6 +40,7 @@ Hedef Item arama, related to, derived from, implements, alternative to, supersed
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
+- Yönlü Relationship'te bu Item varsayılan olarak öznedir. Alt satır kaydedilecek ilişkiyi cümleyle söyler (“This Item is derived from X”); yön değişince cümle de değişir.
 
 **Spec:** [08-relate](../../specs/08-relate/spec.md).
 

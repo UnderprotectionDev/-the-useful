@@ -122,7 +122,7 @@ test("owner browses the same direct Items in Gallery and List and saves a Collec
     `/items/${visual.id}?from=${collection.id}`
   );
   await expect(list.getByText("Deprecated", { exact: true })).toBeVisible();
-  await expect(list.getByText("Reference", { exact: true })).toBeVisible();
+  await expect(list.getByText(/^Reference/u)).toBeVisible();
   await expect(list.getByText("Visual description")).toBeVisible();
   await expect(list.getByRole("link")).toHaveCount(24);
   const hrefs = async () =>
@@ -562,7 +562,7 @@ test("Membership and Relationship changes reach related Items and Collection car
   await expect(dialog).toHaveCount(0);
   await expect(related).toContainText(`Place ${suffix}`);
   await visit(page, `/collections/${id}`);
-  await expect(card).toContainText("1 Item");
+  await expect(card).toContainText("1 related");
 
   await visit(page, `/items/${principle.id}`);
   await openMemberships(page);
@@ -745,6 +745,230 @@ test("on a narrow screen a tapped Inbox Item takes the list's place", async ({
     page.getByRole("status").filter({ hasText: "added to Narrow target" })
   ).toBeVisible();
   await expect(list).toBeVisible();
+});
+
+test("a phone shows every action for selected Items", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { suffix, item, collection } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const place = await collection("Phone selection");
+  await item("Phone filed", [place.id]);
+  await item("Phone unfiled");
+  const actionsFit = async (names: (string | RegExp)[]) => {
+    for (const name of names) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One assertion each.
+      await expect(
+        page.getByRole("button", { name, exact: true }).first()
+      ).toBeInViewport({ ratio: 1 });
+    }
+  };
+
+  await page.goto("/inbox");
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "Inbox Items" })
+    .getByRole("option")
+    .first()
+    .click();
+  await actionsFit([/^Add 1/u, "Move 1 to Trash", "Cancel"]);
+
+  await page.goto(`/collections/${place.id}`);
+  await waitForHydration(page);
+  await page
+    .getByRole("checkbox", { name: `Select Phone filed ${suffix}` })
+    .click();
+  await actionsFit([
+    "Move to…",
+    "Add to Collection",
+    "Tag",
+    "Move to Trash",
+    "Clear selection",
+  ]);
+});
+
+test("each page names its tab, and a dead link stays in the Library", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, item, collection } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const place = await collection("Titled place");
+  const { id } = await item("Titled Item", [place.id]);
+  await page.goto(`/items/${id}`);
+  await expect(page).toHaveTitle(`Titled Item ${suffix} · The Useful Parts`);
+  await page.goto(`/collections/${place.id}`);
+  await expect(page).toHaveTitle(`Titled place ${suffix} · The Useful Parts`);
+  await page.goto("/inbox");
+  await expect(page).toHaveTitle("Inbox · The Useful Parts");
+
+  await page.goto(`/items/${crypto.randomUUID()}`);
+  await expect(
+    page.getByRole("heading", { name: "Item not found" })
+  ).toBeVisible();
+  const library = page.getByRole("navigation", { name: "Library navigation" });
+  await expect(library).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Open pages" })
+      .getByRole("link", { name: /^Item\b/u })
+  ).toHaveCount(0);
+  await page.goto(`/collections/${crypto.randomUUID()}`);
+  await expect(
+    page.getByRole("heading", { name: "Collection not found" })
+  ).toBeVisible();
+  await page.goto("/no/such/page");
+  await page.getByRole("link", { name: "All Items" }).click();
+  await expect(library).toBeVisible();
+});
+
+test("a list says when an Item was moved to Trash somewhere else", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, suffix, item, collection } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const place = await collection("Shared elsewhere");
+  const { id, title } = await item("Trashed elsewhere", [place.id]);
+  await page.goto(`/collections/${place.id}`);
+  await waitForHydration(page);
+  await client.items.trash({ id });
+  await page.getByRole("link", { name: new RegExp(title, "u") }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("This Item is no longer here")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await dialog.getByRole("link", { name: "Open in Trash" }).click();
+  await expect(page).toHaveURL(new RegExp(`/trash/${id}`, "u"));
+  await expect(
+    page.getByRole("heading", { name: `Trashed elsewhere ${suffix}` })
+  ).toBeVisible();
+
+  // Inbox reads the Item again when it is selected, then moves on.
+  const kept = await item("Still in Inbox", []);
+  const gone = await item("Gone from Inbox", []);
+  await page.goto(`/inbox?item=${gone.id}`);
+  const row = (name: string) =>
+    page
+      .getByRole("listbox", { name: "Inbox Items" })
+      .getByRole("option")
+      .filter({ hasText: name });
+  await expect(page.getByRole("article", { name: gone.title })).toBeVisible();
+  await revealRow(row(kept.title));
+  await row(kept.title).click();
+  await expect(page.getByRole("article", { name: kept.title })).toBeVisible();
+  await client.items.trash({ id: gone.id });
+  await revealRow(row(gone.title));
+  await row(gone.title).click();
+  await expect(page.getByText("This Item is no longer here")).toBeVisible();
+  await expect(row(gone.title)).toHaveCount(0);
+  await page.getByRole("button", { name: "Open in Trash" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: gone.title })
+  ).toBeVisible();
+
+  // Filing it from the open pane says why nothing was added.
+  const filing = await item("Filed too late", []);
+  await page.goto(`/inbox?item=${filing.id}`);
+  const pane = page.getByRole("article", { name: filing.title });
+  await expect(pane).toBeVisible();
+  await waitForHydration(page);
+  await client.items.trash({ id: filing.id });
+  await pane.getByRole("button", { name: /^Add to Collection/u }).click();
+  const picker = page.getByRole("dialog", { name: "Add to Collection" });
+  await picker.getByRole("combobox").fill(place.name);
+  await picker.getByRole("option", { name: place.name }).click();
+  await picker.getByRole("button", { name: /^Add/u }).click();
+  await expect(page.getByText("Unable to add to Collection")).toBeVisible();
+});
+
+test("a Collection is found and chosen without leaving the search field", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { suffix, item, collection } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const first = await collection("Keyboard one");
+  const second = await collection("Keyboard two");
+  const target = await item("Keyboard target");
+  const { id } = await item("Keyboard Item");
+  await page.goto(`/items/${id}`);
+  await waitForHydration(page);
+  const memberships = await openMemberships(page);
+  await memberships.getByRole("button", { name: "Add to Collection" }).click();
+  await page
+    .getByRole("searchbox", { name: "Search Collections" })
+    .fill(first.name);
+  await page.keyboard.press("Enter");
+  await expect(
+    memberships.getByRole("link", { name: new RegExp(first.name, "u") })
+  ).toBeVisible();
+  // Down steps into the tree at the match.
+  await page
+    .getByRole("searchbox", { name: "Search Collections" })
+    .fill(second.name);
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("treeitem", { name: second.name, exact: true })
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await page
+    .getByRole("region", { name: "Related Items" })
+    .getByRole("button", { name: "Link Item" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  await dialog.getByRole("searchbox").fill(`Keyboard target ${suffix}`);
+  await expect(dialog.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("option", { name: new RegExp(target.title, "u") })
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("a phone names each Item's type and place, and shows results without scrolling", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { suffix, item, collection } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const place = await collection("Phone place");
+  await item("Phone row", [place.id]);
+
+  await page.goto("/all-items");
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: `Phone row ${suffix}` });
+  await expect(row.getByText(`Phone place ${suffix}`).first()).toBeVisible();
+
+  await page.goto(`/search?query=${encodeURIComponent(`Phone row ${suffix}`)}`);
+  const result = page
+    .getByRole("link", { name: `Phone row ${suffix}` })
+    .first();
+  await expect(result).toBeInViewport();
+  // The filters that do not fit are reached by scrolling their row.
+  const stance = page.getByRole("button", { name: "Stance", exact: true });
+  await stance.scrollIntoViewIfNeeded();
+  await stance.click();
+  await expect(page.getByText("Inspiration", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+  ).toBeLessThanOrEqual(0);
 });
 
 test("a partly failed Inbox add keeps what succeeded and offers Undo for it", async ({

@@ -10,4 +10,6 @@ export const unreviewedSearch = z.object({
 // `edit` opens the Item page in Edit once; the page then drops it.
 export const itemPageSearch = collectionItemOriginSearch.extend({
   edit: z.boolean().optional().catch(undefined),
+  // The stored image open in the image viewer.
+  image: z.uuid().optional().catch(undefined),
 });

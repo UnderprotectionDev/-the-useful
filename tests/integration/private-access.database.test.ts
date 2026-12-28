@@ -3236,6 +3236,45 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
     });
 
+    test("the first Collection keeps leading an Item's path", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const suffix = crypto.randomUUID();
+      const [home, later] = await Promise.all(
+        [`Zebra ${suffix}`, `Aardvark ${suffix}`].map(
+          async (name) =>
+            await client.collections.create({ name, parentId: null })
+        )
+      );
+      if (!home || !later) {
+        throw new Error("Expected two Spaces");
+      }
+      const { id } = await client.items.capture({
+        title: `Leading path ${suffix}`,
+        content: { kind: "text", text: "Path order" },
+        collectionIds: [home.id],
+      });
+      await client.collections.addMembership({
+        itemId: id,
+        collectionId: later.id,
+      });
+      const paths = async () => {
+        const { memberships } = await client.items.detail({ id });
+        return memberships.map((entry) => entry.path);
+      };
+      expect(await paths()).toEqual([home.name, later.name]);
+      // Undo puts a removed Membership back in its place.
+      const { removed, ...membership } =
+        await client.collections.removeMembership({
+          itemId: id,
+          collectionId: home.id,
+        });
+      expect(removed).toBe(true);
+      expect(await paths()).toEqual([later.name]);
+      await client.collections.addMembership(membership);
+      expect(await paths()).toEqual([home.name, later.name]);
+    });
+
     test("removing a selected Membership preserves Content, files and other Memberships", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
@@ -3260,10 +3299,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       });
       const before = await reader.items.detail({ id: original.id });
       const selected = { itemId: original.id, collectionId: child.id };
-      expect(await writer.collections.removeMembership(selected)).toEqual({
-        ...selected,
-        removed: true,
-      });
+      const removal = await writer.collections.removeMembership(selected);
+      expect(removal.addedAt).toBeInstanceOf(Date);
+      expect(removal).toMatchObject({ ...selected, removed: true });
       expect(await writer.collections.removeMembership(selected)).toEqual({
         ...selected,
         removed: false,
@@ -4820,7 +4858,9 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         toCollectionId: target.id,
       });
       expect(result.added).toEqual([moved.id]);
-      expect(new Set(result.removed)).toEqual(new Set([moved.id, shared.id]));
+      expect(new Set(result.removed.map(({ itemId }) => itemId))).toEqual(
+        new Set([moved.id, shared.id])
+      );
       expect(await itemIdsIn(source.id)).toEqual([kept.id]);
       expect(new Set(await itemIdsIn(target.id))).toEqual(
         new Set([moved.id, shared.id])
@@ -4878,6 +4918,21 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         new Set(detail2.memberships.map(({ collectionId }) => collectionId))
       ).toEqual(new Set([source.id, target.id]));
+
+      // Moved out and back, the first Collection leads the paths again.
+      const leading = async () => {
+        const { memberships } = await reader.items.detail({ id: kept.id });
+        return memberships.map(({ collectionId }) => collectionId);
+      };
+      expect(await leading()).toEqual([source.id, target.id]);
+      const away = await writer.collections.moveItems({
+        itemIds: [kept.id],
+        fromCollectionId: source.id,
+        toCollectionId: target.id,
+      });
+      expect(await leading()).toEqual([target.id]);
+      await writer.collections.undoMoveItems(away);
+      expect(await leading()).toEqual([source.id, target.id]);
 
       const undoAdd = { itemIds: added.added, collectionId: target.id };
       expect(
@@ -7949,6 +8004,60 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(
         await client.search.query({ query: "absolutelynomatches" })
       ).toEqual({ items: [], collections: [], hasNext: false });
+    });
+    test("search matches words across fields and paths, ranks titles first and suggests a correction", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const space = await client.collections.create({
+        name: "Rankspace",
+        parentId: null,
+      });
+      const child = await client.collections.create({
+        name: "Rankforms",
+        parentId: space.id,
+      });
+      const capture = async (title: string, text: string, tags?: string[]) =>
+        await client.items.capture({
+          title,
+          tags,
+          collectionIds: [child.id],
+          content: { kind: "text", text },
+        });
+      const titled = await capture("Rankword", "First");
+      const prefixed = await capture("Rankword checklist", "Second");
+      const tagged = await capture("Something else", "Third", ["rankword"]);
+      const inContent = await capture("Another one", "Mentions rankword");
+      const found = async (query: string) => {
+        const { items } = await client.search.query({ query });
+        return items.map(({ id }) => id);
+      };
+      expect(await found("rankword")).toEqual([
+        titled.id,
+        prefixed.id,
+        tagged.id,
+        inContent.id,
+      ]);
+      // A title word, a Content word and a Collection name.
+      expect(await found("second rankforms checklist")).toEqual([prefixed.id]);
+      expect(await found("second rankforms missingword")).toEqual([]);
+      const byPath = await client.search.query({
+        query: "Rankspace / Rankforms",
+      });
+      expect(
+        byPath.collections.map(({ collectionId }) => collectionId)
+      ).toEqual([child.id]);
+      const byName = await client.search.query({ query: "rankforms" });
+      expect(byName.collections[0]?.collectionId).toBe(child.id);
+      const typo = await client.search.query({ query: "rankwrod" });
+      expect(typo).toMatchObject({
+        items: [],
+        collections: [],
+        suggestion: "rankword",
+      });
+      const partly = await client.search.query({ query: "rankword zzqqxxyy" });
+      expect(partly.suggestion).toBe("rankword");
+      const unknown = await client.search.query({ query: "zzqqxxyy" });
+      expect(unknown.suggestion).toBeUndefined();
     });
     test("search preserves visible words across rich formatting and finds saved Source metadata", async () => {
       const { first } = await fixture.sessions();

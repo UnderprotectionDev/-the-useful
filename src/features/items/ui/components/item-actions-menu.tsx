@@ -222,6 +222,8 @@ interface ItemActionsProps {
   item: MenuItem;
   // Opens the Item over its list; without it Open leads to the Item page.
   onOpen?: () => void;
+  // The menu of an Item that is open already leaves Open out.
+  opened?: boolean;
   pageSearch?: { from?: string; fromPage?: number };
   onTrashed?: () => void;
   onMembershipRemoved?: (collectionId: string) => void;
@@ -233,6 +235,7 @@ interface ItemActionsProps {
 const ItemActionEntries = ({
   item,
   onOpen,
+  opened = false,
   pageSearch,
   onTrashed,
   onMembershipRemoved,
@@ -262,8 +265,24 @@ const ItemActionEntries = ({
           </DropdownMenuItem>
         </>
       ) : (
-        <DropdownMenuItem render={page}>
-          <SquareArrowOutUpRight aria-hidden="true" /> Open
+        !opened && (
+          <DropdownMenuItem render={page}>
+            <SquareArrowOutUpRight aria-hidden="true" /> Open
+          </DropdownMenuItem>
+        )
+      )}
+      {(data === undefined || data.lifecycle === "active") && (
+        <DropdownMenuItem
+          disabled={data === undefined}
+          render={
+            <Link
+              to="/items/$itemId"
+              params={{ itemId: item.id }}
+              search={{ ...pageSearch, edit: true }}
+            />
+          }
+        >
+          <EditIcon aria-hidden="true" /> Edit
         </DropdownMenuItem>
       )}
       <ItemCopyEntries item={item} detail={data} />
@@ -301,7 +320,7 @@ const ItemActionEntries = ({
       <DropdownMenuItem
         variant="destructive"
         onClick={() => {
-          void actions.trash([item.id]).then((ok) => {
+          void actions.trash([item.id], item.title).then((ok) => {
             if (ok) {
               onTrashed?.();
             }

@@ -4,6 +4,7 @@ import { ChevronRight, Plus, Search } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
+import { NotFound } from "@/components/layout/not-found";
 import { paletteHandle } from "@/components/layout/quick-search";
 import { Button } from "@/components/ui/button";
 import { DialogTrigger } from "@/components/ui/dialog";
@@ -28,6 +29,7 @@ import {
 } from "@/features/collections/ui/forms/collection-form";
 import { CollectionPackageDialog } from "@/features/export/public";
 import { rpcQuery } from "@/lib/orpc/query";
+import { usePageTitle } from "@/lib/page-title";
 import { cn } from "@/lib/utils";
 
 // Collections show one row of folders until View all.
@@ -97,7 +99,7 @@ const ChildCollection = ({
       style={ink}
       data-drop-target={drop.isDropTarget ? "" : undefined}
       className={cn(
-        "group/child relative h-30 w-51 shrink-0 rounded-md",
+        "group/child relative h-30 min-w-0 shrink-0 rounded-md sm:w-51",
         highlighted && "outline-1 outline-offset-2 outline-destructive-border",
         drop.isDropTarget && "shadow-[0_0_0_2px_var(--space-ink)]"
       )}
@@ -110,7 +112,10 @@ const ChildCollection = ({
         aria-hidden="true"
         className="absolute inset-x-0 top-2.5 bottom-0 overflow-hidden rounded-md bg-card"
       />
-      <span aria-hidden="true">
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 overflow-hidden rounded-md"
+      >
         {summary?.previewAssetIds.slice(0, 3).map((id, index) => (
           <FolderImage
             key={id}
@@ -121,7 +126,7 @@ const ChildCollection = ({
       </span>
       <div className="absolute inset-x-0 top-[54px] bottom-0 flex flex-col justify-center rounded-md bg-accent px-3.5 shadow-[inset_0_0_0_1px_var(--border),0_-6px_12px_#00000059] transition-colors group-focus-within/child:bg-selection group-hover/child:bg-selection">
         <Link
-          className="truncate pr-8 font-mono text-sm leading-5 font-semibold outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring"
+          className="line-clamp-2 pr-7 font-mono text-sm leading-5 font-semibold wrap-break-word outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring"
           to="/collections/$collectionId"
           params={{ collectionId: entry.id }}
           aria-describedby={summary ? countId : undefined}
@@ -132,7 +137,7 @@ const ChildCollection = ({
           <p
             id={countId}
             className={cn(
-              "truncate font-mono text-xs leading-4 text-subtle-foreground",
+              "truncate font-mono text-xs leading-4 text-subtle-foreground pointer-coarse:pr-7",
               drop.isDropTarget && "text-(--space-ink)"
             )}
           >
@@ -281,6 +286,7 @@ const CollectionPage = ({
   current: CollectionSummary;
   collections: CollectionSummary[];
 }) => {
+  usePageTitle(current.name);
   const hydrated = useHydrated();
   const moreButton = useRef<HTMLButtonElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
@@ -325,7 +331,9 @@ const CollectionPage = ({
       collectionLineage(collections, current)[0]?.name ?? ""
     ),
   };
-  const shown = showAll ? children : children.slice(0, folderLimit);
+  // Folding away a single Collection would save nothing.
+  const folds = children.length > folderLimit + 1;
+  const shown = showAll || !folds ? children : children.slice(0, folderLimit);
   return (
     <section className="flex flex-col gap-3 font-sans" style={spaceInk}>
       <header className="flex flex-col gap-1.5">
@@ -395,7 +403,7 @@ const CollectionPage = ({
               </span>
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {children.length > folderLimit && (
+              {folds && (
                 <Button
                   variant="outline"
                   aria-expanded={showAll}
@@ -431,7 +439,10 @@ const CollectionPage = ({
               </Button>
             </div>
           </div>
-          <ul className="flex flex-wrap gap-4" aria-label="Child Collections">
+          <ul
+            className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:gap-4"
+            aria-label="Child Collections"
+          >
             {shown.map((entry) => (
               <ChildCollection
                 key={entry.id}
@@ -476,6 +487,10 @@ export const CollectionsView = ({ collectionId }: { collectionId: string }) => {
   return current ? (
     <CollectionPage current={current} collections={collections} />
   ) : (
-    <p role="alert">Collection not found.</p>
+    <NotFound
+      trash
+      title="Collection not found"
+      description="It may have been deleted. Its Items stay in your Library."
+    />
   );
 };

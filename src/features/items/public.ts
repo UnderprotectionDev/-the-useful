@@ -6,10 +6,12 @@ export {
 } from "./ui/components/item-actions-menu";
 export { ItemDialog } from "./ui/components/item-dialog";
 export { GalleryPreview } from "./ui/components/gallery-preview";
+export { ItemReading } from "./ui/components/item-reading";
 export { ItemDetailError, ItemDetailView } from "./ui/views/item-detail-view";
 
 export { DetailContent } from "./ui/components/content/detail-content";
 export { HighlightedCode } from "./ui/components/content/highlighted-code";
+export { savedLink, SavedLinkFace } from "./ui/components/saved-link";
 export { DetailProperties } from "./ui/components/detail-properties";
 export { HistoryTab, TagChips } from "./ui/components/detail/item-inspector";
 export { useTagUpdate } from "./hooks/use-tag-update";
@@ -51,6 +53,7 @@ export {
   PropertyRow,
   WorkbenchPane,
   WorkbenchRow,
+  focusSelectedRow,
   savedBy,
   useListEnd,
   useNarrowPreview,

@@ -8,6 +8,7 @@ import {
 } from "@/features/items/ui/components/unreviewed-states";
 import { UnreviewedItemsView } from "@/features/items/ui/views/unreviewed-items-view";
 import { rpcQuery } from "@/lib/orpc/query";
+import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/_owner/unreviewed-agent-items")({
   validateSearch: unreviewedSearch,
@@ -29,5 +30,6 @@ export const Route = createFileRoute("/_owner/unreviewed-agent-items")({
   },
   pendingComponent: UnreviewedLoading,
   errorComponent: UnreviewedItemsError,
+  head: () => pageHead("Unreviewed agent items"),
   component: UnreviewedItemsView,
 });

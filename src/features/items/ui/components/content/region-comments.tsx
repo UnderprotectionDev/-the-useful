@@ -1,11 +1,13 @@
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
 import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { z } from "zod";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +36,7 @@ import type {
   ItemDetail,
   RegionComment,
 } from "@/features/items/schemas";
+import { DiscardDraftDialog } from "@/features/items/ui/components/discard-draft-dialog";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
 import { rpcQuery } from "@/lib/orpc/query";
 import {
@@ -111,17 +114,21 @@ const useDeleteRegionComment = (onDeleted: () => void) => {
           actionProps: {
             children: "Undo",
             "aria-label": "Undo deleting comment",
-            onClick: () => {
+            onClick: ({ currentTarget }) => {
+              runFromNotice(
+                currentTarget,
+                async () =>
+                  await restore.mutateAsync({
+                    itemId,
+                    assetId,
+                    // The deletion advanced the Item by one Revision.
+                    revision: revision + 1,
+                    region,
+                    text,
+                    createdRevision,
+                  })
+              );
               toast.close(toastId);
-              restore.mutate({
-                itemId,
-                assetId,
-                // The deletion advanced the Item by one Revision.
-                revision: revision + 1,
-                region,
-                text,
-                createdRevision,
-              });
             },
           },
         });
@@ -159,6 +166,11 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
       ? comments.length + 1
       : comments.findIndex(({ id }) => id === editingId) + 1;
   const trigger = useRef<{ edit: boolean; pointer: boolean }>(null);
+  const textInput = useRef<HTMLTextAreaElement>(null);
+  const focusOnOpen = useCallback((input: HTMLTextAreaElement | null) => {
+    textInput.current = input;
+    input?.focus({ preventScroll: trigger.current?.pointer });
+  }, []);
   // The action that opened the draft takes focus back when it returns.
   const returning = useRef<"add" | "edit" | null>(null);
   const invalidate = useInvalidateLibrary();
@@ -220,6 +232,40 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
       close();
     },
   });
+  // Leaving the image or Escape asks before typed text is lost; Cancel does not.
+  const unsaved = () =>
+    draft !== null &&
+    !mutation.isPending &&
+    form.state.values.text.trim() !== "" &&
+    !form.state.isDefaultValue;
+  const leaving = useBlocker({
+    shouldBlockFn: unsaved,
+    enableBeforeUnload: unsaved,
+    withResolver: true,
+  });
+  const [dismissing, setDismissing] = useState(false);
+  const dismiss = () => {
+    if (dismissing || leaving.status === "blocked" || mutation.isPending) {
+      return;
+    }
+    if (unsaved()) {
+      setDismissing(true);
+    } else {
+      close();
+    }
+  };
+  const question = {
+    open: dismissing || leaving.status === "blocked",
+    keep: () => {
+      setDismissing(false);
+      leaving.reset?.();
+    },
+    discard: () => {
+      setDismissing(false);
+      close();
+      leaving.proceed?.();
+    },
+  };
   const open = (
     event: MouseEvent<HTMLButtonElement>,
     comment?: RegionComment
@@ -234,6 +280,7 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
     setDraft({ revision: item.revision, comment });
   };
   return {
+    assetId,
     comments,
     hoveredId,
     setHoveredId,
@@ -243,24 +290,49 @@ export const useRegionCommentDraft = (item: CommentItem, assetId: string) => {
     draftNumber,
     form,
     mutation,
-    trigger,
+    focusOnOpen,
+    focusText: () => {
+      textInput.current?.focus({ preventScroll: true });
+    },
     open,
     remove,
     removing: deletion.isPending,
     close,
+    dismiss,
+    question,
     focusOnReturn,
   };
 };
 
 export type RegionCommentDraft = ReturnType<typeof useRegionCommentDraft>;
 
+export const RegionDraftQuestion = ({
+  draft: { question },
+}: {
+  draft: RegionCommentDraft;
+}) => (
+  <DiscardDraftDialog
+    open={question.open}
+    onOpenChange={(open) => {
+      if (!open) {
+        question.keep();
+      }
+    }}
+    onDiscard={() => {
+      question.discard();
+    }}
+  />
+);
+
 // Drawn over the image while a draft is open.
 export const RegionDraftSelection = ({
   draft,
   size,
+  onDrawn,
 }: {
   draft: RegionCommentDraft;
   size: { width: number; height: number };
+  onDrawn: () => void;
 }) =>
   draft.draft !== null && !draft.mutation.isPending ? (
     <draft.form.Subscribe selector={(state) => state.values.region}>
@@ -274,11 +346,96 @@ export const RegionDraftSelection = ({
             onSelect={(region) => {
               draft.form.setFieldValue("region", formatRegion(region));
             }}
+            onDrawn={onDrawn}
           />
         );
       }}
     </draft.form.Subscribe>
   ) : null;
+
+// The drawn part of the image, for the sheet that covers it.
+const RegionCrop = ({
+  assetId,
+  region,
+  size,
+}: {
+  assetId: string;
+  region: ImageRegion;
+  size: { width: number; height: number };
+}) => {
+  const style: CSSProperties & Record<`--crop-${string}`, string> = {
+    "--crop-ratio": String(
+      (region.width * size.width) / (region.height * size.height)
+    ),
+    "--crop-width": `${100 / region.width}%`,
+    "--crop-height": `${100 / region.height}%`,
+    "--crop-left": `${(-100 * region.x) / region.width}%`,
+    "--crop-top": `${(-100 * region.y) / region.height}%`,
+  };
+  return (
+    <div
+      className="relative mx-2 mb-3 aspect-(--crop-ratio) w-[min(100%-1rem,min(10rem,18dvh)*var(--crop-ratio))] min-w-12 overflow-hidden rounded-md border border-border lg:hidden"
+      style={style}
+    >
+      <img
+        src={`/api/assets/${assetId}?view=inline`}
+        alt="Selected region"
+        className="absolute top-(--crop-top) left-(--crop-left) h-(--crop-height) w-(--crop-width) max-w-none"
+      />
+    </div>
+  );
+};
+
+const RegionHint = ({ draft }: { draft: RegionCommentDraft }) => (
+  <draft.form.Subscribe selector={(state) => state.values.region}>
+    {(region) => (
+      <p className="text-label">
+        {percentRegion.safeParse(region).success
+          ? "Drag to move. Resize from any edge or corner."
+          : "Drag over the image to select a region."}
+      </p>
+    )}
+  </draft.form.Subscribe>
+);
+
+// Below `lg` the panel covers the image, so it leaves while a region is drawn.
+export const RegionDraftBar = ({
+  draft,
+  onWrite,
+}: {
+  draft: RegionCommentDraft;
+  onWrite: () => void;
+}) => (
+  <div
+    role="toolbar"
+    aria-label="Region comment"
+    className="absolute inset-x-4 bottom-6 z-30 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-border bg-popover p-2 pl-3 shadow-[0_8px_24px_var(--color-scrim)] sm:mx-auto sm:max-w-md"
+  >
+    <div className="min-w-0 flex-1 basis-40">
+      <RegionHint draft={draft} />
+    </div>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        draft.close();
+      }}
+    >
+      Cancel
+    </Button>
+    <draft.form.Subscribe
+      selector={(state) => percentRegion.safeParse(state.values.region).success}
+    >
+      {(drawn) =>
+        drawn && (
+          <Button size="sm" onClick={onWrite}>
+            Write comment
+          </Button>
+        )
+      }
+    </draft.form.Subscribe>
+  </div>
+);
 
 const CommentNumber = ({
   value,
@@ -302,10 +459,13 @@ const CommentNumber = ({
 
 export const RegionComments = ({
   draft,
-  ready,
+  size,
+  onAdd,
 }: {
   draft: RegionCommentDraft;
-  ready: boolean;
+  // The image's own size, once it has loaded.
+  size: { width: number; height: number } | null;
+  onAdd: () => void;
 }) => {
   const { comments, selected, draft: current } = draft;
   return (
@@ -316,26 +476,37 @@ export const RegionComments = ({
             ref={draft.focusOnReturn("add")}
             variant="outline"
             size="sm"
-            disabled={!ready || draft.removing}
+            disabled={size === null || draft.removing}
             onClick={(event) => {
               draft.open(event);
+              onAdd();
             }}
           >
             <Plus aria-hidden="true" />
             Add comment
           </Button>
         ) : (
-          <draft.form.Subscribe selector={(state) => state.values.region}>
-            {(region) => (
-              <p className="text-label">
-                {percentRegion.safeParse(region).success
-                  ? "Drag to move. Resize from any edge or corner."
-                  : "Drag over the image to select a region."}
-              </p>
-            )}
-          </draft.form.Subscribe>
+          <RegionHint draft={draft} />
         )}
       </div>
+      {current !== null && size !== null && (
+        <draft.form.Subscribe selector={(state) => state.values.region}>
+          {(value) => {
+            const region = percentRegion.safeParse(value);
+            return (
+              region.success && (
+                <div className="shrink-0 px-3 pt-4 lg:hidden">
+                  <RegionCrop
+                    assetId={draft.assetId}
+                    region={region.data}
+                    size={size}
+                  />
+                </div>
+              )
+            );
+          }}
+        </draft.form.Subscribe>
+      )}
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:px-3 [&>[data-slot=scroll-area-viewport]]:py-3">
         {comments.length === 0 && current === null && (
           <p className="px-2 py-3 text-label text-muted-foreground">
@@ -434,12 +605,6 @@ export const RegionComments = ({
 const CommentComposer = ({ draft }: { draft: RegionCommentDraft }) => {
   const fieldId = useId();
   const { form, mutation, draft: current } = draft;
-  const focusComment = useCallback(
-    (input: HTMLTextAreaElement | null) => {
-      input?.focus({ preventScroll: draft.trigger.current?.pointer });
-    },
-    [draft.trigger]
-  );
   return (
     <div className="flex items-start gap-2 px-2 pt-0.5 pr-7 pb-3">
       <span className="pt-[11px]">
@@ -462,7 +627,7 @@ const CommentComposer = ({ draft }: { draft: RegionCommentDraft }) => {
               </FieldLabel>
               <Textarea
                 id={`${fieldId}-comment`}
-                ref={focusComment}
+                ref={draft.focusOnOpen}
                 placeholder="What matters in this area?"
                 disabled={mutation.isPending}
                 aria-invalid={!field.state.meta.isValid}
@@ -476,6 +641,15 @@ const CommentComposer = ({ draft }: { draft: RegionCommentDraft }) => {
                   field.handleChange(event.currentTarget.value);
                 }}
                 onBlur={field.handleBlur}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.metaKey || event.ctrlKey)
+                  ) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
               />
               <FieldError errors={field.state.meta.errors} />
             </Field>

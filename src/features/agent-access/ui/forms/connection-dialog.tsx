@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useHydrated } from "@tanstack/react-router";
 import { Plus, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import {
   AlertDialog,
@@ -40,6 +40,7 @@ import type { SetupClient } from "@/features/agent-access/ui/components/connecti
 import { PermissionBadge } from "@/features/agent-access/ui/components/permission-badge";
 import { permissionCopy } from "@/features/agent-access/ui/components/permission-copy";
 import { RevokeConnectionDialog } from "@/features/agent-access/ui/components/revoke-connection-dialog";
+import { focusFirstInvalid } from "@/lib/focus-invalid";
 import { rpc } from "@/lib/orpc/client";
 import { rpcQuery } from "@/lib/orpc/query";
 
@@ -103,6 +104,22 @@ const lostAccess = (
       ? `After you save, ${name}${next.read ? " can read but" : ""} can’t add or fix Items or create sub‑Collections.`
       : undefined,
 });
+
+const NoPermissionNote = ({
+  created,
+  values,
+}: {
+  created: AgentConnection | undefined;
+  values: ConnectionPermissions;
+}) =>
+  created === undefined &&
+  !values.read &&
+  !values.create && (
+    <p className={note}>
+      Without a permission this Agent can connect, but can’t read or add
+      anything.
+    </p>
+  );
 
 const DialogHeading = ({
   children,
@@ -330,6 +347,7 @@ export const ConnectionDialog = ({
   const hydrated = useHydrated();
   const client = useQueryClient();
   const nameId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The route layout keeps one-time setup in memory while the guide is open.
   const [setup, setSetup] = useState<CreatedConnection>();
@@ -371,6 +389,7 @@ export const ConnectionDialog = ({
   const form = useForm({
     defaultValues,
     validators: { onSubmit: createConnectionInput },
+    onSubmitInvalid: focusFirstInvalid,
     onSubmit: async ({ value }) => {
       await mutation.mutateAsync(value);
     },
@@ -417,6 +436,7 @@ export const ConnectionDialog = ({
       {!suspended && (
         <DialogContent
           showCloseButton={false}
+          initialFocus={nameRef}
           className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 shadow-[inset_0_0_0_1px_var(--color-border-raised),0_16px_40px_rgb(0_0_0/0.4)] sm:max-w-[512px]"
         >
           {setup ? (
@@ -476,6 +496,7 @@ export const ConnectionDialog = ({
                               Name
                             </label>
                             <Input
+                              ref={nameRef}
                               id={nameId}
                               value={field.state.value}
                               onChange={(event) => {
@@ -554,6 +575,7 @@ export const ConnectionDialog = ({
                         </PermissionField>
                       )}
                     </form.Field>
+                    <NoPermissionNote created={connection} values={values} />
                   </fieldset>
                   <p className={`${helper} border-t border-divider pt-4`}>
                     {permissionCopy.exclusions}

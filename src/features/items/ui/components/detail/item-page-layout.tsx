@@ -32,7 +32,7 @@ export const ItemPageLayout = ({
     data-page="flush"
     className="flex h-[calc(100dvh-64px)] min-h-0 flex-col"
   >
-    <div className="flex h-15 shrink-0 items-center justify-between gap-4 border-b border-divider pr-4 pl-5">
+    <div className="flex h-15 shrink-0 items-center justify-between gap-4 border-b border-divider pr-4 pl-5 max-sm:gap-2 max-sm:px-3">
       {header}
     </div>
     <div className="flex min-h-0 flex-1">

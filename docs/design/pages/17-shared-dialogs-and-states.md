@@ -19,7 +19,7 @@ Ortak bileşenler: [Design System](design-system.md). Kabuk: [Shared Shell](00-s
 
 ### İçerik ve eylemler
 
-Empty, Loading, Error, Retry; boş sonuç ile erişim hatası ayrılır; gerçek içerik yoksa sahte kayıt yok.
+Empty, Loading, Error, Retry; boş sonuç ile erişim hatası ayrılır; gerçek içerik yoksa sahte kayıt yok. Bulunamayan sayfa, Item ve Collection kabuğun içinde kalır ve All Items, Trash, Library bağlantılarını verir.
 
 ### Durumlar
 
@@ -43,7 +43,7 @@ Validation, Saving…, Saved, Save failed, Retry; değerler korunur; autosave ve
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
-- Derive Item ve Verify/Reverify: bir şey girilmişse Escape, dış tıklama ve X “Discard this draft?” (Keep editing, Discard) sorar; Cancel sormadan kapatır.
+- Derive Item, Verify/Reverify ve görsel bölge yorumu: bir şey girilmişse Escape, dış tıklama ve X “Discard this draft?” (Keep editing, Discard) sorar; Cancel sormadan kapatır.
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md) · [09-manage](../../specs/09-manage/spec.md).
 

@@ -26,6 +26,7 @@ import {
 import type { CollectionSummary } from "@/features/collections/schemas";
 import type { PinnedItem } from "@/features/items/schemas";
 import { trashTotal, trashedOptions } from "@/features/trash/public";
+import { retryUnlessGone } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { cn } from "@/lib/utils";
 
@@ -123,7 +124,7 @@ interface ContextPage {
 }
 
 const ContextTab = ({ title, count, section }: ContextPage) => (
-  <div className="flex h-[46px] w-36 shrink-0 items-center gap-2 rounded-md bg-background pr-1 pl-3.5 sm:w-62">
+  <div className="flex h-[46px] w-36 min-w-0 items-center gap-2 rounded-md bg-background pr-1 pl-3.5 sm:w-62 sm:shrink-0">
     <div className="min-w-0 flex-1">
       <span className="block truncate font-sans text-label font-medium">
         {title}
@@ -274,10 +275,11 @@ const PageTab = ({
   <div
     ref={ref}
     className={cn(
-      "group/tab flex h-[46px] w-32 max-w-full shrink-0 items-center rounded-md pr-2.5 pl-3.5 sm:max-w-none",
+      "group/tab flex h-[46px] items-center rounded-md pr-2.5 pl-3.5 sm:shrink-0",
+      // A phone has room for the page shown now; the pages menu lists the rest.
       page.current === true
-        ? "bg-background sm:w-62"
-        : "hover:bg-highlight sm:w-52"
+        ? "w-62 min-w-0 bg-background max-sm:shrink"
+        : "w-52 hover:bg-highlight max-sm:hidden"
     )}
     style={spaceInk(space)}
   >
@@ -326,6 +328,7 @@ const useCurrentItem = (itemId?: string) => {
   const { data } = useQuery(
     rpcQuery.items.detail.queryOptions({
       input: { id: itemId ?? "" },
+      retry: retryUnlessGone,
       enabled: itemId !== undefined,
     })
   );
@@ -335,7 +338,10 @@ const useCurrentItem = (itemId?: string) => {
     itemType: data.itemType,
     path: data.memberships[0]?.path ?? null,
   };
-  return { entry, archived: data?.lifecycle === "archived" };
+  return {
+    entry,
+    archived: data?.lifecycle === "archived",
+  };
 };
 
 // The Collections and Items opened in this session, with the page shown now.
@@ -372,17 +378,9 @@ const useSessionPages = (
   const itemById = new Map(
     (openItems.data ?? []).map((entry) => [entry.id, entry])
   );
-  if (currentItemId !== undefined) {
-    itemById.set(
-      currentItemId,
-      currentItem.entry ??
-        itemById.get(currentItemId) ?? {
-          id: currentItemId,
-          title: "Item",
-          itemType: null,
-          path: null,
-        }
-    );
+  // No tab until the Item is known: a dead link has none.
+  if (currentItem.entry) {
+    itemById.set(currentItem.entry.id, currentItem.entry);
   }
   const pagesForIds = (ids: string[]) =>
     ids.flatMap((entryId): OpenPage[] => {
@@ -598,7 +596,7 @@ export const CollectionTopBar = ({
             aria-label="Open pages"
             className={cn(
               "flex min-w-0 scrollbar-none items-center gap-0.5 overflow-x-auto",
-              search !== undefined && "max-sm:max-w-1/5"
+              activeTabIndex === -1 && "max-sm:hidden"
             )}
           >
             {tabs.map((entry) => (

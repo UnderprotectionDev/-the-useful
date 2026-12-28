@@ -49,6 +49,9 @@ export const DeriveItemDialog = ({
           onClose={() => {
             setOpen(false);
           }}
+          onCancel={() => {
+            setOpen(false);
+          }}
           onSaved={({ id: itemId }) => {
             setOpen(false);
             void navigate({ to: "/items/$itemId", params: { itemId } });

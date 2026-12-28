@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 
+import { runFromNotice } from "@/components/layout/route-focus";
 import { toast } from "@/components/ui/toast";
 import type { ItemDetail } from "@/features/items/schemas";
 import { lifecycleErrorMessage } from "@/features/items/ui/components/lifecycle-confirmation";
@@ -44,9 +45,11 @@ export const useRemoveRelationship = ({
             actionProps: {
               children: "Undo",
               "aria-label": "Undo removing Relationship",
-              onClick: () => {
+              onClick: ({ currentTarget }) => {
+                runFromNotice(currentTarget, async () => {
+                  await restore.mutateAsync(edge);
+                });
                 toast.close(toastId);
-                restore.mutate(edge);
               },
             },
           }),
