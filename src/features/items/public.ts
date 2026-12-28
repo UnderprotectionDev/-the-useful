@@ -1,7 +1,6 @@
 export {
   CaptureBoundary,
   CaptureButton,
-  useNewItem,
 } from "./ui/components/capture-boundary";
 export { opensInPlace } from "./ui/components/item-summary-row";
 export {

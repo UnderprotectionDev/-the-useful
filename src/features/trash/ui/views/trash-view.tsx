@@ -179,6 +179,16 @@ const TrashRows = ({
                         className="line-clamp-2 text-[16px] leading-[22px] font-semibold tracking-[-0.01em] wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:focus-ring"
                       >
                         {entry.title}
+                        {entry.movedAt !== null && (
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute inset-y-0 right-[11px] z-10",
+                              dateClass
+                            )}
+                            title={dateFormat.format(new Date(entry.movedAt))}
+                          />
+                        )}
                       </Link>
                       <span className="block truncate text-[14px] leading-5 text-muted-foreground">
                         {entry.itemType && (
@@ -224,10 +234,7 @@ const TrashRows = ({
                     {entry.movedAt === null ? (
                       "—"
                     ) : (
-                      <time
-                        dateTime={entry.movedAt}
-                        title={dateFormat.format(new Date(entry.movedAt))}
-                      >
+                      <time dateTime={entry.movedAt}>
                         {itemAge(entry.movedAt, now)}
                       </time>
                     )}

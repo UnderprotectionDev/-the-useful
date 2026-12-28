@@ -9,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useDropzone } from "react-dropzone";
 import type { DropzoneRootProps } from "react-dropzone";
 
@@ -90,14 +90,11 @@ type NewItemProps = typeof captureIntent & {
   onClick: () => void;
 };
 
-// Pages open New Item for the current destination through the boundary by
-// spreading these props on their own button.
 const NewItemContext = createContext<{
   trigger: NewItemProps | null;
+  label: string;
   resuming: boolean;
-} | null>(null);
-
-export const useNewItem = () => use(NewItemContext)?.trigger ?? null;
+}>({ trigger: null, label: "New Item", resuming: false });
 
 const CaptureIcon = ({
   resuming,
@@ -115,17 +112,17 @@ const CaptureIcon = ({
   );
 };
 
-export const CaptureButton = () => {
-  const capture = use(NewItemContext);
-  const resuming = capture?.resuming === true;
+export const CaptureButton = (
+  props: Pick<
+    ComponentProps<typeof Button>,
+    "className" | "onClick" | "variant"
+  >
+) => {
+  const { trigger, label, resuming } = use(NewItemContext);
   return (
-    <Button
-      variant="outline"
-      disabled={!capture?.trigger}
-      {...capture?.trigger}
-    >
+    <Button variant="outline" disabled={!trigger} {...trigger} {...props}>
       <CaptureIcon resuming={resuming} />
-      {resuming ? "Resume draft" : "New Item"}
+      {label}
     </Button>
   );
 };
@@ -168,6 +165,7 @@ export const CaptureBoundary = ({
   }>({ drafts: [], discarded: [], open: false });
   const { drafts, discarded, open } = capture;
   const resuming = drafts.length > 0 && !open;
+  const label = resuming ? "Resume draft" : "New Item";
   const hint = resuming ? "Continues your draft" : `Saves to ${destination}`;
   const openNewItem = useCallback(() => {
     const next = newDraft(captureDefaults("", collectionId));
@@ -316,7 +314,7 @@ export const CaptureBoundary = ({
           }
         >
           <CaptureIcon resuming={resuming} compact={compact} />
-          <span className={compact ? "sr-only" : undefined}>New Item</span>
+          <span className={compact ? "sr-only" : undefined}>{label}</span>
         </TooltipTrigger>
         <TooltipContent role="tooltip" side="right">
           {hint}
@@ -357,9 +355,10 @@ export const CaptureBoundary = ({
       trigger: hydrated
         ? { ...captureIntent, "aria-description": hint, onClick: openNewItem }
         : null,
+      label,
       resuming,
     }),
-    [hint, hydrated, openNewItem, resuming]
+    [hint, hydrated, label, openNewItem, resuming]
   );
   return (
     <Toaster>
@@ -403,9 +402,9 @@ export const CaptureBoundary = ({
             children
           )}
         </div>
+        {renderActions({ hint, openNewItem })}
       </NewItemContext>
       {!open && <DropCue destination={destination} />}
-      {renderActions({ hint, openNewItem })}
       {[...drafts, ...discarded].map((draft, index) => (
         <QuickCaptureForm
           key={draft.key}
@@ -428,7 +427,7 @@ export const CaptureBoundary = ({
             toast.add({
               title: "Draft kept in this tab",
               description:
-                "Use New Item to resume before reloading or closing this tab.",
+                "Use Resume draft before reloading or closing this tab.",
             });
           }}
           onSaved={({ id: itemId, title }) => {

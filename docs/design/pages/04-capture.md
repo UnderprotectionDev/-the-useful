@@ -29,7 +29,7 @@ New Item; URL veya metin, türetilen düzenlenebilir Title, hedef Collection vey
 - Görsel seçildiğinde veya yapıştırıldığında taslakta özgün dosyanın yerel önizlemesi, adı ve okunabilir boyutu gösterilir. Önizleme yükleme gerektirmez; desteklenemeyen önizlemeler dosya kaydetmeyi engellemez. ([05A](../../specs/05a-shared-editor/spec.md))
 - Etkin editör veya dialog paste/drop işlemini kendi alır; ikinci capture açılmaz. Link metadata başarısız olsa da kayıt mümkün; kullanıcı alanları üzerine yazılmaz.
 - Save failed: içerik ve hedefler korunur; Retry.
-- Escape, dış tıklama ve X taslağı saklar; bildirim taslağın bu sekmede kaldığını söyler. Library başlığındaki Resume draft veya rail'deki New Item onu açar. Cancel taslağı atar, bildirimi Undo sunar. Taslak varken sayfayı yenilemek veya kapatmak tarayıcının uyarısını gösterir. Oturum bittiyse kayıt hatası yeniden giriş yapmayı söyler ve taslağı korur.
+- Escape, dış tıklama ve X taslağı saklar. Bildirim taslağın bu sekmede kaldığını söyler. Taslak beklerken New Item girişleri Resume draft olarak adlandırılır ve taslağı mevcut hedefiyle açar. Cancel taslağı atar ve bildirim Undo sunar. Taslak varken sayfayı yenilemek veya kapatmak tarayıcının uyarısını gösterir. Oturum bittiyse kayıt hatası yeniden giriş yapmayı söyler ve taslağı korur.
 
 **Spec:** [04-capture](../../specs/04-capture/spec.md).
 

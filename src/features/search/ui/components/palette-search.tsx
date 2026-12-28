@@ -1,7 +1,6 @@
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { noop, useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -14,6 +13,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { CaptureButton } from "@/features/items/public";
 import { searchQueryOptions } from "@/features/search/query-options";
 import { hasSearchCriteria, webSearchInput } from "@/features/search/schemas";
 import type { SearchResult, WebSearchInput } from "@/features/search/schemas";
@@ -113,15 +113,11 @@ const NewItemAction = ({
   >
     <p className="px-1.5 text-caption text-subtle-foreground">Actions</p>
     <div className="flex min-w-0 items-center gap-0.5">
-      <Button
+      <CaptureButton
         variant="ghost"
-        className="h-8 justify-start px-1.5"
-        aria-description={newItemHint}
+        className="h-8 justify-start px-1.5 [&_svg]:size-3.5 [&_svg]:text-subtle-foreground"
         onClick={onNewItem}
-      >
-        <Plus aria-hidden="true" className="size-3.5 text-subtle-foreground" />
-        New Item
-      </Button>
+      />
       <span
         aria-hidden="true"
         className="truncate text-label text-muted-foreground"

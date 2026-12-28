@@ -67,7 +67,7 @@ import {
   itemSourceLabel,
   lifecycleErrorMessage,
   savedBy,
-  useNewItem,
+  CaptureButton,
   useListEnd,
   useTagUpdate,
   useNarrowPreview,
@@ -980,29 +980,22 @@ const InboxRow = ({
   />
 );
 
-const InboxEmpty = () => {
-  const newItem = useNewItem();
-  return (
-    <div className="flex min-h-[520px] flex-col items-center justify-center gap-4 border-t border-divider pb-16 text-center font-sans">
-      <Inbox aria-hidden="true" className="size-8 text-subtle-foreground" />
-      <div className="flex flex-col gap-1">
-        <h2 className="text-title font-semibold">Inbox is clear</h2>
-        <p className="w-110 max-w-full text-body text-muted-foreground">
-          New Items without a Collection, saved by you, Claude Code or Codex,
-          land here until you add them to a Collection.
-        </p>
-      </div>
-      <Button
-        disabled={newItem === null}
-        className="h-8 gap-1.5 px-3 font-semibold"
-        {...newItem}
-      >
-        <Plus aria-hidden="true" />
-        New Item
-      </Button>
+const InboxEmpty = () => (
+  <div className="flex min-h-[520px] flex-col items-center justify-center gap-4 border-t border-divider pb-16 text-center font-sans">
+    <Inbox aria-hidden="true" className="size-8 text-subtle-foreground" />
+    <div className="flex flex-col gap-1">
+      <h2 className="text-title font-semibold">Inbox is clear</h2>
+      <p className="w-110 max-w-full text-body text-muted-foreground">
+        New Items without a Collection, saved by you, Claude Code or Codex, land
+        here until you add them to a Collection.
+      </p>
     </div>
-  );
-};
+    <CaptureButton
+      variant="default"
+      className="h-8 gap-1.5 px-3 font-semibold"
+    />
+  </div>
+);
 
 export const InboxView = () => {
   const workbench = useWorkbenchView();

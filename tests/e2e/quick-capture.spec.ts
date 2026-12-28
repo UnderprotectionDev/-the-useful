@@ -1155,18 +1155,29 @@ test("the grow line stays after the first block so more links can follow", async
   await expect(grow).toBeVisible();
 });
 
-test("a dismissed New Item draft waits for the next New Item until Save or Cancel", async ({
+test("a dismissed draft can be resumed across pages until Save or Cancel", async ({
   page,
+  context,
+  baseURL,
 }) => {
-  const newItem = page
-    .getByRole("navigation", { name: "Library navigation" })
-    .getByRole("button", { name: "New Item", exact: true });
+  const owner = await ownerClient(context, baseURL);
+  const empty = await owner.collections.create({
+    name: `Draft destination ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const rail = page.getByRole("navigation", { name: "Library navigation" });
+  const newItem = rail.getByRole("button", { name: "New Item", exact: true });
+  const resumeDraft = rail.getByRole("button", {
+    name: "Resume draft",
+    exact: true,
+  });
   const dialog = page.getByRole("dialog", { name: "New Item" });
   const content = dialog.getByLabel("Content", { exact: true });
   const title = dialog.getByLabel("Title", { exact: true });
   const suffix = crypto.randomUUID();
   const library = page.getByRole("region", { name: "Library", exact: true });
 
+  await page.reload();
   await library.getByRole("button", { name: "New Item", exact: true }).click();
   await expect(content).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1193,16 +1204,32 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Draft kept in this tab")).toBeVisible();
 
+  // A different Collection offers to resume the draft with its chosen destination.
+  await page
+    .getByRole("list", { name: "Spaces" })
+    .getByRole("link", { name: empty.name, exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "Items", exact: true })
+    .getByRole("button", { name: "Resume draft", exact: true })
+    .click();
+  await expect(title).toHaveValue(`Named ${suffix}`);
+  await expectDestination(dialog, "Design");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
   // The kept draft follows the owner to another page of this tab.
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Inbox", exact: true })
   ).toBeVisible();
-  await expect(newItem).toHaveAccessibleDescription("Continues your draft");
+  await expect(resumeDraft).toHaveAccessibleDescription("Continues your draft");
   // A closed draft leaves the app's keyboard shortcuts working.
   await page.keyboard.press("ControlOrMeta+K");
   const palette = page.getByRole("dialog", { name: "Command Palette" });
-  await expect(palette).toContainText("Continues your draft");
+  await expect(
+    palette.getByRole("button", { name: "Resume draft", exact: true })
+  ).toHaveAccessibleDescription("Continues your draft");
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 
@@ -1225,7 +1252,7 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await expectDestination(dialog, "Design");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await newItem.click();
+  await resumeDraft.click();
   await expect(content.getByText(fileLabel("kept.txt"))).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -1314,7 +1341,7 @@ test("a dismissed draft reopens at its duplicate Source decision", async ({
   await expect(dialog).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "Library navigation" })
-    .getByRole("button", { name: "New Item", exact: true })
+    .getByRole("button", { name: "Resume draft", exact: true })
     .click();
   await expect(duplicateDecision(dialog)).toBeVisible();
   await dialog.getByRole("button", { name: "Create separate Item" }).click();
@@ -4271,7 +4298,28 @@ test("owner moves an Archived Item to Trash without a confirmation and can open 
   await wasArchived.click();
   await expect(wasArchived).toHaveAttribute("aria-current", "page");
   await expect(link).toBeVisible();
-  await link.click();
+  const movedAt = page
+    .getByRole("listitem")
+    .filter({ has: link })
+    .locator("time:visible");
+  const date = await movedAt.evaluate((time) => {
+    const { x, y, width, height } = time.getBoundingClientRect();
+    const point = { x: x + width / 2, y: y + height / 2 };
+    return {
+      point,
+      expected: new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }).format(new Date(time.getAttribute("datetime") ?? "")),
+      title: document
+        .elementFromPoint(point.x, point.y)
+        ?.closest("[title]")
+        ?.getAttribute("title"),
+    };
+  });
+  expect(date.title).toBe(date.expected);
+  await page.mouse.click(date.point.x, date.point.y);
   await expect(
     page.getByRole("heading", { name: title, exact: true })
   ).toBeVisible();

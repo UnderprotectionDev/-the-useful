@@ -19,7 +19,6 @@ import {
   FolderPlus,
   LayoutGrid,
   List,
-  Plus,
   Search,
 } from "lucide-react";
 import {
@@ -67,7 +66,7 @@ import {
   HighlightedCode,
   savedLink,
   SavedLinkFace,
-  useNewItem,
+  CaptureButton,
 } from "@/features/items/public";
 import type {
   BrowseItemSummary,
@@ -544,7 +543,6 @@ const BrowseResults = ({
   name: string;
   onNewCollection: () => void;
 }) => {
-  const newItem = useNewItem();
   if (items.length > 0) {
     return view === "gallery" ? (
       <GalleryItems items={items} gallery={gallery} />
@@ -582,14 +580,10 @@ const BrowseResults = ({
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button
-          disabled={newItem === null}
+        <CaptureButton
+          variant="default"
           className="h-8 gap-1.5 px-3 font-semibold"
-          {...newItem}
-        >
-          <Plus aria-hidden="true" />
-          New Item
-        </Button>
+        />
         <Button
           variant="outline"
           className="h-8 gap-1.5 border-border px-2.5 font-normal"

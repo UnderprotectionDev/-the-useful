@@ -6,7 +6,6 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
 
@@ -30,7 +29,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNewItem } from "@/features/items/public";
+import { CaptureButton } from "@/features/items/public";
 import { itemTypes, validityLabels } from "@/features/items/schemas";
 import type {
   AllItemCounts,
@@ -124,38 +123,31 @@ const AllItemsHeader = ({
   total?: number;
   query?: string;
   inputRef?: Ref<HTMLInputElement>;
-}) => {
-  const newItem = useNewItem();
-  return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-4">
-      <div className="flex items-baseline gap-3">
-        <h1
-          id="all-items-title"
-          tabIndex={-1}
-          className="font-sans text-h2 font-bold"
-        >
-          All Items
-        </h1>
-        {total !== undefined && (
-          <span className="font-mono text-body text-subtle-foreground">
-            {countFormat.format(total)}
-          </span>
-        )}
-      </div>
-      <div className="flex w-full items-center gap-2 sm:w-auto">
-        <AllItemsSearch query={query} inputRef={inputRef} />
-        <Button
-          disabled={newItem === null}
-          className="h-8 gap-1.5 px-3 font-semibold"
-          {...newItem}
-        >
-          <Plus aria-hidden="true" className="size-3.5 stroke-[2.25]" />
-          New Item
-        </Button>
-      </div>
-    </header>
-  );
-};
+}) => (
+  <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-4">
+    <div className="flex items-baseline gap-3">
+      <h1
+        id="all-items-title"
+        tabIndex={-1}
+        className="font-sans text-h2 font-bold"
+      >
+        All Items
+      </h1>
+      {total !== undefined && (
+        <span className="font-mono text-body text-subtle-foreground">
+          {countFormat.format(total)}
+        </span>
+      )}
+    </div>
+    <div className="flex w-full items-center gap-2 sm:w-auto">
+      <AllItemsSearch query={query} inputRef={inputRef} />
+      <CaptureButton
+        variant="default"
+        className="h-8 gap-1.5 px-3 font-semibold"
+      />
+    </div>
+  </header>
+);
 
 const tabs: { value: AllItemsFilter | undefined; label: string }[] = [
   { value: undefined, label: "All" },
