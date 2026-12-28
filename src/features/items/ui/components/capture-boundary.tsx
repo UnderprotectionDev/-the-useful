@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useHydrated, useNavigate } from "@tanstack/react-router";
-import { FolderInput, Plus } from "lucide-react";
+import { FilePenLine, FolderInput, Plus } from "lucide-react";
 import {
   createContext,
   use,
@@ -85,13 +85,50 @@ const DropCue = ({ destination }: { destination: string }) => {
   );
 };
 
-type NewItemProps = typeof captureIntent & { onClick: () => void };
+type NewItemProps = typeof captureIntent & {
+  "aria-description": string;
+  onClick: () => void;
+};
 
 // Pages open New Item for the current destination through the boundary by
 // spreading these props on their own button.
-const NewItemContext = createContext<NewItemProps | null>(null);
+const NewItemContext = createContext<{
+  trigger: NewItemProps | null;
+  resuming: boolean;
+} | null>(null);
 
-export const useNewItem = () => use(NewItemContext);
+export const useNewItem = () => use(NewItemContext)?.trigger ?? null;
+
+const CaptureIcon = ({
+  resuming,
+  compact = false,
+}: {
+  resuming: boolean;
+  compact?: boolean;
+}) => {
+  const Icon = resuming ? FilePenLine : Plus;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={compact ? "size-3.5 stroke-[2.4]" : undefined}
+    />
+  );
+};
+
+export const CaptureButton = () => {
+  const capture = use(NewItemContext);
+  const resuming = capture?.resuming === true;
+  return (
+    <Button
+      variant="outline"
+      disabled={!capture?.trigger}
+      {...capture?.trigger}
+    >
+      <CaptureIcon resuming={resuming} />
+      {resuming ? "Resume draft" : "New Item"}
+    </Button>
+  );
+};
 
 export const CaptureBoundary = ({
   collectionId: routeCollectionId,
@@ -130,10 +167,8 @@ export const CaptureBoundary = ({
     open: boolean;
   }>({ drafts: [], discarded: [], open: false });
   const { drafts, discarded, open } = capture;
-  const hint =
-    drafts.length > 0 && !open
-      ? "Continues your draft"
-      : `Saves to ${destination}`;
+  const resuming = drafts.length > 0 && !open;
+  const hint = resuming ? "Continues your draft" : `Saves to ${destination}`;
   const openNewItem = useCallback(() => {
     const next = newDraft(captureDefaults("", collectionId));
     setCapture((current) => ({
@@ -280,13 +315,12 @@ export const CaptureBoundary = ({
             />
           }
         >
-          <Plus
-            aria-hidden="true"
-            className={compact ? "size-3.5 stroke-[2.4]" : undefined}
-          />
+          <CaptureIcon resuming={resuming} compact={compact} />
           <span className={compact ? "sr-only" : undefined}>New Item</span>
         </TooltipTrigger>
-        <TooltipContent role="tooltip">{hint}</TooltipContent>
+        <TooltipContent role="tooltip" side="right">
+          {hint}
+        </TooltipContent>
       </Tooltip>
       {/* The rail shows New Item alone until it is hovered or focused. */}
       <div
@@ -319,8 +353,13 @@ export const CaptureBoundary = ({
     </>
   );
   const newItem = useMemo(
-    () => (hydrated ? { ...captureIntent, onClick: openNewItem } : null),
-    [hydrated, openNewItem]
+    () => ({
+      trigger: hydrated
+        ? { ...captureIntent, "aria-description": hint, onClick: openNewItem }
+        : null,
+      resuming,
+    }),
+    [hint, hydrated, openNewItem, resuming]
   );
   return (
     <Toaster>
@@ -386,6 +425,11 @@ export const CaptureBoundary = ({
           }}
           onKeep={() => {
             setCapture((current) => ({ ...current, open: false }));
+            toast.add({
+              title: "Draft kept in this tab",
+              description:
+                "Use New Item to resume before reloading or closing this tab.",
+            });
           }}
           onSaved={({ id: itemId, title }) => {
             closeDraft(draft.key);

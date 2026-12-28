@@ -9,16 +9,23 @@ const routeFocusTarget = () => {
 // An action can remove the control that started it, such as the row of a
 // deleted entry. Once the page has settled, the focus that went with it moves
 // to the given element or the page heading instead of the top of the document.
-export const keepPageFocus = (target?: () => Element | null) => {
+export const keepPageFocus = (
+  target?: () => Element | null,
+  leaving?: Element | null
+) => {
   requestAnimationFrame(() => {
-    if (document.activeElement !== document.body) {
+    const focused = document.activeElement;
+    if (focused !== document.body && leaving?.contains(focused) !== true) {
       return;
     }
     const next = target?.();
     if (next instanceof HTMLElement && next.isConnected) {
       next.focus();
     }
-    if (document.activeElement === document.body) {
+    if (
+      document.activeElement === document.body ||
+      leaving?.contains(document.activeElement) === true
+    ) {
       routeFocusTarget()?.focus({ preventScroll: true });
     }
   });

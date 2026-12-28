@@ -337,7 +337,7 @@ export const AllItemsFrame = ({
           muted
         />
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         <FilterLink {...params} />
         <DisplayMenu {...params} />
       </div>

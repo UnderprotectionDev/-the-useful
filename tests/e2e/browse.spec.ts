@@ -1405,6 +1405,10 @@ test("Archive and Trash load the rest as they scroll and count every Item", asyn
   await page.goto("/trash");
   const rows = page.locator('a[href^="/trash/"]');
   await expect(rows).toHaveCount(24);
+  const accessibility = await new AxeBuilder({ page })
+    .withRules(["label-content-name-mismatch"])
+    .analyze();
+  expect(accessibility.violations).toEqual([]);
   await page
     .getByRole("navigation", { name: "Previous Lifecycle" })
     .getByRole("link", { name: `Was Archived ${wasArchived.length}` })

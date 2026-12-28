@@ -661,9 +661,9 @@ const UnreviewedEmpty = () => (
       strokeWidth={1.5}
       className="size-8 text-subtle-foreground"
     />
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full max-w-110 flex-col gap-2">
       <h2 className="text-title font-semibold">All reviewed</h2>
-      <p className="w-110 max-w-full text-body text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         Raw Items your agents add to the Inbox or any Collection appear here
         until you review them.
       </p>

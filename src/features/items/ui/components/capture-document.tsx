@@ -119,7 +119,7 @@ export const CaptureTitle = ({
       disabled={disabled}
       placeholder="Give this Item a title"
       className={cn(
-        "field-sizing-content w-full resize-none rounded-sm bg-transparent text-h1 font-heavy outline-none placeholder:text-subtle-foreground focus-visible:focus-ring disabled:opacity-100",
+        "field-sizing-content w-full resize-none rounded-sm bg-transparent text-h2 font-heavy outline-none placeholder:text-subtle-foreground focus-visible:focus-ring disabled:opacity-100 max-sm:max-h-24 max-sm:focus:max-h-none sm:text-h1",
         muted ? "text-muted-foreground" : "text-foreground"
       )}
       onChange={(event) => {
@@ -154,17 +154,17 @@ export const CaptureGrowLine = ({
   onChooseFiles: () => void;
 }) => (
   <TooltipProvider delay={450}>
-    <div className="flex h-10 shrink-0 items-center gap-3">
+    <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
       <Button
         type="button"
         variant="ghost"
         disabled={disabled}
-        className="h-10 gap-3 px-0 text-base font-normal text-subtle-foreground hover:bg-transparent hover:text-muted-foreground"
+        className="h-auto min-h-10 max-w-full min-w-0 gap-3 px-0 text-left text-base font-normal whitespace-normal text-subtle-foreground hover:bg-transparent hover:text-muted-foreground"
         onClick={() => {
           onAppend("paragraph");
         }}
       >
-        <span className="grid size-7 place-items-center rounded-sm border border-border">
+        <span className="grid size-7 shrink-0 place-items-center rounded-sm border border-border">
           <PlusIcon
             aria-hidden="true"
             className="size-3.5 stroke-[2.4] text-muted-foreground"
@@ -172,8 +172,7 @@ export const CaptureGrowLine = ({
         </span>
         Write, or drop code, images and files
       </Button>
-      <span className="flex-1" />
-      <div className="-mr-1.5 flex items-center gap-0.5">
+      <div className="ml-auto flex items-center gap-0.5">
         {growActions.map(({ label, icon: Icon, action }) => (
           <Tooltip key={label}>
             <TooltipTrigger

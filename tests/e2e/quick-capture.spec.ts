@@ -1165,8 +1165,9 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   const content = dialog.getByLabel("Content", { exact: true });
   const title = dialog.getByLabel("Title", { exact: true });
   const suffix = crypto.randomUUID();
+  const library = page.getByRole("region", { name: "Library", exact: true });
 
-  await newItem.click();
+  await library.getByRole("button", { name: "New Item", exact: true }).click();
   await expect(content).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -1190,6 +1191,7 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await expect(content.getByText(fileLabel("kept.txt"))).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Draft kept in this tab")).toBeVisible();
 
   // The kept draft follows the owner to another page of this tab.
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
@@ -1199,7 +1201,7 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await expect(newItem).toHaveAccessibleDescription("Continues your draft");
   // A closed draft leaves the app's keyboard shortcuts working.
   await page.keyboard.press("ControlOrMeta+K");
-  const palette = page.getByRole("dialog").filter({ hasText: "New Item" });
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
   await expect(palette).toContainText("Continues your draft");
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
@@ -1210,7 +1212,10 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await newItem.click();
+  await page.getByRole("link", { name: "Library home", exact: true }).click();
+  await library
+    .getByRole("button", { name: "Resume draft", exact: true })
+    .press("Enter");
   await expect(content).toBeFocused();
   await expect(content).toContainText(`Typed draft ${suffix}`);
   await expect(title).toHaveValue(`Named ${suffix}`);
@@ -1250,6 +1255,47 @@ test("a dismissed New Item draft waits for the next New Item until Save or Cance
   await newItem.click();
   await expect(content).toBeFocused();
   await expect(content).toHaveText("");
+});
+
+test("New Item keeps the editor and insert actions inside a narrow dialog", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page
+    .getByRole("region", { name: "Library", exact: true })
+    .getByRole("button", { name: "New Item", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "New Item" });
+  const grow = dialog.getByRole("button", {
+    name: "Write, or drop code, images and files",
+  });
+  await expect(grow).toBeVisible();
+  expect(
+    await grow.evaluate((control) => {
+      const editor = control.closest("fieldset");
+      return !!editor && editor.scrollWidth <= editor.clientWidth;
+    })
+  ).toBe(true);
+  await grow.click();
+  const content = dialog.getByLabel("Content", { exact: true });
+  await expect(content).toBeFocused();
+  const note =
+    "Mobile review checklist. Verify that the drawer actions remain visible, that resizing keeps the current work in view, and that a saved checklist can be opened and used in the next review.";
+  await content.fill(note);
+  const title = dialog.getByLabel("Title", { exact: true });
+  await expect(title).toHaveValue(/^Mobile review checklist\./u);
+  expect(
+    await title.evaluate((input) => input.scrollHeight > input.clientHeight)
+  ).toBe(true);
+  await title.fill("Mobile review checklist");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Open Item: Mobile review checklist" })
+    .click();
+  await expect(page.getByRole("region", { name: "Content" })).toContainText(
+    note
+  );
 });
 
 test("a dismissed draft reopens at its duplicate Source decision", async ({
@@ -4215,7 +4261,7 @@ test("owner moves an Archived Item to Trash without a confirmation and can open 
   ).toBeVisible();
   const link = page.getByRole("link", { name: title, exact: true });
   await expect(link).toBeVisible();
-  await expect(link).toContainText("Archived");
+  await expect(link).toHaveAccessibleDescription(/Previously Archived/u);
   const filters = page.getByRole("navigation", { name: "Previous Lifecycle" });
   const wasActive = filters.getByRole("link", { name: /^Was Active/u });
   const wasArchived = filters.getByRole("link", { name: /^Was Archived/u });

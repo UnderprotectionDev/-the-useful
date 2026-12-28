@@ -6,6 +6,49 @@ import { test } from "./fixtures/browser";
 import { startArchive } from "./fixtures/item-page";
 import { ownerClient } from "./fixtures/owner-client";
 
+test("a long page history can reopen Items beyond one batch and from Recently closed", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const capture = async (title: string) =>
+    await owner.items.capture({
+      title,
+      content: { kind: "text", text: title },
+      collectionIds: [],
+    });
+  const open = await capture("Open past the first batch");
+  const closed = await capture("Recently closed past the first batch");
+  const staleIds = Array.from({ length: 200 }, () => crypto.randomUUID());
+  await page.addInitScript(
+    ({ openIds, recentId }) => {
+      sessionStorage.setItem(
+        "useful-parts.pages",
+        JSON.stringify({ open: openIds, recent: [recentId] })
+      );
+    },
+    { openIds: [...staleIds, open.id], recentId: closed.id }
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /open pages?$/u }).click();
+  const pages = page.getByRole("dialog", { name: "Pages", exact: true });
+  const find = pages.getByRole("textbox", { name: "Find a page" });
+  await find.fill(open.title);
+  await expect(pages.getByRole("link", { name: /^Open past/u })).toBeVisible();
+  await pages.getByRole("button", { name: "Recently closed" }).click();
+  await find.fill(closed.title);
+  await expect(
+    pages.getByRole("link", { name: /^Recently closed past/u })
+  ).toBeVisible();
+  await find.press("Enter");
+  await expect(page).toHaveURL(`/items/${closed.id}`);
+});
+
 // locator.press focuses programmatically; this proves Tab reaches the target.
 const openByTab = async (page: Page, target: Locator, key = "Tab") => {
   await expect(target).toBeVisible();
@@ -98,6 +141,13 @@ test("owner opens All Items from the Library and finds each Active Item once wit
     page.getByRole("heading", { name: "All Items", exact: true })
   ).toBeVisible();
   await expect(page).toHaveURL(/\/all-items(?:\?.*)?$/u);
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const list = page.getByRole("region", { name: "All Items", exact: true });
   const rowOf = (title: string) =>
     list.getByRole("listitem").filter({

@@ -148,7 +148,9 @@ test("owner creates separate connections from navigation and changes live permis
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "New Item", exact: true })
+    page
+      .getByRole("region", { name: "Library", exact: true })
+      .getByRole("button", { name: "New Item", exact: true })
   ).toBeEnabled({ timeout: 15_000 });
   await openFromAccountMenu(page, "Agent connections");
   await expect(page).toHaveURL(/\/agent-access$/u);
@@ -407,6 +409,8 @@ test("owner confirms revocation of only the selected Agent connection and can re
     read: true,
     create: false,
   });
+  const connections = await owner.agentAccess.list();
+  const remainingCount = connections.length - 1;
   const client = new Client({ name: "revoke-browser-contract", version: "1" });
   const tool = { name: "test_read", arguments: {} };
   try {
@@ -426,13 +430,23 @@ test("owner confirms revocation of only the selected Agent connection and can re
     const confirmation = page.getByRole("alertdialog", {
       name: `Revoke ${selected.connection.name}?`,
     });
-    // Names the connection that keeps its access.
+    // Summarizes what happens to the other connections.
     await expect(
-      confirmation.getByText(remaining.connection.name, { exact: false })
+      confirmation.getByText(
+        remainingCount === 1
+          ? `${remaining.connection.name} keeps its access.`
+          : `${remainingCount} other connections keep their access.`
+      )
     ).toBeVisible();
     await expect(
       confirmation.getByRole("button", { name: "Cancel" })
     ).toBeFocused();
+    await expect(
+      confirmation.getByRole("button", {
+        name: "Revoke connection",
+        exact: true,
+      })
+    ).toBeInViewport();
     await confirmation.getByRole("button", { name: "Cancel" }).click();
     await expect(confirmation).not.toBeVisible();
     const afterCancel = await client.callTool(tool);

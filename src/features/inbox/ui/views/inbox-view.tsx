@@ -20,10 +20,11 @@ import {
   Plus,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { LoadMore } from "@/components/layout/load-more";
+import { keepPageFocus } from "@/components/layout/route-focus";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
 import { TrashIcon } from "@/components/ui/icons";
@@ -657,6 +658,21 @@ const InboxWorkbench = ({
     listed,
     hasNextPage
   );
+  const focusedReceipt = useRef(receipt);
+  const shownId = selected?.id;
+  // A linked Item can leave the list before its replacement is known.
+  useEffect(() => {
+    if (
+      receipt !== null &&
+      receipt !== focusedReceipt.current &&
+      !selecting &&
+      shownId !== undefined &&
+      !receipt.added.some(({ itemId }) => itemId === shownId)
+    ) {
+      focusedReceipt.current = receipt;
+      focusSelectedRow();
+    }
+  }, [receipt, selecting, shownId]);
   const narrow = useNarrowPreview(selectedId, selected?.id);
   const select = (id: string | undefined, openDialog = false) => {
     navigate({
@@ -706,16 +722,19 @@ const InboxWorkbench = ({
       });
     }
   };
-  const stopSelecting = () => {
+  const clearSelection = () => {
     choose([]);
     setSelecting(false);
     narrow.setOpened(false);
+  };
+  const stopSelecting = () => {
+    clearSelection();
     focusSelectedRow();
   };
   const add = async (next: AddRequest) => {
     const added = await actions.add(next);
     if (added) {
-      stopSelecting();
+      clearSelection();
     }
     return added;
   };
@@ -992,6 +1011,12 @@ export const InboxView = () => {
   const rows = useWorkbenchRows(workbench, options.queryKey, query);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const actions = useAddToCollections(setReceipt);
+  const isEmpty = rows.counts.total === 0;
+  useEffect(() => {
+    if (receipt && isEmpty) {
+      keepPageFocus();
+    }
+  }, [isEmpty, receipt]);
   const { data: collections = [] } = useQuery(
     rpcQuery.collections.list.queryOptions()
   );
@@ -1019,7 +1044,7 @@ export const InboxView = () => {
   return (
     <section aria-label="Inbox" className="flex flex-col">
       <InboxHeading count={rows.counts.total} />
-      {rows.counts.total === 0 ? (
+      {isEmpty ? (
         <>
           {receipt && (
             <div className="w-full pb-3 lg:w-104">

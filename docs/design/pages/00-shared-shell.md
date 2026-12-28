@@ -39,6 +39,7 @@ Rail'de Search, All Items, Inbox, Review, New Item, Archive, Trash ve hesap; üs
 ### Durumlar
 
 - Loading, Error ve uzun içerik: ortak 17/DS desenleri.
+- Library başlığında New Item görünür. Bu sekmede devam edilebilen taslak varsa eylem Resume draft olur ve rail'de kalem simgesi gösterilir.
 - Başarı, boş içerik veya validation durumları ilgili eylemin sonucuna göre gösterilir.
 
 **Spec:** [15-navigation](../../specs/15-navigation/spec.md). **İlgili kararlar:** [Library görünümü](03-library-browse.md) · [Space ve Collection hiyerarşisi](../../adr/0001-space-kok-koleksiyondur.md).
