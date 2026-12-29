@@ -222,12 +222,35 @@ export const relationshipTypes = [
   "supersedes",
 ] as const;
 
+// A 0–1 image ratio as a percentage, without floating point noise.
+export const formatPercent = (value: number) =>
+  String(Number((value * 100).toPrecision(15)));
+
 export const relationshipInput = z.object({
   sourceItemId: z.uuid(),
   targetItemId: z.uuid(),
   type: z.enum(relationshipTypes),
 });
 export type RelationshipInput = z.infer<typeof relationshipInput>;
+
+export const relationshipLabel = (
+  itemId: string,
+  relationship: Pick<RelationshipInput, "sourceItemId" | "type">
+) => {
+  const outgoing = relationship.sourceItemId === itemId;
+  const { type } = relationship;
+  const text = outgoing
+    ? type
+    : {
+        "related to": "related to",
+        "derived from": "source of",
+        implements: "implemented by",
+        "alternative to": "alternative to",
+        supersedes: "superseded by",
+      }[type];
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 // False when the Relationship was already gone.
 export const relationshipRemoval = z.object({ removed: z.boolean() });
 
