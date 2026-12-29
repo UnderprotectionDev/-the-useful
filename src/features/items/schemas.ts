@@ -222,6 +222,10 @@ export const relationshipTypes = [
   "supersedes",
 ] as const;
 
+// A 0–1 image ratio as a percentage, without floating point noise.
+export const formatPercent = (value: number) =>
+  String(Number((value * 100).toPrecision(15)));
+
 export const relationshipInput = z.object({
   sourceItemId: z.uuid(),
   targetItemId: z.uuid(),

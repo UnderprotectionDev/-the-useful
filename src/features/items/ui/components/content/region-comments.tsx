@@ -27,6 +27,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
+  formatPercent,
   imageRegion,
   regionCommentText,
   regionCommentTextLimit,
@@ -60,8 +61,6 @@ const percent = z
 const percentRegion = z
   .object({ x: percent, y: percent, width: percent, height: percent })
   .pipe(imageRegion);
-const formatPercent = (value: number) =>
-  String(Number((value * 100).toPrecision(15)));
 const formatRegion = ({ x, y, width, height }: ImageRegion) => ({
   x: formatPercent(x),
   y: formatPercent(y),

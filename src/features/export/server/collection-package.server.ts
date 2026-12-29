@@ -2,6 +2,7 @@ import { collectionParams } from "@/features/collections/params";
 import { subtreeExportScope } from "@/features/collections/public.server";
 import { folderNames, packageEntryName } from "@/features/export/package-names";
 import { collectionPackageParams } from "@/features/export/params";
+import { validityLabels } from "@/features/items/schemas";
 import { getOwner } from "@/server/access/owner.server";
 import { logger } from "@/server/logger.server";
 
@@ -37,8 +38,8 @@ const unavailableMessage =
   "Unable to download the Collection package. Try again.";
 const relationshipScope =
   "Relationships to Items outside this package are not listed.";
-const deprecated = (validity: ExportItem["validity"]) =>
-  validity === "deprecated" ? " · Deprecated" : "";
+const deprecatedSuffix = (validity: ExportItem["validity"]) =>
+  validity === "deprecated" ? ` · ${validityLabels.deprecated}` : "";
 
 const operation = "download_collection_package";
 const notFound = () =>
@@ -140,7 +141,7 @@ const folderMarkdown = (
       ? `\n## Items\n\n${files
           .map(
             ({ name, entry }) =>
-              `- ${link(entry.title, name)}${deprecated(entry.validity)} · Item ID: ${entry.id}`
+              `- ${link(entry.title, name)}${deprecatedSuffix(entry.validity)} · Item ID: ${entry.id}`
           )
           .join("\n")}\n`
       : "",
@@ -165,7 +166,7 @@ const packageMarkdown = function* packageMarkdown(
     "## Items",
     ...items.map(({ title, id, lifecycle, validity, packagePaths }) =>
       [
-        `- ${singleLine(title)} (${lifecycle})${deprecated(validity)} · Item ID: ${id}`,
+        `- ${singleLine(title)} (${lifecycle})${deprecatedSuffix(validity)} · Item ID: ${id}`,
         ...packagePaths.map((path) => `  - ${link(path, path)}`),
       ].join("\n")
     ),

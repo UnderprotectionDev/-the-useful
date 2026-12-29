@@ -1,7 +1,12 @@
 import nodePath from "node:path";
 
 import { assetNodes } from "@/features/items/public.server";
-import { formatOrigin, relationshipLabel } from "@/features/items/schemas";
+import {
+  formatOrigin,
+  formatPercent,
+  relationshipLabel,
+  validityLabels,
+} from "@/features/items/schemas";
 
 import {
   groupBy,
@@ -69,7 +74,7 @@ export const relationshipMarkdown = (
     .filter(({ successor }) => successor)
     .map(({ text }) => text);
   if (entry.validity === "deprecated") {
-    notices.push("Deprecated");
+    notices.push(validityLabels.deprecated);
   }
   return {
     notices,
@@ -82,19 +87,35 @@ export const relationshipMarkdown = (
   };
 };
 
+// A code span stays copyable and never turns into a link.
+const codeSpan = (value: string) =>
+  `\`${value.replaceAll("`", "%60").replaceAll(/[\r\n]+/gu, " ")}\``;
+
+const email = /(?<address>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/u;
+
+// Escapes alone do not stop email autolinks, so addresses become code spans.
 const literalText = (value: string) =>
-  singleLine(value.replaceAll("\r", "\n")).replaceAll(
-    /(?:https?:|www\.|@)/giu,
-    (match) => `${match.slice(0, -1)}\\${match.slice(-1)}`
-  );
+  value
+    .split(email)
+    .map((part, index) =>
+      index % 2 === 1
+        ? codeSpan(part)
+        : singleLine(part.replaceAll("\r", "\n")).replaceAll(
+            /(?:https?:|www\.)/giu,
+            (match) => `${match.slice(0, -1)}\\${match.slice(-1)}`
+          )
+    )
+    .join("");
 
 const fields = (values: Record<string, string | null | undefined>) =>
   Object.entries(values)
-    .flatMap(([label, value]) =>
-      typeof value !== "string" || value.trim() === ""
-        ? []
-        : [`${label}: ${literalText(value)}`]
-    )
+    .flatMap(([label, value]) => {
+      if (typeof value !== "string" || value.trim() === "") {
+        return [];
+      }
+      const format = label === "URL" ? codeSpan : literalText;
+      return [`${label}: ${format(value)}`];
+    })
     .join(" · ");
 
 export const evidenceMarkdown = (
@@ -125,9 +146,6 @@ export const evidenceMarkdown = (
   ];
 };
 
-const percentage = (value: number) =>
-  `${Number((value * 100).toPrecision(15))}%`;
-
 export const regionCommentsMarkdown = (
   entry: ExportItem,
   assets: Map<string, string>,
@@ -155,7 +173,7 @@ export const regionCommentsMarkdown = (
         "",
         ...regions.map(
           ({ region: { x, y, width, height }, text }) =>
-            `- Left: ${percentage(x)}, Top: ${percentage(y)}, Width: ${percentage(width)}, Height: ${percentage(height)}\n  Comment: ${literalText(text)}`
+            `- Left: ${formatPercent(x)}%, Top: ${formatPercent(y)}%, Width: ${formatPercent(width)}%, Height: ${formatPercent(height)}%\n  Comment: ${literalText(text)}`
         ),
       ].join("\n"),
     ];

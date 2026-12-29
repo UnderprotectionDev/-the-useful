@@ -20,9 +20,9 @@ import {
   formatOrigin,
   stanceLabels,
   validityLabels,
+  relationshipLabel,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
-import { relationshipLabel } from "@/features/items/ui/components/detail/relationship-label";
 import { AddRelationshipDialog } from "@/features/items/ui/forms/add-relationship-dialog";
 import { cn } from "@/lib/utils";
 

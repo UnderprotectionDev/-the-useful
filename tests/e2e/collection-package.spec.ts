@@ -330,6 +330,12 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
     type: "supersedes",
   });
   await owner.items.archive({ id: archived.id });
+  const unrelatedDetail = await owner.items.detail({ id: duplicate.id });
+  await owner.items.setValidity({
+    id: duplicate.id,
+    revision: unrelatedDetail.revision,
+    validity: "deprecated",
+  });
 
   await page.goto(`/collections/${navigation.id}`);
   await expect(
@@ -546,6 +552,8 @@ test("owner downloads a Navigation subtree as Markdown and original files", asyn
   expect(text(files, directPath)).toContain("First copy");
   const unrelated = text(files, `${root}/Same title (2).md`);
   expect(unrelated).toContain("Second copy");
+  expect(unrelated).toMatch(/^# Same title\n\nDeprecated\n/u);
+  expect(unrelated).not.toContain("Superseded by");
   expect(unrelated).not.toMatch(/^## (?:Relationships|Region comments)$/mu);
   const paths = [...files.keys()];
   expect(paths.every((path) => path.startsWith(`${root}/`))).toBe(true);
@@ -680,7 +688,7 @@ test("owner downloads a whole Space as its own package folder", async ({
         commit: "abc123",
         document: sourceDocument,
       },
-      { document: "Additional design record" },
+      { document: "Additional design record by owner@example.test" },
     ],
     content: { kind: "text", text: "Show errors next to fields." },
   });
@@ -722,6 +730,12 @@ test("owner downloads a whole Space as its own package folder", async ({
     revision: originalInline.revision,
     validity: "verified",
     evidence: currentEvidence,
+  });
+
+  await owner.items.addRelationship({
+    sourceItemId: inline.id,
+    targetItemId: overview.id,
+    type: "supersedes",
   });
 
   await page.goto(`/collections/${space.id}`);
@@ -782,13 +796,12 @@ test("owner downloads a whole Space as its own package folder", async ({
     `${root}/Forms/Validation/Inline errors.md`
   );
   const sources = markdownSection(inlineMarkdown, "Sources");
-  const escapedSourceUrl = sourceUrl.replace(":", "\\:");
-  expect(sources).toContain(escapedSourceUrl);
-  expect(inlineMarkdown.split(escapedSourceUrl)).toHaveLength(2);
-  expect(inlineMarkdown).not.toContain(sourceUrl);
-  expect(
-    sources.split("\n").find((line) => line.includes(escapedSourceUrl))
-  ).toEqual(expect.stringContaining("Commit: abc123"));
+  expect(sources).toContain(`URL: \`${sourceUrl}\``);
+  expect(inlineMarkdown.split(sourceUrl)).toHaveLength(2);
+  expect(sources).toContain("`owner@example.test`");
+  expect(sources.split("\n").find((line) => line.includes(sourceUrl))).toEqual(
+    expect.stringContaining("Commit: abc123")
+  );
   expect(sources).toContain("Forms prototype");
   expect(sources).toContain("Fake source heading");
   expect(sources).toContain("Commit: abc123");
@@ -817,12 +830,23 @@ test("owner downloads a whole Space as its own package folder", async ({
   );
   expect(history).not.toContain(currentEvidence.scope);
   const needsReverification = text(files, `${root}/Pattern overview.md`);
+  const overviewNotices = needsReverification.split("- Lifecycle:")[0] ?? "";
+  expect(overviewNotices).toContain("Superseded by:");
+  expect(overviewNotices).not.toContain("Deprecated");
   expect(needsReverification).toContain("Validity: Needs reverification");
   expect(needsReverification).not.toContain("Validity: Verified");
   expect(needsReverification).not.toMatch(/^## (?:Verification|Sources)$/mu);
   expect(
     markdownSection(needsReverification, "Verification history")
   ).toContain(previousEvidence.scope);
+
+  const again = await readPackage(await downloadPackage(page, dialog));
+  expect([...again.keys()]).toEqual([...files.keys()]);
+  for (const path of files.keys()) {
+    if (path.endsWith(".md")) {
+      expect(text(again, path)).toBe(text(files, path));
+    }
+  }
 });
 
 test("package preview draws captured markup without running it", async ({
