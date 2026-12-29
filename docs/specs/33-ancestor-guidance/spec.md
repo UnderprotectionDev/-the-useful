@@ -1,6 +1,6 @@
 # Üst Collection Rehberliğini Ajana İletme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
