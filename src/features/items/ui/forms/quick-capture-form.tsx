@@ -100,7 +100,10 @@ import type {
 import { nameLengthLimit } from "@/lib/input-text";
 import { isNotFound, isSignedOut, signInAgain } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
-import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
@@ -659,10 +662,16 @@ const pasteFiles = (
 
 const useCaptureMutation = () => {
   const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   return useMutation(
     rpcQuery.items.capture.mutationOptions({
       onSuccess: async () => {
         await invalidate();
+      },
+      onError: async (error, input) => {
+        if (input.templateSourceItemId !== undefined) {
+          await refreshOutdated(error);
+        }
       },
     })
   );

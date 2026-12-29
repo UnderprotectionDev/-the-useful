@@ -114,7 +114,36 @@ const readCapturedItem = async (
   };
 };
 
-const checkCaptureTarget = async (
+// Any Revision of the template will do: the submitted document is the draft the
+// user saw. The lock keeps the template outside Trash until the Item exists.
+const lockTemplateSource = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  id: string | undefined
+) => {
+  if (id === undefined) {
+    return null;
+  }
+  const [template] = await tx
+    .select({ id: item.id, content: item.content })
+    .from(item)
+    .where(
+      and(
+        eq(item.id, id),
+        eq(item.ownerId, ownerId),
+        ne(item.lifecycle, "trashed")
+      )
+    )
+    .for("share");
+  if (!template) {
+    throw new ORPCError("NOT_FOUND", {
+      message: "This template is no longer available.",
+    });
+  }
+  return template;
+};
+
+const prepareCaptureTarget = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: CaptureFields,
@@ -131,41 +160,16 @@ const checkCaptureTarget = async (
   if (input.id !== undefined) {
     const existing = await readCapturedItem(tx, ownerId, input.id);
     if (existing) {
-      return existing;
+      return { existing, template: null };
     }
   }
+  const template = await lockTemplateSource(
+    tx,
+    ownerId,
+    input.templateSourceItemId
+  );
   await enforceDuplicateSource(tx, ownerId, urls, input.allowDuplicate);
-  return null;
-};
-
-// Any Revision of the template will do: the submitted document is the draft the
-// user saw. The lock keeps the template outside Trash until the Item exists.
-const lockTemplate = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  id: string | undefined
-) => {
-  if (id === undefined) {
-    return null;
-  }
-  const [template] = await tx
-    .select({ id: item.id, content: item.content })
-    .from(item)
-    .where(
-      and(
-        eq(item.id, id),
-        eq(item.ownerId, ownerId),
-        eq(item.itemType, "Reusable Part"),
-        ne(item.lifecycle, "trashed")
-      )
-    )
-    .for("share");
-  if (!template) {
-    throw new ORPCError("NOT_FOUND", {
-      message: "This template is no longer available.",
-    });
-  }
-  return template;
+  return { existing: null, template };
 };
 
 const publishCapture = async (
@@ -173,19 +177,22 @@ const publishCapture = async (
   ownerId: string,
   input: CaptureFields,
   resolveDocument: (
-    template: Awaited<ReturnType<typeof lockTemplate>>
+    template: Awaited<ReturnType<typeof lockTemplateSource>>
   ) => ContentDocument | Promise<ContentDocument>,
   sources: Awaited<ReturnType<typeof prepareSources>>,
   persistAssets: () => Promise<void>,
   agent?: AgentCaptureAttribution
 ) => {
-  const existing = await checkCaptureTarget(tx, ownerId, input, sources);
+  const { existing, template } = await prepareCaptureTarget(
+    tx,
+    ownerId,
+    input,
+    sources
+  );
   if (existing) {
     return existing;
   }
-  const document = await resolveDocument(
-    await lockTemplate(tx, ownerId, input.templateSourceItemId)
-  );
+  const document = await resolveDocument(template);
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
   ];

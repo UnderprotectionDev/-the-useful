@@ -3108,6 +3108,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         id: captured.id,
         revision: original.revision,
         title: "Revised system template",
+        itemType: "Reference",
         maturity: "reviewed",
         description: "Template description",
         usage: "Template usage",
@@ -3228,16 +3229,24 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         first.headers,
         "Rejected templates"
       );
-      const capture = async (itemType: "Reusable Part" | "Note") =>
+      const capture = async (title: string) =>
         await writer.items.capture({
-          title: `Unavailable ${itemType}`,
-          itemType,
+          title,
+          itemType: "Reusable Part",
           content: { kind: "text", text: "{{name}}" },
           collectionIds: [],
         });
-      const trashed = await capture("Reusable Part");
-      const note = await capture("Note");
+      const trashed = await capture("Trashed template");
+      const deleted = await capture("Deleted template");
       await writer.items.trash({ id: trashed.id });
+      await writer.items.trash({ id: deleted.id });
+      await writer.items.deletePermanently({ id: deleted.id, confirmed: true });
+      const repeatedUrl = "http://localhost/unavailable-template-source";
+      await writer.items.capture({
+        title: "Item with an existing Source",
+        content: { kind: "link", url: repeatedUrl },
+        collectionIds: [],
+      });
       const foreignId = crypto.randomUUID();
       // The other owner's template is fixture data.
       await fixture.db.insert(item).values({
@@ -3273,9 +3282,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
           files: [{ assetId, file }],
         },
         collectionIds: [child.id],
+        sources: [{ url: repeatedUrl }],
       };
       const failures = await Promise.all(
-        [trashed.id, note.id, foreignId, crypto.randomUUID()].map(
+        [trashed.id, deleted.id, foreignId, crypto.randomUUID()].map(
           async (templateSourceItemId) =>
             await safe(writer.items.capture({ ...input, templateSourceItemId }))
         )
