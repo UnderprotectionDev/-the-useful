@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { CollectionSummary } from "@/features/collections/schemas";
 import { captureRequest } from "@/features/items/capture-request";
 import type { ContentDocument } from "@/features/items/content/schema";
+import { assetReferences } from "@/features/items/content/serialization";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
 import { useLinkPreview } from "@/features/items/hooks/use-link-preview";
 import type { LinkPreview } from "@/features/items/hooks/use-link-preview";
@@ -412,6 +413,7 @@ const captureState = ({
   importing,
   sourceKind,
   derived,
+  storedAssetIds,
   ...rest
 }: {
   doc: ContentDocument["doc"] | null;
@@ -420,6 +422,8 @@ const captureState = ({
   sourceKind: FileImportSource["kind"] | undefined;
   // Derived and grown drafts always use the full editor.
   derived: boolean;
+  // Files a template draft references without uploading them.
+  storedAssetIds?: ReadonlySet<string>;
   duplicate: boolean;
   replayed: boolean;
   isSubmitting: boolean;
@@ -438,13 +442,20 @@ const captureState = ({
   );
   const ready = importing ? includedCount > 0 : rest.editorReady;
   const disabled = rest.isSubmitting || rest.duplicate || rest.replayed;
+  const fileCount = importing ? includedCount : summary.files;
   return {
     ...rest,
     summary,
     importing,
     importKind: sourceKind === "zip" ? "ZIP" : "folder",
     quick: !importing && quickKinds.has(summary.kind) && !derived,
-    fileCount: importing ? includedCount : summary.files,
+    fileCount,
+    uploadCount:
+      storedAssetIds && doc
+        ? assetReferences({ version: 1, doc }).filter(
+            ({ assetId }) => !storedAssetIds.has(assetId)
+          ).length
+        : fileCount,
     ready,
     disabled,
     submitReady: ready && !disabled,
@@ -623,7 +634,10 @@ const ModeAside = ({
       <CaptureSourceAndNotes
         sources={values.sources}
         notes={values.notes ?? ""}
-        summary={summary}
+        // Links kept from a template do not become Sources.
+        summary={
+          fromTemplate === true ? { ...summary, url: undefined } : summary
+        }
         disabled={disabled}
         onSourcesChange={onSourcesChange}
         onNotesChange={onNotesChange}
@@ -668,11 +682,7 @@ const useCaptureMutation = () => {
       onSuccess: async () => {
         await invalidate();
       },
-      onError: async (error, input) => {
-        if (input.templateSourceItemId !== undefined) {
-          await refreshOutdated(error);
-        }
-      },
+      onError: refreshOutdated,
     })
   );
 };
@@ -709,6 +719,17 @@ const draftOrigin = (
   fromTemplate === true
     ? { templateSourceItemId: source?.id }
     : { derivedFromItemId: source?.id };
+
+// A filled template references the template's stored files.
+const templateAssetIds = (
+  defaults: CaptureDefaults,
+  fromTemplate: boolean | undefined
+) =>
+  fromTemplate === true
+    ? new Set(
+        assetReferences(defaults.content.document).map(({ assetId }) => assetId)
+      )
+    : undefined;
 
 // Ready to save as it opens. A derived draft is opened to be written in, even
 // with its title given.
@@ -904,6 +925,7 @@ export const QuickCaptureForm = ({
     importing,
     sourceKind: fileImportState.source?.kind,
     derived: derivedFrom !== undefined || grown,
+    storedAssetIds: templateAssetIds(defaults, fromTemplate),
     duplicate: duplicate !== null,
     replayed: Boolean(replayed),
     isSubmitting,

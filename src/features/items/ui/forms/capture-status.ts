@@ -17,6 +17,7 @@ export interface CaptureState {
   pending: boolean;
   editorReady: boolean;
   fileCount: number;
+  uploadCount: number;
 }
 
 export interface FooterError {
@@ -97,9 +98,9 @@ const draftStatus = (state: CaptureState, error: boolean) => {
 };
 
 export const footerCounts = (state: CaptureState, fromTemplate = false) => {
-  const { fileCount, summary } = state;
-  if (state.isSubmitting && fileCount > 0) {
-    return ` · ${plural(fileCount, "file")} still uploading`;
+  const { fileCount, summary, uploadCount } = state;
+  if (state.isSubmitting && uploadCount > 0) {
+    return ` · ${plural(uploadCount, "file")} still uploading`;
   }
   if (state.importing) {
     return fileCount > 0 ? ` · one Item, ${plural(fileCount, "file")}` : "";

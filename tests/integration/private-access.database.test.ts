@@ -3587,6 +3587,28 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         type: "paragraph",
         content: [{ type: "text", text: "One more rule." }],
       });
+      // Undo brings back removed files without uploading them again.
+      const removed = await writer.items.update({
+        id: created.id,
+        revision: 1,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: detail.content.doc.content.slice(0, 1),
+            },
+          },
+          files: [],
+        },
+      });
+      await writer.items.update({
+        id: created.id,
+        revision: removed.revision,
+        content: { document: detail.content, files: [] },
+      });
+      const restored = await writer.items.detail({ id: created.id });
+      expect(assetReferences(restored.content)).toHaveLength(21);
     });
 
     test("a template draft cannot reference files outside its own template", async () => {

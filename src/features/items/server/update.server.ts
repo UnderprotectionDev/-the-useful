@@ -109,9 +109,13 @@ export const update = ownerProcedure
         message: "Invalid Content document structure.",
       });
     }
+    const files = content?.files ?? [];
     // A template-derived Item can already hold more files than ordinary Capture.
+    // Without uploads, only files the Item already holds can be referenced, so
+    // Undo can bring removed ones back.
     if (
       draft?.success &&
+      files.length > 0 &&
       attachmentCount(draft.data) >
         Math.max(captureFileCountLimit, attachmentCount(current.content))
     ) {
@@ -119,7 +123,6 @@ export const update = ownerProcedure
         message: "Invalid Content or attachments.",
       });
     }
-    const files = content?.files ?? [];
     return await withCaptureAssets(
       ownerId,
       files.map(({ file }) => file),
