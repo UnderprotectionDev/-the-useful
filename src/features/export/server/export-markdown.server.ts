@@ -41,7 +41,7 @@ const destination = (path: string) =>
 export const link = (label: string, path: string) =>
   `[${singleLine(label)}](${destination(path)})`;
 
-const section = (label: string, text: string | null) =>
+export const section = (label: string, text: string | null) =>
   text !== null && text !== "" ? `\n## ${label}\n\n${text}\n` : "";
 
 const textSection = (label: string, text: string | null) =>
@@ -90,7 +90,13 @@ export const itemMarkdown = (
     assetPrefix,
     showId,
     collections,
-  }: { assetPrefix: string; showId: boolean; collections?: string[] }
+    packageDetails,
+  }: {
+    assetPrefix: string;
+    showId: boolean;
+    collections?: string[];
+    packageDetails?: { notices: string[]; sections: string[] };
+  }
 ) => {
   const content = toMarkdown(entry.content, (id) => {
     const path = assets.get(id);
@@ -101,8 +107,9 @@ export const itemMarkdown = (
   });
   return [
     `# ${singleLine(entry.title)}\n`,
+    ...(packageDetails?.notices.map((notice) => `\n${notice}\n`) ?? []),
     showId ? `\nItem ID: ${entry.id}\n` : "",
-    `\n${itemFacts(entry, sources.get(entry.id) ?? [])}`,
+    `\n${itemFacts(entry, packageDetails ? [] : (sources.get(entry.id) ?? []))}`,
     collections === undefined || collections.length === 0
       ? ""
       : `- Collections: ${collections.join(", ")}\n`,
@@ -112,6 +119,7 @@ export const itemMarkdown = (
     textSection("Scope", entry.scope),
     textSection("Compatibility", entry.compatibility),
     textSection("Notes", entry.notes),
+    ...(packageDetails?.sections ?? []),
   ].join("");
 };
 
@@ -135,7 +143,7 @@ export const missingAssetsMarkdown = (
       )
     : "";
 
-const listSection = (label: string, entries: string[]) =>
+export const listSection = (label: string, entries: string[]) =>
   section(label, entries.map((entry) => `- ${entry}`).join("\n"));
 
 export const libraryMarkdown = function* libraryMarkdown(

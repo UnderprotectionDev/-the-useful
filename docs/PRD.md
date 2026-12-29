@@ -202,6 +202,8 @@ Koleksiyonlar yalnızca öğeleri gruplamaz. Kendi başlıkları, açıklamalar�
 
 Koleksiyon rehberliği, yalnızca ilgili örnekleri görmekten daha fazla bağlam sağlarken kayıt seviyesindeki bilgilerin yerini almaz.
 
+Ajan bir Collection'ı açtığında, o Collection'ın Purpose, Description ve Notes alanlarını eksiksiz alır. İlk Item sayfasında kendi üst zincirindeki rehberliği de kaynak Collection'ın adı ve kimliğiyle ayrı bloklarda alır. Bloklar kökten en yakın üste doğru sıralanır. Rehberlik alanları boş olan üstler listelenmez. Üç alanın toplam 8.000 karakterlik bütçesi önce en yakın üste ve her blokta Purpose, Description, Notes sırasına ayrılır. Yanıt, kısaltılan blokları işaretler ve bütçeye hiç sığmayan blokların sayısını verir.
+
 ### 6.7. Kayıtlar arası ilişkiler
 
 İlişkiler, bir kaydı kopyalamadan başka bir bilgiyle bağlantı kurmayı sağlar. Örnek ilişkiler:
@@ -230,6 +232,8 @@ graph TD
 
 - **Doküman şablonu:** Bir örnek PRD incelenecek referans olabilir; kullanıcının kendi PRD şablonu ise yeni doküman üretmek için tekrar kullanılabilir içeriktir. Kullanıcı şablon metnini kopyalayabilir veya ajana sunabilir; işlem özgün kaydı değiştirmez. Ayrı doküman üretme uygulaması gerekmez.
 - **Parametreli metin:** Bir prompt, brief, teknik tarif veya doküman şablonu basit `{{name}}` ve isteğe bağlı `{{name:default}}` benzeri değişkenler içerebilir. Kullanıcı değişken değerlerini doldurur ve elde edilen metni kopyalar; özgün şablon korunur. Değişken tanımları ve varsayılanlar ajan tarafından da okunabilir. İlk sürümde koşul, döngü veya genel amaçlı şablon programlama dili bulunmaz; kesin sözdizimi teknik tasarımda belirlenir.
+- **Şablondan Item oluşturma:** Reusable Part sayfasında **Create Item**, gerekli yanıtlar tamamlandığında biçimi korunmuş bir taslak açar. Kullanıcı şablonun başlığıyla ve Note türüyle başlayan taslağın başlığını, Content'ini, türünü ve Destination'ını düzenleyebilir. Destination seçilmezse yeni Item Inbox'a düşer. Kayıt Active ve Raw başlar, şablona kaldırılabilir bir `derived from` ilişkisi kurar ve şablonun metadata'sını, durumlarını, üyeliklerini, yorumlarını veya diğer ilişkilerini devralmaz. Sonraki düzenlemeler iki Item'ı bağımsız etkiler.
+- **Karma şablon:** Create Item değişken yanıtlarını belge genelinde bir kez alır. Kod, bağımsız bağlantı, görsel ve dosya bloklarının sırası korunur. Şablondan gelen bağlantılar Content olarak kalır. Taslağa eklenen bağlantılar olağan Source kuralına uyar. Aynı özgün görsel ve dosyalara her Item kendi bağıyla erişir. Bir Item kalıcı silinse bile ötekinin dosya erişimi sürer.
 - **Skill:** Bir skill, kullanım koşulu/açıklama, giriş dosyası (`SKILL.md` gibi) ve referans, script veya diğer yardımcı dosyalarıyla saklanabilen bir reusable part'tır. Kaynak ve sürüm varsa korunur. Dosya yapısı okunabilir ve paket halinde indirilebilir; ajan ilgili dosyalara eksiksiz erişebilir. The Useful Parts içeriği otomatik olarak kurmaz veya çalıştırmaz. Hazır skill'in manuel kaydı ve klasör/ZIP ile yüklenmesi MVP'dedir (§6.5).
 - **Workflow:** Yeniden kullanılabilir adımlar, prompt/skill ilişkileri, ön koşullar ve beklenen çıkışlar metin, kod, dosya veya ilgili kayıtlar kullanılarak saklanabilir. MVP'de ayrı workflow çalıştırma/orkestrasyon altyapısı gerekmez.
 
@@ -483,6 +487,8 @@ Aşağıdaki tablo, ajanın kullanabildiği ürün yeteneklerini özetler. Yazma
 | Alt koleksiyon açma | Açık kullanıcı isteği ve yazma izniyle mevcut bir Space veya koleksiyonun altında alt koleksiyon açma (§10.6) | MVP |
 | Kendi kaydını düzeltme | §10.6'daki koşulları sağlayan kaydı güncel revizyon üzerinden güncelleme | MVP |
 
+`open_collection` ilk Item sayfasında güncel üst zincirden `ancestorGuidance` döndürür. Sonraki sayfalarda bu alan `null` olur. Ajan üst rehberliği bağlam olarak kullanır. Üstün yakınlığı kendi başına öncelik vermez. Rehberlik çelişirse hangi ilkenin geçerli olduğunu kullanıcıya sorar. Eksik rehberlik görev için gerekliyse ilgili üst Collection'ı açar.
+
 Arama ve listeleme sonuçları sınırlı, seçilebilir ve gerektiğinde devamı alınabilir olmalıdır. Aynı kayda farklı koleksiyonlardan erişildiğinde kayıt kimliği değişmemelidir. Tam görseller ve uzun kod içerikleri yalnızca gerekli olduğunda alınabilmelidir. Ajan, durum filtresiyle arşivlenmiş veya geçerliliğini yitirmiş kayıtları özellikle arayabilir ve kimliği bilinen arşivlenmiş bir kaydı doğrudan açabilir; Trash'teki kayıtlar hiçbir ajan sorgusuna dahil edilmez.
 
 Yerine yenisi geçen kayıtta ajan yerine geçenleri de görür. Bu bilgi `supersedes` ilişkisinden türetilir (§6.7). Arama ve koleksiyon açma sonuçları en çok üç yerine geçeni ve toplam sayılarını, kayıt detayı ise hepsini verir. Her yerine geçen kimliği, başlığı, kapsamının en çok 200 karakteri, yaşam döngüsü, geçerliliği ve ilişkiyi kimin kurduğu ile gösterilir. Ajan yerine geçeni kimliğiyle açıp kapsamını görevle karşılaştırır. Ajan kökenli bağı ilgili Agent connection’ın önerisi olarak ele alır ve çelişki sonucu etkiliyorsa kullanıcıya sorar.
@@ -588,6 +594,9 @@ Kullanıcı ayrıca bir koleksiyonu veya Space'i alt koleksiyonlarıyla birlikte
 - Paket koleksiyon ağacını klasör ağacı olarak yansıtır; her kayıt Markdown içeriği ve saklanan özgün dosyalarıyla yer alır.
 - Pakete dahil birden fazla koleksiyonda (üst koleksiyon dahil) bulunan kayıt, okunabilirlik için her ilgili klasörde yer alır; paketteki dizin dosyası bu kopyaların aynı kayıt olduğunu belirtir.
 - Arşivlenmiş kayıtlar varsayılan olarak pakete dahil edilmez, kullanıcı indirirken isteğe bağlı ekleyebilir. Trash'teki kayıtlar hiçbir zaman dahil edilmez.
+- Her Item dosyası iki ucu da pakette olan ilişkileri yön adı, kanonik dosyaya göreli bağlantı ve varsa Agent kökeniyle gösterir. Pakette yerine geçeni olan Item, bağlantılarını dosyanın başında gösterir. Deprecated bilgisi dosya başında ve koleksiyon dizinlerinde ayrıca yer alır. Kök `README.md` ve `INDEX.md`, paket dışındaki ilişkilerin listelenmediğini belirtir.
+- Item Markdown'u Source alanlarını kayıt başına birlikte verir. Güncel doğrulama ve geçmiş doğrulamalar, kökenleri ve geçmişe taşınma tarihleriyle ayrı başlıklarda bulunur.
+- Güncel Content'teki Region comment'lar görselin özgün dosya yoluna bağlanır ve yönlendirilmiş görsel üzerindeki bölgeyi yüzde olarak tarif eder. Özgün dosya kayıpsa yorum korunur ve kök `README.md` eksik dosyayı listeler.
 - Koleksiyon paketi mevcut tek bir Space veya koleksiyon ağacını kapsar. Koleksiyonlar arası seçki ve bu seçkinin MCP ile keşfi Knowledge Packs adayının kapsamındadır (§14.2).
 
 ### 12.3. Fonksiyonel olmayan gereksinimler
@@ -673,7 +682,7 @@ Dört alanın her biri için anlamlı bir uçtan uca deneyim doğrulanacaktır: 
 | FR-31 | Klavye odaklı hızlı erişim | `Mod+K` ile ortak arama üzerinden klavyeyle kayıt/koleksiyon aranır ve açılır; odaktaki parametresiz sonuç en fazla iki klavye eylemiyle kopyalanır; parametreli şablon detay ekranı açılmadan doldurulup kopyalanır; hızlı ekleme eylemine geçilir (§9.6). |
 | FR-32 | Dosya bazlı yeniden kullanım ve skill | Kullanıcı çok dosyalı içeriği klasör veya ZIP sürükleyerek göreli yollarıyla ekler; sistem/bağımlılık dosyaları atlanır ve listelenir. Dosya ağacını görür, metin/kodu dosya bazında kopyalar, saklanan dosyayı indirir, tüm dosyaları özgün göreli yollarıyla bir paket olarak alır (§6.5). Skill için açıklama/kullanım koşulu, giriş dosyası ve yardımcı dosyalar ile varsa kaynak/sürüm bilgisi görünür. Ajan giriş ve ilgili yardımcı dosyaları eksiksiz alır. Otomatik kurulum veya yürütme yoktur. |
 | FR-33 | Görsel bölge yorumları | Kullanıcı asıl görselde birden fazla dikdörtgen bölge işaretleyip kişisel metinsel yorum ekleyebilir ve düzenleyebilir. Asıl görsel değişmez; yorumun hangi bölgeye ait olduğu insan ve ajan için anlaşılır. Ajanlar bölge yorumu oluşturmaz (§6.5, §10.4). |
-| FR-34 | Parametreli metin ve doküman şablonları | Doküman örneği (Reference) ile yeniden kullanılabilir şablon (Reusable Part) kayıt türüyle ayırt edilir. Kullanıcı prompt, brief veya doküman şablonundaki basit değişkenleri, varsa varsayılanları kullanarak doldurup sonuç metnini kopyalar; özgün şablon değişmez. Ajan şablon ve değişken bilgilerini okuyabilir (§6.8, §9.6). |
+| FR-34 | Parametreli metin ve doküman şablonları | Doküman örneği (Reference) ile yeniden kullanılabilir şablon (Reusable Part) kayıt türüyle ayırt edilir. Kullanıcı prompt, brief veya doküman şablonundaki basit değişkenleri, varsa varsayılanları kullanarak doldurur. Sonuç metnini kopyalayabilir veya biçimi korunmuş bir taslaktan ayrı bir Item oluşturabilir. Özgün şablon değişmez. Ajan şablon ve değişken bilgilerini okuyabilir (§6.8, §9.6). |
 
 MVP tamamlanmış sayılmadan önce bu kabul kriterleri, hem uygulama hem de ajan tarafındaki uçtan uca kullanım testleriyle doğrulanmalıdır.
 

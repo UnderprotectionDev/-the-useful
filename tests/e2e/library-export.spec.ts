@@ -55,7 +55,7 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   page,
   context,
   baseURL,
-}) => {
+}, testInfo) => {
   test.skip(
     process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
     "Requires the isolated owner fixture"
@@ -63,7 +63,9 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   const owner = await ownerClient(context, baseURL);
   const prefix = crypto.randomUUID();
   const collections = await owner.collections.list();
-  const space = collections.find(({ parentId }) => parentId === null);
+  const space = collections.find(
+    ({ name, parentId }) => name === "AI & Workflows" && parentId === null
+  );
   if (!space) {
     throw new Error("Missing initial Space");
   }
@@ -101,7 +103,15 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     notes: "Personal export notes.",
     stance: "preference",
     tags: ["portable"],
-    sources: [{ url: `https://example.test/demo/${prefix}` }],
+    sources: [
+      {
+        url: `https://example.test/demo/${prefix}`,
+        project: "Private source project",
+        commit: "abc123",
+        document: "Sample screen",
+      },
+      { document: "Second Source without a URL" },
+    ],
     content: {
       document: {
         version: 1,
@@ -316,6 +326,7 @@ test("owner downloads a portable Library from Settings and can retry an interrup
   })();
   expect(download.suggestedFilename()).toBe("library-export.zip");
   expect(await download.failure()).toBeNull();
+  await download.saveAs(testInfo.outputPath("library-export.zip"));
   const bytes = await readFile(await download.path());
   const zip = new ZipReader(new Uint8ArrayReader(bytes));
   try {
@@ -481,11 +492,58 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     const markdown = await requireFile(entries, exported.markdownPath).getData(
       new TextWriter()
     );
-    expect(markdown).toContain("An example fence:\n\\`\\`\\`\n\\<example\\>");
-    expect(markdown).toContain(`../${previewFile.path}`);
-    expect(markdown).toContain("Personal export notes.");
-    // Item copies show their ID only in Collection packages.
-    expect(markdown).not.toContain("Item ID:");
+    const collectionTitle = `Export Collection ${prefix}`;
+    const escapedPrefix = prefix.replaceAll("-", "\\-");
+    const encodedSpace = encodeURIComponent(space.name);
+    const spaceLink = `[AI \\& Workflows](../collections/${encodedSpace}.md)`;
+    const childLink = `[Export Collection ${escapedPrefix}](../collections/${encodedSpace}/${encodeURIComponent(collectionTitle)}.md)`;
+    const collectionLinks = [
+      { id: space.id, markdown: spaceLink },
+      { id: collection.id, markdown: childLink },
+    ]
+      // oxlint-disable-next-line unicorn/no-array-sort -- Sort only these two fixture links.
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map(({ markdown: entry }) => entry)
+      .join(", ");
+    expect(markdown).toBe(
+      [
+        `# Export component ${escapedPrefix}`,
+        "",
+        "- Type: Reusable Part",
+        "- Tags: portable",
+        "- Stance: Preference",
+        "- Validity: Verified",
+        "- Lifecycle: active",
+        `- Saved: ${captured.createdAt.slice(0, 10)}`,
+        `- Source: <https://example.test/demo/${prefix}>`,
+        `- Collections: ${collectionLinks}`,
+        "",
+        "## Description",
+        "",
+        "An example fence:",
+        "\\`\\`\\`",
+        "\\<example\\>",
+        "",
+        "## Content",
+        "",
+        `![library/preview.gif](../${previewFile.path})`,
+        "",
+        `[library/SKILL.md](../${skillFile.path})`,
+        "",
+        "## Usage",
+        "",
+        "Use the sample in the Library layout.",
+        "",
+        "## Compatibility",
+        "",
+        "React 19",
+        "",
+        "## Notes",
+        "",
+        "Personal export notes.",
+        "",
+      ].join("\n")
+    );
     const templateMarkdown = await requireFile(
       entries,
       archived.markdownPath
@@ -493,9 +551,6 @@ test("owner downloads a portable Library from Settings and can retry an interrup
     expect(templateMarkdown).toContain("A portable note for");
     // Files carry the names the Library uses, a Collection under its parent.
     expect(exported.markdownPath).toBe(`items/Export component ${prefix}.md`);
-    expect(markdown).toContain("Type: Reusable Part");
-    expect(markdown).toContain("Tags: portable");
-    expect(markdown).toContain("Stance: Preference");
     const collectionMarkdown = await requireFile(
       entries,
       `collections/${space.name}/Export Collection ${prefix}.md`

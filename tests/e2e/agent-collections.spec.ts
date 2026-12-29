@@ -182,6 +182,7 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
     expect(opened.structuredContent).toEqual({
       ...breadcrumb,
       ...guidance,
+      ancestorGuidance: { entries: [], omittedCount: 0 },
       path: [space.name, name],
       defaultView: "gallery",
       children: [
@@ -205,6 +206,7 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
     const emptyPage = await open({ id: breadcrumb.id, itemPage: 1 });
     expect(emptyPage.structuredContent).toMatchObject({
       id: breadcrumb.id,
+      ancestorGuidance: null,
       items: [],
       hasMoreItems: false,
     });
@@ -250,11 +252,94 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
     });
     const secondPage = await open({ id: breadcrumb.id, itemPage: 1 });
     expect(secondPage.structuredContent).toMatchObject({
+      ancestorGuidance: null,
       items: [{ id: shared.id }],
       hasMoreItems: false,
     });
   } finally {
     await client.close();
+  }
+});
+
+test("Agent reads the current ancestor guidance separately from the opened Collection", async ({
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const games = await owner.collections.create({
+    name: `Games ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const tower = await owner.collections.create({
+    name: "Kule",
+    parentId: games.id,
+  });
+  const combat = await owner.collections.create({
+    name: "Combat",
+    parentId: tower.id,
+  });
+  const arena = await owner.collections.create({
+    name: "Arena",
+    parentId: games.id,
+  });
+  const guidance = { purpose: "", description: "", notes: "Şiddet yok" };
+  const arenaGuidance = { purpose: "", description: "", notes: "Use teams." };
+  const combatGuidance = {
+    purpose: "Design encounters",
+    description: "Combat mechanics",
+    notes: "Keep controls readable.",
+  };
+  await owner.collections.updateGuidance({
+    id: tower.id,
+    revision: 0,
+    ...guidance,
+  });
+  await owner.collections.updateGuidance({
+    id: combat.id,
+    revision: 0,
+    ...combatGuidance,
+  });
+  await owner.collections.updateGuidance({
+    id: arena.id,
+    revision: 0,
+    ...arenaGuidance,
+  });
+  const { credential } = await owner.agentAccess.create({
+    name: games.name,
+    read: true,
+    create: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const openCombat = async () => {
+    const result = await agent.callTool({
+      name: "open_collection",
+      arguments: { id: combat.id },
+    });
+    return result.structuredContent;
+  };
+  try {
+    expect(await openCombat()).toMatchObject({
+      ...combatGuidance,
+      ancestorGuidance: {
+        entries: [
+          { id: tower.id, name: "Kule", ...guidance, truncated: false },
+        ],
+        omittedCount: 0,
+      },
+    });
+    await owner.collections.move({ id: combat.id, parentId: arena.id });
+    expect(await openCombat()).toMatchObject({
+      ...combatGuidance,
+      path: [games.name, "Arena", "Combat"],
+      ancestorGuidance: {
+        entries: [
+          { id: arena.id, name: "Arena", ...arenaGuidance, truncated: false },
+        ],
+        omittedCount: 0,
+      },
+    });
+  } finally {
+    await agent.close();
   }
 });
 

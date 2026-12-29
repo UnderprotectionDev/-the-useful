@@ -379,6 +379,7 @@ export const DeriveInsertRow = ({
 export const DeriveAside = ({
   collections,
   source,
+  suggestSource,
   value,
   disabled,
   onCollectionsChange,
@@ -386,6 +387,8 @@ export const DeriveAside = ({
 }: {
   collections: CollectionSummary[];
   source: ItemDetail;
+  // A template usually sits in a Collection of its own, so it suggests none.
+  suggestSource: boolean;
   value: CaptureDraft;
   disabled: boolean;
   onCollectionsChange: (next: string[]) => void;
@@ -394,7 +397,7 @@ export const DeriveAside = ({
 }) => {
   const selected = value.collectionIds;
   const chosen = collections.filter(({ id }) => selected.includes(id));
-  const suggested = source.memberships
+  const suggested = (suggestSource ? source.memberships : [])
     .filter(({ collectionId }) => !selected.includes(collectionId))
     .slice(0, 3);
   const add = (collectionId: string) => {

@@ -6,15 +6,15 @@
 
 **Blocked by:** [64 — Metin şablonundan Item oluşturma](64-create-from-text-template.md)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Create Item, belgedeki değişkenleri ada göre bir kez sorar; değer bütün metinsel bloklarda uygulanır. Copy hedef başına çalışmaya devam eder.
-- [ ] Kod, bağlantı, görsel ve dosya blokları sırası, adı, göreli yolu ve alternatif metniyle taşınır. Kod içindeki değişkenin doldurulmayacağı söylenir.
-- [ ] Şablondan gelen bağlantı Source oluşturmaz ve tekrar uyarısı çıkarmaz; kullanıcının eklediği yeni bağlantı mevcut kurala uyar.
-- [ ] Yeni Item aynı özgün baytları açar ve indirir; dosya yeniden yüklenmez.
-- [ ] Kaynak şablona ait olmayan dosya kimliği reddedilir ve hiçbir kayıt oluşmaz.
-- [ ] Şablon veya yeni Item ayrı ayrı kalıcı silindiğinde diğerinin dosyası kalır; ikisi de silinince dosya temizliğe girer.
-- [ ] Taslak açıkken şablondan çıkarılan dosya yine kaydedilir. Kullanıcının taslakta eklediği yeni dosyalar mevcut yükleme sınırlarına uyar.
-- [ ] Region comment'lar kopyalanmaz.
+- [x] Create Item, belgedeki değişkenleri ada göre bir kez sorar; değer bütün metinsel bloklarda uygulanır. Copy hedef başına çalışmaya devam eder.
+- [x] Kod, bağlantı, görsel ve dosya blokları sırası, adı, göreli yolu ve alternatif metniyle taşınır. Kod içindeki değişkenin doldurulmayacağı söylenir.
+- [x] Şablondan gelen bağlantı Source oluşturmaz ve tekrar uyarısı çıkarmaz; kullanıcının eklediği yeni bağlantı mevcut kurala uyar.
+- [x] Yeni Item aynı özgün baytları açar ve indirir; dosya yeniden yüklenmez.
+- [x] Kaynak şablona ait olmayan dosya kimliği reddedilir ve hiçbir kayıt oluşmaz.
+- [x] Şablon veya yeni Item ayrı ayrı kalıcı silindiğinde diğerinin dosyası kalır; ikisi de silinince dosya temizliğe girer.
+- [x] Taslak açıkken şablondan çıkarılan dosya yine kaydedilir. Kullanıcının taslakta eklediği yeni dosyalar mevcut yükleme sınırlarına uyar.
+- [x] Region comment'lar kopyalanmaz.

@@ -59,6 +59,7 @@ import {
   formatOrigin,
   itemTagLimit,
   validityLabels,
+  relationshipLabel,
 } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 import { ArchiveItemDialog } from "@/features/items/ui/components/archive-item-dialog";
@@ -92,7 +93,6 @@ import {
   isFilePage,
   originName,
 } from "./item-record-fields";
-import { relationshipLabel } from "./relationship-label";
 
 export type InspectorTab = "details" | "organize" | "history";
 

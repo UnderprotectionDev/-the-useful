@@ -83,7 +83,8 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // Includes one Collection picker tree with keyboard choice, copying and Related
 // Items in the Item dialog, tab titles and the not-found pages.
 // Includes successor notices and the on-demand Deprecated confirmation.
-const limit = 1530 * 1024;
+// Includes the template variable form and the Capture draft for inherited Content.
+const limit = 1534 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

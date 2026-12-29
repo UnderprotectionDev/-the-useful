@@ -103,6 +103,7 @@ export {
 
 export { contentDocument } from "./content/validation";
 export {
+  assetNodes,
   assetReferences,
   mapContentAssets,
   originalText,

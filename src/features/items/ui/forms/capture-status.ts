@@ -1,6 +1,5 @@
 import { titleMessage } from "@/features/items/schemas";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
-import { signInAgain } from "@/lib/orpc/errors";
 
 // Header status, footer counts and title origin for the New Item workspace,
 // derived from the draft and the save state.
@@ -13,10 +12,12 @@ export interface CaptureState {
   replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
-  signedOut: boolean;
+  // What to do about a failed save, when the cause is known.
+  failureReason?: string;
   pending: boolean;
   editorReady: boolean;
   fileCount: number;
+  uploadCount: number;
 }
 
 export interface FooterError {
@@ -55,7 +56,7 @@ export const submissionMessages = (
 
 const footerError = (
   messages: string[],
-  state: Pick<CaptureState, "failed" | "signedOut" | "duplicate">
+  state: Pick<CaptureState, "failed" | "failureReason" | "duplicate">
 ): FooterError | undefined => {
   if (messages.length > 0) {
     return { title: "Can’t save yet", messages };
@@ -65,7 +66,7 @@ const footerError = (
       title: "Couldn’t save Item",
       messages: [
         "Your draft is still here.",
-        ...(state.signedOut ? [signInAgain] : []),
+        ...(state.failureReason === undefined ? [] : [state.failureReason]),
       ],
     };
   }
@@ -96,15 +97,15 @@ const draftStatus = (state: CaptureState, error: boolean) => {
   return state.summary.blocks === 0 ? null : "ready to save";
 };
 
-export const footerCounts = (state: CaptureState) => {
-  const { fileCount, summary } = state;
-  if (state.isSubmitting && fileCount > 0) {
-    return ` · ${plural(fileCount, "file")} still uploading`;
+export const footerCounts = (state: CaptureState, fromTemplate = false) => {
+  const { fileCount, summary, uploadCount } = state;
+  if (state.isSubmitting && uploadCount > 0) {
+    return ` · ${plural(uploadCount, "file")} still uploading`;
   }
   if (state.importing) {
     return fileCount > 0 ? ` · one Item, ${plural(fileCount, "file")}` : "";
   }
-  if (state.quick || summary.blocks === 0) {
+  if (fromTemplate || state.quick || summary.blocks === 0) {
     return "";
   }
   const files = summary.files > 0 ? `, ${plural(summary.files, "file")}` : "";

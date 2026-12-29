@@ -51,6 +51,7 @@ import {
   relationshipInput,
   relationshipQueryLimit,
   relationshipTypes,
+  relationshipLabel,
 } from "@/features/items/schemas";
 import type {
   ItemDetail,
@@ -62,7 +63,6 @@ import {
   ItemPath,
   SpaceSwatch,
 } from "@/features/items/ui/components/detail/item-path";
-import { relationshipLabel } from "@/features/items/ui/components/detail/relationship-label";
 import {
   detailCardPreview,
   PreviewFigure,

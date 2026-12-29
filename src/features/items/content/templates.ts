@@ -65,7 +65,7 @@ const readVariables = (source: string) => {
   return [...variables.values()];
 };
 
-const excludedTemplateNodes: readonly ContentNode["type"][] = [
+export const excludedTemplateNodes: readonly ContentNode["type"][] = [
   "codeBlock",
   "file",
   "image",
@@ -88,11 +88,11 @@ export const readTemplateTargets = ({
   });
 };
 
-export const fillTemplate = (
-  { source, variables }: TemplateTarget,
+export const templateValues = (
+  variables: readonly TemplateVariable[],
   entries: ReadonlyMap<string, string>
-) => {
-  const values = new Map(
+) =>
+  new Map(
     variables.map(({ name, defaultValue }) => {
       const value = entries.get(name);
       return [
@@ -101,6 +101,12 @@ export const fillTemplate = (
       ];
     })
   );
+
+export const fillTemplate = (
+  { source, variables }: TemplateTarget,
+  entries: ReadonlyMap<string, string>
+) => {
+  const values = templateValues(variables, entries);
   return {
     values,
     complete: ![...values.values()].includes(undefined),
@@ -115,3 +121,6 @@ export const fillTemplate = (
     ),
   };
 };
+
+export const readTemplateDocumentVariables = ({ doc }: ContentDocument) =>
+  readVariables(originalText(doc, excludedTemplateNodes));

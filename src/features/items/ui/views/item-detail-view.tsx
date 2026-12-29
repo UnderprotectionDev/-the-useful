@@ -93,7 +93,9 @@ import {
 } from "@/features/items/ui/components/detail/template-preview";
 import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
+import { MixedTemplateForm } from "@/features/items/ui/forms/mixed-template-form";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
+import { TemplateItemDrafts } from "@/features/items/ui/forms/template-item-drafts";
 import { rpcQuery } from "@/lib/orpc/query";
 import { usePageTitle } from "@/lib/page-title";
 import { preloadable } from "@/lib/preloadable";
@@ -273,6 +275,12 @@ const ItemPreviewActions = ({
           <DownloadOriginal detail={detail} />
         )}
       </span>
+      {detail.lifecycle !== "trashed" && detail.templates !== undefined && (
+        <MixedTemplateForm
+          key={`${detail.id}:${detail.revision}`}
+          detail={detail}
+        />
+      )}
       <CopyForAgent detail={detail} primary={!imageLed} />
       {imageLed && (
         <span className="hidden lg:contents">
@@ -688,9 +696,11 @@ const ItemPage = ({
 // The Item page (Paper 05): Preview and Edit modes over one frame, an
 // Inspector beside the reading column, and the image viewer.
 export const ItemDetailView = (props: ItemDetailViewProps) => (
-  <DeprecateOfferProvider>
-    <ItemPage {...props} />
-  </DeprecateOfferProvider>
+  <TemplateItemDrafts>
+    <DeprecateOfferProvider>
+      <ItemPage {...props} />
+    </DeprecateOfferProvider>
+  </TemplateItemDrafts>
 );
 
 export const ItemDetailError = () => {

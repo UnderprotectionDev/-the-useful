@@ -13,8 +13,6 @@ import type { TemplateTarget } from "@/features/items/content/templates";
 import { copyOriginal } from "@/features/items/ui/components/content/detail-actions";
 import { cn } from "@/lib/utils";
 
-const noEntries: Record<string, string> = {};
-
 export const TemplateFillForm = ({
   target,
   autoFocus = false,
@@ -34,13 +32,17 @@ export const TemplateFillForm = ({
   const hydrated = useHydrated();
   const id = useId();
   const [copyFailed, setCopyFailed] = useState(false);
+  const filled = (answers: string[]) =>
+    fillTemplate(
+      target,
+      new Map(
+        target.variables.map(({ name }, index) => [name, answers[index] ?? ""])
+      )
+    );
   const form = useForm({
-    defaultValues: noEntries,
+    defaultValues: { answers: target.variables.map(() => "") },
     onSubmit: async ({ value }) => {
-      const { complete, output } = fillTemplate(
-        target,
-        new Map(Object.entries(value))
-      );
+      const { complete, output } = filled(value.answers);
       if (!complete) {
         return;
       }
@@ -53,11 +55,8 @@ export const TemplateFillForm = ({
       }
     },
   });
-  const values = useSelector(form.store, (state) => state.values);
-  const { complete, output } = fillTemplate(
-    target,
-    new Map(Object.entries(values))
-  );
+  const answers = useSelector(form.store, (state) => state.values.answers);
+  const { complete, output } = filled(answers);
   return (
     <form
       className={palette ? "contents" : "space-y-3"}
@@ -79,7 +78,7 @@ export const TemplateFillForm = ({
         {palette?.header}
         {palette && <p className="text-subtle-foreground">Fill variables</p>}
         {target.variables.map(({ name, defaultValue }, index) => (
-          <form.Field key={name} name={name}>
+          <form.Field key={name} name={`answers[${index}]`}>
             {(field) => (
               <Field
                 className={
@@ -105,7 +104,7 @@ export const TemplateFillForm = ({
                   disabled={!hydrated}
                   required={defaultValue === undefined}
                   placeholder={defaultValue ?? "Required"}
-                  value={field.state.value ?? ""}
+                  value={field.state.value}
                   onChange={({ currentTarget: { value } }) => {
                     field.handleChange(value);
                   }}
