@@ -5,6 +5,7 @@ import {
   galleryItemPreview,
   itemDetail,
   itemPageInput,
+  itemSuccessor,
   itemSummary,
   itemTypes,
   stances,
@@ -43,6 +44,9 @@ export const applyHistoryFilters = (input: WebSearchInput): WebSearchInput => ({
   includeDeprecated: input.includeDeprecated || input.validity === "deprecated",
 });
 
+// Successors named on each result; the count covers all of them.
+export const listedSuccessors = 3;
+
 const searchItem = itemSummary.extend({
   lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]),
   maturity: itemDetail.shape.maturity,
@@ -54,6 +58,8 @@ const searchItem = itemSummary.extend({
   previewText: z.string().nullable().optional(),
   tags: z.string().array().optional(),
   previewAssetId: z.uuid().nullable(),
+  supersededBy: itemSuccessor.array().max(listedSuccessors),
+  supersededByCount: z.int(),
 });
 const searchCollection = membershipReference.extend({
   name: z.string(),

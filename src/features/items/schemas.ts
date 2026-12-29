@@ -291,7 +291,7 @@ const relationshipReference = relationshipInput.extend({
 
 // An Item that supersedes another one, read from the incoming Relationship
 //. `origin` is the Relationship's: who said it supersedes.
-const itemSuccessor = z.object({
+export const itemSuccessor = z.object({
   id: z.uuid(),
   title: z.string(),
   scope: z.string().nullable(),

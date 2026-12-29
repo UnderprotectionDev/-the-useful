@@ -18,3 +18,6 @@ export const validityIcons = {
 };
 
 export const lifecycleIcons = { active: Square, archived: Archive };
+
+export const moreSuccessors = (count: number) =>
+  count > 1 ? ` and ${count - 1} more` : "";

@@ -7838,6 +7838,108 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         remote.mockRestore();
       }
     });
+    test("search names the Items that supersede each result without changing the results", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const token = `supersededsearch${crypto.randomUUID().replaceAll("-", "")}`;
+      const capture = async (title: string, text = "Successor") =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text },
+          collectionIds: [],
+        });
+      const oldest = await capture("Three retries", token);
+      const middle = await capture("Four retries", token);
+      const plain = await capture("Unrelated retries", token);
+      // Captured out of order: the current ones lead, then the title decides.
+      const archived = await capture("A archived decision");
+      const deprecated = await capture("B deprecated decision");
+      const later = await capture("Z current decision");
+      const earlier = await capture("Y current decision");
+      const trashed = await capture("X trashed decision");
+      await client.items.archive({ id: archived.id });
+      await client.items.setValidity({
+        id: deprecated.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      const query = { query: token, presentation: true };
+      const before = await client.search.query(query);
+      expect(
+        before.items.map(({ id, supersededBy, supersededByCount }) => ({
+          id,
+          supersededBy,
+          supersededByCount,
+        }))
+      ).toEqual(
+        [plain, middle, oldest].map(({ id }) => ({
+          id,
+          supersededBy: [],
+          supersededByCount: 0,
+        }))
+      );
+      const supersede = async (sourceItemId: string, targetItemId: string) => {
+        await client.items.addRelationship({
+          sourceItemId,
+          targetItemId,
+          type: "supersedes",
+        });
+      };
+      await Promise.all(
+        [archived, deprecated, later, earlier, trashed].map(async ({ id }) => {
+          await supersede(id, oldest.id);
+        })
+      );
+      await supersede(earlier.id, middle.id);
+      await client.items.trash({ id: trashed.id });
+
+      const after = await client.search.query(query);
+      const successors = new Map(
+        after.items.map((entry) => [
+          entry.id,
+          {
+            titles: entry.supersededBy.map(({ title }) => title),
+            count: entry.supersededByCount,
+          },
+        ])
+      );
+      expect(successors).toEqual(
+        new Map([
+          [plain.id, { titles: [], count: 0 }],
+          [middle.id, { titles: ["Y current decision"], count: 1 }],
+          [
+            oldest.id,
+            {
+              titles: [
+                "Y current decision",
+                "Z current decision",
+                "A archived decision",
+              ],
+              count: 4,
+            },
+          ],
+        ])
+      );
+      // Only the new fields differ: order, state, counts and paging stay.
+      const withoutSuccessors = (result: typeof before) => ({
+        ...result,
+        items: result.items.map(
+          ({ supersededBy: _by, supersededByCount: _count, ...entry }) => entry
+        ),
+      });
+      expect(withoutSuccessors(after)).toEqual(withoutSuccessors(before));
+
+      await client.items.restore({ id: trashed.id });
+      const restored = await client.search.query(query);
+      expect(restored.items.find(({ id }) => id === oldest.id)).toMatchObject({
+        supersededBy: [
+          { id: trashed.id, title: "X trashed decision" },
+          { id: earlier.id },
+          { id: later.id },
+        ],
+        supersededByCount: 5,
+      });
+    });
     test("search scopes direct Memberships and combines independent current-state filters", async () => {
       const { first } = await fixture.sessions();
       const client = fixture.libraryClient(first.headers);

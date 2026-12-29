@@ -427,7 +427,7 @@ Arama hem insan hem ajan tarafında aynı bilginin bulunmasını sağlar:
 - Koleksiyon adı, kayıt başlığı, açıklama, etiket, saklanan metin/kod, metinsel dosya adları ve kaynak bilgileri üzerinden keşif. İkili dosya içeriği ve yalnızca bağlantısı saklanan sayfalar için içerik araması kapsam dışıdır.
 - Tür, koleksiyon, köken ve durum eksenlerine (yaşam döngüsü, olgunluk, geçerlilik) göre filtreleme. Varsayılan arama arşivlenmiş ve geçerliliğini yitirmiş kayıtları kapsamaz. Geçerliliğini yitirmiş aktif kayıtlar koleksiyonun doğrudan üye listesinde durum etiketiyle görünür. Arşivlenmiş ve geçerliliğini yitirmiş kayıtlar filtreyle özellikle aranabilir. Trash'teki kayıtlar aramaya dahil edilmez, yalnızca Trash ekranından görülür.
 - Sabit "İncelenmemiş ajan kayıtları" filtresi: ajan kökenli, Aktif ve Ham kayıtları listeler; kullanıcı kaydı İncelenmiş işaretlediğinde kayıt filtreden çıkar. Kayıt bir koleksiyona eklenmiş olsa bile bu filtrede görünür.
-- Arama sonuçlarında kaydı ayırt etmeye yarayan başlık, kısa açıklama, tür, önizleme ve ilgili koleksiyonların gösterimi.
+- Arama sonuçlarında kaydı ayırt etmeye yarayan başlık, kısa açıklama, tür, önizleme ve ilgili koleksiyonların gösterimi. Yerine yenisi geçen kayıtta yerine geçenin adı ve varsa kaç kaydın daha geçtiği de gösterilir. Bu bilgi `supersedes` ilişkisinden türetilir; Trash'teki yerine geçenler sayılmaz, sonuçların sırası, filtreleri ve kapsamı değişmez.
 - Sonuç bulunmadığında kapsamı genişletme veya sorguyu değiştirme imkânı.
 
 İlk sürüm klasik metin ve metadata tabanlı arama sağlar. Kayıtların AI analizi yapılmamış olması temel arama ve keşif işlevini engellemez. Aramayı zenginleştiren adaylar §14.2'dedir.

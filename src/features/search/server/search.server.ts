@@ -25,9 +25,14 @@ import {
 import {
   itemPreviewAssetId,
   galleryPreviewSnapshot,
+  listItemSuccessors,
 } from "@/features/items/public.server";
 import { galleryItemPreview } from "@/features/items/schemas";
-import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
+import {
+  hasItemValueFilters,
+  listedSuccessors,
+  searchResult,
+} from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 import { searchTerms } from "@/lib/search-terms";
 
@@ -209,7 +214,7 @@ const itemFacets = (rows: z.infer<typeof facetRow>[]) => {
 };
 
 const itemResultRow = searchResult.shape.items.element
-  .omit({ memberships: true })
+  .omit({ memberships: true, supersededBy: true, supersededByCount: true })
   .extend({ createdAt: z.coerce.date() });
 
 const collectionStatsRow = z.object({
@@ -478,6 +483,11 @@ export const searchLibrary = async (
   }
 
   const entries = itemResultRow.array().parse(snapshot.entries);
+  const items = entries.slice(0, pageSize);
+  const successors = await listItemSuccessors(
+    ownerId,
+    items.map(({ id }) => id)
+  );
   const references = resolveMembershipReferences(
     snapshot.collections,
     snapshot.memberships
@@ -489,12 +499,17 @@ export const searchLibrary = async (
       .map(({ id, ...row }) => [id, row])
   );
   return {
-    items: entries.slice(0, pageSize).map(({ createdAt, ...entry }) => ({
-      ...entry,
-      createdAt: createdAt.toISOString(),
-      summary: entry.summary.trim(),
-      memberships: references.get(entry.id) ?? [],
-    })),
+    items: items.map(({ createdAt, ...entry }) => {
+      const supersededBy = successors.get(entry.id) ?? [];
+      return {
+        ...entry,
+        createdAt: createdAt.toISOString(),
+        summary: entry.summary.trim(),
+        memberships: references.get(entry.id) ?? [],
+        supersededBy: supersededBy.slice(0, listedSuccessors),
+        supersededByCount: supersededBy.length,
+      };
+    }),
     collections: snapshot.collectionEntries.slice(0, pageSize).map((entry) => ({
       collectionId: entry.id,
       name: entry.name,

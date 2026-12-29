@@ -14,11 +14,16 @@ import { searchPattern } from "@/lib/search-terms";
 import { cn } from "@/lib/utils";
 
 import { SearchMark } from "./search-mark";
+import { moreSuccessors } from "./search-presentation";
 
 type Item = Pick<
   SearchResult["items"][number],
   "id" | "title" | "itemType" | "memberships" | "tags"
->;
+> &
+  // Recently added Items come without them.
+  Partial<
+    Pick<SearchResult["items"][number], "supersededBy" | "supersededByCount">
+  >;
 type Collection = SearchResult["collections"][number];
 
 const itemKinds = {
@@ -103,9 +108,11 @@ export const PaletteItemResults = ({
 }) =>
   items.length > 0 && (
     <CommandGroup heading={heading}>
-      {items.map(({ id, title, itemType, memberships, tags }) => {
+      {items.map((entry) => {
+        const { id, title, itemType, memberships, tags } = entry;
         const path = memberships[0]?.path;
-        const preview = gallery?.find((entry) => entry.id === id);
+        const successor = entry.supersededBy?.[0];
+        const preview = gallery?.find((candidate) => candidate.id === id);
         const match = resultContext(query, preview, tags);
         return (
           <CommandItem
@@ -136,6 +143,16 @@ export const PaletteItemResults = ({
                   </span>
                 )}
               </span>
+              {successor && (
+                <span className="flex min-w-0 leading-[18px] text-muted-foreground">
+                  <span className="truncate">
+                    Superseded by {successor.title}
+                  </span>
+                  <span className="shrink-0 whitespace-pre">
+                    {moreSuccessors(entry.supersededByCount ?? 0)}
+                  </span>
+                </span>
+              )}
             </span>
           </CommandItem>
         );

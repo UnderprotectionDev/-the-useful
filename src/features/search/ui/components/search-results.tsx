@@ -9,7 +9,7 @@ import {
   Search,
   Square,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -23,7 +23,11 @@ import { cn } from "@/lib/utils";
 
 import { SearchPath } from "./search-collection-tree";
 import { SearchMark as Mark } from "./search-mark";
-import { lifecycleIcons, validityIcons } from "./search-presentation";
+import {
+  lifecycleIcons,
+  moreSuccessors,
+  validityIcons,
+} from "./search-presentation";
 
 const gridClass =
   "grid grid-cols-1 items-start gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3";
@@ -268,6 +272,8 @@ const ItemCard = ({
         ];
   const [first, ...remaining] = ordered;
   const description = entry.description ?? entry.summary;
+  const [successor] = entry.supersededBy;
+  const successorId = useId();
   const navigate = useNavigate();
   const card = useRef<HTMLLIElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -285,6 +291,7 @@ const ItemCard = ({
       <Link
         {...open}
         data-item-card={entry.id}
+        aria-describedby={successor && successorId}
         className={cardLink}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -330,6 +337,15 @@ const ItemCard = ({
         entry={entry}
         history={input.includeArchived || input.includeDeprecated}
       />
+      {successor && (
+        <p
+          id={successorId}
+          className="mt-1.5 text-body-sm leading-label wrap-anywhere text-muted-foreground"
+        >
+          Superseded by {successor.title}
+          {moreSuccessors(entry.supersededByCount)}
+        </p>
+      )}
       <div className="absolute top-2 right-2 z-10">
         <ItemActionsMenu
           item={entry}

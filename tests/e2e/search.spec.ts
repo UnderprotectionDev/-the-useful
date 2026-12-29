@@ -579,6 +579,70 @@ test("owner includes history with the keyboard, resets pagination and opens Arch
   ).toBeVisible();
 });
 
+test("Search says which Item supersedes a result and keeps it in place", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const capture = async (title: string) =>
+    await owner.items.capture({
+      title,
+      content: { kind: "text", text: "Retry decision" },
+      collectionIds: [],
+    });
+  const superseded = await capture(`Three retries ${suffix}`);
+  const plain = await capture(`Unrelated retries ${suffix}`);
+  const long = await capture(`Beta ${"unbroken".repeat(30)}`);
+  const first = await capture("Alpha five retries");
+  const last = await capture("Gamma retries");
+  await Promise.all(
+    [long, first, last].map(async ({ id }) => {
+      await owner.items.addRelationship({
+        sourceItemId: id,
+        targetItemId: superseded.id,
+        type: "supersedes",
+      });
+    })
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/search?query=${suffix}`);
+  const results = page.getByRole("list", { name: "Search results" });
+  const rows = results.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(plain.title);
+  await expect(rows.nth(0)).not.toContainText("Superseded by");
+  await expect(
+    rows
+      .nth(1)
+      .getByText("Superseded by Alpha five retries and 2 more", { exact: true })
+  ).toBeVisible();
+  await expect(
+    results.getByRole("link", { name: superseded.title })
+  ).toHaveAccessibleDescription("Superseded by Alpha five retries and 2 more");
+
+  // The long title now comes first; it stays inside the narrow page.
+  await owner.items.trash({ id: first.id });
+  await page.reload();
+  await expect(rows.nth(1)).toContainText(
+    `Superseded by ${long.title} and 1 more`
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth
+    )
+  ).toBe(true);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+});
+
 test("Archived Item shortcuts copy its canonical link and search for its title", async ({
   page,
   context,
