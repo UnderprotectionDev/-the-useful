@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { Placeholder } from "@tiptap/extensions";
+import type { Node } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
@@ -15,7 +16,10 @@ import {
 import type { DragEvent, MouseEvent, ReactNode, Ref } from "react";
 import { useDropzone } from "react-dropzone";
 
-import { captureFileSizeLimit } from "@/features/assets/schemas";
+import {
+  captureFileCountLimit,
+  captureFileSizeLimit,
+} from "@/features/assets/schemas";
 import {
   classifyText,
   deriveTitle,
@@ -34,7 +38,7 @@ import {
   assetReferences,
 } from "@/features/items/content/serialization";
 import { captureContentLimit } from "@/features/items/schemas";
-import type { DocumentCapture } from "@/features/items/schemas";
+import type { DocumentCapture, ItemDetail } from "@/features/items/schemas";
 
 import { parseBlock, withoutForeignFiles } from "./block-clipboard.client";
 import { BlockDrop, placeDragged } from "./block-drop.client";
@@ -52,9 +56,11 @@ import {
 import type { RemovedBlock } from "./removal-notice.client";
 import { insertBlocks, useRemovalNotice } from "./removal-notice.client";
 import { MakeVariable, TemplateDecorations } from "./template-editor.client";
+import { inheritedLinkIndexes, linkBlocks } from "./template-links.client";
 
 export interface SharedEditorHandle {
   snapshot: () => unknown;
+  snapshotInheritedLinks: () => number[] | undefined;
   focus: () => void;
   pasteFiles: (files: File[]) => void;
   // Capture's grow line: add an empty block at the end, or choose files.
@@ -104,6 +110,24 @@ class DraftFiles {
       .map(([assetId, file]) => ({ assetId, file }));
   }
 }
+
+const activeDraftFiles = (doc: Node, files: DraftFiles) => {
+  const active = new Set<string>();
+  doc.descendants((node) => {
+    if (assetNodeTypes.some((type) => type === node.type.name)) {
+      active.add(String(node.attrs.assetId));
+    }
+  });
+  return files.referenced(active);
+};
+
+const assetBlockCount = (editor: Editor) => {
+  const result = contentDocumentShape.safeParse({
+    version: 1,
+    doc: editor.getJSON(),
+  });
+  return result.success ? assetReferences(result.data).length : 0;
+};
 
 const templateDecorations = (layout: CaptureLayout | undefined) =>
   layout?.template ? [TemplateDecorations] : [];
@@ -205,6 +229,7 @@ const dropBelow = (
 
 const SharedEditor = ({
   initial,
+  templateSource,
   disabled,
   autoFocus,
   onDerivedTitle,
@@ -216,6 +241,7 @@ const SharedEditor = ({
 }: {
   layout?: CaptureLayout;
   initial: DocumentCapture;
+  templateSource?: Pick<ItemDetail, "imageSizes">;
   disabled: boolean;
   autoFocus?: boolean;
   onDerivedTitle?: (title: string) => void;
@@ -240,17 +266,20 @@ const SharedEditor = ({
     if (!target.isEditable) {
       return;
     }
-    const existing = contentDocumentShape.safeParse({
-      version: 1,
-      doc: target.getJSON(),
-    });
-    const count = existing.success ? assetReferences(existing.data).length : 0;
+    const count =
+      templateSource === undefined
+        ? assetBlockCount(target)
+        : activeDraftFiles(target.state.doc, files).length;
+    const limit =
+      templateSource === undefined
+        ? captureContentLimit
+        : captureFileCountLimit;
     if (
       added.some((file) => file.size > captureFileSizeLimit) ||
-      count + added.length > captureContentLimit
+      count + added.length > limit
     ) {
       setError(
-        `Add at most ${captureContentLimit} files, each at most ${captureFileSizeLimit / 1024 / 1024} MiB.`
+        `Add at most ${limit} files, each at most ${captureFileSizeLimit / 1024 / 1024} MiB.`
       );
       return;
     }
@@ -307,6 +336,7 @@ const SharedEditor = ({
     fileFor: (assetId) => files.get(assetId),
     restoreSaved,
   });
+  const originalLinks = useRef<ReadonlySet<Node> | null>(null);
   const editor = useEditor({
     immediatelyRender: false,
     content: initial.document.doc,
@@ -339,12 +369,19 @@ const SharedEditor = ({
           draggable: true,
           parseHTML: parseBlock(name),
           addNodeView: () =>
-            ReactNodeViewRenderer((props) => (
-              <AssetNodeView
-                props={props}
-                file={files.get(String(props.node.attrs.assetId))}
-              />
-            )),
+            ReactNodeViewRenderer((props) => {
+              const id = String(props.node.attrs.assetId);
+              return (
+                <AssetNodeView
+                  props={props}
+                  file={files.get(id)}
+                  inherited={
+                    templateSource !== undefined && initialAssets.has(id)
+                  }
+                  inheritedImageSize={templateSource?.imageSizes?.[id]}
+                />
+              );
+            }),
         })
       ),
       Placeholder.configure({
@@ -476,6 +513,11 @@ const SharedEditor = ({
         return true;
       },
     },
+    onMount: ({ editor: active }) => {
+      if (templateSource !== undefined) {
+        originalLinks.current = new Set(linkBlocks(active.state.doc));
+      }
+    },
     onCreate: ({ editor: active }) => {
       onReady(active);
     },
@@ -508,17 +550,15 @@ const SharedEditor = ({
       }
       // Read live ProseMirror nodes: the draft may not be valid Content yet,
       // and submission validation reports document errors separately.
-      const active = new Set<string>();
-      editor.state.doc.descendants((node) => {
-        if (assetNodeTypes.some((type) => type === node.type.name)) {
-          active.add(String(node.attrs.assetId));
-        }
-      });
       return {
         document: { version: 1, doc: editor.getJSON() },
-        files: files.referenced(active),
+        files: activeDraftFiles(editor.state.doc, files),
       };
     },
+    snapshotInheritedLinks: () =>
+      editor && originalLinks.current
+        ? inheritedLinkIndexes(editor.state.doc, originalLinks.current)
+        : undefined,
     focus: () => {
       editor?.commands.focus();
     },

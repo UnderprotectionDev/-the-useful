@@ -107,7 +107,7 @@ const useCaptureForm = (
   defaults: CaptureDraft,
   capture: (input: CaptureRequest) => Promise<CapturedItem>,
   onSaved: (item: SavedItem) => void,
-  snapshot: () => unknown,
+  snapshot: () => { content: unknown; inheritedLinkIndexes?: number[] },
   origin: CaptureOrigin
 ) =>
   useForm({
@@ -116,7 +116,7 @@ const useCaptureForm = (
     validators: {
       onDynamic: captureDraftInput,
       onSubmit: () => {
-        const issues = captureContentIssues(snapshot(), origin);
+        const issues = captureContentIssues(snapshot().content, origin);
         return issues.length === 0
           ? undefined
           : issues
@@ -131,7 +131,7 @@ const useCaptureForm = (
       const input = captureRequest.parse({
         ...value,
         ...origin,
-        content: snapshot(),
+        ...snapshot(),
         allowDuplicate: meta.allowDuplicate,
       });
       const saved = await capture(input);
@@ -856,7 +856,12 @@ export const QuickCaptureForm = ({
     defaults.metadata,
     submit,
     onSaved,
-    () => (importing ? preview?.content : editorRef.current?.snapshot()),
+    () => ({
+      content: importing ? preview?.content : editorRef.current?.snapshot(),
+      ...(fromTemplate === true && !importing
+        ? { inheritedLinkIndexes: editorRef.current?.snapshotInheritedLinks() }
+        : {}),
+    }),
     captureOrigin
   );
   const { linkPreview, pageTitle, site, setDerivedTitle } = useDraftTitle(
@@ -1122,6 +1127,9 @@ export const QuickCaptureForm = ({
                   <SharedEditor
                     ref={editorRef}
                     initial={defaults.content}
+                    templateSource={
+                      fromTemplate === true ? derivedFrom : undefined
+                    }
                     disabled={disabled}
                     layout={layout}
                     autoFocus={!prefilled}
