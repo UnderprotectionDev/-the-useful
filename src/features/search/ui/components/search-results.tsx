@@ -23,11 +23,8 @@ import { cn } from "@/lib/utils";
 
 import { SearchPath } from "./search-collection-tree";
 import { SearchMark as Mark } from "./search-mark";
-import {
-  lifecycleIcons,
-  moreSuccessors,
-  validityIcons,
-} from "./search-presentation";
+import { lifecycleIcons, validityIcons } from "./search-presentation";
+import { SearchSuccessorLine } from "./search-successor-line";
 
 const gridClass =
   "grid grid-cols-1 items-start gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3";
@@ -338,13 +335,11 @@ const ItemCard = ({
         history={input.includeArchived || input.includeDeprecated}
       />
       {successor && (
-        <p
+        <SearchSuccessorLine
           id={successorId}
-          className="mt-1.5 text-body-sm leading-label wrap-anywhere text-muted-foreground"
-        >
-          Superseded by {successor.title}
-          {moreSuccessors(entry.supersededByCount)}
-        </p>
+          title={successor.title}
+          count={entry.supersededByCount}
+        />
       )}
       <div className="absolute top-2 right-2 z-10">
         <ItemActionsMenu

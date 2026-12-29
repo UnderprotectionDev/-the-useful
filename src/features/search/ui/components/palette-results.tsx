@@ -14,7 +14,7 @@ import { searchPattern } from "@/lib/search-terms";
 import { cn } from "@/lib/utils";
 
 import { SearchMark } from "./search-mark";
-import { moreSuccessors } from "./search-presentation";
+import { SearchSuccessorLine } from "./search-successor-line";
 
 type Item = Pick<
   SearchResult["items"][number],
@@ -144,14 +144,11 @@ export const PaletteItemResults = ({
                 )}
               </span>
               {successor && (
-                <span className="flex min-w-0 leading-[18px] text-muted-foreground">
-                  <span className="truncate">
-                    Superseded by {successor.title}
-                  </span>
-                  <span className="shrink-0 whitespace-pre">
-                    {moreSuccessors(entry.supersededByCount ?? 0)}
-                  </span>
-                </span>
+                <SearchSuccessorLine
+                  compact
+                  title={successor.title}
+                  count={entry.supersededByCount ?? 0}
+                />
               )}
             </span>
           </CommandItem>
