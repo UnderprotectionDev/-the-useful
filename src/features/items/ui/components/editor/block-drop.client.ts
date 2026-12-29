@@ -88,7 +88,13 @@ export const placeDragged = (
     source.replace(tr);
   }
   const start = tr.mapping.map(at);
-  tr.insert(start, slice.content);
+  // A copied block has its own node identity, including when its URL matches
+  // an original template link. A move keeps the existing nodes.
+  const inserted =
+    !move && dragging !== null
+      ? Slice.fromJSON(state.schema, slice.toJSON())
+      : slice;
+  tr.insert(start, inserted.content);
   if (slice.content.childCount === 1 && tr.doc.nodeAt(start)?.isAtom === true) {
     tr.setSelection(NodeSelection.create(tr.doc, start));
   }

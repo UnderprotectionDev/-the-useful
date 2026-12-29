@@ -20,13 +20,13 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { captureRequest } from "@/features/items/capture-request";
 import type { ContentDocument } from "@/features/items/content/schema";
+import { assetReferences } from "@/features/items/content/serialization";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
 import { useLinkPreview } from "@/features/items/hooks/use-link-preview";
 import type { LinkPreview } from "@/features/items/hooks/use-link-preview";
-import { captureInput, documentCapture } from "@/features/items/schemas";
 import type {
-  CaptureInput,
   CapturedItem,
   DocumentCapture,
   ItemDetail,
@@ -68,7 +68,6 @@ import type {
   CaptureLayout,
   SharedEditorHandle,
 } from "@/features/items/ui/components/editor/shared-editor.client";
-import { captureDraftInput } from "@/features/items/ui/forms/capture-draft";
 import type {
   CaptureDraft,
   CaptureDefaults,
@@ -87,23 +86,35 @@ import {
   titleOrigin,
 } from "@/features/items/ui/forms/capture-status";
 import type { CaptureState } from "@/features/items/ui/forms/capture-status";
+import {
+  captureContentIssues,
+  captureDraftInput,
+} from "@/features/items/ui/forms/capture-validation";
+import type {
+  CaptureOrigin,
+  CaptureRequest,
+} from "@/features/items/ui/forms/capture-validation";
 import type {
   FileImportPreview,
   FileImportSource,
 } from "@/features/items/ui/forms/file-import";
 import { nameLengthLimit } from "@/lib/input-text";
-import { isSignedOut } from "@/lib/orpc/errors";
+import { isNotFound, isSignedOut, signInAgain } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
-import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
+import {
+  useInvalidateLibrary,
+  useRefreshOutdated,
+} from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 type SavedItem = Pick<CapturedItem, "id" | "title">;
 
 const useCaptureForm = (
   defaults: CaptureDraft,
-  capture: (input: CaptureInput) => Promise<CapturedItem>,
+  capture: (input: CaptureRequest) => Promise<CapturedItem>,
   onSaved: (item: SavedItem) => void,
-  snapshot: () => unknown
+  snapshot: () => { content: unknown; inheritedLinkIndexes?: number[] },
+  origin: CaptureOrigin
 ) =>
   useForm({
     defaultValues: defaults,
@@ -111,10 +122,10 @@ const useCaptureForm = (
     validators: {
       onDynamic: captureDraftInput,
       onSubmit: () => {
-        const result = documentCapture.safeParse(snapshot());
-        return result.success
+        const issues = captureContentIssues(snapshot().content, origin);
+        return issues.length === 0
           ? undefined
-          : result.error.issues
+          : issues
               .map(({ message, path }) =>
                 path.at(-1) === "url" ? linkUrlMessage : message
               )
@@ -123,9 +134,10 @@ const useCaptureForm = (
     },
     onSubmitMeta: { allowDuplicate: false },
     onSubmit: async ({ value, meta }) => {
-      const input = captureInput.parse({
+      const input = captureRequest.parse({
         ...value,
-        content: documentCapture.parse(snapshot()),
+        ...origin,
+        ...snapshot(),
         allowDuplicate: meta.allowDuplicate,
       });
       const saved = await capture(input);
@@ -401,6 +413,7 @@ const captureState = ({
   importing,
   sourceKind,
   derived,
+  storedAssetIds,
   ...rest
 }: {
   doc: ContentDocument["doc"] | null;
@@ -409,11 +422,13 @@ const captureState = ({
   sourceKind: FileImportSource["kind"] | undefined;
   // Derived and grown drafts always use the full editor.
   derived: boolean;
+  // Files a template draft references without uploading them.
+  storedAssetIds?: ReadonlySet<string>;
   duplicate: boolean;
   replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
-  signedOut: boolean;
+  failureReason: string | undefined;
   pending: boolean;
   editorReady: boolean;
 }): CaptureState & {
@@ -427,13 +442,20 @@ const captureState = ({
   );
   const ready = importing ? includedCount > 0 : rest.editorReady;
   const disabled = rest.isSubmitting || rest.duplicate || rest.replayed;
+  const fileCount = importing ? includedCount : summary.files;
   return {
     ...rest,
     summary,
     importing,
     importKind: sourceKind === "zip" ? "ZIP" : "folder",
     quick: !importing && quickKinds.has(summary.kind) && !derived,
-    fileCount: importing ? includedCount : summary.files,
+    fileCount,
+    uploadCount:
+      storedAssetIds && doc
+        ? assetReferences({ version: 1, doc }).filter(
+            ({ assetId }) => !storedAssetIds.has(assetId)
+          ).length
+        : fileCount,
     ready,
     disabled,
     submitReady: ready && !disabled,
@@ -575,8 +597,12 @@ const ModeHeader = ({
 // More properties; Capture shows its usual aside.
 const ModeAside = ({
   derivedFrom,
+  fromTemplate,
   ...props
-}: ComponentProps<typeof CaptureAside> & { derivedFrom?: ItemDetail }) => {
+}: ComponentProps<typeof CaptureAside> & {
+  derivedFrom?: ItemDetail;
+  fromTemplate?: boolean;
+}) => {
   const {
     collections,
     values,
@@ -594,6 +620,7 @@ const ModeAside = ({
     <DeriveAside
       collections={collections}
       source={derivedFrom}
+      suggestSource={fromTemplate !== true}
       value={values}
       disabled={disabled}
       onCollectionsChange={onCollectionsChange}
@@ -607,7 +634,10 @@ const ModeAside = ({
       <CaptureSourceAndNotes
         sources={values.sources}
         notes={values.notes ?? ""}
-        summary={summary}
+        // Links kept from a template do not become Sources.
+        summary={
+          fromTemplate === true ? { ...summary, url: undefined } : summary
+        }
         disabled={disabled}
         onSourcesChange={onSourcesChange}
         onNotesChange={onNotesChange}
@@ -646,30 +676,28 @@ const pasteFiles = (
 
 const useCaptureMutation = () => {
   const invalidate = useInvalidateLibrary();
+  const refreshOutdated = useRefreshOutdated();
   return useMutation(
     rpcQuery.items.capture.mutationOptions({
       onSuccess: async () => {
         await invalidate();
       },
+      onError: refreshOutdated,
     })
   );
 };
 
-const useCaptureSubmission = (derivedFromItemId?: string) => {
+const useCaptureSubmission = () => {
   const mutation = useCaptureMutation();
   const draftId = useRef<string | null>(null);
   const replayed = mutation.data?.replayed ? mutation.data : undefined;
   return {
     mutation,
     replayed,
-    submit: async (input: CaptureInput) => {
+    submit: async (input: CaptureRequest) => {
       const id = draftId.current ?? crypto.randomUUID();
       draftId.current = id;
-      return await mutation.mutateAsync({
-        ...input,
-        id,
-        derivedFromItemId,
-      });
+      return await mutation.mutateAsync({ ...input, id });
     },
     prepareSeparate: () => {
       if (replayed) {
@@ -683,6 +711,46 @@ const useCaptureSubmission = (derivedFromItemId?: string) => {
 const duplicateConflict = (
   error: ReturnType<typeof useCaptureMutation>["error"]
 ) => (isDefinedError(error) && error.code === "CONFLICT" ? error.data : null);
+
+const draftOrigin = (
+  source: ItemDetail | undefined,
+  fromTemplate: boolean | undefined
+): CaptureOrigin =>
+  fromTemplate === true
+    ? { templateSourceItemId: source?.id }
+    : { derivedFromItemId: source?.id };
+
+// A filled template references the template's stored files.
+const templateAssetIds = (
+  defaults: CaptureDefaults,
+  fromTemplate: boolean | undefined
+) =>
+  fromTemplate === true
+    ? new Set(
+        assetReferences(defaults.content.document).map(({ assetId }) => assetId)
+      )
+    : undefined;
+
+// Ready to save as it opens. A derived draft is opened to be written in, even
+// with its title given.
+const isPrefilled = (defaults: CaptureDefaults, source?: ItemDetail) =>
+  source === undefined && defaults.metadata.title !== "";
+
+// Why a save failed, when the owner can do something about it.
+const captureFailureReason = (
+  error: ReturnType<typeof useCaptureMutation>["error"],
+  {
+    fromTemplate,
+    inCollection,
+  }: { fromTemplate?: boolean; inCollection: boolean }
+) => {
+  if (isSignedOut(error)) {
+    return signInAgain;
+  }
+  return fromTemplate === true && isNotFound(error)
+    ? `The template${inCollection ? " or a selected Collection" : ""} is no longer available. It may be in Trash.`
+    : undefined;
+};
 
 // The Item the footer offers to open; null when the match is not readable.
 const duplicateMatchId = (duplicate: ReturnType<typeof duplicateConflict>) =>
@@ -724,25 +792,30 @@ const DeriveDocumentRow = ({
 const useDraftTitle = (
   form: ReturnType<typeof useCaptureForm>,
   doc: ContentDocument["doc"] | null,
-  { readable, importTitle }: { readable: boolean; importTitle?: string }
+  {
+    readable,
+    named,
+    importTitle,
+  }: { readable: boolean; named?: boolean; importTitle?: string }
 ) => {
   const { kind, url } = summarizeDraft(doc);
   const linkPreview = useLinkPreview(
     readable && kind === "link" ? url : undefined
   );
   // A page may name itself longer than an Item title can be, or with nothing.
-  const named = linkPreview?.metadata.title?.slice(0, nameLengthLimit).trim();
-  const pageTitle = named === "" ? undefined : named;
+  const page = linkPreview?.metadata.title?.slice(0, nameLengthLimit).trim();
+  const pageTitle = page === "" ? undefined : page;
   const [derivedTitle, setDerivedTitle] = useState<string>();
   const autoTitle = importTitle ?? pageTitle ?? derivedTitle;
   useEffect(() => {
     if (
       autoTitle !== undefined &&
+      named !== true &&
       form.getFieldMeta("title")?.isDirty !== true
     ) {
       form.setFieldValue("title", autoTitle, { dontUpdateMeta: true });
     }
-  }, [form, autoTitle]);
+  }, [form, autoTitle, named]);
   return {
     linkPreview,
     pageTitle,
@@ -751,9 +824,15 @@ const useDraftTitle = (
   };
 };
 
+const workspaceHeight = (fromTemplate: boolean | undefined) =>
+  fromTemplate === true
+    ? "sm:h-[calc(100dvh-7rem)]"
+    : "sm:h-[calc(100dvh-7.5rem)]";
+
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
+  fromTemplate,
   fileImport,
   open,
   discarded,
@@ -765,6 +844,8 @@ export const QuickCaptureForm = ({
   defaults: CaptureDefaults;
   // Derive Item (Paper 06.3): the source beside the editor.
   derivedFrom?: ItemDetail;
+  // The defaults are that source's filled template, ready to edit.
+  fromTemplate?: boolean;
   fileImport?: { source?: FileImportSource };
   open: boolean;
   // Only kept until Undo is no longer offered.
@@ -797,25 +878,36 @@ export const QuickCaptureForm = ({
   const importing = fileImport !== undefined;
   const fileImportState = useCaptureFileImport(fileImport?.source);
   const { preview, pending } = fileImportState;
-  const prefilled = defaults.metadata.title !== "";
+  const prefilled = isPrefilled(defaults, derivedFrom);
   useEffect(() => {
     if (editorReady && prefilled) {
       saveRef.current?.focus();
     }
   }, [editorReady, prefilled]);
   const id = useId();
-  const { mutation, replayed, submit, prepareSeparate } = useCaptureSubmission(
-    derivedFrom?.id
-  );
+  const { mutation, replayed, submit, prepareSeparate } =
+    useCaptureSubmission();
+  const captureOrigin = draftOrigin(derivedFrom, fromTemplate);
   const duplicate = duplicateConflict(mutation.error);
-  const form = useCaptureForm(defaults.metadata, submit, onSaved, () =>
-    importing ? preview?.content : editorRef.current?.snapshot()
+  const form = useCaptureForm(
+    defaults.metadata,
+    submit,
+    onSaved,
+    () => ({
+      content: importing ? preview?.content : editorRef.current?.snapshot(),
+      ...(fromTemplate === true && !importing
+        ? { inheritedLinkIndexes: editorRef.current?.snapshotInheritedLinks() }
+        : {}),
+    }),
+    captureOrigin
   );
   const { linkPreview, pageTitle, site, setDerivedTitle } = useDraftTitle(
     form,
     doc,
     {
       readable: !importing && derivedFrom === undefined && !invalid,
+      // The template names its draft, not the first line.
+      named: fromTemplate,
       importTitle: preview?.title,
     }
   );
@@ -833,11 +925,15 @@ export const QuickCaptureForm = ({
     importing,
     sourceKind: fileImportState.source?.kind,
     derived: derivedFrom !== undefined || grown,
+    storedAssetIds: templateAssetIds(defaults, fromTemplate),
     duplicate: duplicate !== null,
     replayed: Boolean(replayed),
     isSubmitting,
     failed: mutation.isError,
-    signedOut: isSignedOut(mutation.error),
+    failureReason: captureFailureReason(mutation.error, {
+      fromTemplate,
+      inCollection: values.collectionIds.length > 0,
+    }),
     pending,
     editorReady,
   });
@@ -857,7 +953,8 @@ export const QuickCaptureForm = ({
     // Typing goes on where something is missing, not on the Save button.
     if (
       importing ||
-      documentCapture.safeParse(editorRef.current?.snapshot()).success
+      captureContentIssues(editorRef.current?.snapshot(), captureOrigin)
+        .length === 0
     ) {
       document
         .querySelector<HTMLElement>(`#${CSS.escape(`${id}-title`)}`)
@@ -997,7 +1094,8 @@ export const QuickCaptureForm = ({
           derivedFrom
             ? "w-[min(1320px,calc(100%-2rem))]"
             : "w-[min(1120px,calc(100%-2rem))]",
-          "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+          "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:max-w-none",
+          workspaceHeight(fromTemplate)
         )}
         initialFocus={() => {
           if (prefilled || !editorReady) {
@@ -1068,6 +1166,9 @@ export const QuickCaptureForm = ({
                   <SharedEditor
                     ref={editorRef}
                     initial={defaults.content}
+                    templateSource={
+                      fromTemplate === true ? derivedFrom : undefined
+                    }
                     disabled={disabled}
                     layout={layout}
                     autoFocus={!prefilled}
@@ -1087,6 +1188,7 @@ export const QuickCaptureForm = ({
             </div>
             <ModeAside
               derivedFrom={derivedFrom}
+              fromTemplate={fromTemplate}
               collections={collections}
               match={firstMatch}
               values={values}
@@ -1103,7 +1205,7 @@ export const QuickCaptureForm = ({
           <CaptureFooter
             collections={collections}
             collectionIds={values.collectionIds}
-            counts={footerCounts(state)}
+            counts={footerCounts(state, fromTemplate)}
             error={error}
             failed={failed}
             duplicateMatchId={duplicateMatchId(duplicate)}
@@ -1111,6 +1213,7 @@ export const QuickCaptureForm = ({
             isSubmitting={isSubmitting}
             ready={ready}
             submitLabel={mode.submit}
+            fromTemplate={fromTemplate}
             saveRef={saveRef}
             existingRef={existingRef}
             onClose={() => {

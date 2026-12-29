@@ -15,6 +15,7 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { FetchedIcon, LinkDraftIcon } from "@/components/ui/icons";
 import { webUrl } from "@/features/items/content/schema";
+import { DownloadButton } from "@/features/items/ui/components/content/detail-actions";
 import { originalImageSize } from "@/features/items/ui/components/content/image-size";
 import { RegionCommentItemContext } from "@/features/items/ui/components/content/stored-image";
 import { cn } from "@/lib/utils";
@@ -374,20 +375,25 @@ export const LinkNodeView = (props: NodeViewProps) => {
   );
 };
 
+interface ImageSize {
+  width: number;
+  height: number;
+}
+
 const ImageNodeView = ({
   props,
   file,
+  inheritedImageSize,
 }: {
   props: NodeViewProps;
   file?: File;
+  inheritedImageSize?: ImageSize;
 }) => {
-  const [dimensions, setDimensions] = useState<{
-    width: number;
-    height: number;
-  }>();
+  const [dimensions, setDimensions] = useState<ImageSize>();
   const [attempt, setAttempt] = useState(0);
   const item = use(RegionCommentItemContext);
-  const stored = item?.imageSizes?.[attribute(props, "assetId")];
+  const stored =
+    item?.imageSizes?.[attribute(props, "assetId")] ?? inheritedImageSize;
   const filename = attribute(props, "filename");
   const size: unknown = props.node.attrs.size;
   const meta = [
@@ -482,8 +488,15 @@ const ImageNodeView = ({
   );
 };
 
-const FileNodeView = ({ props }: { props: NodeViewProps }) => {
+const FileNodeView = ({
+  props,
+  inherited,
+}: {
+  props: NodeViewProps;
+  inherited?: boolean;
+}) => {
   const size: unknown = props.node.attrs.size;
+  const filename = attribute(props, "filename");
   return (
     <NodeViewWrapper
       contentEditable={false}
@@ -497,7 +510,7 @@ const FileNodeView = ({ props }: { props: NodeViewProps }) => {
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="font-mono text-sm wrap-anywhere text-foreground">
-          {attribute(props, "filename")}
+          {filename}
         </span>
         <AttributeInput
           props={props}
@@ -515,6 +528,15 @@ const FileNodeView = ({ props }: { props: NodeViewProps }) => {
           {fileSize(size)}
         </span>
       )}
+      {inherited === true && (
+        <DownloadButton
+          path={`/api/assets/${attribute(props, "assetId")}`}
+          filename={filename}
+          label={`Download ${filename}`}
+          variant="ghost"
+          size="icon-sm"
+        />
+      )}
       <RemoveNode props={props} icon={XIcon} />
     </NodeViewWrapper>
   );
@@ -523,12 +545,20 @@ const FileNodeView = ({ props }: { props: NodeViewProps }) => {
 export const AssetNodeView = ({
   props,
   file,
+  inherited,
+  inheritedImageSize,
 }: {
   props: NodeViewProps;
   file?: File;
+  inherited?: boolean;
+  inheritedImageSize?: ImageSize;
 }) =>
   props.node.type.name === "image" ? (
-    <ImageNodeView props={props} file={file} />
+    <ImageNodeView
+      props={props}
+      file={file}
+      inheritedImageSize={inheritedImageSize}
+    />
   ) : (
-    <FileNodeView props={props} />
+    <FileNodeView props={props} inherited={inherited} />
   );

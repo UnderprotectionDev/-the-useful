@@ -1,5 +1,4 @@
 import type { DropzoneOptions } from "react-dropzone";
-import { z } from "zod";
 
 import {
   closingDialogSelector,
@@ -7,7 +6,7 @@ import {
 } from "@/components/ui/dialog-state";
 import { captureFileSizeLimit } from "@/features/assets/schemas";
 import { deriveTitle, initialContent } from "@/features/items/content/draft";
-import { captureContentLimit, captureInput } from "@/features/items/schemas";
+import { captureContentLimit } from "@/features/items/schemas";
 import type { CaptureInput, DocumentCapture } from "@/features/items/schemas";
 
 type DraftSource = NonNullable<CaptureInput["sources"]>[number] & {
@@ -20,11 +19,6 @@ export interface CaptureDefaults {
   metadata: CaptureDraft;
   content: DocumentCapture;
 }
-
-export const captureDraftInput = z.preprocess(
-  (value: CaptureDraft) => value,
-  captureInput.omit({ content: true })
-);
 
 export const captureDropzoneOptions = {
   multiple: true,

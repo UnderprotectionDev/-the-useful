@@ -99,6 +99,7 @@ export const codeContent = textContent.extend({
 });
 export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureContentLimit = 20;
+export const contentLimitMessage = `Add at most ${captureContentLimit} Content entries.`;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
   file: captureFile,
@@ -122,10 +123,10 @@ export const sourceInput = sourceFields.refine(
   (source) => Object.values(source).some((value) => value !== undefined),
   "Enter Source information."
 );
-const captureContentArray = z
+export const captureContentArray = z
   .array(captureContent)
   .min(1, "Add at least one Content entry.")
-  .max(captureContentLimit, "Add at most 20 Content entries.")
+  .max(captureContentLimit, contentLimitMessage)
   .refine(
     (entries) =>
       entries.reduce(
@@ -134,7 +135,11 @@ const captureContentArray = z
       ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
-export const documentCapture = z
+export const draftFileMessage =
+  "Every draft file must correspond to a Content attachment.";
+// A document created from a template keeps all of its blocks and can reference
+// the template's files, so only its new files are limited.
+export const templateDocumentCapture = z
   .strictObject({
     document: contentDocumentShape,
     files: z
@@ -147,14 +152,6 @@ export const documentCapture = z
       .max(captureFileCountLimit),
   })
   .refine(
-    ({ document }) =>
-      document.doc.content.filter(
-        (node) =>
-          node.type === "horizontalRule" || originalText(node).trim().length > 0
-      ).length <= captureContentLimit,
-    "Add at most 20 Content entries."
-  )
-  .refine(
     ({ files }) =>
       files.reduce((total, entry) => total + entry.file.size, 0) <=
       captureTotalFileSizeLimit,
@@ -166,16 +163,31 @@ export const documentCapture = z
       assetReferences(document).map(({ assetId }) => assetId)
     );
     return (
-      ids.size === files.length &&
-      ids.size === referenced.size &&
-      [...referenced].every((id) => ids.has(id))
+      ids.size === files.length && [...ids].every((id) => referenced.has(id))
     );
-  }, "Every draft file must correspond to a Content attachment.")
+  }, draftFileMessage)
   .refine(
     ({ document }) =>
       document.doc.content.some((node) => originalText(node).trim().length > 0),
     "Enter content."
   );
+export const withinContentLimit = ({
+  document,
+}: z.output<typeof templateDocumentCapture>) =>
+  document.doc.content.filter(
+    (node) =>
+      node.type === "horizontalRule" || originalText(node).trim().length > 0
+  ).length <= captureContentLimit;
+export const uploadsEveryFile = ({
+  document,
+  files,
+}: z.output<typeof templateDocumentCapture>) => {
+  const ids = new Set(files.map(({ assetId }) => assetId));
+  return assetReferences(document).every(({ assetId }) => ids.has(assetId));
+};
+const documentCapture = templateDocumentCapture
+  .refine(uploadsEveryFile, draftFileMessage)
+  .refine(withinContentLimit, contentLimitMessage);
 export type DocumentCapture = z.infer<typeof documentCapture>;
 // Tags typed into one comma-separated field.
 export const splitTags = (value: string) =>
@@ -707,7 +719,6 @@ export const editDocument = z
       assetReferences(document).map(({ assetId }) => assetId)
     );
     return (
-      refs.size <= captureFileCountLimit &&
       files.length === new Set(files.map(({ assetId }) => assetId)).size &&
       files.every(({ assetId }) => refs.has(assetId)) &&
       files.reduce((total, { file }) => total + file.size, 0) <=

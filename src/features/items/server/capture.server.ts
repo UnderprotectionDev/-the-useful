@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
@@ -15,12 +15,12 @@ import {
   addMemberships,
   lockCollectionHierarchy,
 } from "@/features/collections/public.server";
+import { captureRequest } from "@/features/items/capture-request";
 import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { ContentDocument } from "@/features/items/content/schema";
 import {
   assetReferences,
   explicitLinks,
-  mapContentAssets,
 } from "@/features/items/content/serialization";
 import { findSkillEntry } from "@/features/items/content/skill-entry";
 import {
@@ -29,7 +29,6 @@ import {
 } from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
 import {
-  captureInput,
   capturedItem,
   linkMetadata,
   linkPreviewInput,
@@ -44,6 +43,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { resolveAgentContent } from "./agent-content.server";
 import type { AgentCreateContent } from "./agent-create-input.server";
+import { resolveContentAssets } from "./content-asset-records.server";
 import {
   enforceDuplicateSource,
   normalizeSourceUrl,
@@ -64,7 +64,7 @@ interface AgentCaptureAttribution extends AgentAttribution {
   relationships?: Omit<RelationshipInput, "sourceItemId">[];
 }
 
-type CaptureFields = Omit<z.output<typeof captureInput>, "content">;
+type CaptureFields = Omit<z.output<typeof captureRequest>, "content">;
 
 const prepareSources = async (
   input: Pick<CaptureInput, "sources">,
@@ -114,7 +114,36 @@ const readCapturedItem = async (
   };
 };
 
-const checkCaptureTarget = async (
+// Any Revision of the template will do: the submitted document is the draft the
+// user saw. The lock keeps the template outside Trash until the Item exists.
+const lockTemplateSource = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  id: string | undefined
+) => {
+  if (id === undefined) {
+    return null;
+  }
+  const [template] = await tx
+    .select({ id: item.id, content: item.content })
+    .from(item)
+    .where(
+      and(
+        eq(item.id, id),
+        eq(item.ownerId, ownerId),
+        ne(item.lifecycle, "trashed")
+      )
+    )
+    .for("share");
+  if (!template) {
+    throw new ORPCError("NOT_FOUND", {
+      message: "This template is no longer available.",
+    });
+  }
+  return template;
+};
+
+const prepareCaptureTarget = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: CaptureFields,
@@ -131,28 +160,39 @@ const checkCaptureTarget = async (
   if (input.id !== undefined) {
     const existing = await readCapturedItem(tx, ownerId, input.id);
     if (existing) {
-      return existing;
+      return { existing, template: null };
     }
   }
+  const template = await lockTemplateSource(
+    tx,
+    ownerId,
+    input.templateSourceItemId
+  );
   await enforceDuplicateSource(tx, ownerId, urls, input.allowDuplicate);
-  return null;
+  return { existing: null, template };
 };
 
 const publishCapture = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: CaptureFields,
-  document: ContentDocument,
+  resolveDocument: (
+    template: Awaited<ReturnType<typeof lockTemplateSource>>
+  ) => ContentDocument | Promise<ContentDocument>,
   sources: Awaited<ReturnType<typeof prepareSources>>,
   persistAssets: () => Promise<void>,
-  preparedAssetIds: ReadonlySet<string>,
   agent?: AgentCaptureAttribution
 ) => {
-  const existing = await checkCaptureTarget(tx, ownerId, input, sources);
+  const { existing, template } = await prepareCaptureTarget(
+    tx,
+    ownerId,
+    input,
+    sources
+  );
   if (existing) {
     return existing;
   }
-  assertAllowedAssetReferences(document, preparedAssetIds);
+  const document = await resolveDocument(template);
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
   ];
@@ -217,10 +257,11 @@ const publishCapture = async (
             }))
           )
           .returning(storedSourceFields);
-  if (input.derivedFromItemId !== undefined) {
+  const targetItemId = input.derivedFromItemId ?? input.templateSourceItemId;
+  if (targetItemId !== undefined) {
     await insertRelationship(tx, ownerId, {
       sourceItemId: id,
-      targetItemId: input.derivedFromItemId,
+      targetItemId,
       type: "derived from",
     });
   }
@@ -240,7 +281,7 @@ const publishCapture = async (
 // The legacy input remains a boundary adapter for existing callers. Both
 // inputs publish through the same versioned Content and asset preparation path.
 const captureDocument = (
-  content: z.output<typeof captureInput>["content"]
+  content: z.output<typeof captureRequest>["content"]
 ): DocumentCapture => {
   if ("document" in content) {
     return content;
@@ -268,7 +309,7 @@ const captureDocument = (
 
 export const captureItem = async (
   ownerId: string,
-  input: z.output<typeof captureInput>,
+  input: z.output<typeof captureRequest>,
   agent?: AgentCaptureAttribution
 ) => {
   const { id } = input;
@@ -292,9 +333,12 @@ export const captureItem = async (
     });
   }
   const draft = validated.data;
+  const inheritedLinks = new Set(input.inheritedLinkIndexes);
   const sources = await prepareSources(
     input,
-    draft.doc.content.flatMap(explicitLinks)
+    draft.doc.content
+      .flatMap(explicitLinks)
+      .filter((_url, index) => !inheritedLinks.has(index))
   );
   return await withCaptureAssets(
     ownerId,
@@ -303,39 +347,14 @@ export const captureItem = async (
       const byDraftId = new Map(
         files.map(({ assetId }, index) => [assetId, prepared[index]])
       );
-      const document = contentDocument.parse({
-        ...draft,
-        doc: {
-          ...draft.doc,
-          content: draft.doc.content.map((node) =>
-            mapContentAssets(node, (entry) => {
-              const stored = byDraftId.get(entry.attrs.assetId);
-              if (!stored) {
-                throw new ORPCError("BAD_REQUEST");
-              }
-              return {
-                type: stored.kind,
-                attrs: {
-                  assetId: stored.assetId,
-                  filename: stored.filename,
-                  mediaType: stored.mediaType,
-                  size: stored.size,
-                  relativePath: entry.attrs.relativePath,
-                  alt: entry.attrs.alt,
-                },
-              };
-            })
-          ),
-        },
-      });
       return await publishCapture(
         tx,
         ownerId,
         input,
-        document,
+        async (template) =>
+          await resolveContentAssets(tx, ownerId, draft, byDraftId, template),
         sources,
         persist,
-        new Set(prepared.map(({ assetId }) => assetId)),
         agent
       );
     }
@@ -363,16 +382,19 @@ export const captureUploadedItem = async (
           message: "Reference every file from this upload batch exactly once.",
         });
       }
+      assertAllowedAssetReferences(
+        resolved.document,
+        new Set(resolved.assetIds)
+      );
       return await publishCapture(
         tx,
         ownerId,
         input,
-        resolved.document,
+        () => resolved.document,
         sources,
         async () => {
           await persistCaptureAssets(tx, ownerId, attachments);
         },
-        new Set(resolved.assetIds),
         agent
       );
     }
@@ -387,7 +409,7 @@ export const items = {
     .handler(async ({ input }) => await readLinkMetadata(input.url)),
   capture: ownerProcedure
     .errors({ CONFLICT: { data: duplicateSourceData } })
-    .input(captureInput)
+    .input(captureRequest)
     .output(capturedItem)
     .handler(async ({ input, context }) => ({
       ...(await captureItem(context.owner.id, input)),
