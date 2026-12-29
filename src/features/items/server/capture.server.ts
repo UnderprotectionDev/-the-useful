@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { getDatabase } from "@/db/client.server";
@@ -29,7 +29,7 @@ import {
 } from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
 import {
-  captureInput,
+  captureRequest,
   capturedItem,
   linkMetadata,
   linkPreviewInput,
@@ -64,7 +64,7 @@ interface AgentCaptureAttribution extends AgentAttribution {
   relationships?: Omit<RelationshipInput, "sourceItemId">[];
 }
 
-type CaptureFields = Omit<z.output<typeof captureInput>, "content">;
+type CaptureFields = Omit<z.output<typeof captureRequest>, "content">;
 
 const prepareSources = async (
   input: Pick<CaptureInput, "sources">,
@@ -138,6 +138,57 @@ const checkCaptureTarget = async (
   return null;
 };
 
+// Any Revision of the template will do: the submitted document is the draft the
+// user saw. The lock keeps the template outside Trash until the Item exists.
+const lockTemplate = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  id: string | undefined
+) => {
+  if (id === undefined) {
+    return;
+  }
+  const [template] = await tx
+    .select({ id: item.id })
+    .from(item)
+    .where(
+      and(
+        eq(item.id, id),
+        eq(item.ownerId, ownerId),
+        eq(item.itemType, "Reusable Part"),
+        ne(item.lifecycle, "trashed")
+      )
+    )
+    .for("share");
+  if (!template) {
+    throw new ORPCError("NOT_FOUND", {
+      message: "This template is no longer available.",
+    });
+  }
+};
+
+const insertOrigins = async (
+  tx: DatabaseTransaction,
+  ownerId: string,
+  sourceItemId: string,
+  input: CaptureFields
+) => {
+  for (const targetItemId of [
+    input.derivedFromItemId,
+    input.templateSourceItemId,
+  ]) {
+    if (targetItemId !== undefined) {
+      // The transaction connection serializes queries.
+      // oxlint-disable-next-line no-await-in-loop
+      await insertRelationship(tx, ownerId, {
+        sourceItemId,
+        targetItemId,
+        type: "derived from",
+      });
+    }
+  }
+};
+
 const publishCapture = async (
   tx: DatabaseTransaction,
   ownerId: string,
@@ -152,6 +203,7 @@ const publishCapture = async (
   if (existing) {
     return existing;
   }
+  await lockTemplate(tx, ownerId, input.templateSourceItemId);
   assertAllowedAssetReferences(document, preparedAssetIds);
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
@@ -217,13 +269,7 @@ const publishCapture = async (
             }))
           )
           .returning(storedSourceFields);
-  if (input.derivedFromItemId !== undefined) {
-    await insertRelationship(tx, ownerId, {
-      sourceItemId: id,
-      targetItemId: input.derivedFromItemId,
-      type: "derived from",
-    });
-  }
+  await insertOrigins(tx, ownerId, id, input);
   for (const edge of agent?.relationships ?? []) {
     // The transaction connection serializes queries. Finish each edge before starting the next.
     // oxlint-disable-next-line no-await-in-loop
@@ -240,7 +286,7 @@ const publishCapture = async (
 // The legacy input remains a boundary adapter for existing callers. Both
 // inputs publish through the same versioned Content and asset preparation path.
 const captureDocument = (
-  content: z.output<typeof captureInput>["content"]
+  content: z.output<typeof captureRequest>["content"]
 ): DocumentCapture => {
   if ("document" in content) {
     return content;
@@ -268,7 +314,7 @@ const captureDocument = (
 
 export const captureItem = async (
   ownerId: string,
-  input: z.output<typeof captureInput>,
+  input: z.output<typeof captureRequest>,
   agent?: AgentCaptureAttribution
 ) => {
   const { id } = input;
@@ -387,7 +433,7 @@ export const items = {
     .handler(async ({ input }) => await readLinkMetadata(input.url)),
   capture: ownerProcedure
     .errors({ CONFLICT: { data: duplicateSourceData } })
-    .input(captureInput)
+    .input(captureRequest)
     .output(capturedItem)
     .handler(async ({ input, context }) => ({
       ...(await captureItem(context.owner.id, input)),

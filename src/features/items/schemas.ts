@@ -99,6 +99,7 @@ export const codeContent = textContent.extend({
 });
 export const linkContent = z.object({ kind: z.literal("link"), url: webUrl });
 export const captureContentLimit = 20;
+const contentLimitMessage = `Add at most ${captureContentLimit} Content entries.`;
 const fileContent = z.object({
   kind: z.enum(["image", "file"]),
   file: captureFile,
@@ -125,7 +126,7 @@ export const sourceInput = sourceFields.refine(
 const captureContentArray = z
   .array(captureContent)
   .min(1, "Add at least one Content entry.")
-  .max(captureContentLimit, "Add at most 20 Content entries.")
+  .max(captureContentLimit, contentLimitMessage)
   .refine(
     (entries) =>
       entries.reduce(
@@ -134,7 +135,9 @@ const captureContentArray = z
       ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
-export const documentCapture = z
+// A document created from a template keeps all of its blocks, so only its files
+// are limited.
+export const templateDocumentCapture = z
   .strictObject({
     document: contentDocumentShape,
     files: z
@@ -146,14 +149,6 @@ export const documentCapture = z
       )
       .max(captureFileCountLimit),
   })
-  .refine(
-    ({ document }) =>
-      document.doc.content.filter(
-        (node) =>
-          node.type === "horizontalRule" || originalText(node).trim().length > 0
-      ).length <= captureContentLimit,
-    "Add at most 20 Content entries."
-  )
   .refine(
     ({ files }) =>
       files.reduce((total, entry) => total + entry.file.size, 0) <=
@@ -176,6 +171,17 @@ export const documentCapture = z
       document.doc.content.some((node) => originalText(node).trim().length > 0),
     "Enter content."
   );
+const withinContentLimit = ({
+  document,
+}: z.output<typeof templateDocumentCapture>) =>
+  document.doc.content.filter(
+    (node) =>
+      node.type === "horizontalRule" || originalText(node).trim().length > 0
+  ).length <= captureContentLimit;
+export const documentCapture = templateDocumentCapture.refine(
+  withinContentLimit,
+  contentLimitMessage
+);
 export type DocumentCapture = z.infer<typeof documentCapture>;
 // Tags typed into one comma-separated field.
 export const splitTags = (value: string) =>
@@ -214,6 +220,24 @@ export const captureInput = z.object({
   tags: tagList(captureTag).optional(),
 });
 export type CaptureInput = z.input<typeof captureInput>;
+// What the server accepts. The template an Item is created from decides whether
+// the Content entry limit applies, so the rule sits on the whole request.
+export const captureRequest = captureInput
+  .extend({
+    templateSourceItemId: z.uuid().optional(),
+    content: z.union([
+      templateDocumentCapture,
+      captureContent,
+      captureContentArray,
+    ]),
+  })
+  .refine(
+    ({ templateSourceItemId, content }) =>
+      templateSourceItemId !== undefined ||
+      !("document" in content) ||
+      withinContentLimit(content),
+    { path: ["content"], message: contentLimitMessage }
+  );
 export const relationshipTypes = [
   "related to",
   "derived from",

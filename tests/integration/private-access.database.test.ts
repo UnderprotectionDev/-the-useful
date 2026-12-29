@@ -3085,6 +3085,215 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       expect(await fixture.storedKeys()).toEqual(keysBefore);
     });
 
+    test("creates one separate Item from a template that was revised while its draft was open", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { design, child } = await fixture.captureTargets(
+        first.headers,
+        "Created from templates"
+      );
+      const captured = await writer.items.capture({
+        title: "System template",
+        itemType: "Reusable Part",
+        stance: "rule",
+        tags: ["template-only"],
+        notes: "Template notes",
+        sources: [{ project: "Template project" }],
+        content: { kind: "text", text: "{{system}} rules" },
+        collectionIds: [design.id],
+      });
+      const original = await reader.items.detail({ id: captured.id });
+      await writer.items.update({
+        id: captured.id,
+        revision: original.revision,
+        title: "Revised system template",
+        maturity: "reviewed",
+        description: "Template description",
+        usage: "Template usage",
+        scope: "Template scope",
+        compatibility: "Template compatibility",
+      });
+      const before = await reader.items.detail({ id: captured.id });
+      // The draft the user sees, longer than an ordinary Capture accepts.
+      const document: ContentDocument = {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            {
+              type: "heading",
+              attrs: { level: 2 },
+              content: [
+                { type: "text", text: "Combat", marks: [{ type: "bold" }] },
+                { type: "text", text: " rules" },
+              ],
+            },
+            ...Array.from({ length: 24 }, (_, index) => ({
+              type: "paragraph" as const,
+              content: [{ type: "text" as const, text: `Rule ${index + 1}` }],
+            })),
+          ],
+        },
+      };
+      const draft = {
+        id: crypto.randomUUID(),
+        title: "Combat system",
+        itemType: "Note" as const,
+        content: { document, files: [] },
+        collectionIds: [child.id],
+      };
+      const input = { ...draft, templateSourceItemId: captured.id };
+      // Neither an ordinary Capture nor Derive Item gets the longer limit.
+      expect(
+        await Promise.all([
+          safe(writer.items.capture(draft)),
+          safe(
+            writer.items.capture({ ...draft, derivedFromItemId: captured.id })
+          ),
+        ])
+      ).toMatchObject([
+        { error: { code: "BAD_REQUEST" } },
+        { error: { code: "BAD_REQUEST" } },
+      ]);
+      const submissions = await Promise.all([
+        writer.items.capture(input),
+        writer.items.capture(input),
+      ]);
+      expect(submissions.map(({ id }) => id)).toEqual([draft.id, draft.id]);
+      const edge = {
+        type: "derived from" as const,
+        origin: "user" as const,
+        sourceItemId: draft.id,
+        targetItemId: captured.id,
+      };
+      const created = await reader.items.detail({ id: draft.id });
+      expect(created).toMatchObject({
+        title: draft.title,
+        itemType: "Note",
+        content: document,
+        lifecycle: "active",
+        maturity: "raw",
+        validity: "unspecified",
+        stance: "unspecified",
+        tags: [],
+        sources: [],
+        notes: "",
+        description: null,
+        usage: null,
+        scope: null,
+        compatibility: null,
+        memberships: [{ collectionId: child.id }],
+        relationships: [
+          { ...edge, otherItem: { id: captured.id, title: before.title } },
+        ],
+      });
+      expect(await reader.items.detail({ id: captured.id })).toEqual({
+        ...before,
+        relationships: [
+          {
+            ...edge,
+            otherItem: {
+              id: draft.id,
+              title: draft.title,
+              itemType: "Note",
+              lifecycle: "active",
+              location: "Design / Created from templates",
+            },
+          },
+        ],
+      });
+      // A retry still finds its Item after the template is gone, while using
+      // the template again needs one that is available.
+      const again = await writer.items.capture({
+        ...input,
+        id: crypto.randomUUID(),
+      });
+      expect(again.id).not.toBe(draft.id);
+      await writer.items.trash({ id: captured.id });
+      const retried = await writer.items.capture(input);
+      expect(retried.id).toBe(draft.id);
+      const items = await listCollectionItems(reader, child.id);
+      expect(new Set(items.map(({ id }) => id))).toEqual(
+        new Set([draft.id, again.id])
+      );
+      expect(items).toHaveLength(2);
+    });
+
+    test("creating from an unavailable template publishes nothing and retains no staged files", async () => {
+      const { first, second } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const reader = fixture.libraryClient(second.headers);
+      const { child } = await fixture.captureTargets(
+        first.headers,
+        "Rejected templates"
+      );
+      const capture = async (itemType: "Reusable Part" | "Note") =>
+        await writer.items.capture({
+          title: `Unavailable ${itemType}`,
+          itemType,
+          content: { kind: "text", text: "{{name}}" },
+          collectionIds: [],
+        });
+      const trashed = await capture("Reusable Part");
+      const note = await capture("Note");
+      await writer.items.trash({ id: trashed.id });
+      const foreignId = crypto.randomUUID();
+      // The other owner's template is fixture data.
+      await fixture.db.insert(item).values({
+        ownerId: fixture.otherId,
+        id: foreignId,
+        title: "Private foreign template",
+        itemType: "Reusable Part",
+        content: trashed.content,
+      });
+      const keysBefore = await fixture.storedKeys();
+      const assetId = crypto.randomUUID();
+      const file = new File([fixture.original], "draft.bin");
+      const input = {
+        title: "Rejected template Item",
+        content: {
+          document: {
+            version: 1 as const,
+            doc: {
+              type: "doc" as const,
+              content: [
+                {
+                  type: "file" as const,
+                  attrs: {
+                    assetId,
+                    filename: file.name,
+                    size: file.size,
+                    mediaType: "application/octet-stream",
+                  },
+                },
+              ],
+            },
+          },
+          files: [{ assetId, file }],
+        },
+        collectionIds: [child.id],
+      };
+      const failures = await Promise.all(
+        [trashed.id, note.id, foreignId, crypto.randomUUID()].map(
+          async (templateSourceItemId) =>
+            await safe(writer.items.capture({ ...input, templateSourceItemId }))
+        )
+      );
+      for (const failure of failures) {
+        expect(failure).toMatchObject({
+          error: {
+            code: "NOT_FOUND",
+            message: "This template is no longer available.",
+          },
+        });
+      }
+      expect(await listCollectionItems(reader, child.id)).toEqual([]);
+      const inbox = await everyPage(reader.items.inbox);
+      expect(inbox.some(({ title }) => title === input.title)).toBe(false);
+      expect(await fixture.storedKeys()).toEqual(keysBefore);
+    });
+
     test("Relationship targets and writes require owner access and valid distinct Item endpoints", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);
