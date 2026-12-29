@@ -21,12 +21,17 @@ import { buttonVariants } from "@/components/ui/button";
 import { useRefreshOutdated } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
+export const isOutdated = (error: unknown) =>
+  error instanceof ORPCError &&
+  (error.code === "CONFLICT" || error.code === "NOT_FOUND");
+
 // Conflict and missing-Item messages explain why the action no longer applies.
 export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
-  error instanceof ORPCError &&
-  (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-    ? error.message
-    : fallback;
+  error instanceof Error && isOutdated(error) ? error.message : fallback;
+
+// Paper 17.3: the 420px confirmation.
+export const confirmationFrame =
+  "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]";
 
 export interface LifecycleDialogControl {
   open: boolean;
@@ -59,7 +64,7 @@ interface ConfirmationProps<TData, TError, TInput> {
   onComplete?: (data: TData) => void;
 }
 
-const ConfirmationHeader = ({
+export const ConfirmationHeader = ({
   appearance,
   title,
   description,
@@ -67,7 +72,8 @@ const ConfirmationHeader = ({
 }: {
   appearance?: "restore" | "delete";
   title: string;
-  description: ReactNode;
+  // Omitted when the dialog shows its own description.
+  description?: ReactNode;
   icon: ReactNode;
 }) => (
   <AlertDialogHeader
@@ -94,11 +100,13 @@ const ConfirmationHeader = ({
     >
       {title}
     </AlertDialogTitle>
-    <AlertDialogDescription
-      className={appearance === undefined ? undefined : "sr-only"}
-    >
-      {description}
-    </AlertDialogDescription>
+    {description !== undefined && (
+      <AlertDialogDescription
+        className={appearance === undefined ? undefined : "sr-only"}
+      >
+        {description}
+      </AlertDialogDescription>
+    )}
   </AlertDialogHeader>
 );
 
@@ -199,11 +207,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         // Restore undoes a move, so it leads; anything else starts on Cancel.
         initialFocus={appearance === "restore" ? actionRef : cancelRef}
         finalFocus={control?.trigger}
-        className={
-          appearance === undefined
-            ? undefined
-            : "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]"
-        }
+        className={appearance === undefined ? undefined : confirmationFrame}
       >
         <ConfirmationHeader
           appearance={appearance}

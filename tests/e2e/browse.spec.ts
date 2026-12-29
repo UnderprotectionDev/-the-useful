@@ -1290,6 +1290,306 @@ test("a superseded Item names its successors while the Relationship lasts", asyn
   expect(after.validity).toBe("deprecated");
 });
 
+// Links `other` from the Item page that is open, with the older Item as the
+// superseded one, and returns the control that started it.
+const linkSuperseded = async (
+  page: Page,
+  other: { title: string },
+  { from, swap }: { from: "Related Items" | "Organize"; swap: boolean }
+) => {
+  const region =
+    from === "Related Items"
+      ? page.getByRole("region", { name: "Related Items" })
+      : await openRelationships(page);
+  const trigger = region.getByRole("button", {
+    name: from === "Related Items" ? "Link Item" : "Add Relationship",
+    exact: true,
+  });
+  await waitForHydration(page);
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add Relationship" });
+  await dialog
+    .getByRole("searchbox", { name: "Search Items" })
+    .fill(other.title);
+  await dialog.getByRole("option", { name: other.title }).click();
+  await dialog.getByRole("radio", { name: "supersedes" }).click();
+  if (swap) {
+    await dialog.getByRole("button", { name: "Swap" }).click();
+  }
+  await dialog
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  return trigger;
+};
+
+const fits = (element: Element) => element.scrollWidth <= element.clientWidth;
+
+const deprecateDialog = (page: Page) =>
+  page.getByRole("alertdialog", { name: "Mark as Deprecated?" });
+
+test("saving supersedes offers to deprecate the older Item from either page", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  const old = await item("Three lives");
+  const next = await item("Five lives");
+  const dialog = deprecateDialog(page);
+  const state = async () => await client.items.detail({ id: old.id });
+
+  await page.goto(`/items/${next.id}`);
+  const link = await linkSuperseded(page, old, {
+    from: "Related Items",
+    swap: false,
+  });
+  await expect(dialog).toContainText(old.title);
+  await expect(dialog).not.toContainText(next.title);
+  await expect(dialog).toContainText("leaves default search");
+  await expect(dialog).not.toContainText(/verification|can no longer edit/u);
+  const keep = dialog.getByRole("button", { name: "Keep as is" });
+  await expect(keep).toBeFocused();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(link).toBeFocused();
+  expect(await state()).toMatchObject({ validity: "unspecified", revision: 0 });
+
+  // From the older Item's page the direction is turned with Swap.
+  const later = await item("Seven lives");
+  await page.goto(`/items/${old.id}`);
+  const add = await linkSuperseded(page, later, {
+    from: "Organize",
+    swap: true,
+  });
+  await expect(dialog).toContainText(old.title);
+  await expect(dialog).not.toContainText(later.title);
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+  expect(await state()).toMatchObject({ validity: "unspecified", revision: 0 });
+
+  // The notice keeps the action, and only Validity changes.
+  const notice = page.getByRole("region", { name: "Superseded", exact: true });
+  const mark = notice.getByRole("button", { name: "Mark as Deprecated" });
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await notice.evaluate(fits)).toBe(true);
+  await mark.press("Enter");
+  await expect(keep).toBeFocused();
+  expect(await dialog.evaluate(fits)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(mark).toBeFocused();
+  await mark.press("Enter");
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(mark).toHaveCount(0);
+  await expect(notice.getByRole("listitem")).toHaveCount(2);
+  await expect(notice.getByRole("link").first()).toBeFocused();
+  expect(await state()).toMatchObject({
+    validity: "deprecated",
+    revision: 1,
+    lifecycle: "active",
+    maturity: "raw",
+  });
+
+  // A Deprecated Item is linked without the offer.
+  const last = await item("Nine lives");
+  await page.goto(`/items/${last.id}`);
+  const again = await linkSuperseded(page, old, {
+    from: "Organize",
+    swap: false,
+  });
+  await expect(again).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("deprecating a superseded Item confirms again when it changed", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item } = libraryFixture(await ownerSession(context, baseURL));
+  // A Template's page is drawn again for every Revision.
+  const old = await client.items.capture({
+    title: `Prompt ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Give {{count}} lives." },
+    collectionIds: [],
+    itemType: "Reusable Part",
+  });
+  const next = await item("Five lives");
+  await client.items.addRelationship({
+    sourceItemId: next.id,
+    targetItemId: old.id,
+    type: "supersedes",
+  });
+  await page.goto(`/items/${old.id}`);
+  const dialog = deprecateDialog(page);
+  const notice = page.getByRole("region", { name: "Superseded", exact: true });
+  const mark = notice.getByRole("button", { name: "Mark as Deprecated" });
+  await waitForHydration(page);
+  await mark.press("Enter");
+  await expect(dialog).not.toContainText("verification");
+  await client.items.setValidity({
+    id: old.id,
+    revision: 0,
+    validity: "verified",
+    evidence: {
+      scope: "Mobile",
+      version: "2.1",
+      conditions: "",
+      date: "2026-12-01",
+      notes: "",
+    },
+  });
+  const confirm = dialog.getByRole("button", { name: "Mark as Deprecated" });
+  await confirm.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "changed in another session"
+  );
+  await expect(dialog).toContainText(
+    "current verification moves to history and won’t return"
+  );
+  expect(await client.items.detail({ id: old.id })).toMatchObject({
+    validity: "verified",
+    revision: 1,
+  });
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(mark).toBeFocused();
+
+  // A failed write leaves the Relationship and can be tried again.
+  await mark.press("Enter");
+  const rpc = "**/api/rpc/items/setValidity";
+  await page.route(rpc, async (route) => {
+    await route.abort();
+  });
+  await confirm.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "The Relationship is saved. Try again."
+  );
+  const kept = await client.items.detail({ id: old.id });
+  expect(kept.supersededBy).toHaveLength(1);
+  expect(kept.validity).toBe("verified");
+  await page.unroute(rpc);
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(notice.getByRole("link").first()).toBeFocused();
+  const saved = await client.items.detail({ id: old.id });
+  expect(saved).toMatchObject({ validity: "deprecated", verification: null });
+  expect(saved.verificationHistory).toHaveLength(1);
+
+  // Undone and deprecated again elsewhere, nothing is left to confirm here.
+  await client.items.setValidity({
+    id: old.id,
+    revision: 2,
+    validity: "unspecified",
+  });
+  await page.reload();
+  await waitForHydration(page);
+  await mark.press("Enter");
+  await client.items.setValidity({
+    id: old.id,
+    revision: 3,
+    validity: "deprecated",
+  });
+  await confirm.press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "This Item is already Deprecated."
+  );
+  await expect(confirm).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the offer for an Agent's Item survives a failed read and a narrow screen", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { client, item, suffix } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const name = `Reviser ${suffix}`;
+  const { credential } = await client.agentAccess.create({
+    name,
+    create: true,
+    read: false,
+  });
+  const next = await item("Five lives");
+  const title = `Agent lives ${suffix}`;
+  const agent = await connectAgent(baseURL, credential);
+  try {
+    const created = await agent.callTool({
+      name: "create_item",
+      arguments: { title, content: [{ kind: "text", text: "Three lives." }] },
+    });
+    expect(created.isError).not.toBe(true);
+  } finally {
+    await agent.close();
+  }
+  await page.goto(`/items/${next.id}`);
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "Inspector", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Inspector" });
+  await sheet.getByRole("tab", { name: "Organize" }).click();
+  const trigger = sheet.getByRole("button", { name: "Add Relationship" });
+  await trigger.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Add Relationship" });
+  await picker.getByRole("searchbox", { name: "Search Items" }).fill(title);
+  await picker.getByRole("option", { name: title }).click();
+  await picker.getByRole("radio", { name: "supersedes" }).click();
+  // Only the superseded Item cannot be read.
+  const target = await client.items.relationshipTargets({
+    sourceItemId: next.id,
+    query: title,
+  });
+  const [old] = target.items;
+  if (old === undefined) {
+    throw new Error("Missing Agent Item");
+  }
+  const rpc = "**/api/rpc/items/detail**";
+  await page.route(rpc, async (route) => {
+    const request = route.request();
+    if (`${request.url()}${request.postData() ?? ""}`.includes(old.id)) {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+  await picker
+    .getByRole("button", { name: "Add Relationship", exact: true })
+    .click();
+  const dialog = deprecateDialog(page);
+  await expect(picker).toHaveCount(0);
+  await expect(dialog).toContainText(title);
+  await expect(dialog.getByRole("alert")).toContainText("Unable to load");
+  await page.unroute(rpc);
+  await dialog.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(dialog).toContainText(`${name} can no longer edit it`);
+  await expect(
+    dialog.getByRole("button", { name: "Mark as Deprecated" })
+  ).toBeInViewport({ ratio: 1 });
+  // Escape closes the offer alone.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(await client.items.detail({ id: old.id })).toMatchObject({
+    validity: "unspecified",
+    agentEditLocked: false,
+  });
+});
+
 test("a Lifecycle conflict refreshes the Item page", async ({
   page,
   context,

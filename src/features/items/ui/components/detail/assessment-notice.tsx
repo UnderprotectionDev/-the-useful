@@ -30,7 +30,7 @@ export const Notice = ({
       raised && "bg-card"
     )}
   >
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <h2 className="flex items-center gap-3 text-body-sm/[19px] font-medium [&_svg]:size-4 [&_svg]:shrink-0">
         {icon}
         {title}
@@ -59,17 +59,20 @@ const successorFacts = ({ lifecycle, validity, origin }: ItemSuccessor) =>
 // it stands whatever the Item's Validity is and changes none of its states.
 export const SupersededNotice = ({
   successors,
+  action,
 }: {
   successors: ItemSuccessor[];
+  action?: ReactNode;
 }) => (
   <Notice
+    action={action}
     label="Superseded"
     icon={
       <ArrowRightLeft aria-hidden="true" className="text-muted-foreground" />
     }
     title="Superseded"
   >
-    <ul className="flex flex-col gap-2">
+    <ul data-superseded="" className="flex flex-col gap-2">
       {successors.map((successor) => {
         const facts = successorFacts(successor);
         return (

@@ -441,6 +441,18 @@ export const itemDetail = capturedItem
   });
 export type ItemDetail = z.infer<typeof itemDetail>;
 
+// Only agent connections (not AI services) may revise their own Items.
+export const agentCanRevise = (
+  detail: Pick<
+    ItemDetail,
+    "createdByConnectionId" | "agentEditLocked" | "maturity" | "lifecycle"
+  >
+) =>
+  detail.createdByConnectionId !== null &&
+  detail.agentEditLocked !== true &&
+  detail.maturity === "raw" &&
+  detail.lifecycle === "active";
+
 const previousLifecycle = z.enum(["active", "archived"]);
 export type PreviousLifecycle = z.infer<typeof previousLifecycle>;
 export const previousLifecycleLabels = {

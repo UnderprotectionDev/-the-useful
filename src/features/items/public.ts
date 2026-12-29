@@ -22,6 +22,7 @@ export { FirstChangeNote } from "./ui/components/detail/agent-byline";
 export { StancePill, ValidityIcon } from "./ui/components/detail/item-record";
 export { ItemPath, SpaceSwatch } from "./ui/components/detail/item-path";
 
+export { ConfirmationItem } from "./ui/components/confirmation-item";
 export type { LifecycleDialogControl } from "./ui/components/lifecycle-confirmation";
 export {
   LifecycleConfirmation,

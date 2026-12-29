@@ -59,6 +59,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { Notice, SupersededNotice } from "./assessment-notice";
+import { useDeprecateOffer } from "./deprecate-offer";
 import { InspectorSection } from "./item-page-layout";
 import { StancePill, ValidityIcon } from "./item-record";
 import { formatDay, formatShortDay, originName } from "./item-record-fields";
@@ -734,11 +735,37 @@ export const AssessmentNotices = ({
 }) => {
   const hydrated = useHydrated();
   const verify = useVerify(detail, refreshing);
+  const offerDeprecate = useDeprecateOffer();
   const last = lastVerification(detail);
   const retired = retiredOn(detail);
   const notices = [
     detail.supersededBy.length > 0 && (
-      <SupersededNotice key="superseded" successors={detail.supersededBy} />
+      <SupersededNotice
+        key="superseded"
+        successors={detail.supersededBy}
+        action={
+          detail.validity !== "deprecated" &&
+          detail.lifecycle !== "trashed" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="-my-1"
+              data-deprecate-offer="notice"
+              disabled={!hydrated || refreshing}
+              onClick={({ currentTarget }) => {
+                offerDeprecate({
+                  item: detail,
+                  detail,
+                  trigger: currentTarget,
+                });
+              }}
+            >
+              Mark as Deprecated
+            </Button>
+          )
+        }
+      />
     ),
     detail.validity === "needs-reverification" && (
       <Notice

@@ -45,6 +45,7 @@ import {
   AgentByline,
   FirstChangeNote,
 } from "@/features/items/ui/components/detail/agent-byline";
+import { DeprecateOfferProvider } from "@/features/items/ui/components/detail/deprecate-offer";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
 import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import {
@@ -333,14 +334,7 @@ const ItemFileInspector = ({
   />
 );
 
-// The Item page (Paper 05): Preview and Edit modes over one frame, an
-// Inspector beside the reading column, and the image viewer.
-export const ItemDetailView = ({
-  itemId,
-  startInEdit = false,
-  imageId,
-  origin,
-}: {
+interface ItemDetailViewProps {
   itemId: string;
   startInEdit?: boolean;
   // The stored image shown in the viewer; it has its own history entry.
@@ -348,7 +342,14 @@ export const ItemDetailView = ({
   // The Collection the page was opened from: it leads the path and pages
   // through that Collection's Items.
   origin?: ItemOrigin;
-}) => {
+}
+
+const ItemPage = ({
+  itemId,
+  startInEdit = false,
+  imageId,
+  origin,
+}: ItemDetailViewProps) => {
   const {
     data: detail,
     isRefetchError,
@@ -683,6 +684,14 @@ export const ItemDetailView = ({
     render()
   );
 };
+
+// The Item page (Paper 05): Preview and Edit modes over one frame, an
+// Inspector beside the reading column, and the image viewer.
+export const ItemDetailView = (props: ItemDetailViewProps) => (
+  <DeprecateOfferProvider>
+    <ItemPage {...props} />
+  </DeprecateOfferProvider>
+);
 
 export const ItemDetailError = () => {
   const router = useRouter();
