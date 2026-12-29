@@ -56,6 +56,7 @@ const SaveTarget = ({
   counts,
   duplicate,
   narrow,
+  fromTemplate,
 }: {
   collections: CollectionSummary[];
   collectionIds: string[];
@@ -63,6 +64,7 @@ const SaveTarget = ({
   duplicate: boolean;
   // Leaves room for the save problem beside it.
   narrow: boolean;
+  fromTemplate?: boolean;
 }) => {
   const primary = collections.find(({ id }) => id === collectionIds[0]);
   return (
@@ -72,20 +74,22 @@ const SaveTarget = ({
         narrow && "max-sm:basis-full"
       )}
     >
-      <span
-        aria-hidden="true"
-        className="size-2.5 shrink-0 rounded-[2px]"
-        style={{
-          backgroundColor: primary
-            ? collectionColor(collections, primary)
-            : "var(--subtle-foreground)",
-        }}
-      />
+      {(fromTemplate !== true || primary !== undefined) && (
+        <span
+          aria-hidden="true"
+          className="size-2.5 shrink-0 rounded-[2px]"
+          style={{
+            backgroundColor: primary
+              ? collectionColor(collections, primary)
+              : "var(--subtle-foreground)",
+          }}
+        />
+      )}
       <span className="min-w-0 truncate">
         {duplicate ? "Separate Item would go to " : "Saves to "}
         <Destination collections={collections} entry={primary} />
         {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
-        {!duplicate && counts}
+        {!duplicate && fromTemplate !== true && counts}
       </span>
     </p>
   );
@@ -103,7 +107,7 @@ export const CaptureFooter = ({
   isSubmitting,
   ready,
   submitLabel,
-  submitClassName,
+  fromTemplate,
   saveRef,
   existingRef,
   onClose,
@@ -121,7 +125,7 @@ export const CaptureFooter = ({
   isSubmitting: boolean;
   ready: boolean;
   submitLabel: string;
-  submitClassName?: string;
+  fromTemplate?: boolean;
   saveRef: Ref<HTMLButtonElement>;
   existingRef: Ref<HTMLAnchorElement>;
   onClose: () => void;
@@ -144,6 +148,7 @@ export const CaptureFooter = ({
             counts={counts}
             duplicate={duplicate}
             narrow={error !== undefined}
+            fromTemplate={fromTemplate}
           />
           {error && <SaveProblem {...error} />}
         </>
@@ -196,7 +201,9 @@ export const CaptureFooter = ({
             ref={saveRef}
             type="submit"
             size="lg"
-            className={failed ? undefined : submitClassName}
+            className={
+              fromTemplate === true && !failed ? "px-5 font-bold" : undefined
+            }
             disabled={isSubmitting || !ready}
             aria-busy={isSubmitting || undefined}
           >
