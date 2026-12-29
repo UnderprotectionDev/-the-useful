@@ -820,14 +820,28 @@ test("one form fills every text block of a mixed template and opens a draft that
   await owner.items.trash({ id });
   await owner.items.deletePermanently({ id, confirmed: true });
   await page.reload();
-  const content = page.getByRole("region", { name: "Content", exact: true });
-  await expect(
-    content.getByRole("img", { name: "Sidebar states" })
-  ).toBeVisible();
+  const imagePreview = page.getByRole("img", { name: "Sidebar states" });
+  await expect(imagePreview).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        await imagePreview.evaluate(
+          (element) =>
+            element instanceof HTMLImageElement && element.naturalWidth
+        )
+    )
+    .toBe(1);
+  await page
+    .getByRole("treeitem", { name: "kit/notes.pdf", exact: true })
+    .press("Enter");
+  const selectedFile = page.getByRole("region", { name: "Selected file" });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    content.getByRole("button", { name: "Download notes.pdf" }).click(),
+    selectedFile
+      .getByRole("button", { name: "Download file: notes.pdf", exact: true })
+      .click(),
   ]);
+  expect(download.suggestedFilename()).toBe("notes.pdf");
   expect(await readFile(await download.path(), "utf-8")).toBe(blankPdf);
 });
 
