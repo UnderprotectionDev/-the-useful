@@ -89,7 +89,7 @@ const SaveTarget = ({
         {duplicate ? "Separate Item would go to " : "Saves to "}
         <Destination collections={collections} entry={primary} />
         {collectionIds.length > 1 && ` +${collectionIds.length - 1}`}
-        {!duplicate && fromTemplate !== true && counts}
+        {!duplicate && counts}
       </span>
     </p>
   );

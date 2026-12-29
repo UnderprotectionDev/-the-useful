@@ -1183,7 +1183,7 @@ export const QuickCaptureForm = ({
           <CaptureFooter
             collections={collections}
             collectionIds={values.collectionIds}
-            counts={footerCounts(state)}
+            counts={footerCounts(state, fromTemplate)}
             error={error}
             failed={failed}
             duplicateMatchId={duplicateMatchId(duplicate)}

@@ -96,7 +96,7 @@ const draftStatus = (state: CaptureState, error: boolean) => {
   return state.summary.blocks === 0 ? null : "ready to save";
 };
 
-export const footerCounts = (state: CaptureState) => {
+export const footerCounts = (state: CaptureState, fromTemplate = false) => {
   const { fileCount, summary } = state;
   if (state.isSubmitting && fileCount > 0) {
     return ` · ${plural(fileCount, "file")} still uploading`;
@@ -104,7 +104,7 @@ export const footerCounts = (state: CaptureState) => {
   if (state.importing) {
     return fileCount > 0 ? ` · one Item, ${plural(fileCount, "file")}` : "";
   }
-  if (state.quick || summary.blocks === 0) {
+  if (fromTemplate || state.quick || summary.blocks === 0) {
     return "";
   }
   const files = summary.files > 0 ? `, ${plural(summary.files, "file")}` : "";
