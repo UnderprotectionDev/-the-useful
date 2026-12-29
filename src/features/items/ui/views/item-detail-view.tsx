@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { Archive } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { keepPageFocus } from "@/components/layout/route-focus";
@@ -93,6 +93,7 @@ import {
 import { preloadSharedEditor } from "@/features/items/ui/components/editor/shared-editor";
 import { UnarchiveItemButton } from "@/features/items/ui/components/unarchive-item-button";
 import { TemplateFillForm } from "@/features/items/ui/forms/template-fill-form";
+import { TemplateItemDrafts } from "@/features/items/ui/forms/template-item-drafts";
 import { rpcQuery } from "@/lib/orpc/query";
 import { usePageTitle } from "@/lib/page-title";
 import { preloadable } from "@/lib/preloadable";
@@ -335,7 +336,7 @@ const ItemFileInspector = ({
 
 // The Item page (Paper 05): Preview and Edit modes over one frame, an
 // Inspector beside the reading column, and the image viewer.
-export const ItemDetailView = ({
+const ItemDetailPage = ({
   itemId,
   startInEdit = false,
   imageId,
@@ -683,6 +684,14 @@ export const ItemDetailView = ({
     render()
   );
 };
+
+export const ItemDetailView = (
+  props: ComponentProps<typeof ItemDetailPage>
+) => (
+  <TemplateItemDrafts>
+    <ItemDetailPage {...props} />
+  </TemplateItemDrafts>
+);
 
 export const ItemDetailError = () => {
   const router = useRouter();

@@ -1,6 +1,13 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useHydrated } from "@tanstack/react-router";
-import { CheckCircle2, ChevronDown, Copy, Pencil, Plus } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  Copy,
+  FilePlus2,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -23,9 +30,10 @@ import type {
   ContentDocument,
   ContentNode,
 } from "@/features/items/content/schema";
-import { originalText } from "@/features/items/content/serialization";
 import {
   fillTemplate,
+  fillTemplateDocument,
+  projectTemplateDocument,
   readTemplateTargets,
   templateTokens,
 } from "@/features/items/content/templates";
@@ -33,6 +41,8 @@ import type { TemplateTarget } from "@/features/items/content/templates";
 import type { ItemDetail } from "@/features/items/schemas";
 import { copyOriginal } from "@/features/items/ui/components/content/detail-actions";
 import { DetailContent } from "@/features/items/ui/components/content/detail-content";
+import { captureIntent } from "@/features/items/ui/forms/lazy-quick-capture-form";
+import { useCreateFromTemplate } from "@/features/items/ui/forms/template-item-drafts";
 import { cn } from "@/lib/utils";
 
 // Only a Reusable Part is filled; says so where the same variables would be.
@@ -167,87 +177,22 @@ const Answer = ({
   );
 };
 
-// Project inline runs before rendering so tokens split by formatting still
-// act as one variable. Keep each surrounding text node's original marks.
+// Each answer control stands in for its variable's marker in the projected
+// document; plain values take the marks of the text they replace.
 const projectTemplate = (
   document: ContentDocument,
   replacement: (name: string, block: boolean) => string | ReactElement
 ) => {
   const controls = new WeakMap<TextNode, ReactElement>();
-  const project = (node: ContentNode): ContentNode => {
-    if (!("content" in node) || !node.content) {
-      return node;
-    }
-    if (node.type !== "paragraph" && node.type !== "heading") {
-      return { ...node, content: node.content.map(project) };
-    }
-    const source = originalText(node);
-    const matches = templateTokens(source);
-    if (matches.length === 0) {
-      return node;
-    }
-    let offset = 0;
-    let matchIndex = 0;
-    const content = node.content.flatMap((child): ContentNode[] => {
-      const start = offset;
-      offset += originalText(child).length;
-      if (child.type !== "text") {
-        return [child];
-      }
-      const parts: TextNode[] = [];
-      let cursor = start;
-      const keep = (from: number, to: number) => {
-        if (to > from) {
-          parts.push({
-            ...child,
-            text: child.text.slice(from - start, to - start),
-          });
-        }
-      };
-      for (
-        let match = matches[matchIndex];
-        match && match.from < offset;
-        match = matches[matchIndex]
-      ) {
-        keep(cursor, match.from);
-        if (match.escaped) {
-          keep(Math.max(cursor, match.from + 1), Math.min(offset, match.to));
-        } else if (match.from >= start) {
-          const value = replacement(
-            match.name,
-            node.type === "paragraph" &&
-              match.from === 0 &&
-              match.to === source.length
-          );
-          if (typeof value === "string") {
-            if (value !== "") {
-              parts.push({ ...child, text: value });
-            }
-          } else {
-            const marker: TextNode = {
-              type: "text",
-              text: child.text.slice(match.from - start, match.to - start),
-            };
-            controls.set(marker, value);
-            parts.push(marker);
-          }
-        }
-        cursor = match.to;
-        if (cursor > offset) {
-          break;
-        }
-        matchIndex += 1;
-      }
-      keep(cursor, offset);
-      return parts;
-    });
-    return { ...node, content };
-  };
   return {
-    document: {
-      ...document,
-      doc: { ...document.doc, content: document.doc.content.map(project) },
-    },
+    document: projectTemplateDocument(document, (name, block, marker) => {
+      const value = replacement(name, block);
+      if (typeof value === "string") {
+        return value;
+      }
+      controls.set(marker, value);
+      return marker;
+    }),
     renderText: (node: TextNode): ReactNode => controls.get(node) ?? node.text,
   };
 };
@@ -268,6 +213,7 @@ export const TemplatePreview = ({
   }) => ReactNode;
 }): ReactNode => {
   const hydrated = useHydrated();
+  const createFromTemplate = useCreateFromTemplate();
   const [view, setView] = useState<"output" | "answers" | "original">("output");
   const [copyFailed, setCopyFailed] = useState(false);
   const region = useRef<HTMLElement>(null);
@@ -363,7 +309,24 @@ export const TemplatePreview = ({
       setCopyFailed(true);
     });
   };
-  const actions = (
+  const createItem = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={!hydrated || !complete}
+      {...captureIntent}
+      onClick={() => {
+        createFromTemplate(
+          detail,
+          fillTemplateDocument(detail.content, answers)
+        );
+      }}
+    >
+      <FilePlus2 aria-hidden="true" className="size-3.5" />
+      <span className="max-sm:sr-only">Create Item</span>
+    </Button>
+  );
+  const copyActions = (
     <div className="flex shrink-0 gap-0.5">
       <Button
         type="button"
@@ -431,7 +394,12 @@ export const TemplatePreview = ({
     </div>
   );
   return children({
-    actions,
+    actions: (
+      <>
+        {createItem}
+        {copyActions}
+      </>
+    ),
     status,
     content: (
       <section

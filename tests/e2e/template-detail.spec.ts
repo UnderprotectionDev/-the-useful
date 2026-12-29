@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -258,6 +259,9 @@ test("the owner fills mixed Content text blocks independently and can still copy
     ],
   });
   await page.goto(`/items/${id}`);
+  await expect(
+    page.getByRole("button", { name: "Create Item", exact: true })
+  ).toHaveCount(0);
   const first = page.getByRole("region", { name: "Fill template · Text 1" });
   const last = page.getByRole("region", { name: "Fill template · Text 2" });
   await expect(
@@ -353,4 +357,277 @@ test("the owner turns selected text into a variable through the existing Item ed
     name: "setup_target",
     defaultValue: "five minutes",
   });
+});
+
+const paragraph = (text: string) => ({
+  type: "paragraph" as const,
+  content: [{ type: "text" as const, text }],
+});
+
+test("the owner fills a formatted template and saves the edited draft as a separate Item", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const title = `System template ${suffix}`;
+  const target = `Game ${suffix}`;
+  const templates = await owner.collections.create({
+    name: `Templates ${suffix}`,
+    parentId: null,
+  });
+  const game = await owner.collections.create({ name: target, parentId: null });
+  const { id } = await owner.items.capture({
+    title,
+    itemType: "Reusable Part",
+    stance: "preference",
+    tags: ["template"],
+    notes: "Only for the template",
+    sources: [{ project: "Template project" }],
+    collectionIds: [templates.id],
+    content: { kind: "text", text: "Replaced below" },
+  });
+  // More top-level blocks than one ordinary Capture accepts.
+  const rules = Array.from({ length: 21 }, (_, index) =>
+    paragraph(`Rule ${index + 1}`)
+  );
+  const formatted = (
+    heading: { text: string; bold?: boolean }[],
+    values: { cell: string; quote: string }
+  ) => [
+    {
+      type: "heading" as const,
+      attrs: { level: 2 as const },
+      content: heading.map(({ text, bold }) => ({
+        type: "text" as const,
+        text,
+        ...(bold === true && { marks: [{ type: "bold" as const }] }),
+      })),
+    },
+    {
+      type: "bulletList" as const,
+      content: [
+        {
+          type: "listItem" as const,
+          content: [paragraph(values.cell)],
+        },
+      ],
+    },
+    {
+      type: "table" as const,
+      content: [
+        {
+          type: "tableRow" as const,
+          content: [
+            {
+              type: "tableCell" as const,
+              content: [paragraph(values.cell)],
+            },
+          ],
+        },
+      ],
+    },
+    { type: "blockquote" as const, content: [paragraph(values.quote)] },
+    {
+      type: "paragraph" as const,
+      content: [
+        {
+          type: "text" as const,
+          text: "Guide",
+          marks: [
+            {
+              type: "link" as const,
+              attrs: { href: "https://example.com/guide" },
+            },
+          ],
+        },
+      ],
+    },
+    ...rules,
+  ];
+  await owner.items.update({
+    id,
+    revision: 0,
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: formatted(
+            [
+              { text: "Design {{sys" },
+              { text: "tem", bold: true },
+              { text: "}} now" },
+            ],
+            { cell: "Tune {{system}}", quote: "Keep \\{{example}}" }
+          ),
+        },
+      },
+      files: [],
+    },
+  });
+  const before = await owner.items.detail({ id });
+
+  await page.goto(`/items/${id}`);
+  const create = page.getByRole("button", { name: "Create Item", exact: true });
+  await expect(create).toBeDisabled();
+  await enterAnswer(page, "system", "**Stamina**");
+  await expect(create).toBeEnabled();
+  await create.focus();
+  await page.keyboard.press("Enter");
+
+  const draft = page.getByRole("dialog", { name: "Derive Item" });
+  await expect(draft).toHaveAccessibleDescription(
+    `Derived from ${title} · Source stays unchanged.`
+  );
+  const editor = draft.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toBeFocused();
+  await expect(
+    editor.getByRole("heading", { name: "Design **Stamina** now" })
+  ).toBeVisible();
+  await expect(editor.getByRole("cell")).toHaveText("Tune **Stamina**");
+  await expect(editor.getByRole("blockquote")).toHaveText("Keep {{example}}");
+  const draftTitle = draft.getByLabel("Title", { exact: true });
+  await expect(draftTitle).toHaveValue(title);
+  await expect(
+    draft.getByRole("combobox", { name: "Item type", exact: true })
+  ).toContainText("Note");
+  const destination = draft.getByRole("region", { name: "Destination" });
+  await expect(destination.getByText("Inbox", { exact: true })).toBeVisible();
+  await expect(destination.getByText("Suggested")).toHaveCount(0);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  // Escape asks first, and the filled draft is still there.
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("alertdialog", {
+    name: "Discard this draft?",
+  });
+  await discard.getByRole("button", { name: "Keep editing" }).press("Enter");
+  await expect(discard).toHaveCount(0);
+  await editor.focus();
+  await editor.press("ControlOrMeta+A");
+  await editor.press("ArrowRight");
+  await page.keyboard.insertText(" — written for this game");
+  // Editing the Content leaves the title the template gave.
+  await expect(draftTitle).toHaveValue(title);
+  await draftTitle.fill(`Stamina ${suffix}`);
+
+  // The template moves on while the draft is open; the draft stays as seen.
+  await owner.items.update({
+    id,
+    revision: before.revision,
+    content: {
+      document: {
+        version: 1,
+        doc: { type: "doc", content: [paragraph("Rewritten {{other}}")] },
+      },
+      files: [],
+    },
+  });
+  const revised = await owner.items.detail({ id });
+
+  await destination
+    .getByRole("button", { name: "Add to Collection" })
+    .press("Enter");
+  await page
+    .getByRole("searchbox", { name: "Search Collections", exact: true })
+    .fill(target);
+  await page
+    .getByRole("tree", { name: "Collections", exact: true })
+    .getByRole("treeitem", { name: target, exact: true })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Add to Collection" });
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await draft
+    .getByRole("button", { name: "Create Item", exact: true })
+    .press("Enter");
+  await expect(draft).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: `Stamina ${suffix}`, exact: true })
+  ).toBeVisible();
+
+  const createdId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  expect(createdId).not.toBe(id);
+  const created = await owner.items.detail({ id: createdId });
+  expect(created).toMatchObject({
+    itemType: "Note",
+    lifecycle: "active",
+    maturity: "raw",
+    stance: "unspecified",
+    tags: [],
+    sources: [],
+    revision: 0,
+    description: null,
+  });
+  expect(created.notes ?? "").toBe("");
+  expect(created.memberships.map(({ collectionId }) => collectionId)).toEqual([
+    game.id,
+  ]);
+  expect(
+    created.relationships.map(({ type, targetItemId }) => ({
+      type,
+      targetItemId,
+    }))
+  ).toEqual([{ type: "derived from", targetItemId: id }]);
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByRole("heading", { name: "Design **Stamina** now" })
+  ).toBeVisible();
+  await expect(content.getByRole("listitem")).toHaveText("Tune **Stamina**");
+  await expect(content.getByRole("cell")).toHaveText("Tune **Stamina**");
+  await expect(content.getByRole("blockquote")).toHaveText("Keep {{example}}");
+  await expect(
+    content.getByRole("link", { name: "Guide", exact: true })
+  ).toHaveAttribute("href", "https://example.com/guide");
+  await expect(content).toContainText("Rule 21 — written for this game");
+  const after = await owner.items.detail({ id });
+  expect(after.content).toEqual(revised.content);
+  expect(after.revision).toBe(revised.revision);
+});
+
+test("a filled draft survives its template moving to Trash and saves once it is back", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const title = `Decision template ${crypto.randomUUID()}`;
+  const { id } = await owner.items.capture({
+    title,
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: { kind: "text", text: "Decide {{topic:combat}}." },
+  });
+  await page.goto(`/items/${id}`);
+  await page.getByRole("button", { name: "Create Item", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "Derive Item" });
+  const editor = draft.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toBeFocused();
+  await editor.press("ControlOrMeta+A");
+  await editor.press("ArrowRight");
+  await page.keyboard.insertText(" Parry stays.");
+  await owner.items.trash({ id });
+
+  await draft.getByRole("button", { name: "Create Item", exact: true }).click();
+  await expect(draft.getByRole("alert")).toContainText("Couldn’t save Item");
+  await expect(draft.getByRole("alert")).toContainText(
+    "The template is no longer available. It may be in Trash."
+  );
+  await expect(editor).toHaveText("Decide combat. Parry stays.");
+  const retry = draft.getByRole("button", { name: "Retry save", exact: true });
+  await expect(retry).toBeFocused();
+
+  await owner.items.restore({ id });
+  // Nothing was saved by the refused attempt.
+  const restored = await owner.items.detail({ id });
+  expect(restored.relationships).toEqual([]);
+  await retry.press("Enter");
+  await expect(draft).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(id, "u"));
+  await expect(
+    page.getByRole("region", { name: "Content", exact: true })
+  ).toHaveText(/Decide combat\. Parry stays\./u);
 });

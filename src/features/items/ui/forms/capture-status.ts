@@ -1,6 +1,5 @@
 import { titleMessage } from "@/features/items/schemas";
 import type { CaptureSummary } from "@/features/items/ui/forms/capture-kind";
-import { signInAgain } from "@/lib/orpc/errors";
 
 // Header status, footer counts and title origin for the New Item workspace,
 // derived from the draft and the save state.
@@ -13,7 +12,8 @@ export interface CaptureState {
   replayed: boolean;
   isSubmitting: boolean;
   failed: boolean;
-  signedOut: boolean;
+  // What to do about a failed save, when the cause is known.
+  failureReason?: string;
   pending: boolean;
   editorReady: boolean;
   fileCount: number;
@@ -55,7 +55,7 @@ export const submissionMessages = (
 
 const footerError = (
   messages: string[],
-  state: Pick<CaptureState, "failed" | "signedOut" | "duplicate">
+  state: Pick<CaptureState, "failed" | "failureReason" | "duplicate">
 ): FooterError | undefined => {
   if (messages.length > 0) {
     return { title: "Can’t save yet", messages };
@@ -65,7 +65,7 @@ const footerError = (
       title: "Couldn’t save Item",
       messages: [
         "Your draft is still here.",
-        ...(state.signedOut ? [signInAgain] : []),
+        ...(state.failureReason === undefined ? [] : [state.failureReason]),
       ],
     };
   }
