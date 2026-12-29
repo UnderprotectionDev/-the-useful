@@ -14,10 +14,17 @@ import { searchPattern } from "@/lib/search-terms";
 import { cn } from "@/lib/utils";
 
 import { SearchMark } from "./search-mark";
+import { SearchSuccessorLine } from "./search-successor-line";
 
 type Item = Pick<
   SearchResult["items"][number],
-  "id" | "title" | "itemType" | "memberships" | "tags"
+  | "id"
+  | "title"
+  | "itemType"
+  | "memberships"
+  | "tags"
+  | "supersededBy"
+  | "supersededByCount"
 >;
 type Collection = SearchResult["collections"][number];
 
@@ -103,9 +110,10 @@ export const PaletteItemResults = ({
 }) =>
   items.length > 0 && (
     <CommandGroup heading={heading}>
-      {items.map(({ id, title, itemType, memberships, tags }) => {
+      {items.map((entry) => {
+        const { id, title, itemType, memberships, tags } = entry;
         const path = memberships[0]?.path;
-        const preview = gallery?.find((entry) => entry.id === id);
+        const preview = gallery?.find((candidate) => candidate.id === id);
         const match = resultContext(query, preview, tags);
         return (
           <CommandItem
@@ -136,6 +144,7 @@ export const PaletteItemResults = ({
                   </span>
                 )}
               </span>
+              <SearchSuccessorLine compact summary={entry} />
             </span>
           </CommandItem>
         );

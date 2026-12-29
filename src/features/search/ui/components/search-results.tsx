@@ -9,7 +9,7 @@ import {
   Search,
   Square,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { SearchPath } from "./search-collection-tree";
 import { SearchMark as Mark } from "./search-mark";
 import { lifecycleIcons, validityIcons } from "./search-presentation";
+import { SearchSuccessorLine } from "./search-successor-line";
 
 const gridClass =
   "grid grid-cols-1 items-start gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3";
@@ -268,6 +269,8 @@ const ItemCard = ({
         ];
   const [first, ...remaining] = ordered;
   const description = entry.description ?? entry.summary;
+  const superseded = entry.supersededBy.length > 0;
+  const successorId = useId();
   const navigate = useNavigate();
   const card = useRef<HTMLLIElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -285,6 +288,7 @@ const ItemCard = ({
       <Link
         {...open}
         data-item-card={entry.id}
+        aria-describedby={superseded ? successorId : undefined}
         className={cardLink}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -330,6 +334,7 @@ const ItemCard = ({
         entry={entry}
         history={input.includeArchived || input.includeDeprecated}
       />
+      <SearchSuccessorLine id={successorId} summary={entry} />
       <div className="absolute top-2 right-2 z-10">
         <ItemActionsMenu
           item={entry}

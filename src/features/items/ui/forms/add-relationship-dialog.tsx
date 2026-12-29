@@ -58,6 +58,7 @@ import type {
   RelationshipInput,
   RelationshipTarget,
 } from "@/features/items/schemas";
+import { usePrepareDeprecateOffer } from "@/features/items/ui/components/detail/deprecate-offer";
 import {
   ItemPath,
   SpaceSwatch,
@@ -698,11 +699,27 @@ export const AddRelationshipDialog = ({
   // Kept apart from the list: another search can leave the choice unlisted.
   const [selected, setSelected] = useState<RelationshipTarget>();
   const invalidate = useInvalidateLibrary();
+  const [triggerElement, setTriggerElement] = useState<HTMLElement | null>(
+    null
+  );
+  // The offer that follows takes the focus and hands it back to the trigger.
+  const [offering, setOffering] = useState(false);
+  const prepareOffer = usePrepareDeprecateOffer();
   const mutation = useMutation(
     rpcQuery.items.addRelationship.mutationOptions({
-      onSuccess: async () => {
+      onSuccess: async (_, { type: saved, targetItemId }) => {
         await invalidate(libraryWrites.relationship());
+        const superseded = targetItemId === detail.id ? detail : selected;
+        const showOffer =
+          saved === "supersedes" && superseded !== undefined
+            ? await prepareOffer({
+                item: superseded,
+                trigger: triggerElement,
+              })
+            : undefined;
+        setOffering(showOffer !== undefined);
         setOpen(false);
+        showOffer?.();
       },
     })
   );
@@ -778,6 +795,7 @@ export const AddRelationshipDialog = ({
           details.cancel();
           return;
         }
+        setOffering(false);
         if (next) {
           form.reset();
           mutation.reset();
@@ -789,6 +807,8 @@ export const AddRelationshipDialog = ({
       }}
     >
       <DialogTrigger
+        ref={setTriggerElement}
+        data-deprecate-offer={look.label}
         render={
           <Button
             variant={look.variant}
@@ -802,6 +822,7 @@ export const AddRelationshipDialog = ({
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
+        finalFocus={!offering}
         className="flex max-h-[calc(100dvh-2rem)] w-[min(1200px,calc(100%-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:max-w-none"
       >
         <DialogHeading detail={detail} closeDisabled={isSubmitting} />

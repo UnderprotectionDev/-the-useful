@@ -32,7 +32,10 @@ import {
   downloadLibraryExport,
 } from "@/features/export/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
-import { handleAgentAssetDownload } from "@/features/items/public.server";
+import {
+  handleAgentAssetDownload,
+  listItemSuccessors,
+} from "@/features/items/public.server";
 import type {
   BrowseItemSummary,
   ContentDocument,
@@ -659,6 +662,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         const { imageSizes, ...shared } = await owner.items.detail({
           id: legacyItemId,
         });
+        expect(shared.supersededBy).toEqual([]);
         expect(imageSizes).toBeDefined();
         expect(legacy.structuredContent).toMatchObject(shared);
         expect(legacy.structuredContent).not.toHaveProperty("imageSizes");
@@ -836,8 +840,10 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         const result = await read(id);
         expect(result.isError).not.toBe(true);
+        const ownerDetail = await owner.items.detail({ id });
+        expect(ownerDetail.supersededBy).toEqual([]);
         expect(result.structuredContent).toEqual({
-          ...(await owner.items.detail({ id })),
+          ...ownerDetail,
           assets: [],
           externalLinks: [],
         });
@@ -2946,6 +2952,309 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       await writer.items.trash({ id: reference.id });
       const afterTrash = await reader.items.detail({ id: sidebar.id });
       expect(afterTrash.relationships).toEqual([]);
+    });
+
+    test("an Item's successors follow its supersedes Relationships, current ones first", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { ownerId } = fixture;
+      const capture = async (title: string) =>
+        await owner.items.capture({
+          title,
+          content: { kind: "text", text: title },
+          collectionIds: [],
+        });
+      const superseded = await capture("Three lives");
+      const bystander = await capture("Unrelated decision");
+      const next = await capture("B five lives");
+      const twins = await Promise.all([
+        capture("A same title"),
+        capture("A same title"),
+      ]);
+      const archived = await capture("A archived decision");
+      const deprecated = await capture("A deprecated decision");
+      const trashed = await capture("A trashed decision");
+      const supersede = async (sourceItemId: string, targetItemId: string) => {
+        await owner.items.addRelationship({
+          sourceItemId,
+          targetItemId,
+          type: "supersedes",
+        });
+      };
+      for (const { id } of [next, ...twins, archived, deprecated, trashed]) {
+        // oxlint-disable-next-line no-await-in-loop -- Each write locks the superseded Item.
+        await supersede(id, superseded.id);
+      }
+      // Mutual supersedes is valid (PRD 6.7); other types are not successors.
+      await supersede(superseded.id, next.id);
+      await owner.items.addRelationship({
+        sourceItemId: bystander.id,
+        targetItemId: superseded.id,
+        type: "derived from",
+      });
+      await owner.items.update({
+        id: next.id,
+        revision: 0,
+        scope: "Mobile only",
+      });
+      await owner.items.archive({ id: archived.id });
+      await owner.items.setValidity({
+        id: deprecated.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      await owner.items.trash({ id: trashed.id });
+
+      const current = {
+        scope: null,
+        lifecycle: "active" as const,
+        validity: "unspecified" as const,
+        origin: "user" as const,
+      };
+      const [twin, otherTwin] = twins;
+      const twinIds =
+        twin.id < otherTwin.id
+          ? [twin.id, otherTwin.id]
+          : [otherTwin.id, twin.id];
+      const byNext = {
+        ...current,
+        id: next.id,
+        title: "B five lives",
+        scope: "Mobile only",
+      };
+      const expected = [
+        ...twinIds.map((id) => ({ ...current, id, title: "A same title" })),
+        byNext,
+        {
+          ...current,
+          id: archived.id,
+          title: "A archived decision",
+          lifecycle: "archived" as const,
+        },
+        {
+          ...current,
+          id: deprecated.id,
+          title: "A deprecated decision",
+          validity: "deprecated" as const,
+        },
+      ];
+      const read = async (id: string) => await owner.items.detail({ id });
+      const page = await read(superseded.id);
+      expect(page.supersededBy).toEqual(expected);
+      // The notice is derived: no state axis or Revision of the Item changes.
+      expect(page).toMatchObject({
+        lifecycle: "active",
+        maturity: "raw",
+        validity: "unspecified",
+        revision: 0,
+      });
+      const mutual = await read(next.id);
+      expect(mutual.supersededBy).toEqual([
+        { ...current, id: superseded.id, title: "Three lives" },
+      ]);
+      const unrelated = await read(bystander.id);
+      expect(unrelated.supersededBy).toEqual([]);
+
+      const ids = [superseded.id, next.id, bystander.id];
+      expect(await listItemSuccessors(ownerId, ids)).toEqual(
+        new Map([
+          [superseded.id, page.supersededBy],
+          [next.id, mutual.supersededBy],
+        ])
+      );
+      expect(await listItemSuccessors("another-owner", ids)).toEqual(new Map());
+      expect(await listItemSuccessors(ownerId, [])).toEqual(new Map());
+
+      await owner.items.restore({ id: trashed.id });
+      const restored = await read(superseded.id);
+      expect(restored.supersededBy.map(({ title }) => title)).toEqual([
+        "A same title",
+        "A same title",
+        "A trashed decision",
+        "B five lives",
+        "A archived decision",
+        "A deprecated decision",
+      ]);
+      await owner.items.removeRelationship({
+        sourceItemId: trashed.id,
+        targetItemId: superseded.id,
+        type: "supersedes",
+      });
+      const removed = await read(superseded.id);
+      expect(removed.supersededBy).toEqual(expected);
+      expect(removed.validity).toBe("unspecified");
+    });
+
+    test("an Agent goes from a superseded Item to its successors by the returned IDs", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const token = `agentsuccessor${crypto.randomUUID().replaceAll("-", "")}`;
+      const target = await owner.collections.create({
+        name: `Agent successors ${token}`,
+        parentId: null,
+      });
+      const capture = async (title: string, collectionIds: string[] = []) =>
+        await owner.items.capture({
+          title,
+          content: { kind: "text", text: `${title} content` },
+          collectionIds,
+        });
+      const oldest = await capture(`${token} three lives`, [target.id]);
+      const plain = await capture(`${token} unrelated`, [target.id]);
+      const scoped = await capture("A five lives");
+      const second = await capture("C seven lives");
+      const archived = await capture("D archived lives");
+      const trashed = await capture("E trashed lives");
+      const relate = async (
+        sourceItemId: string,
+        type: "supersedes" | "derived from"
+      ) => {
+        await owner.items.addRelationship({
+          sourceItemId,
+          targetItemId: oldest.id,
+          type,
+        });
+      };
+      await Promise.all(
+        [scoped, second, archived, trashed].map(async ({ id }) => {
+          await relate(id, "supersedes");
+        })
+      );
+      await relate(plain.id, "derived from");
+      // The cut falls inside the emoji, which is dropped rather than split.
+      const scope = `${"a".repeat(199)}🎮 and beyond`;
+      await owner.items.update({ id: scoped.id, revision: 0, scope });
+      await owner.items.archive({ id: archived.id });
+      await owner.items.trash({ id: trashed.id });
+      const connection = await owner.agentAccess.create({
+        name: "Agent successors",
+        read: true,
+        create: true,
+      });
+
+      await withAgentClient(connection.credential, async (agent) => {
+        const call = async (name: string, args: Record<string, unknown>) => {
+          const result = await agent.callTool({ name, arguments: args });
+          expect(result.isError).not.toBe(true);
+          return result.structuredContent;
+        };
+        const created = z.object({ id: z.uuid() }).parse(
+          await call("create_item", {
+            title: "B six lives",
+            content: [{ kind: "text", text: "Six lives." }],
+            relationships: [{ type: "supersedes", targetItemId: oldest.id }],
+          })
+        );
+        const byOwner = {
+          scope: null,
+          lifecycle: "active",
+          validity: "unspecified",
+          origin: "user",
+        };
+        const all = [
+          {
+            ...byOwner,
+            id: scoped.id,
+            title: "A five lives",
+            scope: "a".repeat(199),
+          },
+          {
+            ...byOwner,
+            id: created.id,
+            title: "B six lives",
+            origin: "agent:Agent successors",
+          },
+          { ...byOwner, id: second.id, title: "C seven lives" },
+          {
+            ...byOwner,
+            id: archived.id,
+            title: "D archived lives",
+            lifecycle: "archived",
+          },
+        ];
+
+        const { relationships, validity } = await owner.items.detail({
+          id: oldest.id,
+        });
+        const read = await call("read_item", { id: oldest.id });
+        expect(read).toMatchObject({ validity, relationships });
+        expect(read).toHaveProperty("supersededBy", all);
+        expect(JSON.stringify(read)).not.toContain(trashed.id);
+
+        const summary = z.object({
+          items: z.array(
+            z.object({
+              id: z.uuid(),
+              supersededBy: z.array(z.looseObject({ id: z.uuid() })),
+              supersededByCount: z.int(),
+            })
+          ),
+        });
+        const listings = [
+          ["search_library", { query: token }],
+          ["open_collection", { id: target.id }],
+        ] as const;
+        for (const [name, args] of listings) {
+          // oxlint-disable-next-line no-await-in-loop -- One client, one call at a time.
+          const listed = await call(name, args);
+          const { items } = summary.parse(listed);
+          expect(
+            new Map(items.map(({ id, ...successors }) => [id, successors]))
+          ).toEqual(
+            new Map([
+              [
+                oldest.id,
+                { supersededBy: all.slice(0, 3), supersededByCount: 4 },
+              ],
+              [plain.id, { supersededBy: [], supersededByCount: 0 }],
+            ])
+          );
+          expect(JSON.stringify(listed)).not.toContain(trashed.id);
+          expect(JSON.stringify(listed)).not.toContain(trashed.title);
+
+          const [next] =
+            items.find(({ id }) => id === oldest.id)?.supersededBy ?? [];
+          // oxlint-disable-next-line no-await-in-loop -- The ID comes from this listing.
+          expect(await call("read_item", { id: next?.id })).toMatchObject({
+            id: scoped.id,
+            title: "A five lives",
+            scope,
+            supersededBy: [],
+          });
+        }
+
+        const { tools } = await agent.listTools();
+        for (const name of ["search_library", "open_collection", "read_item"]) {
+          const tool = tools.find((entry) => entry.name === name);
+          expect(tool?.description).toContain("supersededBy");
+          expect(tool?.description).toContain("compare their scope");
+          expect(tool?.description).toContain(
+            "Reserve user attribution for links recorded by the user."
+          );
+          expect(tool?.description).toContain(
+            "If a conflict affects the outcome, ask the user."
+          );
+        }
+        expect(agent.getInstructions()).toContain(
+          "Only user-origin links express the user’s decision"
+        );
+
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: false,
+          create: true,
+        });
+        for (const [name, args] of [
+          ...listings,
+          ["read_item", { id: oldest.id }],
+        ] as const) {
+          expectMcpToolError(
+            // oxlint-disable-next-line no-await-in-loop -- One client, one call at a time.
+            await agent.callTool({ name, arguments: args }),
+            "FORBIDDEN"
+          );
+        }
+      });
     });
 
     test("derives a separate Recipe and preserves the Reference at both Relationship endpoints", async () => {
@@ -8336,6 +8645,108 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       } finally {
         remote.mockRestore();
       }
+    });
+    test("search names the Items that supersede each result without changing the results", async () => {
+      const { first } = await fixture.sessions();
+      const client = fixture.libraryClient(first.headers);
+      const token = `supersededsearch${crypto.randomUUID().replaceAll("-", "")}`;
+      const capture = async (title: string, text = "Successor") =>
+        await client.items.capture({
+          title,
+          content: { kind: "text", text },
+          collectionIds: [],
+        });
+      const oldest = await capture("Three retries", token);
+      const middle = await capture("Four retries", token);
+      const plain = await capture("Unrelated retries", token);
+      // Captured out of order: the current ones lead, then the title decides.
+      const archived = await capture("A archived decision");
+      const deprecated = await capture("B deprecated decision");
+      const later = await capture("Z current decision");
+      const earlier = await capture("Y current decision");
+      const trashed = await capture("X trashed decision");
+      await client.items.archive({ id: archived.id });
+      await client.items.setValidity({
+        id: deprecated.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      const query = { query: token, presentation: true };
+      const before = await client.search.query(query);
+      expect(
+        before.items.map(({ id, supersededBy, supersededByCount }) => ({
+          id,
+          supersededBy,
+          supersededByCount,
+        }))
+      ).toEqual(
+        [plain, middle, oldest].map(({ id }) => ({
+          id,
+          supersededBy: [],
+          supersededByCount: 0,
+        }))
+      );
+      const supersede = async (sourceItemId: string, targetItemId: string) => {
+        await client.items.addRelationship({
+          sourceItemId,
+          targetItemId,
+          type: "supersedes",
+        });
+      };
+      await Promise.all(
+        [archived, deprecated, later, earlier, trashed].map(async ({ id }) => {
+          await supersede(id, oldest.id);
+        })
+      );
+      await supersede(earlier.id, middle.id);
+      await client.items.trash({ id: trashed.id });
+
+      const after = await client.search.query(query);
+      const successors = new Map(
+        after.items.map((entry) => [
+          entry.id,
+          {
+            titles: entry.supersededBy.map(({ title }) => title),
+            count: entry.supersededByCount,
+          },
+        ])
+      );
+      expect(successors).toEqual(
+        new Map([
+          [plain.id, { titles: [], count: 0 }],
+          [middle.id, { titles: ["Y current decision"], count: 1 }],
+          [
+            oldest.id,
+            {
+              titles: [
+                "Y current decision",
+                "Z current decision",
+                "A archived decision",
+              ],
+              count: 4,
+            },
+          ],
+        ])
+      );
+      // Only the new fields differ: order, state, counts and paging stay.
+      const withoutSuccessors = (result: typeof before) => ({
+        ...result,
+        items: result.items.map(
+          ({ supersededBy: _by, supersededByCount: _count, ...entry }) => entry
+        ),
+      });
+      expect(withoutSuccessors(after)).toEqual(withoutSuccessors(before));
+
+      await client.items.restore({ id: trashed.id });
+      const restored = await client.search.query(query);
+      expect(restored.items.find(({ id }) => id === oldest.id)).toMatchObject({
+        supersededBy: [
+          { id: trashed.id, title: "X trashed decision" },
+          { id: earlier.id },
+          { id: later.id },
+        ],
+        supersededByCount: 5,
+      });
     });
     test("search scopes direct Memberships and combines independent current-state filters", async () => {
       const { first } = await fixture.sessions();

@@ -324,6 +324,33 @@ const relationshipReference = relationshipInput.extend({
   }),
 });
 
+// An Item that supersedes another one, read from the incoming Relationship
+// Origin identifies who added the supersedes Relationship.
+const itemSuccessor = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  scope: z.string().nullable(),
+  lifecycle: itemLifecycle.exclude(["trashed"]),
+  validity: z.enum(validities),
+  origin,
+});
+export type ItemSuccessor = z.infer<typeof itemSuccessor>;
+// Successors named in each summary; the count covers all of them.
+export const listedSuccessors = 3;
+export const itemSuccessorSummary = z.object({
+  supersededBy: itemSuccessor.array().max(listedSuccessors),
+  supersededByCount: z.int().nonnegative(),
+});
+export type ItemSuccessorSummary = z.infer<typeof itemSuccessorSummary>;
+// Agents get the start of a long scope; read_item on the successor has it all.
+export const agentScopeLength = 200;
+export const agentItemSuccessor = itemSuccessor.extend({
+  scope: z.string().max(agentScopeLength).nullable(),
+});
+export const agentSuccessorSummary = itemSuccessorSummary.extend({
+  supersededBy: agentItemSuccessor.array().max(listedSuccessors),
+});
+
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -449,12 +476,30 @@ export const itemDetail = capturedItem
     ),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
+    supersededBy: z.array(itemSuccessor),
     // When the owner marked the Item Reviewed; null when Raw or unrecorded.
     reviewedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   });
 export type ItemDetail = z.infer<typeof itemDetail>;
+
+// Only agent connections (not AI services) may revise their own Items.
+export const agentCanRevise = (
+  detail: Pick<
+    ItemDetail,
+    | "createdByConnectionId"
+    | "agentEditLocked"
+    | "maturity"
+    | "lifecycle"
+    | "origin"
+  >
+) =>
+  detail.createdByConnectionId !== null &&
+  detail.origin !== "user" &&
+  detail.agentEditLocked !== true &&
+  detail.maturity === "raw" &&
+  detail.lifecycle === "active";
 
 const previousLifecycle = z.enum(["active", "archived"]);
 export type PreviousLifecycle = z.infer<typeof previousLifecycle>;

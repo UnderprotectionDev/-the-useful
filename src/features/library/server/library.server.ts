@@ -14,12 +14,16 @@ import {
 import {
   activeItemSummarySnapshot,
   galleryPreviewSnapshot,
+  groupItemSuccessors,
+  itemSuccessorSnapshot,
   resolveItemSummaries,
+  summarizeItemSuccessors,
 } from "@/features/items/public.server";
 import {
   allItemPage,
   browseItemPage,
   galleryItemPreview,
+  itemSuccessorSummary,
 } from "@/features/items/schemas";
 import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
@@ -43,7 +47,10 @@ export const libraryHome = ownerProcedure
       asOf: z.iso.datetime(),
       spaces: spaceOverview.array(),
       inbox: browseItemPage.shape.items,
-      recent: allItemPage.shape.items,
+      // The Palette says what supersedes a recent Item.
+      recent: allItemPage.shape.items.element
+        .extend(itemSuccessorSummary.shape)
+        .array(),
       gallery: galleryItemPreview.array(),
     })
   )
@@ -115,6 +122,7 @@ export const libraryHome = ownerProcedure
           ownerId,
           sql`${inboxPage.ids} UNION ALL ${recentPage.ids}`
         ),
+        successors: itemSuccessorSnapshot(db, ownerId, recentPage.ids),
         ...membershipReferenceSnapshot(db, ownerId, recentPage.ids),
       },
       inboxPage.pageRows,
@@ -124,6 +132,7 @@ export const libraryHome = ownerProcedure
       snapshot.collections,
       snapshot.memberships
     );
+    const successors = groupItemSuccessors(snapshot.successors);
     return {
       itemCount: snapshot.counts[0]?.itemCount ?? 0,
       inboxCount: snapshot.counts[0]?.inboxCount ?? 0,
@@ -134,6 +143,7 @@ export const libraryHome = ownerProcedure
         (entry) => ({
           ...entry,
           memberships: paths.get(entry.id) ?? [],
+          ...summarizeItemSuccessors(successors.get(entry.id)),
         })
       ),
       gallery: snapshot.gallery,

@@ -992,6 +992,83 @@ test("View all results carries the Palette query, scope and filters to Search", 
   await expect(page).toHaveURL(`/collections/${space.id}`);
 });
 
+test("Palette says which Item supersedes a result without widening the row", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(
+    process.env.PRIVATE_ACCESS_TEST_DATABASE !== "1",
+    "Requires the isolated owner fixture"
+  );
+  const client = await ownerClient(context, baseURL);
+  const capture = async (title: string) =>
+    await client.items.capture({
+      title,
+      content: { kind: "text", text: "Retry decision" },
+      collectionIds: [],
+    });
+  const superseded = await capture(`Three retries ${crypto.randomUUID()}`);
+  const successor = await capture(`Five ${"unbroken".repeat(30)}`);
+  const other = await capture("Six retries");
+  const supersede = async (sourceItemId: string) => {
+    await client.items.addRelationship({
+      sourceItemId,
+      targetItemId: superseded.id,
+      type: "supersedes",
+    });
+  };
+  await supersede(successor.id);
+  await page.goto("/");
+  const { dialog, input } = await openPalette(page);
+  await input.fill(superseded.title);
+  const option = dialog.getByRole("option", { name: superseded.title });
+  await expect(option).toHaveAccessibleName(
+    new RegExp(`Superseded by ${successor.title}$`, "u")
+  );
+
+  await supersede(other.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await openPalette(page);
+  await input.fill(superseded.title);
+  await expect(option).toHaveAccessibleName(
+    new RegExp(`Superseded by ${successor.title} and 1 more$`, "u")
+  );
+  // The long title is cut short, never the number of other successors.
+  const more = option.getByText("and 1 more");
+  await expect(more).toBeInViewport({ ratio: 1 });
+  const row = await option.boundingBox();
+  const count = await more.boundingBox();
+  if (row === null || count === null) {
+    throw new Error("Missing Palette result position");
+  }
+  expect(count.x + count.width).toBeLessThanOrEqual(row.x + row.width);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  // A recently added Item says it too, before anything is typed.
+  const space = await client.collections.create({
+    name: `Recent ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const recent = await client.items.capture({
+    title: `Two retries ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Retry decision" },
+    collectionIds: [space.id],
+  });
+  await client.items.addRelationship({
+    sourceItemId: other.id,
+    targetItemId: recent.id,
+    type: "supersedes",
+  });
+  await page.reload();
+  await openPalette(page);
+  await expect(
+    dialog.getByRole("option", { name: recent.title })
+  ).toHaveAccessibleName(new RegExp(`Superseded by ${other.title}$`, "u"));
+});
+
 test("Palette shows only the results list on a narrow screen", async ({
   page,
   context,

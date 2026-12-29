@@ -54,6 +54,7 @@ import {
 import { useRemoveRelationship } from "@/features/items/hooks/use-remove-relationship";
 import { useTagUpdate } from "@/features/items/hooks/use-tag-update";
 import {
+  agentCanRevise,
   typedTags,
   formatOrigin,
   itemTagLimit,
@@ -822,13 +823,7 @@ const AgentExplanation = ({ detail }: { detail: ItemDetail }) =>
 
 const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
   const agent = detail.origin === "user" ? null : originName(detail.origin);
-  // Only agent connections (not AI services) may revise their own Items.
-  const revisable =
-    agent !== null &&
-    detail.createdByConnectionId !== null &&
-    detail.agentEditLocked !== true &&
-    detail.maturity === "raw" &&
-    detail.lifecycle === "active";
+  const revisable = agentCanRevise(detail);
   return (
     <InspectorSection label="Origin" className="gap-3">
       <div className="flex flex-col gap-3">

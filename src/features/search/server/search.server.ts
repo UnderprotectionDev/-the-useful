@@ -25,6 +25,9 @@ import {
 import {
   itemPreviewAssetId,
   galleryPreviewSnapshot,
+  groupItemSuccessors,
+  itemSuccessorSnapshot,
+  summarizeItemSuccessors,
 } from "@/features/items/public.server";
 import { galleryItemPreview } from "@/features/items/schemas";
 import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
@@ -209,7 +212,7 @@ const itemFacets = (rows: z.infer<typeof facetRow>[]) => {
 };
 
 const itemResultRow = searchResult.shape.items.element
-  .omit({ memberships: true })
+  .omit({ memberships: true, supersededBy: true, supersededByCount: true })
   .extend({ createdAt: z.coerce.date() });
 
 const collectionStatsRow = z.object({
@@ -461,6 +464,7 @@ export const searchLibrary = async (
         presentation && showItems
           ? galleryPreviewSnapshot(db, ownerId, itemIds)
           : sql`'[]'::json`,
+      successors: itemSuccessorSnapshot(db, ownerId, itemIds),
       ...membershipReferenceSnapshot(
         db,
         ownerId,
@@ -478,6 +482,8 @@ export const searchLibrary = async (
   }
 
   const entries = itemResultRow.array().parse(snapshot.entries);
+  const items = entries.slice(0, pageSize);
+  const successors = groupItemSuccessors(snapshot.successors);
   const references = resolveMembershipReferences(
     snapshot.collections,
     snapshot.memberships
@@ -489,11 +495,12 @@ export const searchLibrary = async (
       .map(({ id, ...row }) => [id, row])
   );
   return {
-    items: entries.slice(0, pageSize).map(({ createdAt, ...entry }) => ({
+    items: items.map(({ createdAt, ...entry }) => ({
       ...entry,
       createdAt: createdAt.toISOString(),
       summary: entry.summary.trim(),
       memberships: references.get(entry.id) ?? [],
+      ...summarizeItemSuccessors(successors.get(entry.id)),
     })),
     collections: snapshot.collectionEntries.slice(0, pageSize).map((entry) => ({
       collectionId: entry.id,

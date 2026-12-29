@@ -66,6 +66,8 @@ test("Agent searches by task and pages through compact results in web search ord
             origin,
             maturity,
             memberships,
+            supersededBy,
+            supersededByCount,
           }) => ({
             id,
             title,
@@ -78,6 +80,8 @@ test("Agent searches by task and pages through compact results in web search ord
             origin,
             maturity,
             memberships,
+            supersededBy,
+            supersededByCount,
           })
         ),
       });

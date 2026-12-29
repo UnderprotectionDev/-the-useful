@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { Archive } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { RetryAlert } from "@/components/layout/retry-alert";
 import { keepPageFocus } from "@/components/layout/route-focus";
@@ -45,6 +45,7 @@ import {
   AgentByline,
   FirstChangeNote,
 } from "@/features/items/ui/components/detail/agent-byline";
+import { DeprecateOfferProvider } from "@/features/items/ui/components/detail/deprecate-offer";
 import { ImageViewer } from "@/features/items/ui/components/detail/image-viewer";
 import { AssessmentNotices } from "@/features/items/ui/components/detail/item-assessment";
 import {
@@ -341,14 +342,7 @@ const ItemFileInspector = ({
   />
 );
 
-// The Item page (Paper 05): Preview and Edit modes over one frame, an
-// Inspector beside the reading column, and the image viewer.
-const ItemDetailPage = ({
-  itemId,
-  startInEdit = false,
-  imageId,
-  origin,
-}: {
+interface ItemDetailViewProps {
   itemId: string;
   startInEdit?: boolean;
   // The stored image shown in the viewer; it has its own history entry.
@@ -356,7 +350,14 @@ const ItemDetailPage = ({
   // The Collection the page was opened from: it leads the path and pages
   // through that Collection's Items.
   origin?: ItemOrigin;
-}) => {
+}
+
+const ItemPage = ({
+  itemId,
+  startInEdit = false,
+  imageId,
+  origin,
+}: ItemDetailViewProps) => {
   const {
     data: detail,
     isRefetchError,
@@ -692,11 +693,13 @@ const ItemDetailPage = ({
   );
 };
 
-export const ItemDetailView = (
-  props: ComponentProps<typeof ItemDetailPage>
-) => (
+// The Item page (Paper 05): Preview and Edit modes over one frame, an
+// Inspector beside the reading column, and the image viewer.
+export const ItemDetailView = (props: ItemDetailViewProps) => (
   <TemplateItemDrafts>
-    <ItemDetailPage {...props} />
+    <DeprecateOfferProvider>
+      <ItemPage {...props} />
+    </DeprecateOfferProvider>
   </TemplateItemDrafts>
 );
 

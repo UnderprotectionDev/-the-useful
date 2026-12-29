@@ -6,13 +6,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Acceptance criteria
 
-- [ ] Yerine yenisi geçen Item'ın Search ve Palette satırı "Superseded by {başlık}" gösterir; birden çoksa ilkini ve "and N more" bilgisini verir.
-- [ ] İlk gösterilen, spec'teki sıraya göre belirlenir; Trashed yerine geçen sayılmaz.
-- [ ] Sonuç sırası, filtreler, sayaçlar, sayfalama ve varsayılan geçmiş kapsamı değişmez.
-- [ ] Bilgi, sayfadaki bütün Item'lar için ortak arama okumasında birlikte alınır; her satır için ayrı istek atılmaz.
-- [ ] Uzun başlık satırı taşırmaz, bilgi ekran okuyucuda anlaşılır.
-- [ ] PRD §9.5 bu bilgiyi arama sonucu alanları arasında sayar.
+- [x] Yerine yenisi geçen Item'ın Search ve Palette satırı "Superseded by {başlık}" gösterir; birden çoksa ilkini ve "and N more" bilgisini verir.
+- [x] İlk gösterilen, spec'teki sıraya göre belirlenir; Trashed yerine geçen sayılmaz.
+- [x] Sonuç sırası, filtreler, sayaçlar, sayfalama ve varsayılan geçmiş kapsamı değişmez.
+- [x] Bilgi, sayfadaki bütün Item'lar için ortak arama okumasında birlikte alınır; her satır için ayrı istek atılmaz.
+- [x] Uzun başlık satırı taşırmaz, bilgi ekran okuyucuda anlaşılır.
+- [x] PRD §9.5 bu bilgiyi arama sonucu alanları arasında sayar.

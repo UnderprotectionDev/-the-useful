@@ -5,6 +5,7 @@ import {
   galleryItemPreview,
   itemDetail,
   itemPageInput,
+  itemSuccessorSummary,
   itemSummary,
   itemTypes,
   stances,
@@ -54,6 +55,7 @@ const searchItem = itemSummary.extend({
   previewText: z.string().nullable().optional(),
   tags: z.string().array().optional(),
   previewAssetId: z.uuid().nullable(),
+  ...itemSuccessorSummary.shape,
 });
 const searchCollection = membershipReference.extend({
   name: z.string(),

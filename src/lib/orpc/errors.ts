@@ -4,6 +4,8 @@ const hasCode = (error: unknown, code: string) =>
   error instanceof ORPCError && error.code === code;
 
 export const isNotFound = (error: unknown) => hasCode(error, "NOT_FOUND");
+export const isOutdated = (error: unknown) =>
+  isNotFound(error) || hasCode(error, "CONFLICT");
 
 // For reads of one record: a record that is gone stays gone, so say so at once.
 export const retryUnlessGone = (count: number, error: unknown) =>

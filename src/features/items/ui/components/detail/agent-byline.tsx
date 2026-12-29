@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/segmented-control";
 import { AgentMark } from "@/features/agent-access/public";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
+import { agentCanRevise } from "@/features/items/schemas";
 import type { ItemDetail } from "@/features/items/schemas";
 
 import { formatShortDay, ownerTags, originName } from "./item-record-fields";
@@ -15,14 +16,6 @@ const listing = (parts: string[]) =>
     ? (parts[0] ?? "")
     : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
-// Mirrors the server's rule for agent revisions (revise_item).
-const isAgentEditable = (detail: ItemDetail) =>
-  detail.createdByConnectionId !== null &&
-  detail.origin !== "user" &&
-  detail.agentEditLocked !== true &&
-  detail.lifecycle === "active" &&
-  detail.maturity === "raw";
-
 // A quiet line beside the owner's own edits, until the first one is saved.
 export const FirstChangeNote = ({
   detail,
@@ -30,7 +23,7 @@ export const FirstChangeNote = ({
   detail: ItemDetail | undefined;
 }) =>
   detail !== undefined &&
-  isAgentEditable(detail) && (
+  agentCanRevise(detail) && (
     <p className="text-body-sm text-muted-foreground">
       Your first change ends agent edits on this Item.
     </p>

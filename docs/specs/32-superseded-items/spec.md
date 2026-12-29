@@ -1,6 +1,6 @@
 # Yerine Yenisi Geçen Item'ı Gösterme
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

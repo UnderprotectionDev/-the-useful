@@ -10,7 +10,17 @@ import {
   collectionSummary,
   collectionView,
 } from "@/features/collections/schemas";
-import { browseItemPage, itemPageInput } from "@/features/items/schemas";
+import {
+  agentSuccessorSummaryGuidance,
+  asAgentSummary,
+  listItemSuccessors,
+  summarizeItemSuccessors,
+} from "@/features/items/public.server";
+import {
+  agentSuccessorSummary,
+  browseItemPage,
+  itemPageInput,
+} from "@/features/items/schemas";
 import {
   agentCreateProcedure,
   agentReadProcedure,
@@ -97,7 +107,7 @@ export const agentCollections = {
     .meta(
       mcp.tool({
         description:
-          "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. Use only when explicitly requested by the user. " +
+          `Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. ${agentSuccessorSummaryGuidance} Use only when explicitly requested by the user. ` +
           `On page 0, use ancestorGuidance as context. ${ancestorGuidanceAdvice}`,
         annotations: { readOnlyHint: true },
       })
@@ -136,11 +146,25 @@ export const agentCollections = {
         hasMoreChildren: z.boolean(),
         items: browseItemPage.shape.items.element
           .omit({ previewAssetId: true })
+          .extend(agentSuccessorSummary.shape)
           .array(),
         hasMoreItems: z.boolean(),
       })
     )
-    .handler(
-      async ({ context, input }) => await openCollection(context.ownerId, input)
-    ),
+    .handler(async ({ context, input }) => {
+      const opened = await openCollection(context.ownerId, input);
+      const successors = await listItemSuccessors(
+        context.ownerId,
+        opened.items.map(({ id }) => id)
+      );
+      return {
+        ...opened,
+        items: opened.items.map((entry) =>
+          asAgentSummary({
+            ...entry,
+            ...summarizeItemSuccessors(successors.get(entry.id)),
+          })
+        ),
+      };
+    }),
 };

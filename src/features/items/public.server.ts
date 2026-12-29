@@ -76,6 +76,16 @@ export { registerInspectImage } from "./server/agent-image.server";
 export { readItemTool } from "./server/agent-item.server";
 export { downloadItemPackage } from "./server/item-package.server";
 export {
+  agentSuccessorSummaryGuidance,
+  asAgentSummary,
+} from "./server/agent-successors.server";
+export {
+  groupItemSuccessors,
+  itemSuccessorSnapshot,
+  listItemSuccessors,
+  summarizeItemSuccessors,
+} from "./server/successors.server";
+export {
   closeAgentEditsForItems,
   lockItem,
   lockItems,

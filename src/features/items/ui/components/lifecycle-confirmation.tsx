@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
@@ -18,15 +17,31 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { isOutdated } from "@/lib/orpc/errors";
 import { useRefreshOutdated } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
 // Conflict and missing-Item messages explain why the action no longer applies.
 export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
-  error instanceof ORPCError &&
-  (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-    ? error.message
-    : fallback;
+  error instanceof Error && isOutdated(error) ? error.message : fallback;
+
+// Paper 17.3: the 420px confirmation.
+export const confirmationFrame =
+  "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]";
+
+// A dialog that is still working stays open.
+export const keptOpen = (pending: boolean, details: { cancel: () => void }) => {
+  if (pending) {
+    details.cancel();
+  }
+  return pending;
+};
+
+export const ConfirmationAlert = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="text-sm text-foreground">
+    {children}
+  </p>
+);
 
 export interface LifecycleDialogControl {
   open: boolean;
@@ -59,15 +74,17 @@ interface ConfirmationProps<TData, TError, TInput> {
   onComplete?: (data: TData) => void;
 }
 
-const ConfirmationHeader = ({
+export const ConfirmationHeader = ({
   appearance,
   title,
   description,
   icon,
 }: {
-  appearance?: "restore" | "delete";
+  // "neutral" and "restore" share the Paper 17.3 header.
+  appearance?: "neutral" | "restore" | "delete";
   title: string;
-  description: ReactNode;
+  // Omitted when the dialog shows its own description.
+  description?: ReactNode;
   icon: ReactNode;
 }) => (
   <AlertDialogHeader
@@ -94,11 +111,13 @@ const ConfirmationHeader = ({
     >
       {title}
     </AlertDialogTitle>
-    <AlertDialogDescription
-      className={appearance === undefined ? undefined : "sr-only"}
-    >
-      {description}
-    </AlertDialogDescription>
+    {description !== undefined && (
+      <AlertDialogDescription
+        className={appearance === undefined ? undefined : "sr-only"}
+      >
+        {description}
+      </AlertDialogDescription>
+    )}
   </AlertDialogHeader>
 );
 
@@ -175,8 +194,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
     <AlertDialog
       open={open}
       onOpenChange={(next, details) => {
-        if (mutation.isPending) {
-          details.cancel();
+        if (keptOpen(mutation.isPending, details)) {
           return;
         }
         if (next || mutation.isError) {
@@ -199,11 +217,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         // Restore undoes a move, so it leads; anything else starts on Cancel.
         initialFocus={appearance === "restore" ? actionRef : cancelRef}
         finalFocus={control?.trigger}
-        className={
-          appearance === undefined
-            ? undefined
-            : "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]"
-        }
+        className={appearance === undefined ? undefined : confirmationFrame}
       >
         <ConfirmationHeader
           appearance={appearance}
@@ -213,9 +227,9 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         />
         {children}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-foreground">
+          <ConfirmationAlert>
             {lifecycleErrorMessage(mutation.error, failureMessage)}
-          </p>
+          </ConfirmationAlert>
         )}
         <AlertDialogFooter
           className={
