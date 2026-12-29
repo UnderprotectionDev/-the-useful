@@ -31,9 +31,11 @@ import type {
   ContentNode,
 } from "@/features/items/content/schema";
 import {
-  fillTemplate,
   fillTemplateDocument,
   projectTemplateDocument,
+} from "@/features/items/content/template-document";
+import {
+  fillTemplate,
   readTemplateTargets,
   templateTokens,
 } from "@/features/items/content/templates";

@@ -2,11 +2,10 @@ import { expect, test } from "bun:test";
 
 import type { ContentDocument, ContentMark, ContentNode } from "./schema";
 import {
-  fillTemplate,
   fillTemplateDocument,
   projectTemplateDocument,
-  readTemplateTargets,
-} from "./templates";
+} from "./template-document";
+import { fillTemplate, readTemplateTargets } from "./templates";
 import { contentDocument } from "./validation";
 
 const document = (...content: ContentNode[]): ContentDocument => ({
