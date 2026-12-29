@@ -1046,6 +1046,27 @@ test("Palette says which Item supersedes a result without widening the row", asy
   expect(count.x + count.width).toBeLessThanOrEqual(row.x + row.width);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
+
+  // A recently added Item says it too, before anything is typed.
+  const space = await client.collections.create({
+    name: `Recent ${crypto.randomUUID()}`,
+    parentId: null,
+  });
+  const recent = await client.items.capture({
+    title: `Two retries ${crypto.randomUUID()}`,
+    content: { kind: "text", text: "Retry decision" },
+    collectionIds: [space.id],
+  });
+  await client.items.addRelationship({
+    sourceItemId: other.id,
+    targetItemId: recent.id,
+    type: "supersedes",
+  });
+  await page.reload();
+  await openPalette(page);
+  await expect(
+    dialog.getByRole("option", { name: recent.title })
+  ).toHaveAccessibleName(new RegExp(`Superseded by ${other.title}$`, "u"));
 });
 
 test("Palette shows only the results list on a narrow screen", async ({

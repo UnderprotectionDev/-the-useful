@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useItemUpdate } from "@/features/items/hooks/use-item-update";
 import {
+  agentCanRevise,
   stanceLabels,
   stances,
   validities,
@@ -365,10 +366,7 @@ const MaturityCard = ({ detail }: { detail: ItemDetail }) => {
   const card = useRef<HTMLElement>(null);
   const agent = detail.origin === "user" ? null : originName(detail.origin);
   // Reviewing an agent's untouched Item closes agent editing (ADR 0003).
-  const warns =
-    agent !== null &&
-    detail.maturity === "raw" &&
-    detail.agentEditLocked !== true;
+  const warns = agent !== null && agentCanRevise(detail);
   const reviewed = (
     <SegmentedControlItem value="reviewed" className="h-auto flex-1 px-0">
       Reviewed

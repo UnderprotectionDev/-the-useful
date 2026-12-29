@@ -658,7 +658,7 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
         const legacy = await reader.callTool(readItem);
-        // Agents read file metadata from assets; imageSizes serve web views.
+        // Agents read file metadata from assets; imageSizes serves web views.
         const { imageSizes, ...shared } = await owner.items.detail({
           id: legacyItemId,
         });

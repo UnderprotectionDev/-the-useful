@@ -306,10 +306,14 @@ export const itemSuccessorSummary = z.object({
   supersededBy: itemSuccessor.array().max(listedSuccessors),
   supersededByCount: z.int().nonnegative(),
 });
+export type ItemSuccessorSummary = z.infer<typeof itemSuccessorSummary>;
 // Agents get the start of a long scope; read_item on the successor has it all.
 export const agentScopeLength = 200;
 export const agentItemSuccessor = itemSuccessor.extend({
   scope: z.string().max(agentScopeLength).nullable(),
+});
+export const agentSuccessorSummary = itemSuccessorSummary.extend({
+  supersededBy: agentItemSuccessor.array().max(listedSuccessors),
 });
 
 export const capturedItem = z.object({

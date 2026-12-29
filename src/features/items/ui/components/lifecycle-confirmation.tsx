@@ -29,6 +29,20 @@ export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
 export const confirmationFrame =
   "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto data-[size=default]:sm:max-w-[420px]";
 
+// A dialog that is still working stays open.
+export const keptOpen = (pending: boolean, details: { cancel: () => void }) => {
+  if (pending) {
+    details.cancel();
+  }
+  return pending;
+};
+
+export const ConfirmationAlert = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="text-sm text-foreground">
+    {children}
+  </p>
+);
+
 export interface LifecycleDialogControl {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -66,7 +80,8 @@ export const ConfirmationHeader = ({
   description,
   icon,
 }: {
-  appearance?: "restore" | "delete";
+  // "neutral" and "restore" share the Paper 17.3 header.
+  appearance?: "neutral" | "restore" | "delete";
   title: string;
   // Omitted when the dialog shows its own description.
   description?: ReactNode;
@@ -179,8 +194,7 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
     <AlertDialog
       open={open}
       onOpenChange={(next, details) => {
-        if (mutation.isPending) {
-          details.cancel();
+        if (keptOpen(mutation.isPending, details)) {
           return;
         }
         if (next || mutation.isError) {
@@ -213,9 +227,9 @@ export const LifecycleConfirmation = <TData, TError, TInput>({
         />
         {children}
         {mutation.isError && (
-          <p role="alert" className="text-sm text-foreground">
+          <ConfirmationAlert>
             {lifecycleErrorMessage(mutation.error, failureMessage)}
-          </p>
+          </ConfirmationAlert>
         )}
         <AlertDialogFooter
           className={

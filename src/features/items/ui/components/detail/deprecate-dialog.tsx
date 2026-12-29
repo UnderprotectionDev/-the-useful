@@ -19,8 +19,10 @@ import {
 import type { ItemDetail } from "@/features/items/schemas";
 import { ConfirmationItem } from "@/features/items/ui/components/confirmation-item";
 import {
+  ConfirmationAlert,
   ConfirmationHeader,
   confirmationFrame,
+  keptOpen,
 } from "@/features/items/ui/components/lifecycle-confirmation";
 import { isNotFound, isOutdated } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
@@ -72,7 +74,6 @@ const useDeprecation = (
   onDone: () => void
 ) => {
   const [revision, setRevision] = useState(initialRevision);
-  const [changed, setChanged] = useState(false);
   const invalidate = useInvalidateLibrary();
   const read = useQuery({
     ...rpcQuery.items.detail.queryOptions({ input: { id: item.id } }),
@@ -93,7 +94,6 @@ const useDeprecation = (
       },
       onError: async (error) => {
         if (isOutdated(error)) {
-          setChanged(true);
           setRevision(undefined);
           await invalidate();
           await reload();
@@ -121,7 +121,7 @@ const useDeprecation = (
     if (deprecate.isError && !isOutdated(deprecate.error)) {
       return "Unable to mark the Item as Deprecated. The Relationship is saved. Try again.";
     }
-    return changed
+    return isOutdated(deprecate.error)
       ? "This Item changed in another session. Check its current state and confirm again."
       : null;
   };
@@ -173,11 +173,9 @@ export const DeprecateDialog = ({
     <AlertDialog
       open={open}
       onOpenChange={(_, details) => {
-        if (pending) {
-          details.cancel();
-          return;
+        if (!keptOpen(pending, details)) {
+          onClose();
         }
-        onClose();
       }}
     >
       <AlertDialogContent
@@ -193,7 +191,7 @@ export const DeprecateDialog = ({
         className={confirmationFrame}
       >
         <ConfirmationHeader
-          appearance="restore"
+          appearance="neutral"
           title="Mark as Deprecated?"
           icon={<Minus aria-hidden="true" />}
         />
@@ -220,11 +218,7 @@ export const DeprecateDialog = ({
               </p>
             ))}
         </AlertDialogDescription>
-        {message !== null && (
-          <p role="alert" className="text-sm text-foreground">
-            {message}
-          </p>
-        )}
+        {message !== null && <ConfirmationAlert>{message}</ConfirmationAlert>}
         <AlertDialogFooter className="flex-row flex-wrap justify-end">
           <AlertDialogCancel ref={keepRef} disabled={pending}>
             {settled ? "Close" : "Keep as is"}

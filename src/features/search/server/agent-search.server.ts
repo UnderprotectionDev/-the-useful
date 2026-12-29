@@ -1,10 +1,10 @@
 import { mcp } from "@orpc/mcp";
 
 import {
-  agentSuccessorGuidance,
-  asAgentSuccessor,
+  agentSuccessorSummaryGuidance,
+  asAgentSummary,
 } from "@/features/items/public.server";
-import { agentItemSuccessor, listedSuccessors } from "@/features/items/schemas";
+import { agentSuccessorSummary } from "@/features/items/schemas";
 import {
   applyHistoryFilters,
   hasSearchCriteria,
@@ -32,16 +32,15 @@ const agentSearchResult = searchResult.pick({ hasNext: true }).extend({
       origin: true,
       maturity: true,
       memberships: true,
-      supersededByCount: true,
     })
-    .extend({ supersededBy: agentItemSuccessor.array().max(listedSuccessors) })
+    .extend(agentSuccessorSummary.shape)
     .array(),
 });
 
 export const searchLibraryTool = agentReadProcedure
   .meta(
     mcp.tool({
-      description: `Search the Library by task or keyword for short Item and Collection results with selectable IDs. To search a Collection and its descendants, pass collectionId. Set directOnly for direct Item Memberships. Include Archived or Deprecated Items with includeArchived or includeDeprecated, or explicitly filter with lifecycle archived or validity deprecated. Returns up to 24 Items and 24 Collections per page. Start at page 0 and increment page while hasNext is true. A query, an Item filter or a history switch is required; use open_collection to browse a Collection. supersededBy names up to 3 Items that replace a result and supersededByCount counts all of them. ${agentSuccessorGuidance} Use only when explicitly requested by the user.`,
+      description: `Search the Library by task or keyword for short Item and Collection results with selectable IDs. To search a Collection and its descendants, pass collectionId. Set directOnly for direct Item Memberships. Include Archived or Deprecated Items with includeArchived or includeDeprecated, or explicitly filter with lifecycle archived or validity deprecated. Returns up to 24 Items and 24 Collections per page. Start at page 0 and increment page while hasNext is true. A query, an Item filter or a history switch is required; use open_collection to browse a Collection. ${agentSuccessorSummaryGuidance} Use only when explicitly requested by the user.`,
       annotations: { readOnlyHint: true },
     })
   )
@@ -61,9 +60,6 @@ export const searchLibraryTool = agentReadProcedure
     );
     return {
       ...result,
-      items: result.items.map((entry) => ({
-        ...entry,
-        supersededBy: entry.supersededBy.map(asAgentSuccessor),
-      })),
+      items: result.items.map(asAgentSummary),
     };
   });

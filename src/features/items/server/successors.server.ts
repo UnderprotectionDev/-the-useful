@@ -1,8 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
+import { jsonRows } from "@/db/json-rows.server";
 import { item, relationship } from "@/db/schema/items";
 import { listedSuccessors } from "@/features/items/schemas";
 import type { ItemSuccessor } from "@/features/items/schemas";
@@ -24,7 +26,7 @@ export const successorFields = {
 export const successorRows = (
   db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  itemIds: readonly string[]
+  itemIds: readonly string[] | SQL
 ) =>
   db
     .select(successorFields)
@@ -35,7 +37,10 @@ export const successorRows = (
         eq(item.ownerId, ownerId),
         ne(item.lifecycle, "trashed"),
         eq(relationship.type, "supersedes"),
-        inArray(relationship.targetItemId, [...itemIds])
+        inArray(
+          relationship.targetItemId,
+          "length" in itemIds ? [...itemIds] : sql`(${itemIds})`
+        )
       )
     )
     .orderBy(
@@ -55,24 +60,38 @@ export const summarizeItemSuccessors = (successors: ItemSuccessor[] = []) => ({
   supersededByCount: successors.length,
 });
 
-// The ordered successors of each given Item, with their full scope. An Item
-// that nothing supersedes has no entry.
-export const listItemSuccessors = async (
+type SuccessorRow = Parameters<typeof asItemSuccessor>[0];
+
+// The successor rows of the Items a snapshot selects, read along with them.
+export const itemSuccessorSnapshot = (
+  db: Pick<DatabaseTransaction, "select">,
   ownerId: string,
-  itemIds: readonly string[]
-) => {
+  itemIds: SQL
+) =>
+  jsonRows<SuccessorRow>(successorRows(db, ownerId, itemIds), successorFields);
+
+// Ordered successors by superseded Item. One that nothing supersedes has no
+// entry.
+export const groupItemSuccessors = (rows: readonly SuccessorRow[]) => {
   const successors = new Map<string, ItemSuccessor[]>();
-  if (itemIds.length === 0) {
-    return successors;
-  }
-  const db = getDatabase();
-  if (!db) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR");
-  }
-  for (const row of await successorRows(db, ownerId, itemIds)) {
+  for (const row of rows) {
     const entries = successors.get(row.supersededItemId) ?? [];
     entries.push(asItemSuccessor(row));
     successors.set(row.supersededItemId, entries);
   }
   return successors;
+};
+
+export const listItemSuccessors = async (
+  ownerId: string,
+  itemIds: readonly string[]
+) => {
+  if (itemIds.length === 0) {
+    return groupItemSuccessors([]);
+  }
+  const db = getDatabase();
+  if (!db) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR");
+  }
+  return groupItemSuccessors(await successorRows(db, ownerId, itemIds));
 };

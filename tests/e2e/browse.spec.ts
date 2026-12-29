@@ -1384,6 +1384,11 @@ test("saving supersedes offers to deprecate the older Item from either page", as
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(mark).toBeFocused();
+  const found = async () => {
+    const result = await client.search.query({ query: old.title });
+    return result.items.some(({ id }) => id === old.id);
+  };
+  expect(await found()).toBe(true);
   await mark.press("Enter");
   await expect(keep).toBeFocused();
   await page.keyboard.press("Tab");
@@ -1398,6 +1403,7 @@ test("saving supersedes offers to deprecate the older Item from either page", as
     lifecycle: "active",
     maturity: "raw",
   });
+  expect(await found()).toBe(false);
 
   // A Deprecated Item is linked without the offer.
   const last = await item("Nine lives");
@@ -1408,6 +1414,25 @@ test("saving supersedes offers to deprecate the older Item from either page", as
   });
   await expect(again).toBeFocused();
   await expect(dialog).toHaveCount(0);
+
+  // Nor is one that moves to Trash before the offer reads it.
+  const trashed = await item("Two lives");
+  await page.route("**/api/rpc/items/detail**", async (route) => {
+    const request = route.request();
+    if (`${request.url()}${request.postData() ?? ""}`.includes(trashed.id)) {
+      await client.items.trash({ id: trashed.id });
+    }
+    await route.continue();
+  });
+  const unoffered = await linkSuperseded(page, trashed, {
+    from: "Organize",
+    swap: false,
+  });
+  await expect(unoffered).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+  expect(await client.items.trashedDetail({ id: trashed.id })).toMatchObject({
+    validity: "unspecified",
+  });
 });
 
 test("deprecating a superseded Item confirms again when it changed", async ({

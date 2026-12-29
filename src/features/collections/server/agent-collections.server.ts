@@ -10,17 +10,15 @@ import {
   collectionView,
 } from "@/features/collections/schemas";
 import {
-  agentSuccessorGuidance,
-  asAgentSuccessor,
+  agentSuccessorSummaryGuidance,
+  asAgentSummary,
   listItemSuccessors,
   summarizeItemSuccessors,
 } from "@/features/items/public.server";
 import {
-  agentItemSuccessor,
+  agentSuccessorSummary,
   browseItemPage,
   itemPageInput,
-  itemSuccessorSummary,
-  listedSuccessors,
 } from "@/features/items/schemas";
 import {
   agentCreateProcedure,
@@ -107,7 +105,7 @@ export const agentCollections = {
   open_collection: agentReadProcedure
     .meta(
       mcp.tool({
-        description: `Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. supersededBy names up to 3 Items that replace an Item and supersededByCount counts all of them. ${agentSuccessorGuidance} Use only when explicitly requested by the user.`,
+        description: `Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. ${agentSuccessorSummaryGuidance} Use only when explicitly requested by the user.`,
         annotations: { readOnlyHint: true },
       })
     )
@@ -132,10 +130,7 @@ export const agentCollections = {
         hasMoreChildren: z.boolean(),
         items: browseItemPage.shape.items.element
           .omit({ previewAssetId: true })
-          .extend({
-            ...itemSuccessorSummary.shape,
-            supersededBy: agentItemSuccessor.array().max(listedSuccessors),
-          })
+          .extend(agentSuccessorSummary.shape)
           .array(),
         hasMoreItems: z.boolean(),
       })
@@ -148,16 +143,12 @@ export const agentCollections = {
       );
       return {
         ...opened,
-        items: opened.items.map((entry) => {
-          const { supersededBy, supersededByCount } = summarizeItemSuccessors(
-            successors.get(entry.id)
-          );
-          return {
+        items: opened.items.map((entry) =>
+          asAgentSummary({
             ...entry,
-            supersededBy: supersededBy.map(asAgentSuccessor),
-            supersededByCount,
-          };
-        }),
+            ...summarizeItemSuccessors(successors.get(entry.id)),
+          })
+        ),
       };
     }),
 };

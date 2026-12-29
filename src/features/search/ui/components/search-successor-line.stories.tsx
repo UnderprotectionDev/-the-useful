@@ -3,10 +3,24 @@ import { expect } from "storybook/test";
 
 import { SearchSuccessorLine } from "./search-successor-line";
 
+const summary = (title: string, supersededByCount: number) => ({
+  supersededBy: [
+    {
+      id: "7d0e9d0e-2a57-4a7b-9c43-0f4f3a9b6a11",
+      title,
+      scope: null,
+      lifecycle: "active" as const,
+      validity: "unspecified" as const,
+      origin: "user" as const,
+    },
+  ],
+  supersededByCount,
+});
+
 const meta = {
   title: "Search/Successor line",
   component: SearchSuccessorLine,
-  args: { title: "Five lives per run", count: 1 },
+  args: { summary: summary("Five lives per run", 1) },
 } satisfies Meta<typeof SearchSuccessorLine>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -20,7 +34,7 @@ export const Search: Story = {
 };
 
 export const NarrowPalette: Story = {
-  args: { compact: true, title: "Unbroken".repeat(30), count: 4 },
+  args: { compact: true, summary: summary("Unbroken".repeat(30), 4) },
   decorators: [
     (Story) => (
       <div className="w-60 rounded-sm bg-popover px-3 py-2">

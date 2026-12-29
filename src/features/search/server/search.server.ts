@@ -25,7 +25,8 @@ import {
 import {
   itemPreviewAssetId,
   galleryPreviewSnapshot,
-  listItemSuccessors,
+  groupItemSuccessors,
+  itemSuccessorSnapshot,
   summarizeItemSuccessors,
 } from "@/features/items/public.server";
 import { galleryItemPreview } from "@/features/items/schemas";
@@ -463,6 +464,7 @@ export const searchLibrary = async (
         presentation && showItems
           ? galleryPreviewSnapshot(db, ownerId, itemIds)
           : sql`'[]'::json`,
+      successors: itemSuccessorSnapshot(db, ownerId, itemIds),
       ...membershipReferenceSnapshot(
         db,
         ownerId,
@@ -481,10 +483,7 @@ export const searchLibrary = async (
 
   const entries = itemResultRow.array().parse(snapshot.entries);
   const items = entries.slice(0, pageSize);
-  const successors = await listItemSuccessors(
-    ownerId,
-    items.map(({ id }) => id)
-  );
+  const successors = groupItemSuccessors(snapshot.successors);
   const references = resolveMembershipReferences(
     snapshot.collections,
     snapshot.memberships

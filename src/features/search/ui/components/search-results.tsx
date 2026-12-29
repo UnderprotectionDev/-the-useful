@@ -269,7 +269,7 @@ const ItemCard = ({
         ];
   const [first, ...remaining] = ordered;
   const description = entry.description ?? entry.summary;
-  const [successor] = entry.supersededBy;
+  const superseded = entry.supersededBy.length > 0;
   const successorId = useId();
   const navigate = useNavigate();
   const card = useRef<HTMLLIElement>(null);
@@ -288,7 +288,7 @@ const ItemCard = ({
       <Link
         {...open}
         data-item-card={entry.id}
-        aria-describedby={successor && successorId}
+        aria-describedby={superseded ? successorId : undefined}
         className={cardLink}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -334,13 +334,7 @@ const ItemCard = ({
         entry={entry}
         history={input.includeArchived || input.includeDeprecated}
       />
-      {successor && (
-        <SearchSuccessorLine
-          id={successorId}
-          title={successor.title}
-          count={entry.supersededByCount}
-        />
-      )}
+      <SearchSuccessorLine id={successorId} summary={entry} />
       <div className="absolute top-2 right-2 z-10">
         <ItemActionsMenu
           item={entry}

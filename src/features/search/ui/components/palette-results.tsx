@@ -18,12 +18,14 @@ import { SearchSuccessorLine } from "./search-successor-line";
 
 type Item = Pick<
   SearchResult["items"][number],
-  "id" | "title" | "itemType" | "memberships" | "tags"
-> &
-  // Recently added Items come without them.
-  Partial<
-    Pick<SearchResult["items"][number], "supersededBy" | "supersededByCount">
-  >;
+  | "id"
+  | "title"
+  | "itemType"
+  | "memberships"
+  | "tags"
+  | "supersededBy"
+  | "supersededByCount"
+>;
 type Collection = SearchResult["collections"][number];
 
 const itemKinds = {
@@ -111,7 +113,6 @@ export const PaletteItemResults = ({
       {items.map((entry) => {
         const { id, title, itemType, memberships, tags } = entry;
         const path = memberships[0]?.path;
-        const successor = entry.supersededBy?.[0];
         const preview = gallery?.find((candidate) => candidate.id === id);
         const match = resultContext(query, preview, tags);
         return (
@@ -143,13 +144,7 @@ export const PaletteItemResults = ({
                   </span>
                 )}
               </span>
-              {successor && (
-                <SearchSuccessorLine
-                  compact
-                  title={successor.title}
-                  count={entry.supersededByCount ?? 0}
-                />
-              )}
+              <SearchSuccessorLine compact summary={entry} />
             </span>
           </CommandItem>
         );
