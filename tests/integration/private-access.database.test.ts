@@ -658,11 +658,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
         const legacy = await reader.callTool(readItem);
-        // Agents read file metadata from assets; imageSizes and supersededBy
-        // serve web views.
-        const { imageSizes, supersededBy, ...shared } =
-          await owner.items.detail({ id: legacyItemId });
-        expect(supersededBy).toEqual([]);
+        // Agents read file metadata from assets; imageSizes serve web views.
+        const { imageSizes, ...shared } = await owner.items.detail({
+          id: legacyItemId,
+        });
+        expect(shared.supersededBy).toEqual([]);
         expect(imageSizes).toBeDefined();
         expect(legacy.structuredContent).toMatchObject(shared);
         expect(legacy.structuredContent).not.toHaveProperty("imageSizes");
@@ -840,10 +840,8 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         const result = await read(id);
         expect(result.isError).not.toBe(true);
-        const { supersededBy, ...ownerDetail } = await owner.items.detail({
-          id,
-        });
-        expect(supersededBy).toEqual([]);
+        const ownerDetail = await owner.items.detail({ id });
+        expect(ownerDetail.supersededBy).toEqual([]);
         expect(result.structuredContent).toEqual({
           ...ownerDetail,
           assets: [],
@@ -3085,6 +3083,178 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       const removed = await read(superseded.id);
       expect(removed.supersededBy).toEqual(expected);
       expect(removed.validity).toBe("unspecified");
+    });
+
+    test("an Agent goes from a superseded Item to its successors by the returned IDs", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const token = `agentsuccessor${crypto.randomUUID().replaceAll("-", "")}`;
+      const target = await owner.collections.create({
+        name: `Agent successors ${token}`,
+        parentId: null,
+      });
+      const capture = async (title: string, collectionIds: string[] = []) =>
+        await owner.items.capture({
+          title,
+          content: { kind: "text", text: `${title} content` },
+          collectionIds,
+        });
+      const oldest = await capture(`${token} three lives`, [target.id]);
+      const plain = await capture(`${token} unrelated`, [target.id]);
+      const scoped = await capture("A five lives");
+      const second = await capture("C seven lives");
+      const archived = await capture("D archived lives");
+      const trashed = await capture("E trashed lives");
+      const relate = async (
+        sourceItemId: string,
+        type: "supersedes" | "derived from"
+      ) => {
+        await owner.items.addRelationship({
+          sourceItemId,
+          targetItemId: oldest.id,
+          type,
+        });
+      };
+      await Promise.all(
+        [scoped, second, archived, trashed].map(async ({ id }) => {
+          await relate(id, "supersedes");
+        })
+      );
+      await relate(plain.id, "derived from");
+      // The cut falls inside the emoji, which is dropped rather than split.
+      const scope = `${"a".repeat(199)}🎮 and beyond`;
+      await owner.items.update({ id: scoped.id, revision: 0, scope });
+      await owner.items.archive({ id: archived.id });
+      await owner.items.trash({ id: trashed.id });
+      const connection = await owner.agentAccess.create({
+        name: "Agent successors",
+        read: true,
+        create: true,
+      });
+
+      await withAgentClient(connection.credential, async (agent) => {
+        const call = async (name: string, args: Record<string, unknown>) => {
+          const result = await agent.callTool({ name, arguments: args });
+          expect(result.isError).not.toBe(true);
+          return result.structuredContent;
+        };
+        const created = z.object({ id: z.uuid() }).parse(
+          await call("create_item", {
+            title: "B six lives",
+            content: [{ kind: "text", text: "Six lives." }],
+            relationships: [{ type: "supersedes", targetItemId: oldest.id }],
+          })
+        );
+        const byOwner = {
+          scope: null,
+          lifecycle: "active",
+          validity: "unspecified",
+          origin: "user",
+        };
+        const all = [
+          {
+            ...byOwner,
+            id: scoped.id,
+            title: "A five lives",
+            scope: "a".repeat(199),
+          },
+          {
+            ...byOwner,
+            id: created.id,
+            title: "B six lives",
+            origin: "agent:Agent successors",
+          },
+          { ...byOwner, id: second.id, title: "C seven lives" },
+          {
+            ...byOwner,
+            id: archived.id,
+            title: "D archived lives",
+            lifecycle: "archived",
+          },
+        ];
+
+        const { relationships, validity } = await owner.items.detail({
+          id: oldest.id,
+        });
+        const read = await call("read_item", { id: oldest.id });
+        expect(read).toMatchObject({ validity, relationships });
+        expect(read).toHaveProperty("supersededBy", all);
+        expect(JSON.stringify(read)).not.toContain(trashed.id);
+
+        const summary = z.object({
+          items: z.array(
+            z.object({
+              id: z.uuid(),
+              supersededBy: z.array(z.looseObject({ id: z.uuid() })),
+              supersededByCount: z.int(),
+            })
+          ),
+        });
+        const listings = [
+          ["search_library", { query: token }],
+          ["open_collection", { id: target.id }],
+        ] as const;
+        for (const [name, args] of listings) {
+          // oxlint-disable-next-line no-await-in-loop -- One client, one call at a time.
+          const listed = await call(name, args);
+          const { items } = summary.parse(listed);
+          expect(
+            new Map(items.map(({ id, ...successors }) => [id, successors]))
+          ).toEqual(
+            new Map([
+              [
+                oldest.id,
+                { supersededBy: all.slice(0, 3), supersededByCount: 4 },
+              ],
+              [plain.id, { supersededBy: [], supersededByCount: 0 }],
+            ])
+          );
+          expect(JSON.stringify(listed)).not.toContain(trashed.id);
+          expect(JSON.stringify(listed)).not.toContain(trashed.title);
+
+          const [next] =
+            items.find(({ id }) => id === oldest.id)?.supersededBy ?? [];
+          // oxlint-disable-next-line no-await-in-loop -- The ID comes from this listing.
+          expect(await call("read_item", { id: next?.id })).toMatchObject({
+            id: scoped.id,
+            title: "A five lives",
+            scope,
+            supersededBy: [],
+          });
+        }
+
+        const { tools } = await agent.listTools();
+        for (const name of ["search_library", "open_collection", "read_item"]) {
+          const tool = tools.find((entry) => entry.name === name);
+          expect(tool?.description).toContain("supersededBy");
+          expect(tool?.description).toContain("compare its scope");
+          expect(tool?.description).toContain(
+            "Attribute a link with an agent origin to that Agent connection"
+          );
+          expect(tool?.description).toContain(
+            "If a conflict affects the outcome, ask the user."
+          );
+        }
+        expect(agent.getInstructions()).toContain(
+          "attribute an agent origin to that Agent connection, not to the user’s decision"
+        );
+
+        await owner.agentAccess.update({
+          id: connection.connection.id,
+          read: false,
+          create: true,
+        });
+        for (const [name, args] of [
+          ...listings,
+          ["read_item", { id: oldest.id }],
+        ] as const) {
+          expectMcpToolError(
+            // oxlint-disable-next-line no-await-in-loop -- One client, one call at a time.
+            await agent.callTool({ name, arguments: args }),
+            "FORBIDDEN"
+          );
+        }
+      });
     });
 
     test("derives a separate Recipe and preserves the Reference at both Relationship endpoints", async () => {

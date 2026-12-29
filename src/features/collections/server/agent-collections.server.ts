@@ -9,7 +9,16 @@ import {
   collectionSummary,
   collectionView,
 } from "@/features/collections/schemas";
-import { browseItemPage, itemPageInput } from "@/features/items/schemas";
+import {
+  asAgentSuccessor,
+  listItemSuccessors,
+} from "@/features/items/public.server";
+import {
+  agentItemSuccessor,
+  browseItemPage,
+  itemPageInput,
+  listedSuccessors,
+} from "@/features/items/schemas";
 import {
   agentCreateProcedure,
   agentReadProcedure,
@@ -96,7 +105,7 @@ export const agentCollections = {
     .meta(
       mcp.tool({
         description:
-          "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. Use only when explicitly requested by the user.",
+          "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. supersededBy names up to 3 Items that replace an Item and supersededByCount counts all of them. Read a successor by its ID and compare its scope with the task before relying on the older Item. Attribute a link with an agent origin to that Agent connection, not to the user's decision. If a conflict affects the outcome, ask the user. Use only when explicitly requested by the user.",
         annotations: { readOnlyHint: true },
       })
     )
@@ -121,11 +130,32 @@ export const agentCollections = {
         hasMoreChildren: z.boolean(),
         items: browseItemPage.shape.items.element
           .omit({ previewAssetId: true })
+          .extend({
+            supersededBy: agentItemSuccessor.array().max(listedSuccessors),
+            supersededByCount: z.int(),
+          })
           .array(),
         hasMoreItems: z.boolean(),
       })
     )
-    .handler(
-      async ({ context, input }) => await openCollection(context.ownerId, input)
-    ),
+    .handler(async ({ context, input }) => {
+      const opened = await openCollection(context.ownerId, input);
+      const successors = await listItemSuccessors(
+        context.ownerId,
+        opened.items.map(({ id }) => id)
+      );
+      return {
+        ...opened,
+        items: opened.items.map((entry) => {
+          const supersededBy = successors.get(entry.id) ?? [];
+          return {
+            ...entry,
+            supersededBy: supersededBy
+              .slice(0, listedSuccessors)
+              .map(asAgentSuccessor),
+            supersededByCount: supersededBy.length,
+          };
+        }),
+      };
+    }),
 };

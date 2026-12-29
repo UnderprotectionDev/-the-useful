@@ -14,6 +14,7 @@ const agentUsageGuide = [
       "Stance expresses the user’s intent. Use Rule or Preference within its stated scope, treat Inspiration and Alternative as options, and describe Avoid as a negative example. Unspecified carries no stated preference. Origin identifies who contributed the Item or evidence. Attribute agent observations to the Agent connection.",
       "Maturity tracks user review. Raw is unreviewed and Reviewed records review. Use current Validity and current verification evidence to assess technical confidence. For Verified, compare the verification scope, version and conditions with the task, and consider the date. Verification history describes past checks. Reassess compatibility outside the current scope and when Validity is Unspecified or Needs reverification.",
       "Search for history deliberately with includeArchived or includeDeprecated. Archived Items are outside ordinary discovery and Deprecated Items are technically obsolete. Explain their historical relevance and use current material for current recommendations.",
+      "supersededBy lists the Items that replace an Item, whatever its Validity. Search and Collection summaries name up to three and supersededByCount counts all of them. Read each successor with read_item and compare its scope with the task and with the older Item’s. Its origin says who recorded the replacement: attribute an agent origin to that Agent connection, not to the user’s decision. If a conflict between them affects the result, ask the user.",
       "Adapt suitable material to the user’s request and the current project’s requirements. Surface significant conflicts, including an Item’s Stance that conflicts with the project, and ask for a decision if they affect the approach. Report the titles and IDs of the Items you used. If the material is insufficient or incompatible, explain the gap and continue with the project or other appropriate sources.",
     ],
   },
@@ -70,6 +71,10 @@ export const ownerUsageGuide = {
     {
       term: "Validity",
       text: "Verified applies only under the conditions checked. Recheck compatibility when the version or environment differs.",
+    },
+    {
+      term: "Superseded by",
+      text: "Newer Items that replace this one. Read them too and compare their scope with the task. A replacement recorded by an agent is not your decision. If a conflict affects the result, ask which Item to follow.",
     },
   ],
   saving:

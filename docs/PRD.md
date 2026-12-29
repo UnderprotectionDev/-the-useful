@@ -485,6 +485,8 @@ Aşağıdaki tablo, ajanın kullanabildiği ürün yeteneklerini özetler. Yazma
 
 Arama ve listeleme sonuçları sınırlı, seçilebilir ve gerektiğinde devamı alınabilir olmalıdır. Aynı kayda farklı koleksiyonlardan erişildiğinde kayıt kimliği değişmemelidir. Tam görseller ve uzun kod içerikleri yalnızca gerekli olduğunda alınabilmelidir. Ajan, durum filtresiyle arşivlenmiş veya geçerliliğini yitirmiş kayıtları özellikle arayabilir ve kimliği bilinen arşivlenmiş bir kaydı doğrudan açabilir; Trash'teki kayıtlar hiçbir ajan sorgusuna dahil edilmez.
 
+Yerine yenisi geçen kayıtta ajan yerine geçenleri de görür. Bu bilgi `supersedes` ilişkisinden türetilir (§6.7). Arama ve koleksiyon açma sonuçları en çok üç yerine geçeni ve toplam sayılarını, kayıt detayı ise hepsini verir. Her yerine geçen kimliği, başlığı, kapsamının en çok 200 karakteri, yaşam döngüsü, geçerliliği ve ilişkiyi kimin kurduğu ile gösterilir. Ajan yerine geçeni kimliğiyle açıp kapsamını görevle karşılaştırır; ajanın kurduğu ilişkiyi kullanıcı kararı saymaz ve çelişki sonucu etkiliyorsa kullanıcıya sorar.
+
 ### 10.4. Görsel ve dosya içeriğinin gerçek sunumu
 
 Kütüphanedeki görsel referansın yalnızca başlığı, açıklaması veya AI tarafından üretilen özeti bir tasarım görevi için her zaman yeterli değildir. Görsel destekleyen en azından doğrulanan ajan istemcilerinde, ajanın gerçek görüntüyü incelemesi sağlanmalıdır. Bu yetenek ilk sürümün temel kabul kriteridir.

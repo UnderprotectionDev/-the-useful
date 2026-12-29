@@ -300,6 +300,13 @@ export const itemSuccessor = z.object({
   origin,
 });
 export type ItemSuccessor = z.infer<typeof itemSuccessor>;
+// Successors named in each summary; the count covers all of them.
+export const listedSuccessors = 3;
+// Agents get the start of a long scope; read_item on the successor has it all.
+export const agentScopeLength = 200;
+export const agentItemSuccessor = itemSuccessor.extend({
+  scope: z.string().max(agentScopeLength).nullable(),
+});
 
 export const capturedItem = z.object({
   id: z.uuid(),

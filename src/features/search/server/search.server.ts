@@ -27,12 +27,8 @@ import {
   galleryPreviewSnapshot,
   listItemSuccessors,
 } from "@/features/items/public.server";
-import { galleryItemPreview } from "@/features/items/schemas";
-import {
-  hasItemValueFilters,
-  listedSuccessors,
-  searchResult,
-} from "@/features/search/schemas";
+import { galleryItemPreview, listedSuccessors } from "@/features/items/schemas";
+import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 import { searchTerms } from "@/lib/search-terms";
 

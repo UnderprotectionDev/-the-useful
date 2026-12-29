@@ -8,6 +8,7 @@ import {
   itemSuccessor,
   itemSummary,
   itemTypes,
+  listedSuccessors,
   stances,
 } from "@/features/items/schemas";
 import { inputText } from "@/lib/input-text";
@@ -43,9 +44,6 @@ export const applyHistoryFilters = (input: WebSearchInput): WebSearchInput => ({
   includeArchived: input.includeArchived || input.lifecycle === "archived",
   includeDeprecated: input.includeDeprecated || input.validity === "deprecated",
 });
-
-// Successors named on each result; the count covers all of them.
-export const listedSuccessors = 3;
 
 const searchItem = itemSummary.extend({
   lifecycle: itemDetail.shape.lifecycle.exclude(["trashed"]),

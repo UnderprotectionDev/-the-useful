@@ -99,6 +99,9 @@ test("owner can read the Agent usage guide during setup and reopen it later", as
   ).toBeFocused();
   await expect(page.getByText("Check project fit")).toBeVisible();
   await expect(page.getByText(/conditions checked/u)).toBeVisible();
+  await expect(
+    page.getByText(/recorded by an agent is not your decision/u)
+  ).toBeVisible();
   await expect(page.getByText("Failed write", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Connection credential")).toHaveCount(0);
   await page.getByRole("link", { name: "Agent connections" }).last().click();

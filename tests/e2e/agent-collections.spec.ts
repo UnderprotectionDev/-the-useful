@@ -196,6 +196,8 @@ test("Agent opens the same Collection guidance and direct Active Items as the we
           description: null,
           createdAt: expect.any(String),
           validity: "deprecated",
+          supersededBy: [],
+          supersededByCount: 0,
         },
       ],
       hasMoreItems: false,
