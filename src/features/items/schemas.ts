@@ -10,7 +10,11 @@ import { membershipReference } from "@/features/collections/schemas";
 import { inputText, nameLengthLimit } from "@/lib/input-text";
 
 import { contentDocumentShape, webUrl } from "./content/schema";
-import { assetReferences, originalText } from "./content/serialization";
+import {
+  assetReferences,
+  explicitLinks,
+  originalText,
+} from "./content/serialization";
 import { templateTarget } from "./content/templates";
 
 // Shared Content contract for other layers (database schema and migration).
@@ -135,8 +139,10 @@ const captureContentArray = z
       ) <= captureTotalFileSizeLimit,
     "The combined file size must be at most 100 MiB."
   );
-// A document created from a template keeps all of its blocks, so only its files
-// are limited.
+const draftFileMessage =
+  "Every draft file must correspond to a Content attachment.";
+// A document created from a template keeps all of its blocks and can reference
+// the template's files, so only its new files are limited.
 export const templateDocumentCapture = z
   .strictObject({
     document: contentDocumentShape,
@@ -161,11 +167,9 @@ export const templateDocumentCapture = z
       assetReferences(document).map(({ assetId }) => assetId)
     );
     return (
-      ids.size === files.length &&
-      ids.size === referenced.size &&
-      [...referenced].every((id) => ids.has(id))
+      ids.size === files.length && [...ids].every((id) => referenced.has(id))
     );
-  }, "Every draft file must correspond to a Content attachment.")
+  }, draftFileMessage)
   .refine(
     ({ document }) =>
       document.doc.content.some((node) => originalText(node).trim().length > 0),
@@ -178,10 +182,16 @@ const withinContentLimit = ({
     (node) =>
       node.type === "horizontalRule" || originalText(node).trim().length > 0
   ).length <= captureContentLimit;
-const documentCapture = templateDocumentCapture.refine(
-  withinContentLimit,
-  contentLimitMessage
-);
+const uploadsEveryFile = ({
+  document,
+  files,
+}: z.output<typeof templateDocumentCapture>) => {
+  const ids = new Set(files.map(({ assetId }) => assetId));
+  return assetReferences(document).every(({ assetId }) => ids.has(assetId));
+};
+const documentCapture = templateDocumentCapture
+  .refine(uploadsEveryFile, draftFileMessage)
+  .refine(withinContentLimit, contentLimitMessage);
 export type DocumentCapture = z.infer<typeof documentCapture>;
 // Tags typed into one comma-separated field.
 export const splitTags = (value: string) =>
@@ -221,10 +231,20 @@ export const captureInput = z.object({
 });
 export type CaptureInput = z.input<typeof captureInput>;
 // What the server accepts. The template an Item is created from decides whether
-// the Content entry limit applies, so the rule sits on the whole request.
+// the Content entry limit applies and whether stored files can be referenced, so
+// those rules sit on the whole request.
 export const captureRequest = captureInput
   .extend({
     templateSourceItemId: z.uuid().optional(),
+    // Link blocks kept from the template, as zero-based positions among all link
+    // blocks of the document in reading order. They do not become Sources.
+    inheritedLinkIndexes: z
+      .array(z.number().int().nonnegative())
+      .refine(
+        (indexes) => new Set(indexes).size === indexes.length,
+        "Link positions must be unique."
+      )
+      .optional(),
     content: z.union([
       templateDocumentCapture,
       captureContent,
@@ -237,6 +257,37 @@ export const captureRequest = captureInput
       !("document" in content) ||
       withinContentLimit(content),
     { path: ["content"], message: contentLimitMessage }
+  )
+  .refine(
+    ({ derivedFromItemId, templateSourceItemId }) =>
+      derivedFromItemId === undefined || templateSourceItemId === undefined,
+    {
+      path: ["templateSourceItemId"],
+      message: "Create the Item from one source Item.",
+    }
+  )
+  .refine(
+    ({ templateSourceItemId, content }) =>
+      templateSourceItemId !== undefined ||
+      !("document" in content) ||
+      uploadsEveryFile(content),
+    { path: ["content"], message: draftFileMessage }
+  )
+  .refine(
+    ({ templateSourceItemId, inheritedLinkIndexes, content }) => {
+      if (inheritedLinkIndexes === undefined) {
+        return true;
+      }
+      if (templateSourceItemId === undefined || !("document" in content)) {
+        return false;
+      }
+      const links = content.document.doc.content.flatMap(explicitLinks);
+      return inheritedLinkIndexes.every((index) => index < links.length);
+    },
+    {
+      path: ["inheritedLinkIndexes"],
+      message: "Inherited links must be links in a template's Content.",
+    }
   );
 export const relationshipTypes = [
   "related to",

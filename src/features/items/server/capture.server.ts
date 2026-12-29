@@ -20,7 +20,6 @@ import type { ContentDocument } from "@/features/items/content/schema";
 import {
   assetReferences,
   explicitLinks,
-  mapContentAssets,
 } from "@/features/items/content/serialization";
 import { findSkillEntry } from "@/features/items/content/skill-entry";
 import {
@@ -44,6 +43,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 
 import { resolveAgentContent } from "./agent-content.server";
 import type { AgentCreateContent } from "./agent-create-input.server";
+import { resolveContentAssets } from "./content-asset-records.server";
 import {
   enforceDuplicateSource,
   normalizeSourceUrl,
@@ -146,10 +146,10 @@ const lockTemplate = async (
   id: string | undefined
 ) => {
   if (id === undefined) {
-    return;
+    return null;
   }
   const [template] = await tx
-    .select({ id: item.id })
+    .select({ id: item.id, content: item.content })
     .from(item)
     .where(
       and(
@@ -165,46 +165,27 @@ const lockTemplate = async (
       message: "This template is no longer available.",
     });
   }
-};
-
-const insertOrigins = async (
-  tx: DatabaseTransaction,
-  ownerId: string,
-  sourceItemId: string,
-  input: CaptureFields
-) => {
-  for (const targetItemId of [
-    input.derivedFromItemId,
-    input.templateSourceItemId,
-  ]) {
-    if (targetItemId !== undefined) {
-      // The transaction connection serializes queries.
-      // oxlint-disable-next-line no-await-in-loop
-      await insertRelationship(tx, ownerId, {
-        sourceItemId,
-        targetItemId,
-        type: "derived from",
-      });
-    }
-  }
+  return template;
 };
 
 const publishCapture = async (
   tx: DatabaseTransaction,
   ownerId: string,
   input: CaptureFields,
-  document: ContentDocument,
+  resolveDocument: (
+    template: Awaited<ReturnType<typeof lockTemplate>>
+  ) => ContentDocument | Promise<ContentDocument>,
   sources: Awaited<ReturnType<typeof prepareSources>>,
   persistAssets: () => Promise<void>,
-  preparedAssetIds: ReadonlySet<string>,
   agent?: AgentCaptureAttribution
 ) => {
   const existing = await checkCaptureTarget(tx, ownerId, input, sources);
   if (existing) {
     return existing;
   }
-  await lockTemplate(tx, ownerId, input.templateSourceItemId);
-  assertAllowedAssetReferences(document, preparedAssetIds);
+  const document = await resolveDocument(
+    await lockTemplate(tx, ownerId, input.templateSourceItemId)
+  );
   const assetIds = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
   ];
@@ -269,7 +250,14 @@ const publishCapture = async (
             }))
           )
           .returning(storedSourceFields);
-  await insertOrigins(tx, ownerId, id, input);
+  const targetItemId = input.derivedFromItemId ?? input.templateSourceItemId;
+  if (targetItemId !== undefined) {
+    await insertRelationship(tx, ownerId, {
+      sourceItemId: id,
+      targetItemId,
+      type: "derived from",
+    });
+  }
   for (const edge of agent?.relationships ?? []) {
     // The transaction connection serializes queries. Finish each edge before starting the next.
     // oxlint-disable-next-line no-await-in-loop
@@ -338,9 +326,12 @@ export const captureItem = async (
     });
   }
   const draft = validated.data;
+  const inheritedLinks = new Set(input.inheritedLinkIndexes);
   const sources = await prepareSources(
     input,
-    draft.doc.content.flatMap(explicitLinks)
+    draft.doc.content
+      .flatMap(explicitLinks)
+      .filter((_url, index) => !inheritedLinks.has(index))
   );
   return await withCaptureAssets(
     ownerId,
@@ -349,39 +340,14 @@ export const captureItem = async (
       const byDraftId = new Map(
         files.map(({ assetId }, index) => [assetId, prepared[index]])
       );
-      const document = contentDocument.parse({
-        ...draft,
-        doc: {
-          ...draft.doc,
-          content: draft.doc.content.map((node) =>
-            mapContentAssets(node, (entry) => {
-              const stored = byDraftId.get(entry.attrs.assetId);
-              if (!stored) {
-                throw new ORPCError("BAD_REQUEST");
-              }
-              return {
-                type: stored.kind,
-                attrs: {
-                  assetId: stored.assetId,
-                  filename: stored.filename,
-                  mediaType: stored.mediaType,
-                  size: stored.size,
-                  relativePath: entry.attrs.relativePath,
-                  alt: entry.attrs.alt,
-                },
-              };
-            })
-          ),
-        },
-      });
       return await publishCapture(
         tx,
         ownerId,
         input,
-        document,
+        async (template) =>
+          await resolveContentAssets(tx, ownerId, draft, byDraftId, template),
         sources,
         persist,
-        new Set(prepared.map(({ assetId }) => assetId)),
         agent
       );
     }
@@ -409,16 +375,19 @@ export const captureUploadedItem = async (
           message: "Reference every file from this upload batch exactly once.",
         });
       }
+      assertAllowedAssetReferences(
+        resolved.document,
+        new Set(resolved.assetIds)
+      );
       return await publishCapture(
         tx,
         ownerId,
         input,
-        resolved.document,
+        () => resolved.document,
         sources,
         async () => {
           await persistCaptureAssets(tx, ownerId, attachments);
         },
-        new Set(resolved.assetIds),
         agent
       );
     }

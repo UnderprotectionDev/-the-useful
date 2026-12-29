@@ -5,18 +5,11 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
-import { item, itemRetainedAsset } from "@/db/schema/items";
-import {
-  retainedAssetMetadata,
-  withCaptureAssets,
-} from "@/features/assets/public.server";
+import { item } from "@/db/schema/items";
+import { withCaptureAssets } from "@/features/assets/public.server";
 import { lockCollectionHierarchy } from "@/features/collections/public.server";
 import type { ContentDocument } from "@/features/items/content/schema";
-import {
-  assetNodes,
-  assetReferences,
-  mapContentAssets,
-} from "@/features/items/content/serialization";
+import { assetReferences } from "@/features/items/content/serialization";
 import {
   contentDocument,
   sameContent,
@@ -27,6 +20,7 @@ import { ownerProcedure } from "@/server/access/owner-procedure.server";
 import {
   currentItemAssets,
   replaceItemAssets,
+  resolveContentAssets,
 } from "./content-asset-records.server";
 import { reconcileAgentContent } from "./content-origin.server";
 import { checkRevision } from "./item-record.server";
@@ -56,71 +50,14 @@ const reconcileContentAssets = async ({
   byDraft: Map<string, PreparedAsset | undefined>;
   persist: () => Promise<void>;
 }) => {
-  const existingIds = [
-    ...new Set(assetReferences(draft).map(({ assetId }) => assetId)),
-  ].filter((assetId) => !byDraft.has(assetId));
   const current = await currentItemAssets(tx, id);
-  const retained = await tx
-    .select({ assetId: itemRetainedAsset.assetId })
-    .from(itemRetainedAsset)
-    .where(eq(itemRetainedAsset.itemId, id));
-  const allowed = new Set([
-    ...current,
-    ...retained.map(({ assetId }) => assetId),
-  ]);
-  if (existingIds.some((assetId) => !allowed.has(assetId))) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: "An attachment is no longer available.",
-    });
-  }
-  // The existing canonical Content also covers legacy assets whose
-  // metadata predates the current storage inspector.
-  const currentNodes = new Map(
-    assetNodes(canonical.content).map(({ type, attrs }) => [
-      attrs.assetId,
-      { ...attrs, kind: type },
-    ])
+  const document = await resolveContentAssets(
+    tx,
+    ownerId,
+    draft,
+    byDraft,
+    canonical
   );
-  const existingMetadata = new Map(
-    await Promise.all(
-      existingIds.map(
-        async (assetId) =>
-          [
-            assetId,
-            currentNodes.get(assetId) ??
-              (await retainedAssetMetadata(tx, ownerId, assetId)),
-          ] as const
-      )
-    )
-  );
-  const document = contentDocument.parse({
-    ...draft,
-    doc: {
-      ...draft.doc,
-      content: draft.doc.content.map((node) =>
-        mapContentAssets(node, (attachment) => {
-          const stored =
-            byDraft.get(attachment.attrs.assetId) ??
-            existingMetadata.get(attachment.attrs.assetId);
-          if (!stored) {
-            throw new ORPCError("BAD_REQUEST", {
-              message: "An attachment is no longer available.",
-            });
-          }
-          return {
-            type: stored.kind,
-            attrs: {
-              ...attachment.attrs,
-              assetId: stored.assetId,
-              filename: stored.filename,
-              mediaType: stored.mediaType,
-              size: stored.size,
-            },
-          };
-        })
-      ),
-    },
-  });
   await persist();
   const refs = [
     ...new Set(assetReferences(document).map(({ assetId }) => assetId)),
