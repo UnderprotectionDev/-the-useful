@@ -584,6 +584,9 @@ Kullanıcı ayrıca bir koleksiyonu veya Space'i alt koleksiyonlarıyla birlikte
 - Paket koleksiyon ağacını klasör ağacı olarak yansıtır; her kayıt Markdown içeriği ve saklanan özgün dosyalarıyla yer alır.
 - Pakete dahil birden fazla koleksiyonda (üst koleksiyon dahil) bulunan kayıt, okunabilirlik için her ilgili klasörde yer alır; paketteki dizin dosyası bu kopyaların aynı kayıt olduğunu belirtir.
 - Arşivlenmiş kayıtlar varsayılan olarak pakete dahil edilmez, kullanıcı indirirken isteğe bağlı ekleyebilir. Trash'teki kayıtlar hiçbir zaman dahil edilmez.
+- Her Item dosyası iki ucu da pakette olan ilişkileri yön adı, kanonik dosyaya göreli bağlantı ve varsa Agent kökeniyle gösterir. Pakette yerine geçeni olan Item, bağlantılarını dosyanın başında gösterir. Deprecated bilgisi dosya başında ve koleksiyon dizinlerinde ayrıca yer alır. Kök `README.md` ve `INDEX.md`, paket dışındaki ilişkilerin listelenmediğini belirtir.
+- Item Markdown'u Source alanlarını kayıt başına birlikte verir. Güncel doğrulama ve geçmiş doğrulamalar, kökenleri ve geçmişe taşınma tarihleriyle ayrı başlıklarda bulunur.
+- Güncel Content'teki Region comment'lar görselin özgün dosya yoluna bağlanır ve yönlendirilmiş görsel üzerindeki bölgeyi yüzde olarak tarif eder. Özgün dosya kayıpsa yorum korunur ve kök `README.md` eksik dosyayı listeler.
 - Koleksiyon paketi mevcut tek bir Space veya koleksiyon ağacını kapsar. Koleksiyonlar arası seçki ve bu seçkinin MCP ile keşfi Knowledge Packs adayının kapsamındadır (§14.2).
 
 ### 12.3. Fonksiyonel olmayan gereksinimler
