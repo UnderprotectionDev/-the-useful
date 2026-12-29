@@ -82,7 +82,8 @@ const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
 // dialog, and drawing Region comments on a phone.
 // Includes one Collection picker tree with keyboard choice, copying and Related
 // Items in the Item dialog, tab titles and the not-found pages.
-const limit = 1526 * 1024;
+// Includes the template variable form and the Capture draft for inherited Content.
+const limit = 1528 * 1024;
 process.stdout.write(
   `Client JS + CSS: ${total} gzip bytes (budget ${limit})\n`
 );

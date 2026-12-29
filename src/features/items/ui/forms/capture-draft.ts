@@ -1,5 +1,4 @@
 import type { DropzoneOptions } from "react-dropzone";
-import { z } from "zod";
 
 import {
   closingDialogSelector,
@@ -7,11 +6,7 @@ import {
 } from "@/components/ui/dialog-state";
 import { captureFileSizeLimit } from "@/features/assets/schemas";
 import { deriveTitle, initialContent } from "@/features/items/content/draft";
-import {
-  captureContentLimit,
-  captureInput,
-  captureRequest,
-} from "@/features/items/schemas";
+import { captureContentLimit } from "@/features/items/schemas";
 import type { CaptureInput, DocumentCapture } from "@/features/items/schemas";
 
 type DraftSource = NonNullable<CaptureInput["sources"]>[number] & {
@@ -24,33 +19,6 @@ export interface CaptureDefaults {
   metadata: CaptureDraft;
   content: DocumentCapture;
 }
-
-export const captureDraftInput = z.preprocess(
-  (value: CaptureDraft) => value,
-  captureInput.omit({ content: true })
-);
-
-export type CaptureRequest = z.input<typeof captureRequest>;
-// The Item a draft starts from: the server records it as "derived from".
-export type CaptureOrigin = Pick<
-  CaptureRequest,
-  "derivedFromItemId" | "templateSourceItemId"
->;
-
-// What a save would refuse about the Content alone. The origin decides which
-// limits apply, so the whole input is checked, with its other fields valid.
-export const captureContentIssues = (
-  content: unknown,
-  origin: CaptureOrigin
-) => {
-  const result = captureRequest.safeParse({
-    title: "Draft",
-    collectionIds: [],
-    content,
-    ...origin,
-  });
-  return result.success ? [] : result.error.issues;
-};
 
 export const captureDropzoneOptions = {
   multiple: true,

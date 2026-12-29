@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { draftFile } from "@/features/items/content/draft";
-import { captureContentIssues } from "@/features/items/ui/forms/capture-draft";
+import { captureContentIssues } from "@/features/items/ui/forms/capture-validation";
 
 // Browsers expose an empty `webkitRelativePath` outside folder pickers.
 const browserFile = (name: string) =>

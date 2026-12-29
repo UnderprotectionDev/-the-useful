@@ -15,6 +15,7 @@ import {
   addMemberships,
   lockCollectionHierarchy,
 } from "@/features/collections/public.server";
+import { captureRequest } from "@/features/items/capture-request";
 import { fromLegacyContent } from "@/features/items/content/legacy";
 import type { ContentDocument } from "@/features/items/content/schema";
 import {
@@ -28,7 +29,6 @@ import {
 } from "@/features/items/content/validation";
 import { duplicateSourceData } from "@/features/items/duplicate-source";
 import {
-  captureRequest,
   capturedItem,
   linkMetadata,
   linkPreviewInput,

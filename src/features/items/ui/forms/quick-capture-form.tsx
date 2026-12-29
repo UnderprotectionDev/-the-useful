@@ -20,11 +20,11 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { CollectionSummary } from "@/features/collections/schemas";
+import { captureRequest } from "@/features/items/capture-request";
 import type { ContentDocument } from "@/features/items/content/schema";
 import { useCaptureFileImport } from "@/features/items/hooks/use-capture-file-import";
 import { useLinkPreview } from "@/features/items/hooks/use-link-preview";
 import type { LinkPreview } from "@/features/items/hooks/use-link-preview";
-import { captureRequest } from "@/features/items/schemas";
 import type {
   CapturedItem,
   DocumentCapture,
@@ -67,15 +67,9 @@ import type {
   CaptureLayout,
   SharedEditorHandle,
 } from "@/features/items/ui/components/editor/shared-editor.client";
-import {
-  captureContentIssues,
-  captureDraftInput,
-} from "@/features/items/ui/forms/capture-draft";
 import type {
   CaptureDraft,
   CaptureDefaults,
-  CaptureOrigin,
-  CaptureRequest,
 } from "@/features/items/ui/forms/capture-draft";
 import {
   sourceHost,
@@ -91,6 +85,14 @@ import {
   titleOrigin,
 } from "@/features/items/ui/forms/capture-status";
 import type { CaptureState } from "@/features/items/ui/forms/capture-status";
+import {
+  captureContentIssues,
+  captureDraftInput,
+} from "@/features/items/ui/forms/capture-validation";
+import type {
+  CaptureOrigin,
+  CaptureRequest,
+} from "@/features/items/ui/forms/capture-validation";
 import type {
   FileImportPreview,
   FileImportSource,

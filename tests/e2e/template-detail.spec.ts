@@ -633,6 +633,28 @@ const pixel = Buffer.from(
   "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   "base64"
 );
+const blankPdf = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] >>
+endobj
+xref
+0 4
+0000000000 65535 f
+0000000009 00000 n
+0000000058 00000 n
+0000000115 00000 n
+trailer
+<< /Size 4 /Root 1 0 R >>
+startxref
+184
+%%EOF
+`;
 
 test("one form fills every text block of a mixed template and opens a draft that keeps its other blocks", async ({
   page,
@@ -649,7 +671,7 @@ test("one form fills every text block of a mixed template and opens a draft that
   };
   const notes = {
     assetId: crypto.randomUUID(),
-    file: new File(["Notes"], "notes.txt", { type: "text/plain" }),
+    file: new File([blankPdf], "notes.pdf", { type: "application/pdf" }),
   };
   const assetAttributes = ({ assetId, file }: typeof image) => ({
     assetId,
@@ -757,7 +779,7 @@ test("one form fills every text block of a mixed template and opens a draft that
   ).toHaveValue("Sidebar states");
   const paths = editor.getByRole("textbox", { name: "File path", exact: true });
   await expect(paths.nth(0)).toHaveValue("kit/states.gif");
-  await expect(paths.nth(1)).toHaveValue("kit/notes.txt");
+  await expect(paths.nth(1)).toHaveValue("kit/notes.pdf");
   await expect(
     draft.getByRole("combobox", { name: "Item type", exact: true })
   ).toContainText("Note");
@@ -769,6 +791,44 @@ test("one form fills every text block of a mixed template and opens a draft that
   const after = await owner.items.detail({ id });
   expect(after.content).toEqual(before.content);
   expect(after.revision).toBe(before.revision);
+
+  await create.press("Enter");
+  await expect(builder).toHaveValue("**Sidebar**");
+  await builder.press("Enter");
+  await expect(editor).toBeFocused();
+  await draft.getByRole("button", { name: "Block", exact: true }).click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("/link");
+  await draft
+    .getByRole("menuitem", { name: "Link block", exact: true })
+    .click();
+  const addedUrl = `http://localhost/added-${suffix}`;
+  await editor
+    .getByRole("textbox", { name: "Link URL", exact: true })
+    .last()
+    .fill(addedUrl);
+  await draft.getByRole("button", { name: "Create Item", exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(id, "u"));
+  const createdId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const created = await owner.items.detail({ id: createdId });
+  expect(created.sources.map(({ url }) => url)).toEqual([addedUrl]);
+  expect(created.relationships).toMatchObject([
+    { type: "derived from", targetItemId: id },
+  ]);
+
+  await owner.items.trash({ id });
+  await owner.items.deletePermanently({ id, confirmed: true });
+  await page.reload();
+  const content = page.getByRole("region", { name: "Content", exact: true });
+  await expect(
+    content.getByRole("img", { name: "Sidebar states" })
+  ).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    content.getByRole("button", { name: "Download notes.pdf" }).click(),
+  ]);
+  expect(await readFile(await download.path(), "utf-8")).toBe(blankPdf);
 });
 
 test("a template that mixes text and code saves as a separate Item with its code unchanged", async ({

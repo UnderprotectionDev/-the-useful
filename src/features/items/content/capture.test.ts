@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { captureInput, captureRequest } from "@/features/items/schemas";
+import { captureRequest } from "@/features/items/capture-request";
+import { captureInput } from "@/features/items/schemas";
 
 test("capture accepts a formatted Content document with a referenced original file", () => {
   const assetId = "7e5c6aa4-922e-44e4-b0fb-ef2f3a34efc0";
