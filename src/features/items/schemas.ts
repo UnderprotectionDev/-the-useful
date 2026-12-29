@@ -178,7 +178,7 @@ const withinContentLimit = ({
     (node) =>
       node.type === "horizontalRule" || originalText(node).trim().length > 0
   ).length <= captureContentLimit;
-export const documentCapture = templateDocumentCapture.refine(
+const documentCapture = templateDocumentCapture.refine(
   withinContentLimit,
   contentLimitMessage
 );
