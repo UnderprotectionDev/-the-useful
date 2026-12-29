@@ -1,6 +1,6 @@
 # Şablondan Yeni Item Oluşturma
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem Statement
 
