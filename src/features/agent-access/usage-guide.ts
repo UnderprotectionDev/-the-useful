@@ -1,3 +1,6 @@
+export const ancestorGuidanceAdvice =
+  "A nearer ancestor has no automatic precedence. If Collection guidance conflicts, ask the user which guidance applies. If truncated entries or omittedCount indicate missing guidance the task needs, open the relevant ancestor Collection.";
+
 const agentUsageGuide = [
   {
     heading: "Discover and read",
@@ -11,6 +14,7 @@ const agentUsageGuide = [
   {
     heading: "Interpret and apply",
     steps: [
+      `Use ancestorGuidance from the first open_collection page as context. ${ancestorGuidanceAdvice} When the user asks how to organize guidance, suggest keeping the few principles they always want agents to see in Notes and saving details in an Item.`,
       "Stance expresses the user’s intent. Use Rule or Preference within its stated scope, treat Inspiration and Alternative as options, and describe Avoid as a negative example. Unspecified carries no stated preference. Origin identifies who contributed the Item or evidence. Attribute agent observations to the Agent connection.",
       "Maturity tracks user review. Raw is unreviewed and Reviewed records review. Use current Validity and current verification evidence to assess technical confidence. For Verified, compare the verification scope, version and conditions with the task, and consider the date. Verification history describes past checks. Reassess compatibility outside the current scope and when Validity is Unspecified or Needs reverification.",
       "Search for history deliberately with includeArchived or includeDeprecated. Archived Items are outside ordinary discovery and Deprecated Items are technically obsolete. Explain their historical relevance and use current material for current recommendations.",

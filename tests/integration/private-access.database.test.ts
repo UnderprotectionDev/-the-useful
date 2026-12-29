@@ -10855,5 +10855,191 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(detail.sources).toEqual([{ url, metadata: {} }]);
       });
     });
+    test("MCP bounds ancestor guidance by Unicode characters and the current owner chain", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const foreignId = crypto.randomUUID();
+      await fixture.db.insert(collection).values({
+        id: foreignId,
+        ownerId: fixture.otherId,
+        name: "Other Library",
+        notes: "Private to the other owner.",
+      });
+      const games = await owner.collections.create({
+        name: "Ancestor guidance Games",
+        parentId: null,
+      });
+      const tower = await owner.collections.create({
+        name: "Kule",
+        parentId: games.id,
+      });
+      const floor = await owner.collections.create({
+        name: "Floor",
+        parentId: tower.id,
+      });
+      const combat = await owner.collections.create({
+        name: "Combat",
+        parentId: floor.id,
+      });
+      const sibling = await owner.collections.create({
+        name: "Sibling",
+        parentId: floor.id,
+      });
+      const otherTree = await owner.collections.create({
+        name: "Ancestor guidance other tree",
+        parentId: null,
+      });
+      const setGuidance = async (id: string, notes: string) =>
+        await owner.collections.updateGuidance({
+          id,
+          revision: 0,
+          purpose: "",
+          description: "",
+          notes,
+        });
+      await setGuidance(games.id, "Game principles.");
+      await setGuidance(tower.id, "Şiddet yok");
+      await setGuidance(sibling.id, "Sibling guidance.");
+      await setGuidance(otherTree.id, "Another game's guidance.");
+      const ownGuidance = {
+        purpose: "Encounter design",
+        description: "Combat mechanics",
+        notes: "C".repeat(9000),
+      };
+      await owner.collections.updateGuidance({
+        id: combat.id,
+        revision: 0,
+        ...ownGuidance,
+      });
+      const { credential } = await owner.agentAccess.create({
+        name: "Ancestor guidance reader",
+        read: true,
+        create: false,
+      });
+      await withAgentClient(credential, async (agent) => {
+        const open = async (id: string) =>
+          await agent.callTool({ name: "open_collection", arguments: { id } });
+        const openGuidance = async (id: string) => {
+          const result = await open(id);
+          return result.structuredContent;
+        };
+        expect(await openGuidance(games.id)).toMatchObject({
+          ancestorGuidance: { entries: [], omittedCount: 0 },
+        });
+        expect(await openGuidance(combat.id)).toMatchObject({
+          ...ownGuidance,
+          ancestorGuidance: {
+            entries: [
+              {
+                id: games.id,
+                name: games.name,
+                purpose: "",
+                description: "",
+                notes: "Game principles.",
+                truncated: false,
+              },
+              {
+                id: tower.id,
+                name: "Kule",
+                purpose: "",
+                description: "",
+                notes: "Şiddet yok",
+                truncated: false,
+              },
+            ],
+            omittedCount: 0,
+          },
+        });
+
+        const purpose = "P".repeat(7998);
+        await owner.collections.updateGuidance({
+          id: tower.id,
+          revision: 1,
+          purpose,
+          description: "🎮Aextra",
+          notes: "Cut before Notes.",
+        });
+        expect(await openGuidance(combat.id)).toMatchObject({
+          ...ownGuidance,
+          ancestorGuidance: {
+            entries: [
+              {
+                id: tower.id,
+                name: "Kule",
+                purpose,
+                description: "🎮A",
+                notes: "",
+                truncated: true,
+              },
+            ],
+            omittedCount: 1,
+          },
+        });
+
+        const notesPrefix = `${"N".repeat(7999)}🎮`;
+        await owner.collections.updateGuidance({
+          id: tower.id,
+          revision: 2,
+          purpose: "",
+          description: "",
+          notes: `${notesPrefix} extra notes`,
+        });
+        expect(await openGuidance(combat.id)).toMatchObject({
+          ancestorGuidance: {
+            entries: [
+              {
+                id: tower.id,
+                name: "Kule",
+                purpose: "",
+                description: "",
+                notes: notesPrefix,
+                truncated: true,
+              },
+            ],
+            omittedCount: 1,
+          },
+        });
+        const { tools } = await agent.listTools();
+        const description = tools.find(
+          ({ name }) => name === "open_collection"
+        )?.description;
+        for (const guidance of [description, agent.getInstructions()]) {
+          expect(guidance).toContain("as context");
+          expect(guidance).toContain("no automatic precedence");
+          expect(guidance?.toLowerCase()).toContain(
+            "ask the user which guidance applies"
+          );
+          expect(guidance).toContain("open the relevant ancestor Collection");
+        }
+
+        expectMcpToolError(await open(foreignId), "NOT_FOUND");
+        await fixture.db
+          .update(collection)
+          .set({ parentId: foreignId })
+          .where(eq(collection.id, games.id));
+        try {
+          expect(await openGuidance(tower.id)).toMatchObject({
+            ancestorGuidance: {
+              entries: [
+                {
+                  id: games.id,
+                  name: games.name,
+                  purpose: "",
+                  description: "",
+                  notes: "Game principles.",
+                  truncated: false,
+                },
+              ],
+              omittedCount: 0,
+            },
+          });
+        } finally {
+          await fixture.db
+            .update(collection)
+            .set({ parentId: null })
+            .where(eq(collection.id, games.id));
+        }
+      });
+    });
   }
 );

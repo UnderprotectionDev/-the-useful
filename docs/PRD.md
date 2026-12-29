@@ -202,6 +202,8 @@ Koleksiyonlar yalnızca öğeleri gruplamaz. Kendi başlıkları, açıklamalar�
 
 Koleksiyon rehberliği, yalnızca ilgili örnekleri görmekten daha fazla bağlam sağlarken kayıt seviyesindeki bilgilerin yerini almaz.
 
+Ajan bir Collection'ı açtığında, o Collection'ın Purpose, Description ve Notes alanlarını eksiksiz alır. İlk Item sayfasında kendi üst zincirindeki rehberliği de kaynak Collection'ın adı ve kimliğiyle ayrı bloklarda alır. Bloklar kökten en yakın üste doğru sıralanır. Rehberlik alanları boş olan üstler listelenmez. Üç alanın toplam 8.000 karakterlik bütçesi önce en yakın üste ve her blokta Purpose, Description, Notes sırasına ayrılır. Yanıt, kısaltılan blokları işaretler ve bütçeye hiç sığmayan blokların sayısını verir.
+
 ### 6.7. Kayıtlar arası ilişkiler
 
 İlişkiler, bir kaydı kopyalamadan başka bir bilgiyle bağlantı kurmayı sağlar. Örnek ilişkiler:
@@ -480,6 +482,8 @@ Aşağıdaki tablo, ajanın kullanabildiği ürün yeteneklerini özetler. Yazma
 | Yeni kayıt oluşturma | Açık kullanıcı isteği ve yazma izniyle atomik kayıt oluşturma (§10.6) | MVP |
 | Alt koleksiyon açma | Açık kullanıcı isteği ve yazma izniyle mevcut bir Space veya koleksiyonun altında alt koleksiyon açma (§10.6) | MVP |
 | Kendi kaydını düzeltme | §10.6'daki koşulları sağlayan kaydı güncel revizyon üzerinden güncelleme | MVP |
+
+`open_collection` ilk Item sayfasında güncel üst zincirden `ancestorGuidance` döndürür. Sonraki sayfalarda bu alan `null` olur. Ajan üst rehberliği bağlam olarak kullanır. Üstün yakınlığı kendi başına öncelik vermez. Rehberlik çelişirse hangi ilkenin geçerli olduğunu kullanıcıya sorar. Eksik rehberlik görev için gerekliyse ilgili üst Collection'ı açar.
 
 Arama ve listeleme sonuçları sınırlı, seçilebilir ve gerektiğinde devamı alınabilir olmalıdır. Aynı kayda farklı koleksiyonlardan erişildiğinde kayıt kimliği değişmemelidir. Tam görseller ve uzun kod içerikleri yalnızca gerekli olduğunda alınabilmelidir. Ajan, durum filtresiyle arşivlenmiş veya geçerliliğini yitirmiş kayıtları özellikle arayabilir ve kimliği bilinen arşivlenmiş bir kaydı doğrudan açabilir; Trash'teki kayıtlar hiçbir ajan sorgusuna dahil edilmez.
 

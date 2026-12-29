@@ -1,6 +1,7 @@
 import { mcp } from "@orpc/mcp";
 import { z } from "zod";
 
+import { ancestorGuidanceAdvice } from "@/features/agent-access/public.server";
 import {
   collectionGuidance,
   collectionId,
@@ -96,7 +97,8 @@ export const agentCollections = {
     .meta(
       mcp.tool({
         description:
-          "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. Use only when explicitly requested by the user.",
+          "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. Use only when explicitly requested by the user. " +
+          `On page 0, use ancestorGuidance as context. ${ancestorGuidanceAdvice}`,
         annotations: { readOnlyHint: true },
       })
     )
@@ -116,6 +118,19 @@ export const agentCollections = {
       collectionSummary.extend({
         ...collectionGuidance.omit({ revision: true }).shape,
         path: collectionCandidate.shape.path,
+        ancestorGuidance: z
+          .object({
+            entries: collectionGuidance
+              .omit({ revision: true })
+              .extend({
+                id: collectionId,
+                name: collectionLookupName,
+                truncated: z.boolean(),
+              })
+              .array(),
+            omittedCount: z.int().nonnegative(),
+          })
+          .nullable(),
         defaultView: collectionView,
         children: collectionCandidate.array(),
         hasMoreChildren: z.boolean(),

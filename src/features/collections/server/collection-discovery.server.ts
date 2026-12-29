@@ -6,6 +6,7 @@ import { collection } from "@/db/schema/collections";
 import { collectionLineage } from "@/features/collections/hierarchy";
 import { collectionSummary } from "@/features/collections/schemas";
 
+import { readAncestorGuidance } from "./collection-ancestor-guidance.server";
 import { browseCollectionItems } from "./collection-browse.server";
 import {
   collectionDatabase,
@@ -16,7 +17,7 @@ import {
 
 const pageSize = 24;
 
-const readPath = async (
+const readLineage = async (
   tx: DatabaseTransaction,
   ownerId: string,
   id: string
@@ -37,7 +38,7 @@ const readPath = async (
   if (!entry) {
     throw new ORPCError("NOT_FOUND", { message: "Collection not found." });
   }
-  return collectionLineage(ancestors, entry).map(({ name }) => name);
+  return collectionLineage(ancestors, entry);
 };
 
 const directChildren = async (
@@ -73,8 +74,9 @@ export const listCollections = async (
 ) =>
   await collectionDatabase().transaction(
     async (tx) => {
-      const path =
-        parentId === null ? [] : await readPath(tx, ownerId, parentId);
+      const lineage =
+        parentId === null ? [] : await readLineage(tx, ownerId, parentId);
+      const path = lineage.map(({ name }) => name);
       return await directChildren(tx, ownerId, parentId, path, page);
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
@@ -130,7 +132,8 @@ export const openCollection = async (
   await collectionDatabase().transaction(
     async (tx) => {
       const entry = await resolveCollection(tx, ownerId, selector);
-      const path = await readPath(tx, ownerId, entry.id);
+      const lineage = await readLineage(tx, ownerId, entry.id);
+      const path = lineage.map(({ name }) => name);
       const children = await directChildren(tx, ownerId, entry.id, path, 0);
       const items = await browseCollectionItems(
         tx,
@@ -138,9 +141,18 @@ export const openCollection = async (
         entry.id,
         itemPage
       );
+      const ancestorGuidance =
+        itemPage === 0
+          ? await readAncestorGuidance(
+              tx,
+              ownerId,
+              lineage.slice(0, -1).map(({ id }) => id)
+            )
+          : null;
       return {
         ...entry,
         path,
+        ancestorGuidance,
         children: children.collections,
         hasMoreChildren: children.hasNext,
         items: items.items,
