@@ -5,10 +5,9 @@ import {
   galleryItemPreview,
   itemDetail,
   itemPageInput,
-  itemSuccessor,
+  itemSuccessorSummary,
   itemSummary,
   itemTypes,
-  listedSuccessors,
   stances,
 } from "@/features/items/schemas";
 import { inputText } from "@/lib/input-text";
@@ -56,8 +55,7 @@ const searchItem = itemSummary.extend({
   previewText: z.string().nullable().optional(),
   tags: z.string().array().optional(),
   previewAssetId: z.uuid().nullable(),
-  supersededBy: itemSuccessor.array().max(listedSuccessors),
-  supersededByCount: z.int(),
+  ...itemSuccessorSummary.shape,
 });
 const searchCollection = membershipReference.extend({
   name: z.string(),

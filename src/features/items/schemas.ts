@@ -290,8 +290,8 @@ const relationshipReference = relationshipInput.extend({
 });
 
 // An Item that supersedes another one, read from the incoming Relationship
-//. `origin` is the Relationship's: who said it supersedes.
-export const itemSuccessor = z.object({
+// Origin identifies who added the supersedes Relationship.
+const itemSuccessor = z.object({
   id: z.uuid(),
   title: z.string(),
   scope: z.string().nullable(),
@@ -302,6 +302,10 @@ export const itemSuccessor = z.object({
 export type ItemSuccessor = z.infer<typeof itemSuccessor>;
 // Successors named in each summary; the count covers all of them.
 export const listedSuccessors = 3;
+export const itemSuccessorSummary = z.object({
+  supersededBy: itemSuccessor.array().max(listedSuccessors),
+  supersededByCount: z.int().nonnegative(),
+});
 // Agents get the start of a long scope; read_item on the successor has it all.
 export const agentScopeLength = 200;
 export const agentItemSuccessor = itemSuccessor.extend({
@@ -445,10 +449,15 @@ export type ItemDetail = z.infer<typeof itemDetail>;
 export const agentCanRevise = (
   detail: Pick<
     ItemDetail,
-    "createdByConnectionId" | "agentEditLocked" | "maturity" | "lifecycle"
+    | "createdByConnectionId"
+    | "agentEditLocked"
+    | "maturity"
+    | "lifecycle"
+    | "origin"
   >
 ) =>
   detail.createdByConnectionId !== null &&
+  detail.origin !== "user" &&
   detail.agentEditLocked !== true &&
   detail.maturity === "raw" &&
   detail.lifecycle === "active";

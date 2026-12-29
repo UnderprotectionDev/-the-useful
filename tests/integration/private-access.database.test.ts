@@ -3227,16 +3227,16 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         for (const name of ["search_library", "open_collection", "read_item"]) {
           const tool = tools.find((entry) => entry.name === name);
           expect(tool?.description).toContain("supersededBy");
-          expect(tool?.description).toContain("compare its scope");
+          expect(tool?.description).toContain("compare their scope");
           expect(tool?.description).toContain(
-            "Attribute a link with an agent origin to that Agent connection"
+            "Reserve user attribution for links recorded by the user."
           );
           expect(tool?.description).toContain(
             "If a conflict affects the outcome, ask the user."
           );
         }
         expect(agent.getInstructions()).toContain(
-          "attribute an agent origin to that Agent connection, not to the user’s decision"
+          "Only user-origin links express the user’s decision"
         );
 
         await owner.agentAccess.update({

@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Minus } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -21,13 +21,11 @@ import { ConfirmationItem } from "@/features/items/ui/components/confirmation-it
 import {
   ConfirmationHeader,
   confirmationFrame,
-  isOutdated,
 } from "@/features/items/ui/components/lifecycle-confirmation";
-import { isNotFound } from "@/lib/orpc/errors";
+import { isNotFound, isOutdated } from "@/lib/orpc/errors";
 import { rpcQuery } from "@/lib/orpc/query";
 import { useInvalidateLibrary } from "@/lib/orpc/use-invalidate-library";
 
-import { useLatestDetail } from "./deprecate-offer";
 import type { DeprecateOffer } from "./deprecate-offer";
 
 // The page can be drawn again while the dialog is open, and deprecating takes
@@ -70,44 +68,51 @@ const effects = (detail: ItemDetail) => [
 // Writes only Validity, on the Revision the owner was shown. When that is no
 // longer the current one, the new state is read and waits for a new answer.
 const useDeprecation = (
-  { item, detail: initial }: DeprecateOffer,
+  { item, revision: initialRevision }: DeprecateOffer,
   onDone: () => void
 ) => {
-  const [detail, setDetail] = useState(initial);
+  const [revision, setRevision] = useState(initialRevision);
   const [changed, setChanged] = useState(false);
-  const latest = useLatestDetail();
   const invalidate = useInvalidateLibrary();
-  const load = useMutation({
-    mutationFn: async () => {
-      await invalidate();
-      return await latest(item.id);
-    },
-    onSuccess: setDetail,
+  const read = useQuery({
+    ...rpcQuery.items.detail.queryOptions({ input: { id: item.id } }),
+    enabled: false,
+    retry: false,
   });
+  // Only a Revision loaded for this offer can be confirmed. Query owns the Item.
+  const detail = read.data?.revision === revision ? read.data : undefined;
+  const reload = async () => {
+    const result = await read.refetch();
+    setRevision(result.isSuccess ? result.data.revision : undefined);
+  };
   const deprecate = useMutation(
     rpcQuery.items.setValidity.mutationOptions({
       onSuccess: async () => {
         await invalidate();
         onDone();
       },
-      onError: (error) => {
+      onError: async (error) => {
         if (isOutdated(error)) {
           setChanged(true);
-          setDetail(undefined);
-          load.mutate();
+          setRevision(undefined);
+          await invalidate();
+          await reload();
         }
       },
     })
   );
-  const gone = isNotFound(load.error);
+  const gone = isNotFound(read.error);
   const message = (): string | null => {
-    if (load.isPending || deprecate.isPending) {
+    if (read.isFetching || deprecate.isPending) {
       return null;
     }
     if (gone) {
       return "This Item is no longer in your Library.";
     }
     if (detail === undefined) {
+      if (revision !== undefined && read.data !== undefined) {
+        return "This Item changed. Load its current state to confirm again.";
+      }
       return "Unable to load the Item’s current state. The Relationship is saved. Try again.";
     }
     if (detail.validity === "deprecated") {
@@ -122,14 +127,14 @@ const useDeprecation = (
   };
   return {
     detail,
-    loading: load.isPending,
+    loading: read.isFetching,
     saving: deprecate.isPending,
     // Nothing is left to confirm.
     settled: gone || detail?.validity === "deprecated",
     message: message(),
     proceed: () => {
       if (detail === undefined) {
-        load.mutate();
+        void reload();
         return;
       }
       deprecate.mutate({

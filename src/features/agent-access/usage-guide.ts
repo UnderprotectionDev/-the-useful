@@ -14,7 +14,7 @@ const agentUsageGuide = [
       "Stance expresses the user’s intent. Use Rule or Preference within its stated scope, treat Inspiration and Alternative as options, and describe Avoid as a negative example. Unspecified carries no stated preference. Origin identifies who contributed the Item or evidence. Attribute agent observations to the Agent connection.",
       "Maturity tracks user review. Raw is unreviewed and Reviewed records review. Use current Validity and current verification evidence to assess technical confidence. For Verified, compare the verification scope, version and conditions with the task, and consider the date. Verification history describes past checks. Reassess compatibility outside the current scope and when Validity is Unspecified or Needs reverification.",
       "Search for history deliberately with includeArchived or includeDeprecated. Archived Items are outside ordinary discovery and Deprecated Items are technically obsolete. Explain their historical relevance and use current material for current recommendations.",
-      "supersededBy lists the Items that replace an Item, whatever its Validity. Search and Collection summaries name up to three and supersededByCount counts all of them. Read each successor with read_item and compare its scope with the task and with the older Item’s. Treat an agent-origin link as a recommendation from that Agent connection. If a conflict affects the result, ask the user.",
+      "supersededBy lists the Items that replace an Item, whatever its Validity. Search and Collection summaries name up to three and supersededByCount counts all of them. Read each successor with read_item and compare its scope with the task and with the older Item’s. Treat an agent-origin link as a recommendation from that Agent connection. Only user-origin links express the user’s decision. If a conflict affects the result, ask the user.",
       "Adapt suitable material to the user’s request and the current project’s requirements. Surface significant conflicts, including an Item’s Stance that conflicts with the project, and ask for a decision if they affect the approach. Report the titles and IDs of the Items you used. If the material is insufficient or incompatible, explain the gap and continue with the project or other appropriate sources.",
     ],
   },
@@ -74,7 +74,7 @@ export const ownerUsageGuide = {
     },
     {
       term: "Superseded by",
-      text: "Items that replace this one. Read them and compare their scope with the task. An agent-origin link is a recommendation from that Agent connection. Ask which Item to follow if a conflict affects the result.",
+      text: "Items that replace this one. Read them and compare their scope with the task. An agent-origin link is a recommendation from that Agent connection. Only links you record express your decision. Ask which Item to follow if a conflict affects the result.",
     },
   ],
   saving:

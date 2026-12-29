@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item, relationship } from "@/db/schema/items";
+import { listedSuccessors } from "@/features/items/schemas";
 import type { ItemSuccessor } from "@/features/items/schemas";
 
 export const successorFields = {
@@ -48,6 +49,11 @@ export const asItemSuccessor = ({
   ...successor
 }: Awaited<ReturnType<typeof successorRows>>[number]): ItemSuccessor =>
   successor;
+
+export const summarizeItemSuccessors = (successors: ItemSuccessor[] = []) => ({
+  supersededBy: successors.slice(0, listedSuccessors),
+  supersededByCount: successors.length,
+});
 
 // The ordered successors of each given Item, with their full scope. An Item
 // that nothing supersedes has no entry.

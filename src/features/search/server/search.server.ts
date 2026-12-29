@@ -26,8 +26,9 @@ import {
   itemPreviewAssetId,
   galleryPreviewSnapshot,
   listItemSuccessors,
+  summarizeItemSuccessors,
 } from "@/features/items/public.server";
-import { galleryItemPreview, listedSuccessors } from "@/features/items/schemas";
+import { galleryItemPreview } from "@/features/items/schemas";
 import { hasItemValueFilters, searchResult } from "@/features/search/schemas";
 import type { WebSearchInput, SearchResult } from "@/features/search/schemas";
 import { searchTerms } from "@/lib/search-terms";
@@ -495,17 +496,13 @@ export const searchLibrary = async (
       .map(({ id, ...row }) => [id, row])
   );
   return {
-    items: items.map(({ createdAt, ...entry }) => {
-      const supersededBy = successors.get(entry.id) ?? [];
-      return {
-        ...entry,
-        createdAt: createdAt.toISOString(),
-        summary: entry.summary.trim(),
-        memberships: references.get(entry.id) ?? [],
-        supersededBy: supersededBy.slice(0, listedSuccessors),
-        supersededByCount: supersededBy.length,
-      };
-    }),
+    items: items.map(({ createdAt, ...entry }) => ({
+      ...entry,
+      createdAt: createdAt.toISOString(),
+      summary: entry.summary.trim(),
+      memberships: references.get(entry.id) ?? [],
+      ...summarizeItemSuccessors(successors.get(entry.id)),
+    })),
     collections: snapshot.collectionEntries.slice(0, pageSize).map((entry) => ({
       collectionId: entry.id,
       name: entry.name,

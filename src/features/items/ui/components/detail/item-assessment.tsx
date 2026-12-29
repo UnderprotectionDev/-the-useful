@@ -724,8 +724,8 @@ export const ItemAssessment = ({
   );
 };
 
-// Reading-column notices (Paper 07.3): the Items that supersede this one, why
-// it needs a new check, the owner's deprecation, and an agent's observation (never a verification).
+// Reading-column notices (Paper 07.3) for replacements, reverification,
+// the owner's deprecation, and an Agent's observation.
 export const AssessmentNotices = ({
   detail,
   refreshing,
@@ -756,7 +756,7 @@ export const AssessmentNotices = ({
               onClick={({ currentTarget }) => {
                 offerDeprecate({
                   item: detail,
-                  detail,
+                  revision: detail.revision,
                   trigger: currentTarget,
                 });
               }}

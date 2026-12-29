@@ -823,7 +823,7 @@ const AgentExplanation = ({ detail }: { detail: ItemDetail }) =>
 
 const AgentOrigin = ({ detail }: { detail: ItemDetail }) => {
   const agent = detail.origin === "user" ? null : originName(detail.origin);
-  const revisable = agent !== null && agentCanRevise(detail);
+  const revisable = agentCanRevise(detail);
   return (
     <InspectorSection label="Origin" className="gap-3">
       <div className="flex flex-col gap-3">

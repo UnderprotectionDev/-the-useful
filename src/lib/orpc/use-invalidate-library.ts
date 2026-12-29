@@ -1,7 +1,7 @@
-import { ORPCError } from "@orpc/client";
 import { matchQuery, noop, useQueryClient } from "@tanstack/react-query";
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 
+import { isOutdated } from "./errors";
 import { rpcQuery } from "./query";
 
 interface LibraryWrite {
@@ -105,10 +105,7 @@ export const useInvalidateLibrary = () => {
 export const useRefreshOutdated = () => {
   const invalidate = useInvalidateLibrary();
   return async (error: unknown) => {
-    if (
-      error instanceof ORPCError &&
-      (error.code === "CONFLICT" || error.code === "NOT_FOUND")
-    ) {
+    if (isOutdated(error)) {
       await invalidate();
     }
   };

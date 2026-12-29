@@ -1,4 +1,4 @@
-import { noop, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, Suspense, use, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -9,8 +9,7 @@ import { preloadable } from "@/lib/preloadable";
 
 export interface DeprecateOffer {
   item: Pick<ItemDetail, "id" | "title">;
-  // The state the owner is shown and confirms; absent when it did not load.
-  detail?: ItemDetail;
+  revision?: number;
   trigger: HTMLElement | null;
 }
 
@@ -19,7 +18,7 @@ const [DeprecateDialog, preloadDialog] = preloadable(async () => {
   return { default: Dialog };
 });
 
-export const useLatestDetail = () => {
+const useLatestDetail = () => {
   const client = useQueryClient();
   return async (id: string) =>
     await client.query({
@@ -28,7 +27,9 @@ export const useLatestDetail = () => {
     });
 };
 
-const OfferContext = createContext<(offer: DeprecateOffer) => void>(noop);
+const OfferContext = createContext<((offer: DeprecateOffer) => void) | null>(
+  null
+);
 
 // Held above the Item page, which is drawn again when the Item changes.
 export const DeprecateOfferProvider = ({
@@ -64,7 +65,13 @@ export const DeprecateOfferProvider = ({
   );
 };
 
-export const useDeprecateOffer = () => use(OfferContext);
+export const useDeprecateOffer = () => {
+  const show = use(OfferContext);
+  if (show === null) {
+    throw new Error("A Deprecated offer requires its Item page provider.");
+  }
+  return show;
+};
 
 // Reads the superseded Item once its Relationship is saved. Returns what opens
 // the offer, or nothing when the Item is already Deprecated or in Trash. A
@@ -72,7 +79,7 @@ export const useDeprecateOffer = () => use(OfferContext);
 export const usePrepareDeprecateOffer = () => {
   const show = useDeprecateOffer();
   const latest = useLatestDetail();
-  return async (offer: Omit<DeprecateOffer, "detail">) => {
+  return async (offer: Omit<DeprecateOffer, "revision">) => {
     try {
       const [detail] = await Promise.all([
         latest(offer.item.id),
@@ -81,7 +88,7 @@ export const usePrepareDeprecateOffer = () => {
       return detail.validity === "deprecated"
         ? undefined
         : () => {
-            show({ ...offer, detail });
+            show({ ...offer, revision: detail.revision });
           };
     } catch (error) {
       return isNotFound(error)

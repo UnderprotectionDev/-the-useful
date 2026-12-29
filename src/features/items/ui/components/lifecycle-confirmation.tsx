@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import type { UseMutationOptions } from "@tanstack/react-query";
 import { useHydrated } from "@tanstack/react-router";
@@ -18,12 +17,9 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { isOutdated } from "@/lib/orpc/errors";
 import { useRefreshOutdated } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
-
-export const isOutdated = (error: unknown) =>
-  error instanceof ORPCError &&
-  (error.code === "CONFLICT" || error.code === "NOT_FOUND");
 
 // Conflict and missing-Item messages explain why the action no longer applies.
 export const lifecycleErrorMessage = (error: unknown, fallback: string) =>
