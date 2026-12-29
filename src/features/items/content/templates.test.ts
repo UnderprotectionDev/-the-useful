@@ -3,9 +3,15 @@ import { expect, test } from "bun:test";
 import type { ContentDocument, ContentMark, ContentNode } from "./schema";
 import {
   fillTemplateDocument,
+  hasCodeVariables,
   projectTemplateDocument,
 } from "./template-document";
-import { fillTemplate, readTemplateTargets } from "./templates";
+import {
+  fillTemplate,
+  readTemplateDocumentVariables,
+  readTemplateTargets,
+  templateValues,
+} from "./templates";
 import { contentDocument } from "./validation";
 
 const document = (...content: ContentNode[]): ContentDocument => ({
@@ -144,6 +150,47 @@ test("keeps mixed Content Copy defaults local to each target", () => {
     { blockIndex: 0, output: "first {{name}}" },
     { blockIndex: 2, output: "second" },
   ]);
+});
+
+test("asks each prose variable of mixed Content once, with the default filling uses", () => {
+  const source = document(
+    paragraph(text("{{name}} {{constructor}} \\{{literal}}")),
+    { type: "codeBlock", content: [text("{{name:code}} {{only_code}}")] },
+    { type: "linkBlock", attrs: { url: "https://example.com/{{path}}" } },
+    { type: "blockquote", content: [paragraph(text("{{name:prose}}"))] },
+    paragraph(text("{{name:later}}"))
+  );
+  const variables = readTemplateDocumentVariables(source);
+
+  expect(variables).toEqual([
+    { name: "name", defaultValue: "prose" },
+    { name: "constructor", defaultValue: undefined },
+  ]);
+  expect(
+    templateValues(variables, new Map()).get("constructor")
+  ).toBeUndefined();
+  const entries = new Map([["constructor", "built"]]);
+  expect(fillTemplateDocument(source, entries).doc.content[0]).toEqual(
+    paragraph(text("prose built {{literal}}"))
+  );
+});
+
+const listedCode = (value: string) =>
+  document(paragraph(text("{{name}}")), {
+    type: "bulletList",
+    content: [
+      {
+        type: "listItem",
+        content: [paragraph(), { type: "codeBlock", content: [text(value)] }],
+      },
+    ],
+  }).doc;
+
+test("finds unescaped variables in code only", () => {
+  expect(hasCodeVariables(listedCode("run {{target}}"))).toBe(true);
+  expect(hasCodeVariables(listedCode("run \\{{target}} {{ target }}"))).toBe(
+    false
+  );
 });
 
 test("projects one preview marker for a token split across text nodes", () => {

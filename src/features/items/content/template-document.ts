@@ -2,6 +2,7 @@ import type { ContentDocument, ContentNode } from "./schema";
 import { originalText } from "./serialization";
 import {
   excludedTemplateNodes,
+  hasTemplateVariables,
   readTemplateDocumentVariables,
   templateTokens,
   templateValues,
@@ -134,3 +135,8 @@ export const fillTemplateDocument = (
   );
   return projectTemplateDocument(document, (name) => values.get(name));
 };
+
+export const hasCodeVariables = (node: ContentNode): boolean =>
+  node.type === "codeBlock"
+    ? hasTemplateVariables(originalText(node))
+    : "content" in node && (node.content ?? []).some(hasCodeVariables);

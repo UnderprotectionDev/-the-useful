@@ -259,9 +259,6 @@ test("the owner fills mixed Content text blocks independently and can still copy
     ],
   });
   await page.goto(`/items/${id}`);
-  await expect(
-    page.getByRole("button", { name: "Create Item", exact: true })
-  ).toHaveCount(0);
   const first = page.getByRole("region", { name: "Fill template · Text 1" });
   const last = page.getByRole("region", { name: "Fill template · Text 2" });
   await expect(
@@ -630,4 +627,188 @@ test("a filled draft survives its template moving to Trash and saves once it is 
   await expect(
     page.getByRole("region", { name: "Content", exact: true })
   ).toHaveText(/Decide combat\. Parry stays\./u);
+});
+
+const pixel = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64"
+);
+
+test("one form fills every text block of a mixed template and opens a draft that keeps its other blocks", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const suffix = crypto.randomUUID();
+  const title = `Mixed template ${suffix}`;
+  const code = 'const mode = "{{mode:code}}";';
+  const image = {
+    assetId: crypto.randomUUID(),
+    file: new File([pixel], "states.gif", { type: "image/gif" }),
+  };
+  const notes = {
+    assetId: crypto.randomUUID(),
+    file: new File(["Notes"], "notes.txt", { type: "text/plain" }),
+  };
+  const assetAttributes = ({ assetId, file }: typeof image) => ({
+    assetId,
+    filename: file.name,
+    mediaType: file.type,
+    size: file.size,
+    relativePath: `kit/${file.name}`,
+  });
+  const { id } = await owner.items.capture({
+    title,
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: {
+      document: {
+        version: 1,
+        doc: {
+          type: "doc",
+          content: [
+            paragraph("Build {{constructor}} in {{mode}}."),
+            { type: "codeBlock", content: [{ type: "text", text: code }] },
+            {
+              type: "linkBlock",
+              attrs: { url: `https://example.com/${suffix}/{{mode}}` },
+            },
+            paragraph("Review {{constructor}} in {{mode:draft}} mode."),
+            {
+              type: "image",
+              attrs: { ...assetAttributes(image), alt: "Sidebar states" },
+            },
+            { type: "file", attrs: assetAttributes(notes) },
+          ],
+        },
+      },
+      files: [image, notes],
+    },
+  });
+  const before = await owner.items.detail({ id });
+  await page.goto(`/items/${id}`);
+
+  const create = page.getByRole("button", { name: "Create Item", exact: true });
+  await expect(create).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Copy for agent", exact: true })
+  ).toBeVisible();
+  await create.press("Enter");
+  const form = page.getByRole("dialog", { name: "Fill variables" });
+  const builder = form.getByRole("textbox", {
+    name: "constructor",
+    exact: true,
+  });
+  await expect(builder).toBeFocused();
+  // Each name is asked once, with the default the whole document uses.
+  await expect(form.getByRole("textbox")).toHaveCount(2);
+  const mode = form.getByRole("textbox", { name: "mode", exact: true });
+  await expect(mode).toHaveAttribute("placeholder", "draft");
+  await expect(form.getByRole("note")).toHaveText(
+    "Variables inside code aren’t filled. Code is copied unchanged."
+  );
+  const submit = form.getByRole("button", { name: "Create Item", exact: true });
+  await expect(submit).toBeDisabled();
+  await builder.fill("   ");
+  await expect(submit).toBeDisabled();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  // Closing the form keeps the answers and returns to its button.
+  await builder.fill("**Sidebar**");
+  await expect(submit).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(create).toBeFocused();
+  // Copy still fills each text block on its own.
+  await expect(
+    page
+      .getByRole("region", { name: "Fill template · Text 1" })
+      .getByRole("button", { name: "Copy filled text" })
+  ).toBeDisabled();
+  const second = page.getByRole("region", { name: "Fill template · Text 2" });
+  await second
+    .getByRole("textbox", { name: "constructor", exact: true })
+    .fill("Menu");
+  await second.getByRole("button", { name: "Copy filled text" }).click();
+  await expect
+    .poll(async () => await readClipboard(page))
+    .toBe("Review Menu in draft mode.");
+
+  await create.press("Enter");
+  await expect(builder).toHaveValue("**Sidebar**");
+  await builder.press("Enter");
+  const draft = page.getByRole("dialog", { name: "Derive Item" });
+  await expect(draft).toHaveAccessibleDescription(
+    `Derived from ${title} · Source stays unchanged.`
+  );
+  await expect(form).toHaveCount(0);
+  const editor = draft.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toBeFocused();
+  await expect(editor).toContainText("Build **Sidebar** in draft.");
+  await expect(editor).toContainText("Review **Sidebar** in draft mode.");
+  await expect(editor).toContainText(code);
+  await expect(
+    editor.getByRole("textbox", { name: "Link URL", exact: true })
+  ).toHaveValue(`https://example.com/${suffix}/{{mode}}`);
+  await expect(
+    editor.getByRole("textbox", { name: "Alt text", exact: true })
+  ).toHaveValue("Sidebar states");
+  const paths = editor.getByRole("textbox", { name: "File path", exact: true });
+  await expect(paths.nth(0)).toHaveValue("kit/states.gif");
+  await expect(paths.nth(1)).toHaveValue("kit/notes.txt");
+  await expect(
+    draft.getByRole("combobox", { name: "Item type", exact: true })
+  ).toContainText("Note");
+  await draft
+    .getByRole("button", { name: "Cancel", exact: true })
+    .press("Enter");
+  await expect(draft).toHaveCount(0);
+  await expect(create).toBeFocused();
+  const after = await owner.items.detail({ id });
+  expect(after.content).toEqual(before.content);
+  expect(after.revision).toBe(before.revision);
+});
+
+test("a template that mixes text and code saves as a separate Item with its code unchanged", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const owner = await ownerClient(context, baseURL);
+  const code = "run --target={{target}}\n";
+  const { id } = await owner.items.capture({
+    title: `Recipe template ${crypto.randomUUID()}`,
+    itemType: "Reusable Part",
+    collectionIds: [],
+    content: [
+      { kind: "text", text: "Release {{target:staging}}." },
+      { kind: "code", text: code },
+      { kind: "text", text: "Watch {{target}}." },
+    ],
+  });
+  await page.goto(`/items/${id}`);
+  await page.getByRole("button", { name: "Create Item", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Fill variables" });
+  await form.getByRole("textbox", { name: "target" }).fill("production");
+  await form.getByRole("button", { name: "Create Item", exact: true }).click();
+  const draft = page.getByRole("dialog", { name: "Derive Item" });
+  await draft.getByRole("button", { name: "Create Item", exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(id, "u"));
+  const createdId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const created = await owner.items.detail({ id: createdId });
+  expect(created.content.doc.content).toMatchObject([
+    paragraph("Release production."),
+    { type: "codeBlock", content: [{ type: "text", text: code }] },
+    paragraph("Watch production."),
+  ]);
+  expect(created.itemType).toBe("Note");
+  expect(
+    created.relationships.map(({ type, targetItemId }) => ({
+      type,
+      targetItemId,
+    }))
+  ).toEqual([{ type: "derived from", targetItemId: id }]);
 });
