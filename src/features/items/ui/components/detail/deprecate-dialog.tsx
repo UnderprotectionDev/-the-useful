@@ -236,6 +236,7 @@ export const DeprecateDialog = ({
               className="data-disabled:pointer-events-none data-disabled:opacity-disabled"
               onClick={proceed}
             >
+              {detail !== undefined && <Minus aria-hidden="true" />}
               {actionLabel(saving, !loading && detail === undefined)}
             </AlertDialogAction>
           )}
