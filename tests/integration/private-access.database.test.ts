@@ -3504,6 +3504,81 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       }
     });
 
+    test("edits a template-derived Item without dropping its existing files", async () => {
+      const { first } = await fixture.sessions();
+      const writer = fixture.libraryClient(first.headers);
+      const template = await writer.items.capture({
+        title: "Template with attachments",
+        itemType: "Reusable Part",
+        content: [
+          { kind: "text", text: "{{system}} rules" },
+          ...Array.from({ length: 19 }, (_unused, index) => ({
+            kind: "file" as const,
+            file: new File(["Rule"], `rule-${index}.txt`),
+          })),
+        ],
+        collectionIds: [],
+      });
+      const uploads = Array.from({ length: 2 }, (_unused, index) => ({
+        assetId: crypto.randomUUID(),
+        file: new File(["New rule"], `supplement-${index}.txt`),
+      }));
+      const created = await writer.items.capture({
+        title: "System with attachments",
+        itemType: "Note",
+        collectionIds: [],
+        templateSourceItemId: template.id,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                ...template.content.doc.content,
+                ...uploads.map(({ assetId, file }) => ({
+                  type: "file" as const,
+                  attrs: {
+                    assetId,
+                    filename: file.name,
+                    size: file.size,
+                    mediaType: "text/plain",
+                  },
+                })),
+              ],
+            },
+          },
+          files: uploads,
+        },
+      });
+      const updated = await writer.items.update({
+        id: created.id,
+        revision: 0,
+        content: {
+          document: {
+            version: 1,
+            doc: {
+              type: "doc",
+              content: [
+                ...created.content.doc.content,
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "One more rule." }],
+                },
+              ],
+            },
+          },
+          files: [],
+        },
+      });
+      expect(updated.revision).toBe(1);
+      const detail = await writer.items.detail({ id: created.id });
+      expect(assetReferences(detail.content)).toHaveLength(21);
+      expect(detail.content.doc.content.at(-1)).toEqual({
+        type: "paragraph",
+        content: [{ type: "text", text: "One more rule." }],
+      });
+    });
+
     test("a template draft cannot reference files outside its own template", async () => {
       const { first, second } = await fixture.sessions();
       const writer = fixture.libraryClient(first.headers);

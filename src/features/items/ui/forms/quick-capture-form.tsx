@@ -792,6 +792,11 @@ const useDraftTitle = (
   };
 };
 
+const workspaceSizing = (fromTemplate: boolean | undefined) =>
+  fromTemplate === true
+    ? { height: "sm:h-[calc(100dvh-7rem)]", submit: "px-5 font-bold" }
+    : { height: "sm:h-[calc(100dvh-7.5rem)]", submit: undefined };
+
 export const QuickCaptureForm = ({
   defaults,
   derivedFrom,
@@ -882,6 +887,7 @@ export const QuickCaptureForm = ({
     (state) => state.fieldMeta.title?.isDirty === true
   );
   const mode = derivedFrom ? copy.derive : copy.capture;
+  const sizing = workspaceSizing(fromTemplate);
   const state = captureState({
     doc,
     preview,
@@ -1056,7 +1062,8 @@ export const QuickCaptureForm = ({
           derivedFrom
             ? "w-[min(1320px,calc(100%-2rem))]"
             : "w-[min(1120px,calc(100%-2rem))]",
-          "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:h-[calc(100dvh-7.5rem)] sm:max-w-none"
+          "flex-col gap-0 overflow-hidden rounded-lg border border-border-raised bg-card p-0 shadow-[0_24px_64px_#00000066] sm:max-w-none",
+          sizing.height
         )}
         initialFocus={() => {
           if (prefilled || !editorReady) {
@@ -1174,6 +1181,7 @@ export const QuickCaptureForm = ({
             isSubmitting={isSubmitting}
             ready={ready}
             submitLabel={mode.submit}
+            submitClassName={sizing.submit}
             saveRef={saveRef}
             existingRef={existingRef}
             onClose={() => {

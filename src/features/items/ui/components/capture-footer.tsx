@@ -103,6 +103,7 @@ export const CaptureFooter = ({
   isSubmitting,
   ready,
   submitLabel,
+  submitClassName,
   saveRef,
   existingRef,
   onClose,
@@ -120,6 +121,7 @@ export const CaptureFooter = ({
   isSubmitting: boolean;
   ready: boolean;
   submitLabel: string;
+  submitClassName?: string;
   saveRef: Ref<HTMLButtonElement>;
   existingRef: Ref<HTMLAnchorElement>;
   onClose: () => void;
@@ -194,6 +196,7 @@ export const CaptureFooter = ({
             ref={saveRef}
             type="submit"
             size="lg"
+            className={failed ? undefined : submitClassName}
             disabled={isSubmitting || !ready}
             aria-busy={isSubmitting || undefined}
           >

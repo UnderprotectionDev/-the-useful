@@ -7,6 +7,7 @@ import { getDatabase } from "@/db/client.server";
 import type { DatabaseTransaction } from "@/db/client.server";
 import { item } from "@/db/schema/items";
 import { withCaptureAssets } from "@/features/assets/public.server";
+import { captureFileCountLimit } from "@/features/assets/schemas";
 import { lockCollectionHierarchy } from "@/features/collections/public.server";
 import type { ContentDocument } from "@/features/items/content/schema";
 import { assetReferences } from "@/features/items/content/serialization";
@@ -30,6 +31,9 @@ import { updateVerification } from "./verification.server";
 type PreparedAsset = Parameters<
   Parameters<typeof withCaptureAssets>[2]
 >[1][number];
+
+const attachmentCount = (document: ContentDocument) =>
+  new Set(assetReferences(document).map(({ assetId }) => assetId)).size;
 
 // Resolve every attachment in the submitted Content to stored metadata, then
 // move removed attachments to the Item's retained files.
@@ -95,7 +99,7 @@ export const update = ownerProcedure
     const ownerId = context.owner.id;
     const predicate = and(eq(item.id, id), eq(item.ownerId, ownerId));
     const [initial] = await db.select().from(item).where(predicate);
-    checkRevision(initial, revision);
+    const current = checkRevision(initial, revision);
     const draft =
       content === undefined
         ? undefined
@@ -103,6 +107,16 @@ export const update = ownerProcedure
     if (draft && !draft.success) {
       throw new ORPCError("BAD_REQUEST", {
         message: "Invalid Content document structure.",
+      });
+    }
+    // A template-derived Item can already hold more files than ordinary Capture.
+    if (
+      draft?.success &&
+      attachmentCount(draft.data) >
+        Math.max(captureFileCountLimit, attachmentCount(current.content))
+    ) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Invalid Content or attachments.",
       });
     }
     const files = content?.files ?? [];
