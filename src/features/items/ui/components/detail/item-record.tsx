@@ -416,11 +416,6 @@ const agentEvents = (detail: ItemDetail): HistoryEvent[] => {
 const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
   const agent = detail.origin === "user" ? null : originName(detail.origin);
   const via = detail.createdByConnectionId === null ? "" : " via MCP";
-  const successor = detail.relationships.find(
-    (relationship) =>
-      relationship.type === "supersedes" &&
-      relationship.targetItemId === detail.id
-  )?.otherItem;
   const events: (HistoryEvent | false)[] = [
     detail.validity === "deprecated" && {
       key: "deprecated",
@@ -428,9 +423,11 @@ const historyEvents = (detail: ItemDetail): HistoryEvent[] => {
       label: "Deprecated",
       text: "Marked as deprecated by you",
       note:
-        successor === undefined
+        detail.supersededBy.length === 0
           ? undefined
-          : `Superseded by ${successor.title}.`,
+          : `Superseded by ${listFormat.format(
+              detail.supersededBy.map(({ title }) => title)
+            )}.`,
     },
     detail.verification !== null && {
       key: "verified",

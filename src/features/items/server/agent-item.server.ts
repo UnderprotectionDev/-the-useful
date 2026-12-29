@@ -13,7 +13,7 @@ import { agentReadProcedure } from "@/server/access/agent-procedure.server";
 import { agentAssetDownloadPath } from "./agent-asset.server";
 import { readLibraryItemDetail } from "./detail.server";
 
-const agentItemDetail = itemDetail.extend({
+const agentItemDetail = itemDetail.omit({ supersededBy: true }).extend({
   assets: z.array(
     z.object({
       assetId: z.uuid(),
@@ -41,7 +41,10 @@ export const readItemTool = agentReadProcedure
   .input(z.strictObject({ id: z.uuid() }))
   .output(agentItemDetail)
   .handler(async ({ input: { id }, context }) => {
-    const detail = await readLibraryItemDetail(context.ownerId, id);
+    const { supersededBy: _, ...detail } = await readLibraryItemDetail(
+      context.ownerId,
+      id
+    );
     return {
       ...detail,
       assets: assetNodes(detail.content).map(({ type, attrs }) => ({

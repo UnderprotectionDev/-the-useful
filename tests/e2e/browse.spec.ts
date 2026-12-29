@@ -1160,6 +1160,136 @@ test("a Relationship is removed from either Item and Undo returns it", async ({
   expect(await stored()).toEqual([related]);
 });
 
+test("a superseded Item names its successors while the Relationship lasts", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const { client, item, suffix } = libraryFixture(
+    await ownerSession(context, baseURL)
+  );
+  const old = await item("Three lives");
+  const next = await item("Five lives");
+  const edge = {
+    sourceItemId: next.id,
+    targetItemId: old.id,
+    type: "supersedes" as const,
+  };
+  await page.goto(`/items/${old.id}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: old.title })
+  ).toBeVisible();
+  const notice = page.getByRole("region", { name: "Superseded", exact: true });
+  await expect(notice).toHaveCount(0);
+
+  await client.items.addRelationship(edge);
+  await client.items.update({
+    id: next.id,
+    revision: 0,
+    scope: "Mobile only",
+  });
+  const name = `Successor ${suffix}`;
+  const { credential } = await client.agentAccess.create({
+    name,
+    create: true,
+    read: false,
+  });
+  const agent = await connectAgent(baseURL, credential);
+  const agentTitle = `Lives by difficulty ${suffix}`;
+  try {
+    const created = await agent.callTool({
+      name: "create_item",
+      arguments: {
+        title: agentTitle,
+        content: [{ kind: "text", text: "Harder levels give fewer lives." }],
+        relationships: [{ type: "supersedes", targetItemId: old.id }],
+      },
+    });
+    expect(created.isError).not.toBe(true);
+  } finally {
+    await agent.close();
+  }
+  await page.reload();
+  const successors = notice.getByRole("listitem");
+  await expect(successors).toHaveCount(2);
+  await expect(successors.nth(0)).toContainText(`Use ${next.title} instead.`);
+  await expect(successors.nth(0)).toContainText("Applies to Mobile only");
+  await expect(successors.nth(0)).not.toContainText("Added by");
+  await expect(successors.nth(1)).toContainText(`Use ${agentTitle} instead.`);
+  await expect(successors.nth(1)).toContainText(`Added by ${name}`);
+  const before = await client.items.detail({ id: old.id });
+  expect(before).toMatchObject({ validity: "unspecified", revision: 0 });
+
+  // Deprecating the Item adds the owner's note without repeating the
+  // successors, and History names all of them.
+  await client.items.setValidity({
+    id: old.id,
+    revision: 0,
+    validity: "deprecated",
+  });
+  await page.reload();
+  const deprecated = page.getByRole("region", {
+    name: "Deprecated",
+    exact: true,
+  });
+  await expect(deprecated).toContainText("Left out of default search");
+  await expect(deprecated.getByRole("link")).toHaveCount(0);
+  await expect(successors).toHaveCount(2);
+  await expect(
+    page.getByRole("region", { name: "How this Item got here" })
+  ).toContainText(`Superseded by ${next.title} and ${agentTitle}.`);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(notice).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth
+    )
+  ).toBe(true);
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(accessibility.violations).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Mutual supersedes reads correctly from the other page.
+  await client.items.addRelationship({
+    sourceItemId: old.id,
+    targetItemId: next.id,
+    type: "supersedes",
+  });
+  const link = notice.getByRole("link", { name: next.title });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/items/${next.id}`, "u"));
+  await expect(successors).toHaveCount(1);
+  await expect(successors).toContainText(`Use ${old.title} instead.`);
+  await expect(successors).toContainText("Deprecated");
+
+  await client.items.trash({ id: next.id });
+  await page.goto(`/items/${old.id}`);
+  await expect(successors).toHaveCount(1);
+  await expect(successors).toContainText(agentTitle);
+  await client.items.restore({ id: next.id });
+  await page.reload();
+  await expect(successors).toHaveCount(2);
+
+  const relationships = await openRelationships(page);
+  for (const title of [next.title, agentTitle]) {
+    // oxlint-disable-next-line no-await-in-loop -- One removal at a time.
+    await relationships
+      .getByRole("button", {
+        name: `Remove Relationship: Superseded by ${title}`,
+      })
+      .click();
+    // oxlint-disable-next-line no-await-in-loop -- The list updates after each.
+    await expect(notice.getByRole("link", { name: title })).toHaveCount(0);
+  }
+  await expect(notice).toHaveCount(0);
+  const after = await client.items.detail({ id: old.id });
+  expect(after.validity).toBe("deprecated");
+});
+
 test("a Lifecycle conflict refreshes the Item page", async ({
   page,
   context,

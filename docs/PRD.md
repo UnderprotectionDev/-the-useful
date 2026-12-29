@@ -216,6 +216,8 @@ Bir ilişki, hedef kaydı otomatik olarak açmak veya uygulamak anlamına gelmez
 
 Her ilişki tek yönlü ve bağımsızdır. Aynı ilişkinin ters yönde de kurulmasına, iki kaydın birbirini karşılıklı olarak göstermesine izin verilir. Ürün bunu çelişki saymaz ve engellemez.
 
+Bir kaydın yerine yenisinin geçtiği uyarısı, ona yönelen "yerini alır" (supersedes) ilişkilerinden okuma sırasında türetilir. Ayrıca saklanmaz; kaydın yaşam döngüsü, olgunluk ve geçerlilik eksenlerini değiştirmez. Yalnız doğrudan yerine geçen kayıtlar gösterilir, Trash'tekiler sayılmaz. İlişki kaldırılınca uyarı da kalkar.
+
 ```mermaid
 graph TD
     A[Çalışan sidebar parçası] -->|Türetildiği referans| B[Linear tasarım örneği]

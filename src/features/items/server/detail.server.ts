@@ -54,6 +54,11 @@ import {
   serializeStoredSource,
   storedSourceFields,
 } from "./stored-source.server";
+import {
+  asItemSuccessor,
+  successorFields,
+  successorRows,
+} from "./successors.server";
 
 const database = () => {
   const db = getDatabase();
@@ -122,6 +127,7 @@ const readDetail = async (
       ),
       comments: regionCommentSnapshot(db, id, images),
       related: jsonRows(db.select().from(related), relationshipReferenceFields),
+      successors: jsonRows(successorRows(db, ownerId, [id]), successorFields),
       ...rows,
       images:
         visibility === "library"
@@ -207,6 +213,7 @@ const readDetail = async (
     sources: sources.map(serializeStoredSource),
     memberships,
     relationships,
+    supersededBy: result.successors.map(asItemSuccessor),
     reviewedAt: entry.reviewedAt?.toISOString() ?? null,
     createdAt: entry.createdAt.toISOString(),
     // Items captured before this field existed have not been edited yet.

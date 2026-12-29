@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Link, useHydrated } from "@tanstack/react-router";
+import { useHydrated } from "@tanstack/react-router";
 import {
   Bot,
   ChevronDown,
@@ -58,6 +58,7 @@ import {
 } from "@/lib/orpc/use-invalidate-library";
 import { cn } from "@/lib/utils";
 
+import { Notice, SupersededNotice } from "./assessment-notice";
 import { InspectorSection } from "./item-page-layout";
 import { StancePill, ValidityIcon } from "./item-record";
 import { formatDay, formatShortDay, originName } from "./item-record-fields";
@@ -722,56 +723,8 @@ export const ItemAssessment = ({
   );
 };
 
-const Notice = ({
-  icon,
-  title,
-  aside,
-  action,
-  children,
-  raised = false,
-  label,
-}: {
-  icon: ReactNode;
-  title: string;
-  aside?: ReactNode;
-  action?: ReactNode;
-  children: ReactNode;
-  raised?: boolean;
-  label: string;
-}) => (
-  <section
-    aria-label={label}
-    className={cn(
-      "flex flex-col gap-1.5 rounded-md border border-border p-4",
-      raised && "bg-card"
-    )}
-  >
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="flex items-center gap-3 text-body-sm/[19px] font-medium [&_svg]:size-4 [&_svg]:shrink-0">
-        {icon}
-        {title}
-      </h2>
-      {aside !== undefined && (
-        <span className="shrink-0 font-mono text-caption text-subtle-foreground">
-          {aside}
-        </span>
-      )}
-      {action}
-    </div>
-    <div className="flex flex-col gap-0.5 pl-7">{children}</div>
-  </section>
-);
-
-// The Item that supersedes this one, when the owner recorded it.
-const supersededBy = (detail: ItemDetail) =>
-  detail.relationships.find(
-    (relationship) =>
-      relationship.type === "supersedes" &&
-      relationship.targetItemId === detail.id
-  )?.otherItem;
-
-// Reading-column notices (Paper 07.3): why the Item needs a new check, the
-// owner's deprecation, and an agent's observation (never a verification).
+// Reading-column notices (Paper 07.3): the Items that supersede this one, why
+// it needs a new check, the owner's deprecation, and an agent's observation (never a verification).
 export const AssessmentNotices = ({
   detail,
   refreshing,
@@ -783,8 +736,10 @@ export const AssessmentNotices = ({
   const verify = useVerify(detail, refreshing);
   const last = lastVerification(detail);
   const retired = retiredOn(detail);
-  const successor = supersededBy(detail);
   const notices = [
+    detail.supersededBy.length > 0 && (
+      <SupersededNotice key="superseded" successors={detail.supersededBy} />
+    ),
     detail.validity === "needs-reverification" && (
       <Notice
         key="changed"
@@ -819,19 +774,6 @@ export const AssessmentNotices = ({
         icon={<Minus aria-hidden="true" className="text-subtle-foreground" />}
         title="Deprecated by you"
       >
-        {successor !== undefined && (
-          <p className="text-body-sm/[19px]">
-            Use{" "}
-            <Link
-              to="/items/$itemId"
-              params={{ itemId: successor.id }}
-              className="rounded-xs text-link hover:underline focus-visible:focus-ring"
-            >
-              {successor.title}
-            </Link>{" "}
-            instead.
-          </p>
-        )}
         <p className="text-caption text-subtle-foreground">
           Left out of default search for you and agents. Search still finds it
           when you include Deprecated.

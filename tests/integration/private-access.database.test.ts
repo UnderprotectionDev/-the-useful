@@ -32,7 +32,10 @@ import {
   downloadLibraryExport,
 } from "@/features/export/public.server";
 import { assetReferences } from "@/features/items/content/serialization";
-import { handleAgentAssetDownload } from "@/features/items/public.server";
+import {
+  handleAgentAssetDownload,
+  listItemSuccessors,
+} from "@/features/items/public.server";
 import type {
   BrowseItemSummary,
   ContentDocument,
@@ -655,10 +658,11 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         expect(names).toContain("test_read");
         await checkMcpPermission(reader, "test_read", true);
         const legacy = await reader.callTool(readItem);
-        // Agents read file metadata from assets; imageSizes serves web views.
-        const { imageSizes, ...shared } = await owner.items.detail({
-          id: legacyItemId,
-        });
+        // Agents read file metadata from assets; imageSizes and supersededBy
+        // serve web views.
+        const { imageSizes, supersededBy, ...shared } =
+          await owner.items.detail({ id: legacyItemId });
+        expect(supersededBy).toEqual([]);
         expect(imageSizes).toBeDefined();
         expect(legacy.structuredContent).toMatchObject(shared);
         expect(legacy.structuredContent).not.toHaveProperty("imageSizes");
@@ -836,8 +840,12 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
         });
         const result = await read(id);
         expect(result.isError).not.toBe(true);
+        const { supersededBy, ...ownerDetail } = await owner.items.detail({
+          id,
+        });
+        expect(supersededBy).toEqual([]);
         expect(result.structuredContent).toEqual({
-          ...(await owner.items.detail({ id })),
+          ...ownerDetail,
           assets: [],
           externalLinks: [],
         });
@@ -2946,6 +2954,137 @@ describe.if(Bun.env.PRIVATE_ACCESS_TEST_DATABASE === "1")(
       await writer.items.trash({ id: reference.id });
       const afterTrash = await reader.items.detail({ id: sidebar.id });
       expect(afterTrash.relationships).toEqual([]);
+    });
+
+    test("an Item's successors follow its supersedes Relationships, current ones first", async () => {
+      const { first } = await fixture.sessions();
+      const owner = fixture.libraryClient(first.headers);
+      const { ownerId } = fixture;
+      const capture = async (title: string) =>
+        await owner.items.capture({
+          title,
+          content: { kind: "text", text: title },
+          collectionIds: [],
+        });
+      const superseded = await capture("Three lives");
+      const bystander = await capture("Unrelated decision");
+      const next = await capture("B five lives");
+      const twins = await Promise.all([
+        capture("A same title"),
+        capture("A same title"),
+      ]);
+      const archived = await capture("A archived decision");
+      const deprecated = await capture("A deprecated decision");
+      const trashed = await capture("A trashed decision");
+      const supersede = async (sourceItemId: string, targetItemId: string) => {
+        await owner.items.addRelationship({
+          sourceItemId,
+          targetItemId,
+          type: "supersedes",
+        });
+      };
+      for (const { id } of [next, ...twins, archived, deprecated, trashed]) {
+        // oxlint-disable-next-line no-await-in-loop -- Each write locks the superseded Item.
+        await supersede(id, superseded.id);
+      }
+      // Mutual supersedes is valid (PRD 6.7); other types are not successors.
+      await supersede(superseded.id, next.id);
+      await owner.items.addRelationship({
+        sourceItemId: bystander.id,
+        targetItemId: superseded.id,
+        type: "derived from",
+      });
+      await owner.items.update({
+        id: next.id,
+        revision: 0,
+        scope: "Mobile only",
+      });
+      await owner.items.archive({ id: archived.id });
+      await owner.items.setValidity({
+        id: deprecated.id,
+        revision: 0,
+        validity: "deprecated",
+      });
+      await owner.items.trash({ id: trashed.id });
+
+      const current = {
+        scope: null,
+        lifecycle: "active" as const,
+        validity: "unspecified" as const,
+        origin: "user" as const,
+      };
+      const [twin, otherTwin] = twins;
+      const twinIds =
+        twin.id < otherTwin.id
+          ? [twin.id, otherTwin.id]
+          : [otherTwin.id, twin.id];
+      const byNext = {
+        ...current,
+        id: next.id,
+        title: "B five lives",
+        scope: "Mobile only",
+      };
+      const expected = [
+        ...twinIds.map((id) => ({ ...current, id, title: "A same title" })),
+        byNext,
+        {
+          ...current,
+          id: archived.id,
+          title: "A archived decision",
+          lifecycle: "archived" as const,
+        },
+        {
+          ...current,
+          id: deprecated.id,
+          title: "A deprecated decision",
+          validity: "deprecated" as const,
+        },
+      ];
+      const read = async (id: string) => await owner.items.detail({ id });
+      const page = await read(superseded.id);
+      expect(page.supersededBy).toEqual(expected);
+      // The notice is derived: no state axis or Revision of the Item changes.
+      expect(page).toMatchObject({
+        lifecycle: "active",
+        maturity: "raw",
+        validity: "unspecified",
+        revision: 0,
+      });
+      const mutual = await read(next.id);
+      expect(mutual.supersededBy).toEqual([
+        { ...current, id: superseded.id, title: "Three lives" },
+      ]);
+      const unrelated = await read(bystander.id);
+      expect(unrelated.supersededBy).toEqual([]);
+
+      const ids = [superseded.id, next.id, bystander.id];
+      expect(await listItemSuccessors(ownerId, ids)).toEqual(
+        new Map([
+          [superseded.id, page.supersededBy],
+          [next.id, mutual.supersededBy],
+        ])
+      );
+      expect(await listItemSuccessors("another-owner", ids)).toEqual(new Map());
+      expect(await listItemSuccessors(ownerId, [])).toEqual(new Map());
+
+      await owner.items.restore({ id: trashed.id });
+      const restored = await read(superseded.id);
+      expect(restored.supersededBy.map(({ title }) => title)).toEqual([
+        "A same title",
+        "A same title",
+        "A trashed decision",
+        "B five lives",
+        "A archived decision",
+        "A deprecated decision",
+      ]);
+      await owner.items.removeRelationship({
+        sourceItemId: trashed.id,
+        targetItemId: superseded.id,
+        type: "supersedes",
+      });
+      const removed = await read(superseded.id);
+      expect(removed.supersededBy).toEqual(expected);
+      expect(removed.validity).toBe("unspecified");
     });
 
     test("derives a separate Recipe and preserves the Reference at both Relationship endpoints", async () => {

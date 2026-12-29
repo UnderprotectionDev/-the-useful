@@ -289,6 +289,18 @@ const relationshipReference = relationshipInput.extend({
   }),
 });
 
+// An Item that supersedes another one, read from the incoming Relationship
+//. `origin` is the Relationship's: who said it supersedes.
+const itemSuccessor = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  scope: z.string().nullable(),
+  lifecycle: itemLifecycle.exclude(["trashed"]),
+  validity: z.enum(validities),
+  origin,
+});
+export type ItemSuccessor = z.infer<typeof itemSuccessor>;
+
 export const capturedItem = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -414,6 +426,7 @@ export const itemDetail = capturedItem
     ),
     memberships: z.array(membershipReference),
     relationships: z.array(relationshipReference),
+    supersededBy: z.array(itemSuccessor),
     // When the owner marked the Item Reviewed; null when Raw or unrecorded.
     reviewedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),

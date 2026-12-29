@@ -11,7 +11,11 @@ export default defineConfig({
     dedupe: ["react", "react-dom"],
   },
   optimizeDeps: {
-    entries: ["src/components/ui/*.stories.tsx", ".storybook/**/*.stories.tsx"],
+    entries: [
+      "src/components/ui/*.stories.tsx",
+      "src/features/**/*.stories.tsx",
+      ".storybook/**/*.stories.tsx",
+    ],
     include: [
       "@base-ui/react",
       "@base-ui/react/accordion",
@@ -47,6 +51,7 @@ export default defineConfig({
       "@base-ui/react/use-render",
       "@shadcn/react/message-scroller",
       "@shadcn/react/questionnaire",
+      "@tanstack/react-router",
       "class-variance-authority",
       "clsx",
       "cmdk",
