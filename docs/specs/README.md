@@ -1,6 +1,6 @@
-# The Useful Parts — MVP specs ve ticket'lar
+# The Useful Parts — Specs ve ticket'lar
 
-31 workflow fazının spesifikasyonları, 05A ek ortak editör fazı ve 57 uygulanabilir yerel ticket. Mevcut faz/ticket kimlikleri korunur; 05A ve 11A–11B ek dilimleri 05 ile 06 arasına yerleştirilmiştir. Ticket sırası bağımlılık grafiğine göre ilerler.
+MVP: 31 workflow fazının spesifikasyonları, 05A ek ortak editör fazı ve 57 uygulanabilir yerel ticket. MVP sonrası: 32–35 fazları ve 56–65 ticket'ları. Mevcut faz/ticket kimlikleri korunur; 05A ve 11A–11B ek dilimleri 05 ile 06 arasına yerleştirilmiştir. Ticket sırası bağımlılık grafiğine göre ilerler.
 
 - Her spec problem, çözüm, kullanıcı hikâyeleri, uygulama kararları, test kararları, kapsam sınırları ve PRD izlenebilirliğini içerir.
 - Tüm asset içeren fazlarda ortak [R2-only depolama kuralı](../PRD.md#65-içerik-ve-medya) geçerlidir: web/MCP yükleme ve hazırlama sunucu diskine yazılmaz; özgün dosyaların tek kalıcı konumu private Cloudflare R2, metadata ve referansların konumu PostgreSQL'dir. [Tech Stack](../TECH-STACK.md) ortak storage sözleşmesini tanımlar.
@@ -47,6 +47,17 @@
 | 29 | [Parametreli Şablonları Yeniden Kullanma](29-templates/spec.md) | [52](29-templates/tickets/52-template-detail.md), [53](29-templates/tickets/53-template-palette.md) |
 | 30 | [Kütüphanenin Tamamını Dışa Aktarma](30-library-export/spec.md) | [54](30-library-export/tickets/54-library-export.md) |
 | 31 | [Koleksiyon Paketi İndirme](31-collection-package/spec.md) | [55](31-collection-package/tickets/55-collection-package.md) |
+
+### MVP sonrası
+
+Önerilen sıra faz numarasıdır.
+
+| Faz | Spec | Ticket'lar |
+| --- | --- | --- |
+| 32 | [Yerine Yenisi Geçen Item'ı Gösterme](32-superseded-items/spec.md) | [56](32-superseded-items/tickets/56-superseded-notice.md), [57](32-superseded-items/tickets/57-offer-deprecated.md), [58](32-superseded-items/tickets/58-superseded-in-search.md), [59](32-superseded-items/tickets/59-agent-superseded.md) |
+| 33 | [Üst Collection Rehberliğini Ajana İletme](33-ancestor-guidance/spec.md) | [60](33-ancestor-guidance/tickets/60-ancestor-guidance.md) |
+| 34 | [Okunabilir Collection Paketi](34-readable-package/spec.md) | [61](34-readable-package/tickets/61-package-relationships.md), [62](34-readable-package/tickets/62-package-evidence.md), [63](34-readable-package/tickets/63-package-region-comments.md) |
+| 35 | [Şablondan Yeni Item Oluşturma](35-create-from-template/spec.md) | [64](35-create-from-template/tickets/64-create-from-text-template.md), [65](35-create-from-template/tickets/65-create-from-mixed-template.md) |
 
 ## Ticket sırası ve bağımlılıklar
 
@@ -109,3 +120,13 @@
 | [53 — Parametreli şablonu Palette içinde doldurma](29-templates/tickets/53-template-palette.md) | [33](16-palette/tickets/33-palette.md), [52](29-templates/tickets/52-template-detail.md) | Kullanıcı parametreli şablonu arayıp detail ekranına geçmeden Palette içinde klavyeyle doldurabilsin ve kopyalayabilsin. |
 | [54 — Tüm Library'yi bağımsız pakete dışa aktarma](30-library-export/tickets/54-library-export.md) | [06](02-organize/tickets/06-move-collection.md), [23](09-manage/tickets/23-permanent-delete.md), [40](20-agent-subcollection/tickets/40-agent-subcollection.md), [49](26-component-preview/tickets/49-component-preview.md), [50](27-skill-reuse/tickets/50-skill-reuse.md), [51](28-region-comments/tickets/51-region-comments.md), [52](29-templates/tickets/52-template-detail.md) | Kullanıcı tüm Library'yi metadata, kimlikler, üyelikler, ilişkiler, özel içerik ve özgün dosyalarıyla uygulama bağımsız okunabilir bir pakete dışa aktarabilsin. |
 | [55 — Collection ağacını Markdown ve özgün dosya paketi olarak indirme](31-collection-package/tickets/55-collection-package.md) | [54](30-library-export/tickets/54-library-export.md) | Kullanıcı tek Collection ağacını Markdown ve özgün dosyalarla paketleyebilsin. Ortak Item kimliklerini dizinde ayırt edebilsin ve Archived olanları isteğe bağlı dahil edebilsin. |
+| [56 — Item sayfasında Superseded uyarısı](32-superseded-items/tickets/56-superseded-notice.md) | — | Kullanıcı yerine yenisi geçen bir Item'ı açtığında, Validity ne olursa olsun yerine geçenleri görüp onlara geçebilsin. |
+| [57 — Yerine yenisi geçen Item'ı Deprecated yapmayı önerme](32-superseded-items/tickets/57-offer-deprecated.md) | [56](32-superseded-items/tickets/56-superseded-notice.md) | Kullanıcı `supersedes` ilişkisini kurduktan sonra veya Superseded kartından, etkisini görerek eski Item'ı Deprecated yapabilsin ya da olduğu gibi bırakabilsin. |
+| [58 — Search ve Command Palette'te "Superseded by"](32-superseded-items/tickets/58-superseded-in-search.md) | — | Kullanıcı Item'ı açmadan, arama sonucunda yerine yenisinin geçtiğini ve yenisinin adını görebilsin. |
+| [59 — Ajanın yerine geçeni görmesi](32-superseded-items/tickets/59-agent-superseded.md) | [58](32-superseded-items/tickets/58-superseded-in-search.md) | Yetkili ajan arama yaparken, Collection açarken ve Item okurken yerine yenisinin geçtiğini görüp yeni Item'ı kimliğiyle açabilsin. |
+| [60 — Ajanın üst Collection rehberliğini alması](33-ancestor-guidance/tickets/60-ancestor-guidance.md) | — | Yetkili ajan bir Collection açtığında, üst Collection'ların rehberliğini kaynağı belli ve sınırlı bloklar hâlinde alabilsin. |
+| [61 — Pakette ilişkiler ve eski bilgi uyarısı](34-readable-package/tickets/61-package-relationships.md) | — | Kullanıcı indirdiği paketin Item dosyasında ilişkileri okuyup ilgili dosyaya geçebilsin, yerine yenisi geçen veya Deprecated bilgiyi dosyanın başında görebilsin. |
+| [62 — Pakette Source ve doğrulama ayrıntıları](34-readable-package/tickets/62-package-evidence.md) | — | Kullanıcı Item dosyasında bilginin nereden geldiğini ve hangi koşulda doğrulandığını okuyabilsin. |
+| [63 — Pakette görsel yorumları](34-readable-package/tickets/63-package-region-comments.md) | — | Kullanıcı veya paketi okuyan ajan, Region comment'ı doğru görsel ve bölgeyle eşleştirebilsin. |
+| [64 — Metin şablonundan Item oluşturma](35-create-from-template/tickets/64-create-from-text-template.md) | — | Kullanıcı yalnız metinsel Content taşıyan şablonu doldurup, biçimi korunan taslağı düzenleyerek ayrı bir Item olarak kaydedebilsin. |
+| [65 — Kod, bağlantı ve dosya içeren şablondan Item oluşturma](35-create-from-template/tickets/65-create-from-mixed-template.md) | [64](35-create-from-template/tickets/64-create-from-text-template.md) | Kullanıcı kod, bağımsız bağlantı, görsel veya dosya da içeren şablondan, bu bloklar korunmuş bir Item oluşturabilsin. |
