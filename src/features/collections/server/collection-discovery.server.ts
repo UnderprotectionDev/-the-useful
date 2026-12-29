@@ -134,17 +134,21 @@ export const openCollection = async (
       const entry = await resolveCollection(tx, ownerId, selector);
       const lineage = await readLineage(tx, ownerId, entry.id);
       const path = lineage.map(({ name }) => name);
-      const [children, items, ancestorGuidance] = await Promise.all([
-        directChildren(tx, ownerId, entry.id, path, 0),
-        browseCollectionItems(tx, ownerId, entry.id, itemPage),
+      const children = await directChildren(tx, ownerId, entry.id, path, 0);
+      const items = await browseCollectionItems(
+        tx,
+        ownerId,
+        entry.id,
+        itemPage
+      );
+      const ancestorGuidance =
         itemPage === 0
-          ? readAncestorGuidance(
+          ? await readAncestorGuidance(
               tx,
               ownerId,
               lineage.slice(0, -1).map(({ id }) => id)
             )
-          : null,
-      ]);
+          : null;
       return {
         ...entry,
         path,

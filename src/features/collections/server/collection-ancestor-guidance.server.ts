@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import type { DatabaseTransaction } from "@/db/client.server";
 import { collection } from "@/db/schema/collections";
+import { guidanceFields as guidanceFieldNames } from "@/features/collections/schemas";
 
 import { guidanceFields } from "./collection-lookup.server";
 
@@ -34,7 +35,7 @@ export const readAncestorGuidance = async (
   let remaining = ancestorTextLimit;
   let omittedCount = 0;
 
-  const takeText = (text: string) => {
+  const takeWithinBudget = (text: string) => {
     let end = 0;
     for (const character of text) {
       if (remaining === 0) {
@@ -49,26 +50,25 @@ export const readAncestorGuidance = async (
   for (let index = ancestorIds.length - 1; index >= 0; index -= 1) {
     const id = ancestorIds[index];
     const row = id === undefined ? undefined : byId.get(id);
-    if (!row || !(row.purpose || row.description || row.notes)) {
+    if (!row || guidanceFieldNames.every(({ name }) => !row[name])) {
       continue;
     }
     if (remaining === 0) {
       omittedCount += 1;
       continue;
     }
-    const purpose = takeText(row.purpose);
-    const description = takeText(row.description);
-    const notes = takeText(row.notes);
+    const texts = {
+      purpose: takeWithinBudget(row.purpose),
+      description: takeWithinBudget(row.description),
+      notes: takeWithinBudget(row.notes),
+    };
     entries.unshift({
       id: row.id,
       name: row.name,
-      purpose,
-      description,
-      notes,
-      truncated:
-        purpose !== row.purpose ||
-        description !== row.description ||
-        notes !== row.notes,
+      ...texts,
+      truncated: guidanceFieldNames.some(
+        ({ name }) => texts[name] !== row[name]
+      ),
     });
   }
   return { entries, omittedCount };

@@ -1,6 +1,7 @@
 import { mcp } from "@orpc/mcp";
 import { z } from "zod";
 
+import { ancestorGuidanceAdvice } from "@/features/agent-access/public.server";
 import {
   collectionGuidance,
   collectionId,
@@ -97,7 +98,7 @@ export const agentCollections = {
       mcp.tool({
         description:
           "Open one Collection by ID or exact name to read its guidance, default view, direct children and short summaries of direct Active Items. Start at itemPage 0 and increment while hasMoreItems is true. Use list_collections with this Collection's ID as parentId for more children. Use only when explicitly requested by the user. " +
-          "On page 0, use ancestorGuidance as context. A nearer ancestor has no automatic precedence. Ask the user which guidance applies if it conflicts. If truncated entries or omittedCount indicate missing guidance the task needs, open the relevant ancestor Collection.",
+          `On page 0, use ancestorGuidance as context. ${ancestorGuidanceAdvice}`,
         annotations: { readOnlyHint: true },
       })
     )
