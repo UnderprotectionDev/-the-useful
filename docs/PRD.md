@@ -216,7 +216,7 @@ Bir ilişki, hedef kaydı otomatik olarak açmak veya uygulamak anlamına gelmez
 
 Her ilişki tek yönlü ve bağımsızdır. Aynı ilişkinin ters yönde de kurulmasına, iki kaydın birbirini karşılıklı olarak göstermesine izin verilir. Ürün bunu çelişki saymaz ve engellemez.
 
-Bir kaydın yerine yenisinin geçtiği uyarısı, ona yönelen "yerini alır" (supersedes) ilişkilerinden okuma sırasında türetilir. Ayrıca saklanmaz; kaydın yaşam döngüsü, olgunluk ve geçerlilik eksenlerini değiştirmez. Yalnız doğrudan yerine geçen kayıtlar gösterilir, Trash'tekiler sayılmaz. İlişki kaldırılınca uyarı da kalkar.
+Bir kaydın yerine yenisinin geçtiği uyarısı, ona yönelen `supersedes` ilişkilerinden okuma sırasında türetilir. Uyarı kaydın yaşam döngüsü, olgunluk ve geçerlilik eksenlerinden bağımsızdır. Gösterim ve sayım doğrudan yerine geçen, Trash dışında kalan kayıtları kapsar. İlişki kaldırılınca uyarı da kalkar.
 
 ```mermaid
 graph TD
@@ -427,7 +427,7 @@ Arama hem insan hem ajan tarafında aynı bilginin bulunmasını sağlar:
 - Koleksiyon adı, kayıt başlığı, açıklama, etiket, saklanan metin/kod, metinsel dosya adları ve kaynak bilgileri üzerinden keşif. İkili dosya içeriği ve yalnızca bağlantısı saklanan sayfalar için içerik araması kapsam dışıdır.
 - Tür, koleksiyon, köken ve durum eksenlerine (yaşam döngüsü, olgunluk, geçerlilik) göre filtreleme. Varsayılan arama arşivlenmiş ve geçerliliğini yitirmiş kayıtları kapsamaz. Geçerliliğini yitirmiş aktif kayıtlar koleksiyonun doğrudan üye listesinde durum etiketiyle görünür. Arşivlenmiş ve geçerliliğini yitirmiş kayıtlar filtreyle özellikle aranabilir. Trash'teki kayıtlar aramaya dahil edilmez, yalnızca Trash ekranından görülür.
 - Sabit "İncelenmemiş ajan kayıtları" filtresi: ajan kökenli, Aktif ve Ham kayıtları listeler; kullanıcı kaydı İncelenmiş işaretlediğinde kayıt filtreden çıkar. Kayıt bir koleksiyona eklenmiş olsa bile bu filtrede görünür.
-- Arama sonuçlarında kaydı ayırt etmeye yarayan başlık, kısa açıklama, tür, önizleme ve ilgili koleksiyonların gösterimi. Yerine yenisi geçen kayıtta yerine geçenin adı ve varsa kaç kaydın daha geçtiği de gösterilir. Bu bilgi `supersedes` ilişkisinden türetilir; Trash'teki yerine geçenler sayılmaz, sonuçların sırası, filtreleri ve kapsamı değişmez.
+- Arama sonuçlarında kaydı ayırt etmeye yarayan başlık, kısa açıklama, tür, önizleme ve ilgili koleksiyonların gösterimi. Yerine yenisi geçen kayıtta ilk yerine geçenin adı ve varsa diğerlerinin sayısı da gösterilir. Bu bilgi `supersedes` ilişkisinden türetilir. Aramanın mevcut sırası, filtreleri ve kapsamı geçerlidir.
 - Sonuç bulunmadığında kapsamı genişletme veya sorguyu değiştirme imkânı.
 
 İlk sürüm klasik metin ve metadata tabanlı arama sağlar. Kayıtların AI analizi yapılmamış olması temel arama ve keşif işlevini engellemez. Aramayı zenginleştiren adaylar §14.2'dedir.
@@ -485,7 +485,7 @@ Aşağıdaki tablo, ajanın kullanabildiği ürün yeteneklerini özetler. Yazma
 
 Arama ve listeleme sonuçları sınırlı, seçilebilir ve gerektiğinde devamı alınabilir olmalıdır. Aynı kayda farklı koleksiyonlardan erişildiğinde kayıt kimliği değişmemelidir. Tam görseller ve uzun kod içerikleri yalnızca gerekli olduğunda alınabilmelidir. Ajan, durum filtresiyle arşivlenmiş veya geçerliliğini yitirmiş kayıtları özellikle arayabilir ve kimliği bilinen arşivlenmiş bir kaydı doğrudan açabilir; Trash'teki kayıtlar hiçbir ajan sorgusuna dahil edilmez.
 
-Yerine yenisi geçen kayıtta ajan yerine geçenleri de görür. Bu bilgi `supersedes` ilişkisinden türetilir (§6.7). Arama ve koleksiyon açma sonuçları en çok üç yerine geçeni ve toplam sayılarını, kayıt detayı ise hepsini verir. Her yerine geçen kimliği, başlığı, kapsamının en çok 200 karakteri, yaşam döngüsü, geçerliliği ve ilişkiyi kimin kurduğu ile gösterilir. Ajan yerine geçeni kimliğiyle açıp kapsamını görevle karşılaştırır; ajanın kurduğu ilişkiyi kullanıcı kararı saymaz ve çelişki sonucu etkiliyorsa kullanıcıya sorar.
+Yerine yenisi geçen kayıtta ajan yerine geçenleri de görür. Bu bilgi `supersedes` ilişkisinden türetilir (§6.7). Arama ve koleksiyon açma sonuçları en çok üç yerine geçeni ve toplam sayılarını, kayıt detayı ise hepsini verir. Her yerine geçen kimliği, başlığı, kapsamının en çok 200 karakteri, yaşam döngüsü, geçerliliği ve ilişkiyi kimin kurduğu ile gösterilir. Ajan yerine geçeni kimliğiyle açıp kapsamını görevle karşılaştırır. Ajan kökenli bağı ilgili Agent connection’ın önerisi olarak ele alır ve çelişki sonucu etkiliyorsa kullanıcıya sorar.
 
 ### 10.4. Görsel ve dosya içeriğinin gerçek sunumu
 
